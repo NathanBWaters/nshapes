@@ -77,6 +77,7 @@ export type SimBotPersona =
   | 'Pure1Bot'
   | 'Dual2Bot'
   | 'LooperBot'
+  | 'VeteranEconBot'
   | 'ZeroRerollHumanBot'
   | 'BlindSoupBot';
 
@@ -84,6 +85,7 @@ export const ALL_SIM_PERSONAS: readonly SimBotPersona[] = [
   'Pure1Bot',
   'Dual2Bot',
   'LooperBot',
+  'VeteranEconBot',
   'ZeroRerollHumanBot',
   'BlindSoupBot',
 ] as const;
@@ -221,6 +223,7 @@ const DEFAULT_PROFILE_FOR_PERSONA: Readonly<Record<SimBotPersona, LabCalibration
   Pure1Bot: 'focused_expert',
   Dual2Bot: 'focused_expert',
   LooperBot: 'focused_expert',
+  VeteranEconBot: 'veteran_expert',
   ZeroRerollHumanBot: 'zero_reroll_casual',
   BlindSoupBot: 'blind_soup',
 };
@@ -792,21 +795,26 @@ const runPersonaShopPhase = (
     });
   }
 
-  // ZeroRerollHumanBot strictly spends 0 PAID rerolls (still uses free hero rolls like Raccoon's 2 free rolls!)
+  // ZeroRerollHumanBot strictly spends 0 PAID rerolls; VeteranEconBot rolls aggressively whenever rich (like Nathan's 13-reroll run!)
   let paidRerollBudget =
     persona === 'ZeroRerollHumanBot'
       ? 0
       : config.ablateRelicsAndDeck
         ? 1
-        : cur.fighter === 'Panda'
-          ? 4
-          : persona === 'LooperBot' || cur.floor >= 4
-            ? 3
-            : 2;
+        : persona === 'VeteranEconBot'
+          ? cur.floor >= 4
+            ? 8
+            : 5
+          : cur.fighter === 'Panda'
+            ? 5
+            : persona === 'LooperBot' || cur.floor >= 4
+              ? 4
+              : 3;
 
   const bloodMinMaxHearts = cur.difficulty === 'standard' ? 3 : 4;
+  const maxShopPasses = persona === 'VeteranEconBot' ? 9 : 6;
 
-  for (let pass = 0; pass < 5; pass++) {
+  for (let pass = 0; pass < maxShopPasses; pass++) {
     if (!cur.shop) break;
     const aff = buildAttrAffinity(cur);
     let boughtAny = false;
@@ -863,7 +871,7 @@ const runPersonaShopPhase = (
             }
           } else if (persona === 'Dual2Bot') {
             if (w?.produces.some(a => secondaryLanes.has(a))) score += 26;
-          } else if (persona === 'LooperBot') {
+          } else if (persona === 'LooperBot' || persona === 'VeteranEconBot') {
             if (
               offer.itemId === 'understudy' ||
               offer.itemId === 'echo-stone' ||
@@ -871,9 +879,10 @@ const runPersonaShopPhase = (
               offer.itemId === 'golden-goose' ||
               offer.itemId === 'greedy-chest' ||
               offer.itemId === 'prismatic-ray' ||
-              offer.itemId === 'blast-powder'
+              offer.itemId === 'blast-powder' ||
+              offer.itemId === 'twin-seed'
             ) {
-              score += 26;
+              score += persona === 'VeteranEconBot' ? 32 : 26;
             }
           }
 
@@ -934,10 +943,26 @@ const runPersonaShopPhase = (
             if (r.buildPath === 'dual') score += 34;
             if (r.from.some(a => primaryLanes.has(a)) && r.to.some(a => secondaryLanes.has(a))) score += 28;
             if (r.id === 'pure-optics-rig') score -= 60; // Dual avoids shutting off Blasts/Fires
-          } else if (persona === 'LooperBot') {
-            if (r.buildPath === 'looper') score += 44;
+          } else if (persona === 'LooperBot' || persona === 'VeteranEconBot') {
+            if (r.buildPath === 'looper') score += persona === 'VeteranEconBot' ? 50 : 44;
             if (r.from.some(a => aff.has(a)) && r.to.some(a => !aff.has(a))) score += 30;
-            if (r.from.includes('coins') || r.to.includes('coins')) score += 18;
+            if (r.from.includes('coins') || r.to.includes('coins')) score += persona === 'VeteranEconBot' ? 34 : 18;
+            if (
+              persona === 'VeteranEconBot' &&
+              (r.id === 'midas-debt' ||
+                r.id === 'golden-catalyst' ||
+                r.id === 'powder-purse' ||
+                r.id === 'coin-beam' ||
+                r.id === 'gilded-ember' ||
+                r.id === 'money-cannon' ||
+                r.id === 'duplicator-mirror' ||
+                r.id === 'coupon-clip' ||
+                r.id === 'high-tide' ||
+                r.id === 'shield-mint' ||
+                r.id === 'overheal-cannon')
+            ) {
+              score += 48;
+            }
             if (r.id === 'pure-optics-rig') score -= 60;
           }
 
@@ -1474,4 +1499,18 @@ export const simulateNathanSeed66294Probe = (): SimRunResult =>
     maxFloor: LAB_FINAL_FLOOR,
     nathanSeed66294Mode: true,
     unlockedItems: ['northern-lights'],
+  });
+
+/**
+ * Nathan's Exact `seed=99740` Standard Axolotl Anti-Blowout Regression Probe (PostHog Dec 28, 2026).
+ * Verifies that an aggressive VeteranEconBot playing Axolotl on Standard cannot delete Floor 6 Boss
+ * in 2 Sets / 8.75s with 93% clock remaining!
+ */
+export const simulateNathanAxolotl99740Probe = (): SimRunResult =>
+  simulateSummitPeakRun('Axolotl', 99740, {
+    difficulty: 'standard',
+    persona: 'VeteranEconBot',
+    calibrationProfileId: 'veteran_expert',
+    maxFloor: LAB_FINAL_FLOOR,
+    unlockedItems: ['high-tide'],
   });

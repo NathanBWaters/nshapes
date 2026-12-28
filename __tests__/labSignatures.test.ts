@@ -77,45 +77,47 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(count(out, 'echo')).toBeGreaterThan(0);
   });
 
-  it('Golden Bone: on Corgi Fetch upgrades all 3 deck cards; on other heroes upgrades 1 deck card every 2nd Set', () => {
-    // 1. Non-Corgi cameo: upgrades 1 deck card to permanent Holo & Gold on every 2nd Set (not 1st!)
+  it('Golden Bone: on Corgi Fetch upgrades 2 deck cards; on other heroes upgrades 1 deck card every 3rd Set', () => {
+    // 1. Non-Corgi cameo: upgrades 1 deck card to permanent Holo & Gold on every 3rd Set (not 1st or 2nd!)
     const firstSetup = setup('Orange Tabby', false, { relics: ['golden-bone'] }, { matches: 0 });
     const first = play(firstSetup, ROW);
     expect(fired('Corgi', first)).toBe(false);
 
-    const secondSetup = setup('Orange Tabby', false, { relics: ['golden-bone'] }, { matches: 1 });
-    const targetDeckId = secondSetup.fight.board[0].deckCardId!;
-    const second = play(secondSetup, ROW);
-    expect(fired('Corgi', second)).toBe(true);
-    const upgradedCameo = second.run.deck?.find(d => d.id === targetDeckId);
+    const thirdSetup = setup('Orange Tabby', false, { relics: ['golden-bone'] }, { matches: 2 });
+    const targetDeckId = thirdSetup.fight.board[0].deckCardId!;
+    const third = play(thirdSetup, ROW);
+    expect(fired('Corgi', third)).toBe(true);
+    const upgradedCameo = third.run.deck?.find(d => d.id === targetDeckId);
     expect(upgradedCameo?.holo).toBe(true);
     expect(upgradedCameo?.material).toBe('gold');
 
-    // 2. Corgi with Golden Bone: fetching the Golden Ball upgrades ALL 3 matched deck cards to Holo & Gold!
+    // 2. Corgi with Golden Bone: fetching the Golden Ball upgrades 2 matched deck cards to Holo & Gold!
     const corgiSetup = setup('Corgi', true);
     corgiSetup.fight.board[0] = { ...corgiSetup.fight.board[0], isGoldenBall: true };
     corgiSetup.fight.goldenBallSlot = 0;
     corgiSetup.fight.goldenBallCardId = corgiSetup.fight.board[0].id;
     const trioDeckIds = ROW.map(i => corgiSetup.fight.board[i].deckCardId!);
     const fetched = play(corgiSetup, ROW);
-    for (const did of trioDeckIds) {
+    const upgradedCount = trioDeckIds.filter(did => {
       const dc = fetched.run.deck?.find(d => d.id === did);
-      expect(dc?.holo).toBe(true);
-      expect(dc?.material).toBe('gold');
-    }
+      return Boolean(dc?.holo && dc?.material === 'gold');
+    }).length;
+    expect(upgradedCount).toBe(2);
   });
 
-  it('Northern Lights: Rainbow Sets fire 2 extra Lasers and double all Laser damage; non-Rainbow does not', () => {
+  it('Northern Lights: Rainbow Sets fire 1 extra Laser and boost all Laser damage by +35%; non-Rainbow does not', () => {
     expect(fired('Emperor Penguin', play(setup('Emperor Penguin', true), ROW))).toBe(true);
     expect(fired('Emperor Penguin', play(setup('Emperor Penguin', true), COLUMN))).toBe(false);
     const [mine, plain] = both('Emperor Penguin', ROW);
-    expect(count(mine, 'laser')).toBeGreaterThanOrEqual(count(plain, 'laser') + 2);
-    expect(mine.totalDamage).toBeGreaterThan(plain.totalDamage * 2);
+    expect(count(mine, 'laser')).toBeGreaterThanOrEqual(count(plain, 'laser') + 1);
+    expect(mine.totalDamage).toBeGreaterThan(plain.totalDamage * 1.5);
   });
 
-  it('High Tide: Echoes deal double damage (×2) and add +1 Max Heart at full hearts, up to 6', () => {
+  it('High Tide: Echoes deal ×1.35 damage and add +1 Max Heart at full hearts, up to 6', () => {
     const [mine, plain] = both('Axolotl', ROW, {}, { matches: 3 }, true);
-    expect(mine.steps.find(s => s.damageDelta > 0)!.damageDelta).toBe(plain.steps.find(s => s.damageDelta > 0)!.damageDelta * 2);
+    expect(mine.steps.find(s => s.damageDelta > 0)!.damageDelta).toBe(
+      Math.round(plain.steps.find(s => s.damageDelta > 0)!.damageDelta * 1.35)
+    );
     let s = setup('Axolotl', true);
     const hearts = s.run.maxHearts;
     for (let i = 0; i < 9; i++) {
@@ -128,12 +130,12 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
 
   it('Iron Bamboo: your first 3 Weapons on your belt fire TWICE every Set', () => {
     const [mine, plain] = both('Panda', COLUMN, { weapons: ['snowball', 'aegis-ward', 'blast-powder'], attrs: { ...createLabRunForFighter('Panda', 77).attrs, snowballDmg: 10 } });
-    // Snowball grows +3 normally (13 * 1 * Panda 2 = 26) vs +6 with Iron Bamboo (16 * 2 * Panda 2 = 64)!
+    // Snowball grows +3 normally (13 * 1 * Panda 1.75 = 23) vs +6 with Iron Bamboo (16 * 2 * Panda 1.75 = 56)!
     expect(mine.run.attrs.snowballDmg).toBe(16);
     expect(plain.run.attrs.snowballDmg).toBe(13);
     const snowDmg = (o: typeof mine) => o.steps.find(s => s.sourceRef === 'weapon:snowball')!.damageDelta;
-    expect(snowDmg(plain)).toBe(26);
-    expect(snowDmg(mine)).toBe(64);
+    expect(snowDmg(plain)).toBe(Math.round(13 * HERO.pandaAllDmgMult));
+    expect(snowDmg(mine)).toBe(Math.round(16 * 2 * HERO.pandaAllDmgMult));
   });
 
   it('Living Mountain (Bug B5 FIXED): using your strongest spot counts its Spot Power 3× and splashes +4 to neighbors (no Echo fire)', () => {
@@ -166,11 +168,11 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(firedBySet).toEqual([false, false, true]);
   });
 
-  it('Money Cannon: every coin earned in a Set deals 5 damage (scaled through whole-chain multiplier)', () => {
-    // Plump Pig at 0 coins -> pigSavingsMult = 1.0, exact 5 damage per coin!
+  it('Money Cannon: every coin earned in a Set deals 1 damage (scaled through whole-chain multiplier)', () => {
+    // Plump Pig at 0 coins -> pigSavingsMult = 1.0, exact 1 damage per coin!
     const out = play(setup('Plump Pig', true, { coins: 0 }), ROW);
     expect(out.totalCoins).toBeGreaterThan(0);
-    expect(out.steps.find(s => s.sourceRef === ref('Plump Pig'))!.damageDelta).toBe(out.totalCoins * 5);
+    expect(out.steps.find(s => s.sourceRef === ref('Plump Pig'))!.damageDelta).toBe(out.totalCoins);
   });
 
   it('Black Market: 1 random Shop item is free every visit, and a Roll brings prices back', () => {
@@ -191,45 +193,45 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(bounceSlots(withSB.out)).toBe(bounceSlots(withoutSB.out) + 2);
   });
 
-  it('Thunderhead (Bug B6 FIXED): All-Bolt Sets replay 1 extra time & zap every other Bolt twice (and never fires when shape is inactive)', () => {
+  it('Thunderhead (Bug B6 FIXED): All-Bolt Sets supercharge Bolt zaps & fire 1 free Chain Bounce (and never fires when shape is inactive)', () => {
     // Put an extra Bolt on slot 0 so otherBolts > 0
     const mkBoltBoard = (hero: CharacterName, own: boolean, activeAttributes: LabFightState['activeAttributes'] = ['shape', 'color']) => {
       const s = setup(hero, own, {}, { activeAttributes, baseAttributes: activeAttributes });
       s.fight.board[0] = { ...s.fight.board[0], shape: 'squiggle' };
       return s;
     };
-    // On Chill Capybara: All-Bolt Set replays 1 extra time (2 board match passes) & zaps twice as hard!
+    // On Chill Capybara: All-Bolt Set boosts Storm Sculptor zap (1.5×), emits relic:thunderhead & fires a free Chain Bounce!
     const capMine = play(mkBoltBoard('Chill Capybara', true), BOLTS);
     const capPlain = play(mkBoltBoard('Chill Capybara', false), BOLTS);
-    expect(capMine.steps.filter(s => s.sourceRef === 'board')).toHaveLength(2);
-    expect(capPlain.steps.filter(s => s.sourceRef === 'board')).toHaveLength(1);
-    expect(capMine.steps.find(s => s.sourceRef === 'fighter:Chill Capybara')!.damageDelta).toBe(
-      capPlain.steps.find(s => s.sourceRef === 'fighter:Chill Capybara')!.damageDelta * 2
+    expect(fired('Chill Capybara', capMine)).toBe(true);
+    expect(count(capMine, 'ricochet')).toBeGreaterThanOrEqual(1);
+    expect(capMine.steps.find(s => s.sourceRef === 'fighter:Chill Capybara')!.damageDelta).toBeGreaterThan(
+      capPlain.steps.find(s => s.sourceRef === 'fighter:Chill Capybara')!.damageDelta
     );
 
-    // As a global cameo on Orange Tabby: emits relic:thunderhead zap step & replays 1 extra time!
+    // As a global cameo on Orange Tabby: emits relic:thunderhead zap step & fires a free Chain Bounce!
     const cameoSetup = mkBoltBoard('Orange Tabby', false);
     cameoSetup.run = { ...cameoSetup.run, relics: ['thunderhead'] };
     const cameo = play(cameoSetup, BOLTS);
     expect(fired('Chill Capybara', cameo)).toBe(true);
-    expect(cameo.steps.filter(s => s.sourceRef === 'board')).toHaveLength(2);
+    expect(count(cameo, 'ricochet')).toBeGreaterThanOrEqual(1);
 
     // Bug B6 guard: when shape is NOT active, Thunderhead NEVER fires!
     const inactiveSetup = mkBoltBoard('Orange Tabby', false, ['color', 'number']);
     inactiveSetup.run = { ...inactiveSetup.run, relics: ['thunderhead'] };
     const inactiveShape = play(inactiveSetup, BOLTS);
     expect(fired('Chill Capybara', inactiveShape)).toBe(false);
-    expect(inactiveShape.steps.filter(s => s.sourceRef === 'board')).toHaveLength(1);
+    expect(count(inactiveShape, 'ricochet')).toBe(0);
   });
 
-  it('Power Nap: Sets after waiting 4 seconds always Crit and add +3 seconds', () => {
+  it('Power Nap: Sets after waiting 4 seconds always Crit and add +1 second', () => {
     const s = (own: boolean) =>
       setup('Sleepy Sloth', own, {}, { matches: 2, streak: 0, elapsedMs: 30_000, lastMatchAtMs: 20_000, timeLeftMs: 60_000, timerTotalMs: 90_000 });
     const mine = play(s(true), COLUMN);
     const plain = play(s(false), COLUMN);
     expect(mine.steps[0].isCrit).toBe(true);
     expect(mine.steps[0].damageDelta).toBe(plain.steps[0].damageDelta * 2);
-    expect(mine.fight.timeLeftMs - plain.fight.timeLeftMs).toBe(3000);
+    expect(mine.fight.timeLeftMs - plain.fight.timeLeftMs).toBe(1000);
   });
 
   it('Fourth Beat: every 4th Set is a sure Crit and fires every Weapon 2 times', () => {
@@ -240,16 +242,16 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(plain4.run.attrs.snowballDmg).toBe(13);
   });
 
-  it('Top Banana: 3rd tapped Left/Right card mirrors across on other heroes; Monkey Mirrors deal FULL (100%) damage', () => {
+  it('Top Banana: 3rd tapped Left/Right card mirrors across on other heroes; Monkey Mirrors deal ×1.35 damage', () => {
     // Non-Monkey cameo: 3rd tapped slot is slot 6 (Left wing) -> mirrors across to slot 8!
     const cameo = play(setup('Orange Tabby', false, { relics: ['top-banana'] }), COLUMN);
     expect(fired('Monkey', cameo)).toBe(true);
     expect(cameo.steps.find(s => s.sourceRef === ref('Monkey'))!.affectedSlots).toContain(8);
 
-    // On Monkey: Top Banana raises Monkey's Mirror damage from HERO.monkeyMirrorMult (65%) -> 100%!
+    // On Monkey: Top Banana raises Monkey's Mirror damage from HERO.monkeyMirrorMult (1.0) -> 1.35!
     const [monkeyFull, monkeyBase] = both('Monkey', COLUMN);
     const mirrorDmg = (o: typeof monkeyFull) => o.steps.find(s => s.sourceRef === 'fighter:Monkey')!.damageDelta;
-    const expectedRatio = 1 / HERO.monkeyMirrorMult;
+    const expectedRatio = 1.35 / HERO.monkeyMirrorMult;
     expect(Math.abs(mirrorDmg(monkeyFull) - Math.round(mirrorDmg(monkeyBase) * expectedRatio))).toBeLessThanOrEqual(2);
     expect(mirrorDmg(monkeyFull)).toBeGreaterThan(mirrorDmg(monkeyBase) * (expectedRatio - 0.08));
   });

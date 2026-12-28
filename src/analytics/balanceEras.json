@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E96",
-  "currentAppVersion": "0.1.483",
+  "currentEraId": "E97",
+  "currentAppVersion": "0.1.484",
   "eras": [
     {
       "id": "E0",
@@ -1912,35 +1912,48 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E97",
+      "minVersion": "0.1.484",
+      "date": "2026-12-28",
+      "commit": "ffc0bc1b",
+      "summary": "Pure-number Summit Peak rebalance (365s -38% clocks, F3/F6 80%/85% trait shifts, tuned economy/proc converters, hero parity & weapon polish) + restored Adventure-grade balance simulator, player archetypes, epistasis, Nathan 99740 probe & fast CI balanceCanary",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "30f9317230293287",
+      "src/lab/engine.ts": "e043e5d8e53bed07",
       "src/lab/signatures.ts": "fd3ca101c507d2f6"
     },
     "items": {
       "weapons": {
         "aegis-ward": "55514c8c15a4bd8a",
         "blast-powder": "eac6960e4fb99d6a",
-        "bonsai-sapling": "28150697a778591b",
+        "bonsai-sapling": "6a6b046310212657",
         "bowling-ball": "dd6194556f18f23e",
-        "card-lasso": "4f6e72b647c5a44a",
-        "chaos-shard": "c1038d1accbf3624",
+        "card-lasso": "23f3c9e36d5f1dbd",
+        "chaos-shard": "8b1eb558dc711fdc",
         "clone-mirror": "d8e4104a5e797caf",
-        "crossbow-sight": "e779d5517143a114",
-        "echo-stone": "a5a62fe24eac4da1",
-        "falling-tiles": "2f95367f957c8958",
+        "crossbow-sight": "3c34ccc94f0f9587",
+        "echo-stone": "bcf3db0dd6d03736",
+        "falling-tiles": "5cf99579f7ce6923",
         "field-stone": "ebd63cf6be67be2b",
         "flint-spark": "145f923599eb60d7",
-        "golden-goose": "6506ea2a427097e4",
+        "golden-goose": "312f371109d5e817",
         "greedy-chest": "454c66c177038624",
         "keen-dagger": "596f55294a48af46",
-        "link-stone": "c0c9e0f6b4bace9c",
-        "magnet": "34f8d911b963d680",
-        "mirror-shard": "1fc3da2d6e6febf9",
+        "link-stone": "a3e43baad4f50cbf",
+        "magnet": "a920f5b6f15271fc",
+        "mirror-shard": "393d4cfb448a1333",
         "mirror-splitter": "0e79a399e993a958",
-        "neat-freak": "9b5d280e743c96bf",
+        "neat-freak": "ad257c222659638d",
         "oil-canister": "e901ef018813210d",
         "overvolt-coil": "afa7d4a49ef12241",
         "paint-roller": "3e06c4107f8ba8fc",
@@ -1948,13 +1961,13 @@
         "prism-compass": "108086b76f8e45c0",
         "prismatic-ray": "6000f866c245ae40",
         "proximity-mine": "efb74bf959024f9e",
-        "rally-horn": "7727f807fab9234e",
+        "rally-horn": "65ccf6cfdedd264f",
         "sniper-lens": "7e00dd0016b00a61",
-        "snowball": "944472a4428abf8d",
+        "snowball": "8aee70640e214c8b",
         "trash-compactor": "985057feffe7e1ba",
-        "twin-seed": "efe1bea4d2435bae",
+        "twin-seed": "8dd859d7e87dfb5e",
         "understudy": "b71e2a0f8d279668",
-        "war-drum": "6a8a15a07105697e",
+        "war-drum": "fc59e62f9c6dddfa",
         "wild-card": "56f757739206eaed",
         "world-brush": "845fe635162e8721"
       },
@@ -2021,7 +2034,7 @@
         "devils-bargain": "4d5888e3dba99016",
         "double-dip-sap": "7f380b725504decf",
         "dread-banner": "de1ce1d5cb3ea0e8",
-        "duplicator-mirror": "39813da6fd0827cc",
+        "duplicator-mirror": "19c70c41749b4b72",
         "echo-mint": "52d431692b820047",
         "eternal-flame": "43c7edda039fad69",
         "executioners-crown": "acde9869257d45b9",
@@ -2102,8 +2115,8 @@
       },
       "fighters": {
         "Axolotl": "aeb70598338973ed",
-        "Bandit Raccoon": "a5b5fad878b0f6a2",
-        "Cairn Turtle": "cd724f7035247211",
+        "Bandit Raccoon": "24d1bbdc85aef2ec",
+        "Cairn Turtle": "542fff6ebc251776",
         "Chill Capybara": "58a95e7c8ed7bf66",
         "Corgi": "139f611044e94662",
         "Crafty Platypus": "ae8650756a179530",
@@ -2111,19 +2124,19 @@
         "Emperor Penguin": "369f1953078f43af",
         "March Hare": "e03b002ce383c089",
         "Monkey": "7c36d4073108565b",
-        "Orange Tabby": "081aacbae84dfee5",
-        "Panda": "1702c0d8accf2be6",
-        "Plump Pig": "72bcfad0461a36b5",
-        "Sleepy Sloth": "12dc9af9886e6f1e",
-        "Sly Fox": "bcee90c2aa97264c"
+        "Orange Tabby": "14862cf1cdb71173",
+        "Panda": "379f05cea5050244",
+        "Plump Pig": "728a603b66ba78e1",
+        "Sleepy Sloth": "c08827a846b893ad",
+        "Sly Fox": "5a2fcf2920e87f05"
       },
       "levels": {
-        "lab-floor-1": "567e01d8697c6336",
-        "lab-floor-2": "8fdf9efd5762d319",
-        "lab-floor-3": "ee80aeb625e00738",
-        "lab-floor-4": "bdad55c45d0a234e",
-        "lab-floor-5": "dedcd5def56e0d23",
-        "lab-floor-6": "a2d2e7db920be7bb"
+        "lab-floor-1": "283abc270595edaa",
+        "lab-floor-2": "8c34da635e0c4f93",
+        "lab-floor-3": "eb25e80cde0b43da",
+        "lab-floor-4": "6e7c8f58d26baf13",
+        "lab-floor-5": "ac635ad935bada32",
+        "lab-floor-6": "246c90bc88e72cab"
       }
     }
   }

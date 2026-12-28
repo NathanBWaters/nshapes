@@ -13,6 +13,9 @@ import { HERO } from '../heroRules';
 export type LabCalibrationProfileId =
   | 'calibrated_human'
   | 'focused_expert'
+  | 'veteran_expert'
+  | 'slow_accurate'
+  | 'fast_sloppy'
   | 'zero_reroll_casual'
   | 'blind_soup';
 
@@ -129,18 +132,63 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
   },
   focused_expert: {
     id: 'focused_expert',
-    label: 'Focused Strategist (Paths A/B/C Veteran)',
-    baseMedianMs: { 1: 1900, 2: 3600, 3: 4750, 4: 7400, 5: 10800 },
-    findTimeSigma: 0.62,
-    maxDroughtMult: 4.2,
+    label: 'Focused Strategist (Paths A/B/C Baseline)',
+    baseMedianMs: { 1: 2100, 2: 3950, 3: 5250, 4: 8050, 5: 11600 },
+    findTimeSigma: 0.68,
+    maxDroughtMult: 4.5,
     minPaceMult: 0.34,
-    paceScale: 0.92,
+    paceScale: 0.96,
     boardCrowdExponent: POSTHOG_HUMAN_GROUND_TRUTH.boardCrowdExponent,
-    mistakeRateByTraits: { 2: 0.03, 3: 0.055, 4: 0.085 },
-    droughtHintThresholdMs: 18500,
+    mistakeRateByTraits: { 2: 0.035, 3: 0.06, 4: 0.095 },
+    droughtHintThresholdMs: 17500,
     hintEagerness: 0.16,
     fourTraitHintTendency: 0.02,
     honorsHeroCadence: true,
+  },
+  veteran_expert: {
+    id: 'veteran_expert',
+    label: 'Veteran Expert (Nathan PostHog Pace · ~1% Mistakes)',
+    baseMedianMs: { 1: 1500, 2: 2850, 3: 3750, 4: 5800, 5: 8400 },
+    findTimeSigma: 0.54,
+    maxDroughtMult: 3.4,
+    minPaceMult: 0.4,
+    paceScale: 1.0,
+    boardCrowdExponent: 0.28,
+    mistakeRateByTraits: { 2: 0.008, 3: 0.015, 4: 0.025 },
+    droughtHintThresholdMs: 22000,
+    hintEagerness: 0.05,
+    fourTraitHintTendency: 0.0,
+    honorsHeroCadence: true,
+  },
+  slow_accurate: {
+    id: 'slow_accurate',
+    label: 'Slow & Careful (Deliberate Casual / Older Player)',
+    baseMedianMs: { 1: 2600, 2: 4900, 3: 6450, 4: 9700, 5: 13600 },
+    findTimeSigma: 0.68,
+    maxDroughtMult: 4.5,
+    minPaceMult: 0.42,
+    paceScale: 1.0,
+    boardCrowdExponent: 0.34,
+    mistakeRateByTraits: { 2: 0.02, 3: 0.035, 4: 0.055 },
+    droughtHintThresholdMs: 13000,
+    hintEagerness: 0.4,
+    fourTraitHintTendency: 0.14,
+    honorsHeroCadence: true,
+  },
+  fast_sloppy: {
+    id: 'fast_sloppy',
+    label: 'Fast & Sloppy (Speed-Clicker · High Mistakes)',
+    baseMedianMs: { 1: 1450, 2: 2700, 3: 3600, 4: 5600, 5: 8200 },
+    findTimeSigma: 0.65,
+    maxDroughtMult: 4.0,
+    minPaceMult: 0.32,
+    paceScale: 1.0,
+    boardCrowdExponent: 0.3,
+    mistakeRateByTraits: { 2: 0.14, 3: 0.18, 4: 0.24 },
+    droughtHintThresholdMs: 16000,
+    hintEagerness: 0.08,
+    fourTraitHintTendency: 0.04,
+    honorsHeroCadence: false,
   },
   zero_reroll_casual: {
     id: 'zero_reroll_casual',

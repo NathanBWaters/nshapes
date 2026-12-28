@@ -924,8 +924,8 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       expect.arrayContaining(['color_waltz', 'count_cadence', 'shape_carousel'])
     );
     expect(r3.replaysGranted).toBe(1); // Count Cadence replay!
-    expect(r3.run.attrs.bonusMatchDmgPct).toBe(70); // +40% Waltz + +30% Carousel
-    expect(r3.run.attrs.bonusCritPct).toBe(10); // +10% Crit from Carousel
+    expect(r3.run.attrs.bonusMatchDmgPct).toBe(35); // +20% Waltz + +15% Carousel
+    expect(r3.run.attrs.bonusCritPct).toBe(5); // +5% Crit from Carousel
   });
 
   it('keeps Echoes transparent, blocks Full Wildcards & Hinted Sets from Hint-Earners, and enforces Hint max 5 overflow (+25c & +10% dmg)', () => {
@@ -993,9 +993,9 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(rFinal.completions.map(c => c.challengeId)).toEqual(
       expect.arrayContaining(['five_star_genius', 'shading_sage', 'clean_floor'])
     );
-    // 3 Hint overflows -> +75 coins & +30% overflow dmg + (+60% Five-Star + +25% Clean Floor) = +115% dmg!
+    // 3 Hint overflows -> +75 coins & +30% overflow dmg + (+30% Five-Star + +15% Clean Floor) = +75% dmg!
     expect(rFinal.run.coins).toBe(100 + 3 * BIG_BRAIN_HINT_OVERFLOW_COINS);
-    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(60 + 25 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
+    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(30 + 15 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
 
     // Direct helper test: 4 -> 5 grants 1 Hint; 5 -> 5 overflows +25c & +10% dmg
     const g1 = grantLabHintWithOverflow(makeRun({ hints: 4, coins: 0 }), 2);
@@ -1039,7 +1039,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       fight = r.fight;
       lastPat = r.lastChameleonPattern;
     }
-    expect(run.attrs.bonusMatchDmgPct).toBe(40); // Ascending Ladder completed!
+    expect(run.attrs.bonusMatchDmgPct).toBe(20); // Ascending Ladder completed!
     expect(run.challengeProgress?.chameleon_crown).toBe(3); // Orange -> Blue -> Rainbow (3 distinct!)
 
     // Calm HUD pips for LabFightHud
@@ -1063,7 +1063,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     rDone = advanceBigBrainChallenges(rDone.run, rDone.fight, { matchedCards: d2, activeAttributes: attrs });
     expect(rDone.completions.map(c => c.challengeId)).toContain('chameleon_crown');
     expect(rDone.run.hints).toBe(3); // 2 -> 3!
-    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(80); // 40 (Ladder) + 40 (Chameleon)
+    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(40); // 20 (Ladder) + 20 (Chameleon)
   });
 });
 
@@ -1119,7 +1119,7 @@ describe('bigBrainEngine: 6 Green + / Red − Crimson Dares & Standard 0-Trap Ga
     const clearedGlass = completeCrimsonDaresOnFloorClear(actGlass.run, actGlass.dareRuntime);
     expect(clearedGlass.restoredMaxHearts).toBe(8);
     expect(clearedGlass.run.maxHearts).toBe(8);
-    expect(clearedGlass.coinBonusPctActive).toBe(50);
+    expect(clearedGlass.coinBonusPctActive).toBe(35);
 
     // 3. Guillotine Crown (Challenging): guaranteed legal Set, locks Hints while armed, Solo Instant Defeat on miss, Co-Op personal cage!
     const actGuil = activateCrimsonDare(makeRun({ coins: 50, floor: 3 }), 'guillotine_crown', 'challenging');
@@ -1193,7 +1193,7 @@ describe('bigBrainEngine: 6 Green + / Red − Crimson Dares & Standard 0-Trap Ga
       createMulberry32(13)
     );
     expect(defuse2.trapsDefused).toEqual(['guillotine_crown']);
-    expect(defuse2.bonusDmgPctGranted).toBe(70);
+    expect(defuse2.bonusDmgPctGranted).toBe(45);
     expect(canUseHintWithDare(defuse2.dareRuntime)).toBe(true);
   });
 });

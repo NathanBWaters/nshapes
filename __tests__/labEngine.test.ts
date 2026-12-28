@@ -206,12 +206,12 @@ describe('Summit Peak Engine', () => {
   });
 
   it('enforces arena-roguelike +/- trade-offs & Lane Specialists (Copper Fuse, Pure Optics Rig, Rainbow Focus)', () => {
-    // Copper Fuse boosts Blast % (+30%) while cutting Fire % (-15%)!
+    // Copper Fuse boosts Blast % (+35%) while cutting Fire % (-15%)!
     const base = createLabRun('wildfire_smelter', 601);
     const before = computeLabLiveStats(base, null);
     const withFuse = { ...base, relics: [...base.relics, 'copper-coil'] };
     const after = computeLabLiveStats(withFuse, null);
-    expect(after.blastPct).toBe(before.blastPct + 30);
+    expect(after.blastPct).toBe(before.blastPct + 35);
     expect(after.firePct).toBe(before.firePct - 15);
 
     // Pure Optics Rig (opt-in Path A): boosts Laser damage (+120%) while turning Blasts and Fires OFF!
@@ -320,7 +320,7 @@ describe('Summit Peak Engine', () => {
     // Matching on +30 slots with Titan Anvil / Cairn Turtle grows past +30 with zero ceiling!
     const tMatch = resolveLabMatch(tStart.run, tStart.fight, tSets[0]);
     const matchedSlot0 = tMatch.fight.matchHistory[0].matchedSlots[0];
-    expect(tMatch.fight.slotPower[matchedSlot0]).toBeGreaterThanOrEqual(32);
+    expect(tMatch.fight.slotPower[matchedSlot0]).toBeGreaterThanOrEqual(31);
 
     // Hardening keeps 40% of newly forged Slot Power on every slot with no 15-total or 25-per-slot cap
     const richShop = advanceAfterLabFloorWin(run, {
@@ -661,26 +661,26 @@ describe('Summit Peak Engine', () => {
     expect(res200.steps[0].damageDelta).toBe(Math.round(baseDmg * 3));
     expect(res200.fight.superCritsThisFight).toBe(1);
 
-    // 2. Executioner's Crown lifts Crits to 2.5× and Super Crits to 3.5×!
+    // 2. Executioner's Crown lifts Crits to 2.25× and Super Crits to 3.25×!
     const crownRun100 = {
       ...start0.run,
       relics: ['executioners-crown'],
-      attrs: { ...start0.run.attrs, bonusCritPct: 60 }, // 40% + 60% = 100% Crit
+      attrs: { ...start0.run.attrs, bonusCritPct: 80 }, // 20% + 80% = 100% Crit
     };
-    expect(computeLabLiveStats(crownRun100, start0.fight).critMult).toBe(2.5);
+    expect(computeLabLiveStats(crownRun100, start0.fight).critMult).toBe(2.25);
     const crownRes25 = resolveLabMatch(crownRun100, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
     expect(crownRes25.steps[0].isCrit).toBe(true);
     expect(crownRes25.steps[0].isSuperCrit).toBe(false);
-    expect(crownRes25.steps[0].damageDelta).toBe(Math.round(baseDmg * 2.5));
+    expect(crownRes25.steps[0].damageDelta).toBe(Math.round(baseDmg * 2.25));
 
     const crownRun200 = {
       ...start0.run,
       relics: ['executioners-crown'],
-      attrs: { ...start0.run.attrs, bonusCritPct: 160 }, // 40% + 160% = 200% Super Crit
+      attrs: { ...start0.run.attrs, bonusCritPct: 180 }, // 20% + 180% = 200% Super Crit
     };
     const crownRes35 = resolveLabMatch(crownRun200, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
     expect(crownRes35.steps[0].isSuperCrit).toBe(true);
-    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 3.5));
+    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 3.25));
 
     // 3. Crossbow Sight guarantees Crit on Marked cards across all seeds!
     const xbowRun = { ...start0.run, weapons: ['crossbow-sight'], relics: [] };
@@ -696,8 +696,8 @@ describe('Summit Peak Engine', () => {
     const lanceLensRun = {
       ...start0.run,
       weapons: ['sniper-lens'],
-      relics: ['glass-lance', 'executioners-crown'], // 25 + 25 + 40 = 90% + 10% = 100% Crit!
-      attrs: { ...start0.run.attrs, bonusCritPct: 10 },
+      relics: ['glass-lance', 'executioners-crown'], // 30 + 15 + 20 = 65% + 35% = 100% Crit!
+      attrs: { ...start0.run.attrs, bonusCritPct: 35 },
     };
     const llFight = { ...start0.fight, board, slotPower: new Array(12).fill(0), foeHp: 999, foeMaxHp: 999 };
     const llRes = resolveLabMatch(lanceLensRun, llFight, trio);
@@ -1084,24 +1084,24 @@ describe('Summit Peak Engine', () => {
     expect(getUnderstudyTargets(slot0)).toEqual([]);
     expect(labWeaponCount(slot0, 'blast-powder')).toBe(1);
     expect(labWeaponCount(slot0, 'understudy')).toBe(1);
-    expect(computeLabLiveStats(slot0, null).blastPct).toBe(30);
+    expect(computeLabLiveStats(slot0, null).blastPct).toBe(35);
 
-    // Reorder Understudy to Slot 1 -> copies Blast Powder (2× Blast % = 60%)!
+    // Reorder Understudy to Slot 1 -> copies Blast Powder (2× Blast % = 70%)!
     const slot1 = reorderLabWeapon(slot0, 0, 1);
     expect(slot1.weapons).toEqual(['blast-powder', 'understudy', 'flint-spark']);
     expect(getUnderstudyTargets(slot1)).toEqual(['blast-powder']);
     expect(labWeaponCount(slot1, 'blast-powder')).toBe(2);
     expect(labWeaponCount(slot1, 'flint-spark')).toBe(1);
-    expect(computeLabLiveStats(slot1, null).blastPct).toBe(60);
-    expect(computeLabLiveStats(slot1, null).firePct).toBe(30);
+    expect(computeLabLiveStats(slot1, null).blastPct).toBe(70);
+    expect(computeLabLiveStats(slot1, null).firePct).toBe(35);
 
     // Evolve Understudy (Twin Stage) in Slot 1 -> copies BOTH Blast Powder AND Flint Spark!
     const twinStage = { ...slot1, evolvedWeapons: ['understudy'] };
     expect(getUnderstudyTargets(twinStage)).toEqual(['blast-powder', 'flint-spark']);
     expect(labWeaponCount(twinStage, 'blast-powder')).toBe(2);
     expect(labWeaponCount(twinStage, 'flint-spark')).toBe(2);
-    expect(computeLabLiveStats(twinStage, null).blastPct).toBe(60);
-    expect(computeLabLiveStats(twinStage, null).firePct).toBe(60);
+    expect(computeLabLiveStats(twinStage, null).blastPct).toBe(70);
+    expect(computeLabLiveStats(twinStage, null).firePct).toBe(70);
 
     // Out-of-bounds reorder is a clean no-op
     expect(reorderLabWeapon(slot1, -1, 1)).toBe(slot1);
@@ -1261,10 +1261,10 @@ describe('Summit Peak Engine', () => {
     }
     expect((f.bingoStampedSlots?.length ?? 0) + (f.bingoCount ?? 0)).toBeGreaterThan(0);
 
-    // 3. Economy & Curse Relics: Piggy Bank (+25%), Bargain Coupon, Shop Mirror, Abyssal Hook, Dread Banner, Master's Anvil (B13!)
+    // 3. Economy & Curse Relics: Piggy Bank (+15%), Bargain Coupon, Shop Mirror, Abyssal Hook, Dread Banner, Master's Anvil (B13!)
     const piggyRun = { ...base, coins: 100, relics: ['piggy-bank'] };
     const pFloor = startLabFloor(piggyRun);
-    expect(pFloor.run.coins).toBe(125); // +25% interest!
+    expect(pFloor.run.coins).toBe(115); // +15% interest!
 
     const dreadRun = { ...base, relics: ['dread-banner'] };
     const dreadFloor = startLabFloor(dreadRun);

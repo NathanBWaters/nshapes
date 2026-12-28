@@ -99,13 +99,13 @@ describe('coins in the rules', () => {
     expect(capped).toBeGreaterThan(0);
   });
 
-  it('Piggy Bank pays +25% once a floor: again on a new try, not again on coming back', () => {
+  it('Piggy Bank pays +15% once a floor: again on a new try, not again on coming back', () => {
     const base = { ...createLabRunForFighter('Orange Tabby', 7), coins: 100, relics: ['piggy-bank'] };
     const { run } = startLabFloor(base);
-    expect(run.coins).toBe(125);
-    expect(retryLabFloor({ ...run, coins: 160, phase: 'defeat', hearts: 0 })!.run.coins).toBe(125);
+    expect(run.coins).toBe(115);
+    expect(retryLabFloor({ ...run, coins: 160, phase: 'defeat', hearts: 0 })!.run.coins).toBe(115);
     const back = startLabFloor(run, { rejoining: true }).run;
-    expect(back.coins).toBe(125);
-    expect(retryLabFloor({ ...back, phase: 'defeat', hearts: 0 })!.run.coins).toBe(125);
+    expect(back.coins).toBe(115);
+    expect(retryLabFloor({ ...back, phase: 'defeat', hearts: 0 })!.run.coins).toBe(115);
   });
 });

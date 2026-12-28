@@ -54,11 +54,11 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
   {
     id: 'challenging',
     name: 'Challenging',
-    line: 'Foes have double health and plant Bombs and Spikes. Win 2 looks.',
+    line: 'Tougher foes who plant Bombs and Spikes. Win 2 looks.',
     icon: 'campfire',
     color: '#C2410C',
-    hpMult: 2.0,
-    foeHp: 2.0,
+    hpMult: 1.28,
+    foeHp: 1.28,
     trapsEnabled: true,
     trapDensity: 1,
     extraTrait: false,
@@ -193,7 +193,7 @@ export const generateRunTraitPlan = (
 
     plan[1] = { start: f1 };
     plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'TRAIT SHIFT! Fresh 3-trait mix!' };
-    plan[3] = { start: f3Start, shift: ALL_FOUR, shiftAtPct: 0.55, banner: 'ALL 4 TRAITS! Honest Sets hit ×8!' };
+    plan[3] = { start: f3Start, shift: ALL_FOUR, shiftAtPct: 0.8, banner: 'ALL 4 TRAITS! Honest Sets hit ×8!' };
     plan[4] = { start: ALL_FOUR };
     plan[5] = { start: ALL_FOUR };
     plan[6] = { start: ALL_FOUR };
@@ -226,10 +226,10 @@ export const generateRunTraitPlan = (
 
   plan[1] = { start: f1 };
   plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'TRAIT SHIFT! Fresh 2-trait mix!' };
-  plan[3] = { start: f3Start, shift: f3Shift, shiftAtPct: 0.55, banner: '3RD TRAIT UNLOCKED! Honest Sets hit ×2!' };
+  plan[3] = { start: f3Start, shift: f3Shift, shiftAtPct: 0.8, banner: '3RD TRAIT UNLOCKED! Honest Sets hit ×2!' };
   plan[4] = { start: f4 };
   plan[5] = { start: f5 };
-  plan[6] = { start: f6Start, shift: ALL_FOUR, shiftAtPct: 0.5, banner: 'ALL 4 TRAITS! Honest Sets hit ×8!' };
+  plan[6] = { start: f6Start, shift: ALL_FOUR, shiftAtPct: 0.85, banner: 'ALL 4 TRAITS! Honest Sets hit ×8!' };
   return plan;
 };
 
@@ -243,12 +243,12 @@ const oneMore = (traits: readonly AttributeName[]): AttributeName[] => {
  * Matches Master Plan v3 §2.3 so BlindSoup cannot coast on raw ×8 while focused builds & Nathan seed=66294 crush F6!
  */
 const BIG_BRAIN_FLOOR_HP_MULT: Readonly<Record<number, number>> = {
-  1: 2.75,
-  2: 2.95,
-  3: 3.45,
-  4: 3.65,
-  5: 3.15,
-  6: 2.05,
+  1: 2.0,
+  2: 2.2,
+  3: 2.5,
+  4: 2.5,
+  5: 2.4,
+  6: 1.0,
 };
 
 /** The foe on a floor, at this difficulty (respecting traps, clocks, health & optional trait plan). */

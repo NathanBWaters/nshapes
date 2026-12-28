@@ -427,7 +427,7 @@ export const advanceBigBrainChallenges = (
     });
   };
 
-  // 1. Ascending Ladder: 1 -> 2 -> 3+ differing traits => +40% damage all climb
+  // 1. Ascending Ladder: 1 -> 2 -> 3+ differing traits => +20% damage all climb
   if (owned.has('ascending-ladder') && !blockedFromAdvancing) {
     const step = getProg('ascending_ladder');
     const diff = traits.differingTraitCount;
@@ -439,7 +439,7 @@ export const advanceBigBrainChallenges = (
       const next = step + 1;
       if (next >= 3) {
         setProg('ascending_ladder', 0);
-        awardCompletion('ascending_ladder', { dmgPct: 40 });
+        awardCompletion('ascending_ladder', { dmgPct: 20 });
       } else {
         setProg('ascending_ladder', next);
       }
@@ -449,7 +449,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 2. Color Waltz: Orange -> Blue -> Purple (Rainbow is Safe Breather!) => +40% damage all climb
+  // 2. Color Waltz: Orange -> Blue -> Purple (Rainbow is Safe Breather!) => +20% damage all climb
   if (owned.has('color-waltz') && !blockedFromAdvancing) {
     const step = getProg('color_waltz');
     if (traits.isRainbow) {
@@ -463,7 +463,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('color_waltz', 0);
-          awardCompletion('color_waltz', { dmgPct: 40 });
+          awardCompletion('color_waltz', { dmgPct: 20 });
         } else {
           setProg('color_waltz', next);
         }
@@ -497,7 +497,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather!) => +30% dmg, +10% Crit
+  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather!) => +15% dmg, +5% Crit
   if (owned.has('shape-carousel') && !blockedFromAdvancing) {
     const step = getProg('shape_carousel');
     if (traits.isAllDiffShapes) {
@@ -511,7 +511,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('shape_carousel', 0);
-          awardCompletion('shape_carousel', { dmgPct: 30, critPct: 10 });
+          awardCompletion('shape_carousel', { dmgPct: 15, critPct: 5 });
         } else {
           setProg('shape_carousel', next);
         }
@@ -521,13 +521,13 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 5. Five-Star Genius (Hint-Earner #1): 5 All-Different Sets in a row => +1 Hint & +60% damage all climb
+  // 5. Five-Star Genius (Hint-Earner #1): 5 All-Different Sets in a row => +1 Hint & +30% damage all climb
   if (owned.has('five-star-genius') && !blockedFromAdvancing) {
     if (traits.isAllUnique) {
       const next = getProg('five_star_genius') + 1;
       if (next >= 5) {
         setProg('five_star_genius', 0);
-        awardCompletion('five_star_genius', { dmgPct: 60, hint: true });
+        awardCompletion('five_star_genius', { dmgPct: 30, hint: true });
       } else {
         setProg('five_star_genius', next);
       }
@@ -536,7 +536,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 6. Clean Floor (Hint-Earner #2): 0 mistakes & 0 Hints all floor => +1 Hint & +25% damage all climb
+  // 6. Clean Floor (Hint-Earner #2): 0 mistakes & 0 Hints all floor => +1 Hint & +15% damage all climb
   if (owned.has('clean-floor')) {
     const stillClean =
       nextFight.mistakes === 0 &&
@@ -544,13 +544,13 @@ export const advanceBigBrainChallenges = (
       !setInfo.hinted;
     if (setInfo.foeDefeated && stillClean) {
       setProg('clean_floor', 0);
-      awardCompletion('clean_floor', { dmgPct: 25, hint: true });
+      awardCompletion('clean_floor', { dmgPct: 15, hint: true });
     } else {
       setProg('clean_floor', stillClean ? 1 : 0);
     }
   }
 
-  // 7. Chameleon Crown (Hint-Earner #3): 6 Sets without repeating color pattern => +1 Hint & +40% damage all climb
+  // 7. Chameleon Crown (Hint-Earner #3): 6 Sets without repeating color pattern => +1 Hint & +20% damage all climb
   let nextChameleonPattern = prevChameleon;
   if (owned.has('chameleon-crown') && !blockedFromAdvancing) {
     const curPattern = traits.colorPattern;
@@ -562,7 +562,7 @@ export const advanceBigBrainChallenges = (
         const next = getProg('chameleon_crown') + 1;
         if (next >= 6) {
           setProg('chameleon_crown', 0);
-          awardCompletion('chameleon_crown', { dmgPct: 40, hint: true });
+          awardCompletion('chameleon_crown', { dmgPct: 20, hint: true });
         } else {
           setProg('chameleon_crown', next);
         }
@@ -1033,8 +1033,8 @@ export const resolveCrimsonDareOnMatch = (
         rt.defusedLethalDares.push(trap.dareId);
         trapsDefused.push(trap.dareId);
         if (trap.dareId === 'guillotine_crown') {
-          // Big Brain Twin-Snare: 2 sequential defuses grant boosted +70% (or ×2 when 2/2!)
-          const dmgPct = isBB ? 70 : 50;
+          // Big Brain Twin-Snare: 2 sequential defuses grant boosted +45% (Standard/Chal: +30%)
+          const dmgPct = isBB ? 45 : 30;
           nextRun.attrs.bonusMatchDmgPct += dmgPct;
           bonusDmgPctGranted += dmgPct;
         } else if (trap.dareId === 'clockwork_snare') {
@@ -1251,7 +1251,7 @@ export const completeCrimsonDaresOnFloorClear = (
 
   const active = new Set(nextRun.activeDares ?? []);
 
-  // Glass Vow restore + permanent +50% coin climb bonus
+  // Glass Vow restore + permanent +35% coin climb bonus
   if (rt.glassVowActiveThisFloor) {
     rt.glassVowActiveThisFloor = false;
     if (rt.glassVowSavedMaxHearts !== null) {
@@ -1261,14 +1261,14 @@ export const completeCrimsonDaresOnFloorClear = (
     }
     rt.glassVowSavedMaxHearts = null;
     rt.glassVowSavedHearts = null;
-    coinBonusPctActive = 50;
+    coinBonusPctActive = 35;
   }
 
-  // Tight-Box Vow completion -> +40% damage all climb
+  // Tight-Box Vow completion -> +25% damage all climb
   if (rt.tightBoxActiveThisFloor) {
     rt.tightBoxActiveThisFloor = false;
-    nextRun.attrs.bonusMatchDmgPct += 40;
-    bonusDmgPctGranted += 40;
+    nextRun.attrs.bonusMatchDmgPct += 25;
+    bonusDmgPctGranted += 25;
   }
 
   // Turn-1 KO Refund (20¢) for Lethal Traps that never had a chance to arm!

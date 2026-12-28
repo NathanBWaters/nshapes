@@ -26,80 +26,83 @@ export const HERO = {
   defaultMaxWeapons: 6,
   defaultStarterCoins: 25,
 
-  // 1. Cairn Turtle (Pinned Middle Spot 4, +15 start / +15 grow, 0.5x without)
+  // 1. Cairn Turtle (Pinned Middle Spot 4, +20 start / +15 grow, 0.75x without)
   turtleSlot: HERO_CAIRN_SLOT,
-  turtleStart: 15,
+  turtleStart: 20,
   turtleGrow: 15,
-  turtleOther: 0.5,
+  turtleOther: 0.75,
 
-  // 2. Emperor Penguin (Color anchor, Rainbow free Laser +1 per 5 Rainbows, 0.5x non-Rainbow)
-  penguinOther: 0.5,
-  penguinRainbowsPerLaser: 5,
+  // 2. Emperor Penguin (Color anchor, Rainbow free Laser +1 per 10 Rainbows, 0.65x non-Rainbow)
+  penguinOther: 0.65,
+  penguinRainbowsPerLaser: 10,
 
-  // 3. Axolotl (+15% Echo start, Echo heals 1 heart & +3% Echo all climb, 0.70x manual)
-  axolotlEcho: 15,
-  axolotlEchoGrow: 3,
+  // 3. Axolotl (+20% Echo start, Echo heals 1 heart & +1% Echo all climb, 0.85x manual)
+  axolotlEcho: 20,
+  axolotlEchoGrow: 1,
   axolotlHeal: 1,
-  axolotlOwn: 0.7,
+  axolotlOwn: 0.85,
 
-  // 4. Monkey (Left <-> Right wing mirror at 0.70x + full mirror volley; middle column never mirrors)
-  monkeyMirrorMult: 0.7,
+  // 4. Monkey (Left <-> Right wing mirror at 1.0x + full mirror volley; middle column never mirrors)
+  monkeyMirrorMult: 1.0,
   monkeySet: 1.0,
 
-  // 5. Panda (3 Weapon slots, ALL damage x2)
+  // 5. Panda (3 Weapon slots, ALL damage x1.75)
   pandaMaxWeapons: 3,
-  pandaAllDmgMult: 2,
+  pandaAllDmgMult: 1.75,
 
   // 6. Crafty Platypus (Base match = 0, Weapons/Lasers/Blasts/Fire/Bounces x3)
   platypusBaseMult: 0,
   platypusGearMult: 3,
 
-  // 7. March Hare (Sets 1 & 2 half damage; Every 3rd Set Crits & fires chain 3x)
+  // 7. March Hare (Sets 1 & 2 0.90x damage; Every 3rd Set Crits & fires chain 3x)
   hareBeat: 3,
   hareOnBeat: 1,
   hareSalvoReplays: 3,
-  hareOffBeat: 0.5,
+  hareOffBeat: 0.9,
 
-  // 8. Sleepy Sloth (Half-speed clock, wait 4s for x2 damage, <4s half damage, +4s stall buffer)
+  // 8. Sleepy Sloth (0.85x clock speed, wait 4s for x1.40 damage, <4s half damage, +4s stall buffer)
   slothWaitMs: 4000,
-  slothClockSpeedMult: 0.5,
-  slothWaited: 2,
+  slothClockSpeedMult: 0.85,
+  slothWaited: 1.4,
   slothRushed: 0.5,
   slothStallBufferMs: 4000,
 
-  // 9. Plump Pig (+25% Shop interest, +1% damage per 2 coins held, +25% Shop prices)
-  pigInterestPct: 25,
-  pigCoinsPerPct: 2,
-  pigShopPriceMult: 1.25,
+  // 9. Plump Pig (+15% Shop interest, +1% damage per 3 coins held, +5% Shop prices, 85 starter coins)
+  pigInterestPct: 15,
+  pigCoinsPerPct: 3,
+  pigShopPriceMult: 1.05,
+  pigStarterCoins: 85,
 
-  // 10. Bandit Raccoon (9 Weapon slots, 2 free Shop Rolls, all Sets 0.9x, 30 starter coins)
+  // 10. Bandit Raccoon (9 Weapon slots, 2 free Shop Rolls, all Sets 0.95x, 55 starter coins)
   raccoonMaxWeapons: 9,
   raccoonRolls: 2,
-  raccoonSet: 0.9,
-  raccoonStarterCoins: 30,
+  raccoonSet: 0.95,
+  raccoonStarterCoins: 55,
 
-  // 11. Orange Tabby (9 Max Hearts, Blood Shop 1 Max Heart/item min 1, 0.5x fight coins)
-  tabbyMaxHearts: 9,
-  tabbyMinMaxHearts: 1,
+  // 11. Orange Tabby (10 Max Hearts, Blood Shop 1 Max Heart/item min 5, 0.50x fight coins)
+  tabbyMaxHearts: 10,
+  tabbyMinMaxHearts: 5,
   tabbyCoinMult: 0.5,
 
-  // 12. Sly Fox (Clocks 25% shorter; Sets <5s [<7s on 4T] fire all Weapons 2x & +2s)
+  // 12. Sly Fox (Clocks 35% shorter; Sets <5s [<7s on 4T] fire all Weapons 2x & +1s; 0.85x per hit)
   foxFastMs: HERO_FAST_MS,
   foxFast4tMs: HERO_FAST_4T_MS,
-  foxClockStartMult: 0.75,
-  foxSeconds: 2,
+  foxClockStartMult: 0.65,
+  foxSeconds: 1,
   foxWeaponRepeats: 2,
+  foxSet: 0.85,
 
-  // 13. Corgi (Fetch Golden Ball -> permanent Holo & Gold; without Ball 0.7x)
-  corgiPlain: 0.7,
-  corgiAlreadyUpgradedPower: 10,
+  // 13. Corgi (Fetch Golden Ball -> +16 burst + permanent Holo & Gold; without Ball 0.90x)
+  corgiPlain: 0.9,
+  corgiFetchBurst: 16,
+  corgiAlreadyUpgradedPower: 25,
 
-  // 14. Ember Tiger (Color anchor, All-Orange free Fire & Oil Slick Orange refills, non-Orange 0.5x)
-  tigerOther: 0.5,
+  // 14. Ember Tiger (Color anchor, All-Orange free Fire & Oil Slick Orange refills, non-Orange 0.45x)
+  tigerOther: 0.45,
 
-  // 15. Chill Capybara (Shape anchor, All-Bolt zaps Bolts & converts 2 deck cards, non-Bolt 0.5x)
-  capybaraOther: 0.5,
-  capybaraDeckConverts: 2,
+  // 15. Chill Capybara (Shape anchor, All-Bolt zaps Bolts & converts 1 deck card, non-Bolt 0.75x)
+  capybaraOther: 0.75,
+  capybaraDeckConverts: 1,
 } as const;
 
 /** Monkey's Left <-> Right wing mirror slot lookup (Col 0 <-> Col 2; Col 1 is the calm seam). */
@@ -180,8 +183,8 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
     case 'Orange Tabby':
       return { mult: 1 };
     case 'Sly Fox':
-      // Fox fires all Weapons 2x and adds +2s under 5s (7s on 4T); clocks start 25% shorter.
-      return { mult: 1 };
+      // Fox fires all Weapons 2x and adds +1s under 5s (7s on 4T); clocks start 35% shorter, 0.85x on manual hits.
+      return set.isEcho ? { mult: 1 } : times(HERO.foxSet, 'Quick paws');
     case 'Corgi':
       return set.isEcho || set.goldenBall || set.bonusCard ? { mult: 1 } : times(HERO.corgiPlain, 'No Golden Ball');
     case 'Ember Tiger':
@@ -242,7 +245,7 @@ export const heroTell = (
       kind: 'ring',
       share,
       good: share >= 1,
-      says: share >= 1 ? 'Rested: double damage' : 'Wait 4 seconds',
+      says: share >= 1 ? 'Rested: +40% damage' : 'Wait 4 seconds',
     };
   }
   if (hero === 'March Hare') {

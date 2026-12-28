@@ -2,7 +2,7 @@
  * Summit Peak 5-Pillar Balance Analyzer CLI (`scripts/balance-summit-peak.ts` — Master Plan v3 §9).
  *
  * Usage:
- *   npx tsx scripts/balance-summit-peak.ts [--mode quick|standard|deep] [--write] [--check] [--calibrate]
+ *   npx tsx scripts/balance-summit-peak.ts [--mode quick|standard|deep|marathon] [--write] [--check] [--calibrate]
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -17,7 +17,7 @@ const args = process.argv.slice(2);
 const modeIdx = args.indexOf('--mode');
 const rawMode = modeIdx >= 0 ? args[modeIdx + 1] : 'standard';
 const mode: BalanceMode =
-  rawMode === 'quick' || rawMode === 'deep' ? rawMode : 'standard';
+  rawMode === 'quick' || rawMode === 'deep' || rawMode === 'marathon' ? rawMode : 'standard';
 const shouldWrite = args.includes('--write');
 const shouldCheck = args.includes('--check');
 const shouldCalibrate = args.includes('--calibrate');
@@ -68,9 +68,30 @@ console.log(
     `Bottom=${report.fighters[report.fighters.length - 1]?.fighter} (${report.fighters[report.fighters.length - 1]?.powerMult.toFixed(2)}×, ${Math.round((report.fighters[report.fighters.length - 1]?.clearRate ?? 0) * 100)}%)`
 );
 
-// Nathan seed=66294 probe
+// Nathan seed=66294 & seed=99740 probes + Experience Pacing summary
+const stdCurve = report.floorCurve.filter(fl => fl.difficulty === 'standard');
+console.log(
+  `  [Pacing Std]     ` +
+    stdCurve.map(fl => `F${fl.floor}:${fl.avgWinClockLeftPct}%clk/${fl.avgMatches.toFixed(1)}s(${Math.round(fl.blowoutRate * 100)}%bo)`).join(' | ')
+);
+console.log(
+  `  [Archetypes Std] ` +
+    report.playerArchetypes
+      .filter(a => a.difficulty === 'standard')
+      .map(a => `${a.profileId}:${Math.round(a.clearRate * 100)}%(${a.avgWinClockLeftPct}%clk/${a.avgF6Sets}F6)`)
+      .join(' | ')
+);
 console.log(
   `  [Nathan 66294]   ${report.nathanProbe.verdict} · Cleared=${report.nathanProbe.clearedMainClimb ? 'F6 KO!' : `F${report.nathanProbe.floorsCleared}`} · Dur=${report.nathanProbe.totalDurationSec}s (${(report.nathanProbe.totalDurationSec / 60).toFixed(1)}m) · Sets=${report.nathanProbe.totalMatches} · PeakChain=${report.nathanProbe.biggestChainDamage}`
+);
+const axoF6 = report.nathanAxolotlProbe.floors.find(fl => fl.floor === 6);
+console.log(
+  `  [Nathan 99740]   ${report.nathanAxolotlProbe.verdict} · Cleared=${report.nathanAxolotlProbe.clearedMainClimb ? 'F6 KO' : `F${report.nathanAxolotlProbe.floorsCleared}`} · F6=${axoF6?.matches ?? 0} Sets (${axoF6?.clockLeftPct ?? 0}% clk) · PeakChain=${report.nathanAxolotlProbe.biggestChainDamage}`
+);
+const badEp = report.synergyEpistasis.filter(e => e.status === 'RUNAWAY_PAIR');
+console.log(
+  `  [Epistasis]      ${report.synergyEpistasis.length - badEp.length}/${report.synergyEpistasis.length} OK` +
+    (badEp.length > 0 ? ` · Flagged: ${badEp.slice(0, 4).map(e => `${e.relicA}+${e.relicB}(${e.epistasis}×,F6=${e.avgBossSets}s)`).join(', ')}` : '')
 );
 
 // Pillar 4 — Weapons, Evos, Unions, Relics & Red-Team

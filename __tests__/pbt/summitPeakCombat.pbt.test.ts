@@ -241,16 +241,16 @@ describe('Summit Peak Combat PBT', () => {
           expect(zeroRes.fight.critsThisFight).toBe(0);
           expect(zeroRes.fight.superCritsThisFight).toBe(0);
 
-          // 100%+ Crit build: sniper-lens (25%) + executioners-crown (40%, 2.5×) + sharp-whetstone (25%) + glass-lance (25%) + extraCritPct
+          // 100%+ Crit build: sniper-lens (30%) + executioners-crown (20%, 2.25×) + sharp-whetstone (25%) + glass-lance (15%) + heart-siphon (15%) + extraCritPct
           const critRun: LabRunState = {
             ...startedZero.run,
             weapons: ['sniper-lens'],
-            relics: ['executioners-crown', 'sharp-whetstone', 'glass-lance'],
+            relics: ['executioners-crown', 'sharp-whetstone', 'glass-lance', 'heart-siphon'],
             attrs: { ...startedZero.run.attrs, bonusCritPct: extraCritPct },
           };
           const critStats = computeLabLiveStats(critRun, highHpFight);
           expect(critStats.critPct).toBeGreaterThanOrEqual(100);
-          expect(critStats.critMult).toBeGreaterThanOrEqual(2.5);
+          expect(critStats.critMult).toBeGreaterThanOrEqual(2.25);
 
           const critRes = resolveLabMatch(deepFreeze(critRun), highHpFight, picked);
           expect(critRes.valid).toBe(true);
@@ -258,11 +258,11 @@ describe('Summit Peak Combat PBT', () => {
           expect(critRes.fight.critsThisFight).toBeGreaterThanOrEqual(1);
           expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(zeroRes.steps[0].damageDelta * 2);
 
-          // At >= 200% total Crit, Super Crit (3.5× with Executioner's Crown) is 100% guaranteed!
+          // At >= 200% total Crit, Super Crit (3.25× with Executioner's Crown) is 100% guaranteed!
           if (critStats.critPct >= 200) {
             expect(critRes.steps[0].isSuperCrit).toBe(true);
             expect(critRes.fight.superCritsThisFight).toBeGreaterThanOrEqual(1);
-            expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(Math.round(zeroRes.steps[0].damageDelta * 3.4));
+            expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(Math.round(zeroRes.steps[0].damageDelta * 3.15));
           }
 
           assertSummitPeakInvariants(critRes.run, critRes.fight, critRun, highHpFight, 'crit-algebra');

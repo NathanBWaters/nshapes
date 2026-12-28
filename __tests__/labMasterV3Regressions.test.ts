@@ -210,10 +210,10 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     expect(laser4).toBe(laser2 * 8);
     expect(cannon4).toBe(cannon2 * 8);
 
-    // Panda ×2 scales laser procs ×2 as well as base match!
+    // Panda ×1.75 scales laser procs ×1.75 as well as base match!
     const p2 = make(['shape', 'color'], 'Panda');
     const rp = resolveLabMatch(p2.run, p2.fight, p2.fight.board.slice(0, 3));
-    expect(rp.steps.find(s => s.kind === 'laser')!.damageDelta).toBe(laser2 * 2);
+    expect(rp.steps.find(s => s.kind === 'laser')!.damageDelta).toBe(Math.round(laser2 * HERO.pandaAllDmgMult));
   });
 
   it('B5: Cairn Turtle pins Middle Spot to slot 4 across 6..18 boards (Field Stone & Trash Compactor never teleport it) and Living Mountain counts 3× cleanly', () => {
@@ -656,7 +656,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
   it('Orange Tabby 9-Lives Blood Shop: buys for -1 Max Heart, clamps hearts, blocks at 1 Max Heart, and blocks ALL Max-Heart relics (anti-infinite guard!)', () => {
     const tabby = createLabRunForFighter('Orange Tabby', 91);
     expect(tabby.maxHearts).toBe(HERO.tabbyMaxHearts);
-    expect(tabby.hearts).toBe(9);
+    expect(tabby.hearts).toBe(HERO.tabbyMaxHearts);
     expect(tabby.bloodShopHearts).toBe(true);
 
     // Fight coins halved (0.5×)
@@ -679,14 +679,14 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     // Can trade 1 Max Heart for eligible item even at 0 coins!
     const bought = buyLabShopOffer(bloodShop, 0, { payWithHeart: true });
     expect(bought.relics).toContain('copper-coil');
-    expect(bought.maxHearts).toBe(8);
-    expect(bought.hearts).toBe(8);
+    expect(bought.maxHearts).toBe(HERO.tabbyMaxHearts - 1);
+    expect(bought.hearts).toBe(HERO.tabbyMaxHearts - 1);
     expect(bought.coins).toBe(0);
 
     // Anti-infinite guard: STRICTLY rejects Max-Heart-granting relics via Blood Shop!
     for (const idx of [1, 2, 3]) {
       const blocked = buyLabShopOffer(bought, idx, { payWithHeart: true });
-      expect(blocked.maxHearts).toBe(8);
+      expect(blocked.maxHearts).toBe(HERO.tabbyMaxHearts - 1);
       expect(blocked.shop!.offers[idx].sold).toBe(false);
     }
 
@@ -733,10 +733,10 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(fused.weaponSlots!.some(s => s.unionPartnerId === 'blast-powder' && s.unionName === 'Siege Mortar')).toBe(true);
     expect(fused.shop!.offers[0].sold).toBe(true);
 
-    // Bandit Raccoon: 9 weapon slots, 30 starter coins, 2 free rolls every visit!
+    // Bandit Raccoon: 9 weapon slots, 55 starter coins, 2 free rolls every visit!
     const raccoon = createLabRunForFighter('Bandit Raccoon', 102);
     expect(raccoon.maxWeapons).toBe(9);
-    expect(raccoon.coins).toBe(30);
+    expect(raccoon.coins).toBe(HERO.raccoonStarterCoins);
     const rShop = generateLabShop({ ...raccoon, floor: 2 }, 0).run;
     expect(rShop.shop!.freeRerollsLeft).toBe(2);
     expect(rShop.shop!.rerollCost).toBe(0);
@@ -751,23 +751,23 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(rPlat.steps.find(s => s.sourceRef === 'board')!.damageDelta).toBe(0);
     expect(rPlat.steps.find(s => s.kind === 'laser')!.damageDelta).toBe(rNeut.steps.find(s => s.kind === 'laser')!.damageDelta * 3);
 
-    // 2. Sleepy Sloth: floor clock drains at half speed (0.5×)!
+    // 2. Sleepy Sloth: floor clock drains 15% slower (0.85×)!
     const slothStart = startLabFloor(createLabRunForFighter('Sleepy Sloth', 50));
     const ticked = tickLabFightEnemy(slothStart.fight, slothStart.run, 4000);
-    expect(slothStart.fight.timeLeftMs - ticked.fight.timeLeftMs).toBe(2000);
+    expect(slothStart.fight.timeLeftMs - ticked.fight.timeLeftMs).toBe(Math.round(4000 * HERO.slothClockSpeedMult));
 
-    // 3. Plump Pig: +25% Shop interest & +25% Shop prices!
+    // 3. Plump Pig: +15% Shop interest & +5% Shop prices!
     const pigStart = startLabFloor({ ...createLabRunForFighter('Plump Pig', 51), coins: 100 });
     const pigShop = advanceAfterLabFloorWin(pigStart.run, { ...pigStart.fight, foeHp: 0, status: 'won' });
     const rawReward = pigStart.fight.enemy.coinReward;
-    const expectedAfterInterest = 100 + rawReward + Math.floor((100 + rawReward) * 0.25);
+    const expectedAfterInterest = 100 + rawReward + Math.floor((100 + rawReward) * (HERO.pigInterestPct / 100));
     expect(pigShop.coins).toBe(expectedAfterInterest);
     expect(pigShop.lastVictory?.coinsAfterReward).toBe(pigShop.coins);
 
-    // 4. Sly Fox: floor clock starts 25% shorter (0.75×) & fast window relaxes to 7s on 4T!
+    // 4. Sly Fox: floor clock starts 35% shorter (0.65×) & fast window relaxes to 7s on 4T!
     const foxStart = startLabFloor(createLabRunForFighter('Sly Fox', 52));
     const normalStart = startLabFloor(createLabRunForFighter('Orange Tabby', 52));
-    expect(foxStart.fight.timerTotalMs).toBe(Math.round(normalStart.fight.enemy.timerSec * 0.75) * 1000);
+    expect(foxStart.fight.timerTotalMs).toBe(Math.round(normalStart.fight.enemy.timerSec * HERO.foxClockStartMult) * 1000);
     const fox4t = setupClean(
       'Sly Fox',
       { weapons: ['snowball'] },
@@ -791,12 +791,12 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(hareBeat3.steps[0].isCrit).toBe(true);
     expect(hareBeat3.steps.filter(s => s.sourceRef === 'board')).toHaveLength(3);
 
-    // 7. Emperor Penguin: every 5 Rainbows adds +1 permanent free Laser all climb!
-    const peng = setupClean('Emperor Penguin', { penguinRainbows: 4, penguinLaserBonus: 0 });
-    const peng5th = resolveLabMatch(peng.run, peng.fight, peng.fight.board.slice(0, 3));
-    expect(peng5th.run.penguinRainbows).toBe(5);
-    expect(peng5th.run.penguinLaserBonus).toBe(1);
-    expect(peng5th.fight.lasersThisFight).toBeGreaterThanOrEqual(2);
+    // 7. Emperor Penguin: every 10 Rainbows adds +1 permanent free Laser all climb!
+    const peng = setupClean('Emperor Penguin', { penguinRainbows: HERO.penguinRainbowsPerLaser - 1, penguinLaserBonus: 0 });
+    const pengNth = resolveLabMatch(peng.run, peng.fight, peng.fight.board.slice(0, 3));
+    expect(pengNth.run.penguinRainbows).toBe(HERO.penguinRainbowsPerLaser);
+    expect(pengNth.run.penguinLaserBonus).toBe(1);
+    expect(pengNth.fight.lasersThisFight).toBeGreaterThanOrEqual(2);
 
     // 8. Ember Tiger: All-Orange Set fires free Fire & burned cards refill Orange with Oil Slick!
     const tiger = setupClean('Ember Tiger');
@@ -995,21 +995,21 @@ describe('Master Plan v3 — Review Round 2 Engine & Guard Regressions', () => {
     expect(accepted.ok).toBe(true);
     expect(accepted.run.maxHearts).toBe(2);
 
-    // On the Vow floor (Floor 2), Shields are suppressed to 0 while +50% coins is active
+    // On the Vow floor (Floor 2), Shields are suppressed to 0 while +35% coins is active
     const f2 = startLabFloor(accepted.run);
     expect(f2.fight.shields).toBe(0);
-    expect(computeLabLiveStats(f2.run, f2.fight).coinMult).toBe(1.5);
+    expect(computeLabLiveStats(f2.run, f2.fight).coinMult).toBe(1.35);
 
-    // Clearing Floor 2 restores Max Hearts, keeps glass_vow +50% coins, and clears glassVowActiveThisFloor
+    // Clearing Floor 2 restores Max Hearts, keeps glass_vow +35% coins, and clears glassVowActiveThisFloor
     const afterF2 = advanceAfterLabFloorWin(f2.run, { ...f2.fight, foeHp: 0, status: 'won' });
     expect(afterF2.maxHearts).toBe(8);
     expect(afterF2.activeDares).toContain('glass_vow');
-    expect(computeLabLiveStats(afterF2, null).coinMult).toBe(1.5);
+    expect(computeLabLiveStats(afterF2, null).coinMult).toBe(1.35);
 
-    // Floor 3 MUST restore full starting Shields (2 Aegis + 1 Tardigrade = 3) while keeping +50% coins!
+    // Floor 3 MUST restore full starting Shields (2 Aegis + 1 Tardigrade = 3) while keeping +35% coins!
     const f3 = startLabFloor(afterF2);
     expect(f3.fight.shields).toBe(3);
-    expect(computeLabLiveStats(f3.run, f3.fight).coinMult).toBe(1.5);
+    expect(computeLabLiveStats(f3.run, f3.fight).coinMult).toBe(1.35);
   });
 
   it('Orange Tabby Blood Shop strictly rejects `{ payWithHeart: true }` on 0¢ `offer.gift` freebies in buy and Buy & Fuse', () => {
@@ -1028,20 +1028,20 @@ describe('Master Plan v3 — Review Round 2 Engine & Guard Regressions', () => {
 
     // Paying a Max Heart for a 0¢ gift relic is rejected!
     const blockedBuy = buyLabShopOffer(giftShop, 0, { payWithHeart: true });
-    expect(blockedBuy.maxHearts).toBe(9);
+    expect(blockedBuy.maxHearts).toBe(HERO.tabbyMaxHearts);
     expect(blockedBuy.shop!.offers[0].sold).toBe(false);
     expect(blockedBuy.attrs.bonusMatchDmgPct).toBe(0);
 
     // Claiming the 0¢ gift normally still succeeds at 0¢ with 0 heart loss
     const freeClaim = buyLabShopOffer(giftShop, 0);
-    expect(freeClaim.maxHearts).toBe(9);
+    expect(freeClaim.maxHearts).toBe(HERO.tabbyMaxHearts);
     expect(freeClaim.coins).toBe(60);
     expect(freeClaim.relics).toContain('copper-coil');
 
     // Paying a Max Heart for a 0¢ gift weapon in Buy & Fuse is also rejected!
     const partnerUid = giftShop.weaponSlots!.find(s => s.id === 'link-stone')!.uid;
     const blockedFuse = buyAndFuseLabShopOffer(giftShop, 1, partnerUid, { payWithHeart: true });
-    expect(blockedFuse.maxHearts).toBe(9);
+    expect(blockedFuse.maxHearts).toBe(HERO.tabbyMaxHearts);
     expect(blockedFuse.shop!.offers[1].sold).toBe(false);
     expect(blockedFuse.attrs.bonusMatchDmgPct).toBe(0);
   });

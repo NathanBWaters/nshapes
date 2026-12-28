@@ -251,8 +251,8 @@ describe('Summit Peak Co-Op — Client, Hook & Full Edge-Case Suite', () => {
 
       expect(screen.getByTestId('lab-fight-screen')).toBeTruthy();
       expect(guestClient.startFight).toHaveBeenCalledTimes(0);
-      // Orange Tabby starts with 9 Max Hearts (9-Lives Blood Shop) in Master Plan v3!
-      expect(guestClient.updateHearts).toHaveBeenCalledWith(9, expect.objectContaining({ maxHearts: 9 }));
+      // Orange Tabby starts with 10 Max Hearts (Blood Shop)
+      expect(guestClient.updateHearts).toHaveBeenCalledWith(10, expect.objectContaining({ maxHearts: 10 }));
 
       // Server ends Floor 1 in victory -> nextPhase 'shop' (floor 2)
       const wonFight = { ...f1Fight, bossHp: 0, outcome: 'victory' as const };

@@ -43,13 +43,21 @@ describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () =
     expect(worth('Monkey')).toBe(HERO.monkeySet);
     expect(worth('Panda')).toBe(HERO.pandaAllDmgMult);
     expect(worth('Crafty Platypus')).toBe(1);
-    expect([1, 2, 3, 4, 5, 6].map(nth => worth('March Hare', { nth }))).toEqual([0.5, 0.5, 1, 0.5, 0.5, 1]);
+    expect([1, 2, 3, 4, 5, 6].map(nth => worth('March Hare', { nth }))).toEqual([
+      HERO.hareOffBeat,
+      HERO.hareOffBeat,
+      1,
+      HERO.hareOffBeat,
+      HERO.hareOffBeat,
+      1,
+    ]);
     expect([worth('Sleepy Sloth', { waitedMs: 4000 }), worth('Sleepy Sloth')]).toEqual([HERO.slothWaited, HERO.slothRushed]);
     expect(worth('Bandit Raccoon')).toBe(HERO.raccoonSet);
+    expect(worth('Sly Fox')).toBe(HERO.foxSet);
     expect([worth('Corgi', { goldenBall: true }), worth('Corgi', { bonusCard: true }), worth('Corgi')]).toEqual([1, 1, HERO.corgiPlain]);
     expect([worth('Ember Tiger', { orange: true }), worth('Ember Tiger')]).toEqual([1, HERO.tigerOther]);
     expect([worth('Chill Capybara', { bolts: true }), worth('Chill Capybara')]).toEqual([1, HERO.capybaraOther]);
-    for (const hero of ['Orange Tabby', 'Plump Pig', 'Sly Fox'] as const) expect(worth(hero)).toBe(1);
+    for (const hero of ['Orange Tabby', 'Plump Pig'] as const) expect(worth(hero)).toBe(1);
   });
 
   it('never blames a player for the timing or beat of an Echo', () => {
@@ -61,10 +69,11 @@ describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () =
   });
 
   it('reaches the damage of a real Set across Sloth, Panda, Platypus, Hare, Pig, and Fox', () => {
-    // Sleepy Sloth: waited 4s+ (×2) is 4× rushed (<4s, ×0.5)
-    expect(core(play('Sleepy Sloth', [0, 1, 2], { lastMatchAtMs: 10_000 }))).toBe(4 * core(play('Sleepy Sloth', [0, 1, 2])));
-    // Panda: all damage DOUBLED (×2) with 3 weapon slots
-    expect(core(play('Panda', [0, 1, 2]))).toBe(24);
+    // Sleepy Sloth: waited 4s+ (×1.4) vs rushed (<4s, ×0.5)
+    expect(core(play('Sleepy Sloth', [0, 1, 2], { lastMatchAtMs: 10_000 }))).toBe(Math.round(12 * HERO.slothWaited));
+    expect(core(play('Sleepy Sloth', [0, 1, 2]))).toBe(Math.round(12 * HERO.slothRushed));
+    // Panda: all damage ×1.75 with 3 weapon slots
+    expect(core(play('Panda', [0, 1, 2]))).toBe(Math.round(12 * HERO.pandaAllDmgMult));
     expect(createLabRunForFighter('Panda', 11).maxWeapons).toBe(HERO.pandaMaxWeapons);
     // Crafty Platypus: bare match = 0, Weapons/Procs = ×3!
     const platBase = play('Crafty Platypus', [0, 1, 2], {}, undefined, ['snowball']);
@@ -73,9 +82,9 @@ describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () =
     // March Hare: 3rd Set is a sure Crit & fires chain 3×!
     const hareSalvo = play('March Hare', [0, 1, 2], { matches: 2 });
     const hareOff = play('March Hare', [0, 1, 2], { matches: 0 });
-    expect(hareSalvo.totalDamage).toBeGreaterThan(hareOff.totalDamage * 6);
-    // Plump Pig: +1% whole-chain damage per 2 coins held (+50% at 100 coins -> 12 * 1.5 = 18)
-    expect(core(play('Plump Pig', [0, 1, 2], {}, 100))).toBe(18);
+    expect(hareSalvo.totalDamage).toBeGreaterThan(hareOff.totalDamage * 4);
+    // Plump Pig: +1% whole-chain damage per 3 coins held (+33% at 100 coins -> 12 * 1.33 = 16)
+    expect(core(play('Plump Pig', [0, 1, 2], {}, 100))).toBe(Math.round(12 * (1 + Math.floor(100 / HERO.pigCoinsPerPct) * 0.01)));
     expect(core(play('Plump Pig', [0, 1, 2], {}, 0))).toBe(12);
     // Sly Fox: fast Set (<5s) fires equipped Weapons 2× and adds +2s!
     const foxFast = play('Sly Fox', [0, 1, 2], { timeLeftMs: 40_000, timerTotalMs: 90_000 }, undefined, ['snowball']);
@@ -137,9 +146,9 @@ describe('the Shop leans towards the hero', () => {
   });
 });
 
-it('every floor scales health monotonically with snappy −30% v3 clocks (85–120s, 585s climb), also past the summit', () => {
+it('every floor scales health monotonically with snappy rebalanced clocks (47–86s, 365s climb), also past the summit', () => {
   const floors = Array.from({ length: LAB_ENEMIES.length + 6 }, (_, i) => enemyForLabFloor(i + 1));
   for (let i = 1; i < floors.length; i++) expect(floors[i].hp).toBeGreaterThan(floors[i - 1].hp * 1.4);
-  expect(LAB_ENEMIES.reduce((s, e) => s + e.timerSec, 0)).toBe(585);
-  expect(Math.min(...floors.map(f => f.timerSec))).toBeGreaterThanOrEqual(85);
+  expect(LAB_ENEMIES.reduce((s, e) => s + e.timerSec, 0)).toBe(365);
+  expect(Math.min(...floors.map(f => f.timerSec))).toBeGreaterThanOrEqual(45);
 });

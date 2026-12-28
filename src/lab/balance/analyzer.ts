@@ -26,16 +26,48 @@ import type { LabAttrId, LabDifficultyId } from '../types';
 import {
   evaluateCalibrationDrift,
   type CalibrationDriftReport,
+  type LabCalibrationProfileId,
 } from './botCalibrator';
 import {
   ALL_SIM_PERSONAS,
+  simulateNathanAxolotl99740Probe,
   simulateNathanSeed66294Probe,
   simulateSummitPeakRun,
   type SimBotPersona,
   type SimRunResult,
 } from './simBot';
 
-export type BalanceMode = 'quick' | 'standard' | 'deep';
+export type BalanceMode = 'quick' | 'standard' | 'deep' | 'marathon';
+
+/**
+ * Authoritative Experience Pacing Targets (restored from Adventure `COHORT_TARGETS` & `RED_TEAM_GUARDRAILS`):
+ * Baseline focused human players should finish Standard F3–F6 with ~20% (15–38%) clock remaining —
+ * genuine tension and excitement, ZERO 2-Set 90%-clock blowouts!
+ */
+export const SUMMIT_EXPERIENCE_TARGETS = {
+  /** Target remaining clock % band [min, max] on Standard wins by floor (1..6). */
+  clockLeftBandByFloor: {
+    1: [20, 52],
+    2: [18, 48],
+    3: [15, 42],
+    4: [15, 42],
+    5: [12, 40],
+    6: [12, 40],
+  } as Readonly<Record<number, readonly [number, number]>>,
+  /** Minimum average Sets on winning Standard floors (prevents 2–3 Set deletions!). */
+  minAvgWinSetsByFloor: { 1: 4.5, 2: 5.5, 3: 6.0, 4: 6.0, 5: 6.5, 6: 6.5 } as Readonly<Record<number, number>>,
+  /** Blowout threshold: winning F3–F6 in <= 3 Sets OR > 65% clock remaining. */
+  blowoutMaxSets: 3,
+  blowoutClockLeftShare: 0.65,
+  /** Nail-biter threshold: winning with <= 30% clock left OR <= 2 Hearts left. */
+  nailBiterClockLeftShare: 0.3,
+  nailBiterHeartsLeft: 2,
+  /** Red-Team Boss minimum average Sets (restored from Adventure `RED_TEAM_GUARDRAILS`). */
+  redTeamMinBossAvgSets: 4.0,
+  redTeamMaxBossClockLeftPct: 65,
+  /** Max allowed blowout rate on Standard F3–F6 for baseline focused builds. */
+  maxBaselineBlowoutRate: 0.15,
+} as const;
 
 export interface FighterBalanceRow {
   fighter: CharacterName;
@@ -60,7 +92,11 @@ export interface PersonaDifficultyRow {
   clearRate: number;
   avgFloorsCleared: number;
   avgF6DmgPerSet: number;
+  avgF6Sets: number;
   avgFightDurationSec: number;
+  avgWinClockLeftPct: number;
+  blowoutRate: number;
+  nailBiterRate: number;
   avgUnspentCoinPct: number;
   avgHintsUsed: number;
   avgMistakes: number;
@@ -69,6 +105,32 @@ export interface PersonaDifficultyRow {
   targetMinClear: number;
   targetMaxClear: number;
   withinTarget: boolean;
+}
+
+export interface PlayerArchetypeRow {
+  profileId: LabCalibrationProfileId;
+  label: string;
+  difficulty: LabDifficultyId;
+  runs: number;
+  clearRate: number;
+  avgFloorsCleared: number;
+  avgWinClockLeftPct: number;
+  avgF6Sets: number;
+  avgFightDurationSec: number;
+  blowoutRate: number;
+  nailBiterRate: number;
+}
+
+export interface SynergyPairEpistasisRow {
+  relicA: string;
+  relicB: string;
+  fighter: CharacterName;
+  liftA: number;
+  liftB: number;
+  pairLift: number;
+  epistasis: number;
+  avgBossSets: number;
+  status: 'OK' | 'RUNAWAY_PAIR';
 }
 
 export interface MultiPathParitySummary {
@@ -167,9 +229,14 @@ export interface FloorCurveRow {
   attempts: number;
   clearRate: number;
   avgMatches: number;
+  minWinSets: number;
   avgDurationSec: number;
   avgDmgPerSet: number;
   avgTimeLeftPct: number;
+  avgWinClockLeftPct: number;
+  blowoutRate: number;
+  nailBiterRate: number;
+  clockInTargetBand: boolean;
   avgBiggestChain: number;
 }
 
@@ -179,6 +246,8 @@ export interface RedTeamComboRow {
   fighter: CharacterName;
   clearRate: number;
   avgBossMatches: number;
+  avgBossClockLeftPct: number;
+  blowoutRate: number;
   maxChainDamage: number;
   avgFloor8Reached: number;
   violation: string | null;
@@ -190,6 +259,7 @@ export interface RunawayBeltFinding {
   weaponId: string;
   relicIds: string[];
   bossMatches: number;
+  bossClockLeftPct: number;
   maxChainDamage: number;
   floorsCleared: number;
   reason: string;
@@ -211,6 +281,7 @@ export interface NathanSeed66294ProbeReport {
     won: boolean;
     matches: number;
     durationSec: number;
+    clockLeftPct: number;
     avgDmgPerSet: number;
     foeMaxHp: number;
     biggestChain: number;
@@ -252,12 +323,15 @@ export interface SummitPeakBalanceReport {
   unions: UnionBalanceRow[];
   relics: RelicBalanceRow[];
   floorCurve: FloorCurveRow[];
+  playerArchetypes: PlayerArchetypeRow[];
+  synergyEpistasis: SynergyPairEpistasisRow[];
   redTeam: RedTeamComboRow[];
   runawaySearch: {
     trialsRun: number;
     violations: RunawayBeltFinding[];
   };
   nathanProbe: NathanSeed66294ProbeReport;
+  nathanAxolotlProbe: NathanSeed66294ProbeReport;
   scorecard: SummitPeakHealthScorecard;
 }
 
@@ -340,7 +414,7 @@ const scoreRun = (r: SimRunResult): number => {
   return Math.max(0.05, Math.pow(floorScore, 0.45) * Math.pow(dpmScore, 0.4) * clearBonus * heartBonus);
 };
 
-/** Curated v3 Red-Team Shells (100% verified against the 36-weapon & 101-relic v3 catalog!). */
+/** All 15 Hero Red-Team Shells (restored from Adventure `redTeam.ts` — including Nathan's Axolotl Econ-Echo-Blast!). */
 const RED_TEAM_SHELLS: readonly {
   id: string;
   label: string;
@@ -348,6 +422,13 @@ const RED_TEAM_SHELLS: readonly {
   weapon: string;
   relics: readonly string[];
 }[] = [
+  {
+    id: 'axolotl-econ-echo-blast',
+    label: 'Axolotl Econ-Echo-Blast (Nathan 99740 Shell: High Tide + Catalyst + Purse + Midas + Cannon)',
+    fighter: 'Axolotl',
+    weapon: 'blast-powder',
+    relics: ['high-tide', 'golden-catalyst', 'powder-purse', 'midas-debt', 'money-cannon'],
+  },
   {
     id: 'crit-overdrive',
     label: 'Crit Overdrive (Hare + Sniper + Glass Lance + Crit Echo + Executioner)',
@@ -392,10 +473,10 @@ const RED_TEAM_SHELLS: readonly {
   },
   {
     id: 'pig-coin-looper',
-    label: 'Rube Goldberg Coin Looper (Pig + Goose + Money Cannon + Coin Beam + Laser Mint)',
+    label: 'Rube Goldberg Coin Looper (Pig + Goose + Money Cannon + Coin Beam + Midas)',
     fighter: 'Plump Pig',
     weapon: 'golden-goose',
-    relics: ['money-cannon', 'coin-beam', 'laser-mint'],
+    relics: ['money-cannon', 'coin-beam', 'midas-debt', 'laser-mint'],
   },
   {
     id: 'bolt-storm-capy',
@@ -404,15 +485,83 @@ const RED_TEAM_SHELLS: readonly {
     weapon: 'overvolt-coil',
     relics: ['thunderhead', 'bolt-surge', 'volt-purist'],
   },
+  {
+    id: 'fox-blitz-echo',
+    label: 'Fox Blitz (Fox + War Drum + Speed Sparks + Echo + Flawless)',
+    fighter: 'Sly Fox',
+    weapon: 'war-drum',
+    relics: ['speed-sparks', 'flawless-crystal', 'silver-bullet'],
+  },
+  {
+    id: 'panda-3slot-blast',
+    label: 'Panda 3-Slot Blast (Panda + Blast Powder + Iron Bamboo + Glass Furnace)',
+    fighter: 'Panda',
+    weapon: 'blast-powder',
+    relics: ['iron-bamboo', 'glass-furnace', 'powder-purse'],
+  },
+  {
+    id: 'platypus-bounce-cannon',
+    label: 'Platypus Gear ×3 (Platypus + Chaos Shard + Super Ball + Bouncer Pin)',
+    fighter: 'Crafty Platypus',
+    weapon: 'chaos-shard',
+    relics: ['super-ball', 'bouncer-pin', 'crit-shrapnel'],
+  },
+  {
+    id: 'sloth-patient-crit',
+    label: 'Sloth Patient Crit (Sloth + Sniper Lens + Executioner + Glass Lance)',
+    fighter: 'Sleepy Sloth',
+    weapon: 'sniper-lens',
+    relics: ['executioners-crown', 'glass-lance', 'silver-bullet'],
+  },
+  {
+    id: 'raccoon-9slot-luck',
+    label: 'Raccoon 9-Slot Syndicate (Raccoon + Black Market + Jackpot Crown + Coupon Clip)',
+    fighter: 'Bandit Raccoon',
+    weapon: 'blast-powder',
+    relics: ['black-market', 'jackpot-crown', 'coupon-clip', 'powder-purse'],
+  },
+  {
+    id: 'corgi-golden-holo',
+    label: 'Corgi Golden Holo (Corgi + Pinata + Holo Fuse + Golden Catalyst)',
+    fighter: 'Corgi',
+    weapon: 'pinata',
+    relics: ['holo-fuse', 'golden-catalyst', 'shield-mint'],
+  },
+  {
+    id: 'monkey-mirror-marks',
+    label: 'Monkey Wing Mirror (Monkey + Crossbow Sight + Top Banana + Polar Opposites)',
+    fighter: 'Monkey',
+    weapon: 'crossbow-sight',
+    relics: ['top-banana', 'polar-opposites', 'glass-lance'],
+  },
+];
+
+/** Curated explosive cross-lane Relic pairs scanned for multiplicative epistasis (`pairLift / (liftA * liftB)`). */
+const EPISTASIS_PAIRS: readonly { relicA: string; relicB: string; fighter: CharacterName; weapon: string }[] = [
+  { relicA: 'midas-debt', relicB: 'golden-catalyst', fighter: 'Axolotl', weapon: 'echo-stone' },
+  { relicA: 'midas-debt', relicB: 'powder-purse', fighter: 'Axolotl', weapon: 'blast-powder' },
+  { relicA: 'midas-debt', relicB: 'money-cannon', fighter: 'Plump Pig', weapon: 'golden-goose' },
+  { relicA: 'high-tide', relicB: 'golden-catalyst', fighter: 'Axolotl', weapon: 'echo-stone' },
+  { relicA: 'powder-purse', relicB: 'money-cannon', fighter: 'Axolotl', weapon: 'blast-powder' },
+  { relicA: 'glass-furnace', relicB: 'high-tide', fighter: 'Axolotl', weapon: 'echo-stone' },
+  { relicA: 'optic-focus', relicB: 'northern-lights', fighter: 'Emperor Penguin', weapon: 'prismatic-ray' },
+  { relicA: 'pure-optics-rig', relicB: 'coin-beam', fighter: 'Emperor Penguin', weapon: 'prismatic-ray' },
+  { relicA: 'duplicator-mirror', relicB: 'golden-catalyst', fighter: 'Axolotl', weapon: 'echo-stone' },
+  { relicA: 'flawless-crystal', relicB: 'silver-bullet', fighter: 'Sly Fox', weapon: 'war-drum' },
+  { relicA: 'living-mountain', relicB: 'omega-anvil', fighter: 'Cairn Turtle', weapon: 'mirror-shard' },
+  { relicA: 'bolt-surge', relicB: 'volt-purist', fighter: 'Chill Capybara', weapon: 'overvolt-coil' },
+  { relicA: 'gilded-ember', relicB: 'eternal-flame', fighter: 'Ember Tiger', weapon: 'oil-canister' },
+  { relicA: 'overheal-cannon', relicB: 'immortal-bloom', fighter: 'Axolotl', weapon: 'echo-stone' },
 ];
 
 const PERSONA_CLEAR_BANDS: Readonly<
   Record<SimBotPersona, Readonly<Record<LabDifficultyId, readonly [number, number]>>>
 > = {
-  Pure1Bot: { standard: [0.58, 0.82], challenging: [0.38, 0.62], big_brain: [0.35, 0.58] },
-  Dual2Bot: { standard: [0.58, 0.82], challenging: [0.38, 0.62], big_brain: [0.35, 0.58] },
-  LooperBot: { standard: [0.55, 0.80], challenging: [0.35, 0.60], big_brain: [0.35, 0.58] },
-  ZeroRerollHumanBot: { standard: [0.50, 0.75], challenging: [0.22, 0.45], big_brain: [0.18, 0.40] },
+  Pure1Bot: { standard: [0.62, 0.86], challenging: [0.40, 0.65], big_brain: [0.35, 0.60] },
+  Dual2Bot: { standard: [0.62, 0.86], challenging: [0.40, 0.65], big_brain: [0.35, 0.60] },
+  LooperBot: { standard: [0.60, 0.85], challenging: [0.38, 0.65], big_brain: [0.35, 0.60] },
+  VeteranEconBot: { standard: [0.75, 0.96], challenging: [0.50, 0.80], big_brain: [0.42, 0.72] },
+  ZeroRerollHumanBot: { standard: [0.48, 0.78], challenging: [0.20, 0.45], big_brain: [0.15, 0.40] },
   BlindSoupBot: { standard: [0.0, 0.25], challenging: [0.0, 0.10], big_brain: [0.0, 0.05] },
 };
 
@@ -484,25 +633,42 @@ const PASSIVE_OR_ECONOMY_RELIC_IDS = new Set([
 ]);
 
 export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): SummitPeakBalanceReport => {
-  // Careful mode sizing: quick <= 15s, standard ~30–60s, deep = 1,000+ climbs across 15 heroes × 3 diffs × 5 personas!
+  // Careful mode sizing: quick <= 15s, standard ~30s, deep ~65s, marathon ~18,000+ climbs!
   const gauntletSeedsByDiff: Record<LabDifficultyId, number> =
     mode === 'quick'
-      ? { standard: 1, challenging: 1, big_brain: 1 } // 15×5×3 = 225 climbs!
-      : mode === 'deep'
-        ? { standard: 6, challenging: 5, big_brain: 5 } // 15×5×16 = 1,200 climbs!
-        : { standard: 3, challenging: 2, big_brain: 2 }; // 15×5×7 = 525 climbs!
+      ? { standard: 1, challenging: 1, big_brain: 1 }
+      : mode === 'marathon'
+        ? { standard: 24, challenging: 18, big_brain: 18 } // 15×6×60 = 5,400 gauntlet climbs!
+        : mode === 'deep'
+          ? { standard: 6, challenging: 5, big_brain: 5 }
+          : { standard: 3, challenging: 2, big_brain: 2 };
 
-  const ablationSeedsPerHero = mode === 'quick' ? 1 : mode === 'deep' ? 8 : 3;
-  const weaponSeeds = mode === 'quick' ? 2 : mode === 'deep' ? 6 : 3;
-  const relicSeeds = mode === 'quick' ? 2 : mode === 'deep' ? 6 : 3;
+  const ablationSeedsPerHero = mode === 'quick' ? 1 : mode === 'marathon' ? 16 : mode === 'deep' ? 8 : 3;
+  const weaponSeeds = mode === 'quick' ? 2 : mode === 'marathon' ? 12 : mode === 'deep' ? 6 : 3;
+  const relicSeeds = mode === 'quick' ? 2 : mode === 'marathon' ? 12 : mode === 'deep' ? 6 : 3;
   const unionLimit = mode === 'quick' ? 8 : LAB_WEAPON_UNIONS.length;
-  const unionSeeds = mode === 'quick' ? 1 : mode === 'deep' ? 4 : 2;
-  const redTeamSeeds = mode === 'quick' ? 2 : mode === 'deep' ? 8 : 4;
-  const runawayTrials = mode === 'quick' ? 24 : mode === 'deep' ? 400 : 80;
+  const unionSeeds = mode === 'quick' ? 1 : mode === 'marathon' ? 8 : mode === 'deep' ? 4 : 2;
+  const redTeamSeeds = mode === 'quick' ? 2 : mode === 'marathon' ? 16 : mode === 'deep' ? 6 : 4;
+  const runawayTrials = mode === 'quick' ? 24 : mode === 'marathon' ? 800 : mode === 'deep' ? 300 : 80;
+  const archetypeSeedsPerHero = mode === 'quick' ? 1 : mode === 'marathon' ? 10 : mode === 'deep' ? 3 : 2;
+  const epistasisSeeds = mode === 'quick' ? 1 : mode === 'marathon' ? 8 : mode === 'deep' ? 3 : 2;
 
   let totalSimulatedClimbs = 0;
 
-  // ── PILLAR 3 + PILLAR 1: 15 Heroes × 3 Difficulties × 5 Personas Gauntlet ─
+  const isBlowoutFloor = (fl: SimRunResult['floors'][number]): boolean =>
+    fl.won &&
+    (fl.floor === LAB_FINAL_FLOOR
+      ? fl.matches <= SUMMIT_EXPERIENCE_TARGETS.blowoutMaxSets ||
+        fl.timeLeftShare > SUMMIT_EXPERIENCE_TARGETS.blowoutClockLeftShare
+      : fl.matches <= 2 ||
+        (fl.floor >= 3 && fl.timeLeftShare > 0.72));
+
+  const isNailBiterFloor = (fl: SimRunResult['floors'][number]): boolean =>
+    fl.won &&
+    (fl.timeLeftShare <= SUMMIT_EXPERIENCE_TARGETS.nailBiterClockLeftShare ||
+      fl.heartsLeft <= SUMMIT_EXPERIENCE_TARGETS.nailBiterHeartsLeft);
+
+  // ── PILLAR 3 + PILLAR 1: 15 Heroes × 3 Difficulties × 6 Personas Gauntlet ─
   const allGauntletRuns: SimRunResult[] = [];
   const floorBuckets = new Map<
     string,
@@ -512,9 +678,13 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
       wins: number;
       attempts: number;
       matches: number[];
+      winSets: number[];
       durations: number[];
       dmgPerSet: number[];
       timeShares: number[];
+      winTimeShares: number[];
+      blowouts: number;
+      nailBiters: number;
       bigChains: number[];
     }
   >();
@@ -568,13 +738,23 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
                 wins: 0,
                 attempts: 0,
                 matches: [],
+                winSets: [],
                 durations: [],
                 dmgPerSet: [],
                 timeShares: [],
+                winTimeShares: [],
+                blowouts: 0,
+                nailBiters: 0,
                 bigChains: [],
               };
               b.attempts += 1;
-              if (fl.won) b.wins += 1;
+              if (fl.won) {
+                b.wins += 1;
+                b.winSets.push(fl.matches);
+                b.winTimeShares.push(fl.timeLeftShare);
+                if (isBlowoutFloor(fl)) b.blowouts += 1;
+                if (isNailBiterFloor(fl)) b.nailBiters += 1;
+              }
               b.matches.push(fl.matches);
               b.durations.push(fl.durationMs / 1000);
               b.dmgPerSet.push(fl.avgDamagePerSet);
@@ -599,7 +779,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
     25
   );
 
-  // Build 5-Persona × 3-Difficulty Matrix
+  // Build 6-Persona × 3-Difficulty Matrix (including experience clock-left, blowout & nail-biter metrics!)
   const personaMatrix: PersonaDifficultyRow[] = [];
   for (const diffDef of LAB_DIFFICULTIES) {
     const diff = diffDef.id;
@@ -607,7 +787,10 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
       const subset = allGauntletRuns.filter(r => r.difficulty === diff && r.persona === persona);
       const clearRate = round2(avg(subset.map(r => (r.clearedMainClimb ? 1 : 0))));
       const f6Floors = subset.flatMap(r => r.floors.filter(fl => fl.floor === LAB_FINAL_FLOOR));
+      const f6Won = f6Floors.filter(fl => fl.won);
       const allFloors = subset.flatMap(r => r.floors);
+      const wonMidLate = allFloors.filter(fl => fl.won && fl.floor >= 3);
+      const wonAll = allFloors.filter(fl => fl.won);
       const [minC, maxC] = PERSONA_CLEAR_BANDS[persona][diff];
       personaMatrix.push({
         persona,
@@ -616,7 +799,11 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
         clearRate,
         avgFloorsCleared: round2(avg(subset.map(r => r.floorsCleared))),
         avgF6DmgPerSet: Math.round(avg(f6Floors.map(fl => fl.avgDamagePerSet))),
+        avgF6Sets: f6Won.length > 0 ? round1(avg(f6Won.map(fl => fl.matches))) : 0,
         avgFightDurationSec: round1(avg(allFloors.map(fl => fl.durationMs / 1000))),
+        avgWinClockLeftPct: wonMidLate.length > 0 ? Math.round(avg(wonMidLate.map(fl => fl.timeLeftShare)) * 100) : wonAll.length > 0 ? Math.round(avg(wonAll.map(fl => fl.timeLeftShare)) * 100) : 0,
+        blowoutRate: wonMidLate.length > 0 ? round2(wonMidLate.filter(isBlowoutFloor).length / wonMidLate.length) : 0,
+        nailBiterRate: wonMidLate.length > 0 ? round2(wonMidLate.filter(isNailBiterFloor).length / wonMidLate.length) : 0,
         avgUnspentCoinPct: round1(avg(subset.map(r => r.unspentCoinShare * 100))),
         avgHintsUsed: round2(avg(subset.map(r => r.totalHintsUsed))),
         avgMistakes: round2(avg(subset.map(r => r.totalMistakes))),
@@ -717,17 +904,80 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
         : LAB_DIFFICULTIES.findIndex(d => d.id === a.difficulty) -
           LAB_DIFFICULTIES.findIndex(d => d.id === b.difficulty)
     )
-    .map(b => ({
-      difficulty: b.difficulty,
-      floor: b.floor,
-      attempts: b.attempts,
-      clearRate: round2(b.attempts > 0 ? b.wins / b.attempts : 0),
-      avgMatches: round2(avg(b.matches)),
-      avgDurationSec: round1(avg(b.durations)),
-      avgDmgPerSet: Math.round(avg(b.dmgPerSet)),
-      avgTimeLeftPct: Math.round(avg(b.timeShares) * 100),
-      avgBiggestChain: Math.round(avg(b.bigChains)),
-    }));
+    .map(b => {
+      const avgWinClockLeftPct = b.winTimeShares.length > 0 ? Math.round(avg(b.winTimeShares) * 100) : 0;
+      const band = SUMMIT_EXPERIENCE_TARGETS.clockLeftBandByFloor[b.floor] ?? [15, 42];
+      return {
+        difficulty: b.difficulty,
+        floor: b.floor,
+        attempts: b.attempts,
+        clearRate: round2(b.attempts > 0 ? b.wins / b.attempts : 0),
+        avgMatches: round2(avg(b.matches)),
+        minWinSets: b.winSets.length > 0 ? Math.min(...b.winSets) : 0,
+        avgDurationSec: round1(avg(b.durations)),
+        avgDmgPerSet: Math.round(avg(b.dmgPerSet)),
+        avgTimeLeftPct: Math.round(avg(b.timeShares) * 100),
+        avgWinClockLeftPct,
+        blowoutRate: b.wins > 0 ? round2(b.blowouts / b.wins) : 0,
+        nailBiterRate: b.wins > 0 ? round2(b.nailBiters / b.wins) : 0,
+        clockInTargetBand: avgWinClockLeftPct >= band[0] && avgWinClockLeftPct <= band[1],
+        avgBiggestChain: Math.round(avg(b.bigChains)),
+      };
+    });
+
+  // ── PILLAR 5 (Restored from Adventure `marathon.ts` M3): Orthogonal Player Skill Archetypes ──
+  const ARCHETYPE_SPECS: readonly { profileId: LabCalibrationProfileId; label: string; persona: SimBotPersona }[] = [
+    { profileId: 'calibrated_human', label: 'Calibrated Human (Median)', persona: 'Pure1Bot' },
+    { profileId: 'veteran_expert', label: 'Veteran Expert (Nathan Pace)', persona: 'VeteranEconBot' },
+    { profileId: 'slow_accurate', label: 'Slow & Careful (Casual)', persona: 'Pure1Bot' },
+    { profileId: 'fast_sloppy', label: 'Fast & Sloppy (High Mistakes)', persona: 'Dual2Bot' },
+    { profileId: 'zero_reroll_casual', label: 'Zero-Reroll Casual', persona: 'ZeroRerollHumanBot' },
+  ];
+  const playerArchetypes: PlayerArchetypeRow[] = [];
+  for (const diff of ['standard', 'challenging'] as const) {
+    for (const spec of ARCHETYPE_SPECS) {
+      const runs: SimRunResult[] = [];
+      for (let fIdx = 0; fIdx < LAB_FIGHTER_PASSIVES.length; fIdx++) {
+        for (let s = 0; s < archetypeSeedsPerHero; s++) {
+          runs.push(
+            simulateSummitPeakRun(
+              LAB_FIGHTER_PASSIVES[fIdx].fighter,
+              51000 + fIdx * 83 + s * 29 + (diff === 'challenging' ? 997 : 0),
+              {
+                maxFloor: LAB_FINAL_FLOOR,
+                persona: spec.persona,
+                calibrationProfileId: spec.profileId,
+                difficulty: diff,
+              }
+            )
+          );
+          totalSimulatedClimbs += 1;
+        }
+      }
+      const allFloors = runs.flatMap(r => r.floors);
+      const wonMidLate = allFloors.filter(fl => fl.won && fl.floor >= 3);
+      const wonAll = allFloors.filter(fl => fl.won);
+      const f6Won = allFloors.filter(fl => fl.won && fl.floor === LAB_FINAL_FLOOR);
+      playerArchetypes.push({
+        profileId: spec.profileId,
+        label: spec.label,
+        difficulty: diff,
+        runs: runs.length,
+        clearRate: round2(avg(runs.map(r => (r.clearedMainClimb ? 1 : 0)))),
+        avgFloorsCleared: round2(avg(runs.map(r => r.floorsCleared))),
+        avgWinClockLeftPct:
+          wonMidLate.length > 0
+            ? Math.round(avg(wonMidLate.map(fl => fl.timeLeftShare)) * 100)
+            : wonAll.length > 0
+              ? Math.round(avg(wonAll.map(fl => fl.timeLeftShare)) * 100)
+              : 0,
+        avgF6Sets: f6Won.length > 0 ? round1(avg(f6Won.map(fl => fl.matches))) : 0,
+        avgFightDurationSec: round1(avg(allFloors.map(fl => fl.durationMs / 1000))),
+        blowoutRate: wonMidLate.length > 0 ? round2(wonMidLate.filter(isBlowoutFloor).length / wonMidLate.length) : 0,
+        nailBiterRate: wonMidLate.length > 0 ? round2(wonMidLate.filter(isNailBiterFloor).length / wonMidLate.length) : 0,
+      });
+    }
+  }
 
   // ── PILLAR 2: Tri-Contribution Share Audit (Paired Same-Seed Ablations!) ──
   const perHeroShares: TriContributionAxisRow['perHeroShares'] = [];
@@ -994,9 +1244,22 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
   });
 
   // ── PILLAR 4C: Counterfactual Lift & Dead-Item Sweep (~101 Relics) ────────
+  const SHOP_ECONOMY_RELIC_IDS = new Set([
+    'midas-debt',
+    'piggy-bank',
+    'coupon-clip',
+    'lucky-bunny',
+    'dread-banner',
+    'black-market',
+    'duplicator-mirror',
+    'cursed-hook',
+    'bone-dice',
+    'treasure-map',
+  ]);
   const relics: RelicBalanceRow[] = LAB_RELICS.map((r, rIdx) => {
     const shell = hostShellForRelic(r.id, r.from, r.to);
     const neutralHost: CharacterName = shell.fighter === 'Orange Tabby' ? 'Bandit Raccoon' : 'Orange Tabby';
+    const isShopEco = SHOP_ECONOMY_RELIC_IDS.has(r.id);
     const baseRuns: SimRunResult[] = [];
     const withRuns: SimRunResult[] = [];
     const neutralBaseRuns: SimRunResult[] = [];
@@ -1008,7 +1271,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
         simulateSummitPeakRun(shell.fighter, seed, {
           maxFloor: 4,
           injectWeaponId: shell.injectWeaponId,
-          disableShopBuys: true,
+          disableShopBuys: !isShopEco,
           disableMistakes: true,
         })
       );
@@ -1017,7 +1280,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
           maxFloor: 4,
           injectWeaponId: shell.injectWeaponId,
           injectRelicId: r.id,
-          disableShopBuys: true,
+          disableShopBuys: !isShopEco,
           disableMistakes: true,
         })
       );
@@ -1028,7 +1291,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
         neutralBaseRuns.push(
           simulateSummitPeakRun(neutralHost, seed + 101, {
             maxFloor: 4,
-            disableShopBuys: true,
+            disableShopBuys: !isShopEco,
             disableMistakes: true,
           })
         );
@@ -1036,7 +1299,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
           simulateSummitPeakRun(neutralHost, seed + 101, {
             maxFloor: 4,
             injectRelicId: r.id,
-            disableShopBuys: true,
+            disableShopBuys: !isShopEco,
             disableMistakes: true,
           })
         );
@@ -1092,7 +1355,47 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
     };
   }).sort((a, b) => b.compositeLift - a.compositeLift);
 
-  // ── PILLAR 4D: Curated Red-Team Shells (Floor 1–8) & Evolutionary Combo Hunter ─
+  // ── PILLAR 6 (Restored from Adventure `comprehensive.ts` / `marathon.ts` M1): Cross-Lane Synergy Epistasis ──
+  const synergyEpistasis: SynergyPairEpistasisRow[] = EPISTASIS_PAIRS.map((ep, idx) => {
+    const baseRuns: SimRunResult[] = [];
+    const aRuns: SimRunResult[] = [];
+    const bRuns: SimRunResult[] = [];
+    const pairRuns: SimRunResult[] = [];
+    for (let s = 0; s < epistasisSeeds; s++) {
+      const seed = 61000 + idx * 53 + s * 19;
+      const baseCfg = { maxFloor: LAB_FINAL_FLOOR, injectWeaponId: ep.weapon, persona: 'VeteranEconBot' as const };
+      baseRuns.push(simulateSummitPeakRun(ep.fighter, seed, baseCfg));
+      aRuns.push(simulateSummitPeakRun(ep.fighter, seed, { ...baseCfg, injectRelicId: ep.relicA }));
+      bRuns.push(simulateSummitPeakRun(ep.fighter, seed, { ...baseCfg, injectRelicId: ep.relicB }));
+      pairRuns.push(simulateSummitPeakRun(ep.fighter, seed, { ...baseCfg, extraRelicIds: [ep.relicA, ep.relicB] }));
+      totalSimulatedClimbs += 4;
+    }
+    const baseScore = Math.max(0.05, avg(baseRuns.map(scoreRun)));
+    const liftA = round2(Math.max(0.5, avg(aRuns.map(scoreRun)) / baseScore));
+    const liftB = round2(Math.max(0.5, avg(bRuns.map(scoreRun)) / baseScore));
+    const pairLift = round2(avg(pairRuns.map(scoreRun)) / baseScore);
+    const epistasis = round2(pairLift / Math.max(0.25, liftA * liftB));
+    const f6Sets = pairRuns.flatMap(r => r.floors.filter(fl => fl.floor === LAB_FINAL_FLOOR && fl.won).map(fl => fl.matches));
+    const avgBossSets = f6Sets.length > 0 ? round1(avg(f6Sets)) : 0;
+    const status: SynergyPairEpistasisRow['status'] =
+      (pairLift > 1.35 && epistasis > 2.2 && (f6Sets.length === 0 || avgBossSets < 6.0)) ||
+      (f6Sets.length > 0 && avgBossSets < 3.5)
+        ? 'RUNAWAY_PAIR'
+        : 'OK';
+    return {
+      relicA: ep.relicA,
+      relicB: ep.relicB,
+      fighter: ep.fighter,
+      liftA,
+      liftB,
+      pairLift,
+      epistasis,
+      avgBossSets,
+      status,
+    };
+  }).sort((a, b) => b.epistasis - a.epistasis);
+
+  // ── PILLAR 4D: All-15-Hero Curated Red-Team Shells (Floor 1–8) & Evolutionary Combo Hunter ─
   const redTeam: RedTeamComboRow[] = RED_TEAM_SHELLS.map((shell, idx) => {
     const runs: SimRunResult[] = [];
     for (let s = 0; s < redTeamSeeds; s++) {
@@ -1101,22 +1404,24 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
           maxFloor: 8,
           injectWeaponId: shell.weapon,
           extraRelicIds: shell.relics,
-          persona: 'Pure1Bot',
+          persona: 'VeteranEconBot',
         })
       );
       totalSimulatedClimbs += 1;
     }
-    const bossMatches = runs.flatMap(r =>
-      r.floors.filter(f => f.floor === LAB_FINAL_FLOOR && f.won).map(f => f.matches)
-    );
+    const bossFloors = runs.flatMap(r => r.floors.filter(f => f.floor === LAB_FINAL_FLOOR && f.won));
+    const bossMatches = bossFloors.map(f => f.matches);
     const avgBossMatches = bossMatches.length > 0 ? round2(avg(bossMatches)) : 0;
+    const avgBossClockLeftPct = bossFloors.length > 0 ? Math.round(avg(bossFloors.map(f => f.timeLeftShare)) * 100) : 0;
+    const blowoutRate = bossFloors.length > 0 ? round2(bossFloors.filter(isBlowoutFloor).length / bossFloors.length) : 0;
     const maxChainDamage = Math.max(0, ...runs.map(r => r.biggestChainDamage));
     const avgFloor8Reached = round2(avg(runs.map(r => r.floorsCleared)));
-    const violation =
-      bossMatches.length > 0 && avgBossMatches < 2.0
-        ? `Boss <2-Set blowout (${avgBossMatches} avg matches on Floor 6)`
-        : !Number.isFinite(maxChainDamage)
-          ? 'Non-finite damage overflow!'
+    const violation = !Number.isFinite(maxChainDamage)
+      ? 'Non-finite damage overflow!'
+      : bossMatches.length > 0 && avgBossMatches < SUMMIT_EXPERIENCE_TARGETS.redTeamMinBossAvgSets
+        ? `Boss blowout (${avgBossMatches} avg Sets < ${SUMMIT_EXPERIENCE_TARGETS.redTeamMinBossAvgSets}, ${avgBossClockLeftPct}% clock left)`
+        : bossMatches.length > 0 && avgBossClockLeftPct > 78 && avgBossMatches < 5.0
+          ? `Boss clock blowout (${avgBossClockLeftPct}% clock left in ${avgBossMatches} Sets)`
           : null;
     return {
       id: shell.id,
@@ -1124,15 +1429,17 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
       fighter: shell.fighter,
       clearRate: round2(avg(runs.map(r => (r.clearedMainClimb ? 1 : 0)))),
       avgBossMatches,
+      avgBossClockLeftPct,
+      blowoutRate,
       maxChainDamage,
       avgFloor8Reached,
       violation,
     };
   });
 
-  // Evolutionary `searchRunawayBelt`: explores high-rarity hero + weapon + 3-relic shells for <2-Set F6 blowouts!
+  // Evolutionary `searchRunawayBelt`: explores high-rarity/econ hero + weapon + 3-relic shells under VeteranEconBot!
   const searchRng = { rngState: 0x13572468 };
-  const highTierRelics = LAB_RELICS.filter(r => r.rarity >= 3);
+  const highTierRelics = LAB_RELICS.filter(r => r.rarity >= 3 || r.from.includes('coins') || r.to.includes('coins'));
   const runawayViolations: RunawayBeltFinding[] = [];
   let eliteCandidate = {
     fighter: LAB_FIGHTER_PASSIVES[0].fighter,
@@ -1161,7 +1468,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
       injectWeaponId: weaponId,
       injectWeaponEvolved: true,
       extraRelicIds: relicIds,
-      persona: 'Pure1Bot',
+      persona: 'VeteranEconBot',
       disableMistakes: true,
     });
     totalSimulatedClimbs += 1;
@@ -1172,6 +1479,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
       eliteCandidate = { fighter, weaponId, relicIds, score: fitness };
     }
 
+    const f6ClockPct = f6 ? Math.round(f6.timeLeftShare * 100) : 0;
     if (!Number.isFinite(sim.biggestChainDamage) || !Number.isFinite(sim.totalDamage)) {
       runawayViolations.push({
         trial: t,
@@ -1179,27 +1487,30 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
         weaponId,
         relicIds,
         bossMatches: f6?.matches ?? 0,
+        bossClockLeftPct: f6ClockPct,
         maxChainDamage: sim.biggestChainDamage,
         floorsCleared: sim.floorsCleared,
         reason: 'Non-finite damage explosion!',
       });
-    } else if (f6 && f6.matches < 2) {
+    } else if (f6 && f6.matches < 3) {
       runawayViolations.push({
         trial: t,
         fighter,
         weaponId,
         relicIds,
         bossMatches: f6.matches,
+        bossClockLeftPct: f6ClockPct,
         maxChainDamage: sim.biggestChainDamage,
         floorsCleared: sim.floorsCleared,
-        reason: `Floor-6 Boss 1-shot blowout (${f6.matches} match!)`,
+        reason: `Floor-6 Boss <=2-Set blowout (${f6.matches} matches, ${f6ClockPct}% clock left!)`,
       });
     }
   }
 
-  // ── REGRESSION PROBE: Nathan's exact `seed=66294` Big Brain Emperor Penguin ─
+  // ── REGRESSION PROBES: Nathan's `seed=66294` Penguin BB & `seed=99740` Axolotl Standard ─
   const nathanSim = simulateNathanSeed66294Probe();
-  totalSimulatedClimbs += 1;
+  const nathanAxoSim = simulateNathanAxolotl99740Probe();
+  totalSimulatedClimbs += 2;
   const nathanTotalSec = Math.round(nathanSim.totalDurationMs / 1000);
   const nathanProbe: NathanSeed66294ProbeReport = {
     seed: 66294,
@@ -1217,6 +1528,7 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
       won: fl.won,
       matches: fl.matches,
       durationSec: round1(fl.durationMs / 1000),
+      clockLeftPct: Math.round(fl.timeLeftShare * 100),
       avgDmgPerSet: fl.avgDamagePerSet,
       foeMaxHp: fl.foeMaxHp,
       biggestChain: fl.biggestChainDamage,
@@ -1224,7 +1536,46 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
     verdict: nathanSim.clearedMainClimb && nathanTotalSec <= 600 ? 'PASS' : 'REGRESSION',
   };
 
-  // ── 0–100 HEALTH SCORECARD & TRIAGE ──────────────────────────────────────
+  const nathanAxoSec = Math.round(nathanAxoSim.totalDurationMs / 1000);
+  const axoF6 = nathanAxoSim.floors.find(fl => fl.floor === LAB_FINAL_FLOOR);
+  const nathanAxolotlProbe: NathanSeed66294ProbeReport = {
+    seed: 99740,
+    fighter: 'Axolotl',
+    difficulty: 'standard',
+    clearedMainClimb: nathanAxoSim.clearedMainClimb,
+    floorsCleared: nathanAxoSim.floorsCleared,
+    totalDurationSec: nathanAxoSec,
+    totalMatches: nathanAxoSim.totalMatches,
+    biggestChainDamage: nathanAxoSim.biggestChainDamage,
+    finalWeapons: nathanAxoSim.finalWeapons,
+    finalRelics: nathanAxoSim.finalRelics,
+    floors: nathanAxoSim.floors.map(fl => ({
+      floor: fl.floor,
+      won: fl.won,
+      matches: fl.matches,
+      durationSec: round1(fl.durationMs / 1000),
+      clockLeftPct: Math.round(fl.timeLeftShare * 100),
+      avgDmgPerSet: fl.avgDamagePerSet,
+      foeMaxHp: fl.foeMaxHp,
+      biggestChain: fl.biggestChainDamage,
+    })),
+    verdict:
+      nathanAxoSim.clearedMainClimb &&
+      Boolean(axoF6 && axoF6.matches >= 4 && nathanAxoSim.biggestChainDamage < 90_000)
+        ? 'PASS'
+        : 'REGRESSION',
+  };
+
+  // ── 0–100 HEALTH SCORECARD & EXPERIENCE PACING TRIAGE ────────────────────
+  const stdMidLateFloors = floorCurve.filter(fl => fl.difficulty === 'standard' && fl.floor >= 3);
+  const stdBlowoutFloors = stdMidLateFloors.filter(
+    fl => fl.avgWinClockLeftPct > 45 || fl.blowoutRate > SUMMIT_EXPERIENCE_TARGETS.maxBaselineBlowoutRate
+  );
+  const vetStdRow = getRow('VeteranEconBot', 'standard');
+  const epistasisRunaways = synergyEpistasis.filter(e => e.status === 'RUNAWAY_PAIR');
+  const steamrollerHeroes = fighters.filter(
+    f => f.clearRate >= 0.95 && f.challengingClearRate >= 0.95 && f.avgFightDurationSec < 28
+  );
   const calibrationAccuracy = calibration.passed
     ? 15
     : Math.max(0, Math.round(15 - Math.max(0, calibration.maxObservedDriftPct - 25) * 0.4));
@@ -1266,22 +1617,32 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
   );
 
   const redTeamViolations = redTeam.filter(rt => rt.violation !== null);
+  const hardRedTeamViolations = redTeamViolations.filter(
+    rt => rt.violation?.includes('Non-finite') || (rt.avgBossMatches > 0 && rt.avgBossMatches < 2.5)
+  );
   const floorCurveAndRedTeam = Math.max(
     0,
     Math.min(
       15,
       15 -
-        redTeamViolations.length * 4 -
-        Math.min(6, runawayViolations.length * 2) -
-        (nathanProbe.verdict === 'PASS' ? 0 : 4)
+        Math.min(6, stdBlowoutFloors.length * 2) -
+        Math.min(4, redTeamViolations.length) -
+        Math.min(3, runawayViolations.length) -
+        (nathanProbe.verdict === 'PASS' ? 0 : 2) -
+        (nathanAxolotlProbe.verdict === 'PASS' ? 0 : 2)
     )
   );
 
   const hardFailures: string[] = [];
   const advisoryOutliers: string[] = [];
 
+  for (const rt of hardRedTeamViolations) {
+    hardFailures.push(`Red-Team severe blowout [${rt.id}]: ${rt.violation}`);
+  }
   for (const rt of redTeamViolations) {
-    hardFailures.push(`Red-Team violation [${rt.id}]: ${rt.violation}`);
+    if (!hardRedTeamViolations.includes(rt)) {
+      advisoryOutliers.push(`Red-Team pacing alert [${rt.id}]: ${rt.violation}`);
+    }
   }
   for (const rv of runawayViolations.slice(0, 5)) {
     if (rv.reason.includes('Non-finite')) {
@@ -1292,6 +1653,33 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
   }
   if (neverTriggered.length > 0) {
     hardFailures.push(`Untriggered relics (${neverTriggered.length}): ${neverTriggered.map(r => r.id).join(', ')}`);
+  }
+
+  for (const fl of stdBlowoutFloors) {
+    advisoryOutliers.push(
+      `Experience Pacing: Standard F${fl.floor} too easy (${fl.avgWinClockLeftPct}% clock left vs 15–42% target, ${Math.round(fl.blowoutRate * 100)}% blowouts, ${fl.avgMatches.toFixed(1)} avg Sets).`
+    );
+  }
+  if (vetStdRow.avgF6Sets > 0 && vetStdRow.avgF6Sets < 4.5) {
+    advisoryOutliers.push(
+      `VeteranEconBot Standard F6 Boss blowout (${vetStdRow.avgF6Sets} avg Sets, ${vetStdRow.avgWinClockLeftPct}% clock left).`
+    );
+  }
+  for (const sh of steamrollerHeroes) {
+    advisoryOutliers.push(
+      `Hero steamroller: ${sh.fighter} (${Math.round(sh.clearRate * 100)}% Std / ${Math.round(sh.challengingClearRate * 100)}% Chal in ${sh.avgFightDurationSec}s avg fight).`
+    );
+  }
+  for (const ep of epistasisRunaways.slice(0, 4)) {
+    advisoryOutliers.push(
+      `Synergy Epistasis runaway: ${ep.relicA} + ${ep.relicB} on ${ep.fighter} (pairLift=${ep.pairLift}×, epistasis=${ep.epistasis}×, F6=${ep.avgBossSets} Sets).`
+    );
+  }
+  if (nathanAxolotlProbe.verdict !== 'PASS') {
+    const f6a = nathanAxolotlProbe.floors.find(fl => fl.floor === LAB_FINAL_FLOOR);
+    advisoryOutliers.push(
+      `Nathan seed=99740 Standard Axolotl anti-blowout probe failed (cleared=${nathanAxolotlProbe.clearedMainClimb}, F6=${f6a?.matches ?? 0} Sets, ${f6a?.clockLeftPct ?? 0}% clock left).`
+    );
   }
 
   // Advisory balance tuning signals (help us tune knobs cleanly without falsely breaking structural CI!)
@@ -1344,12 +1732,15 @@ export const runSummitPeakBalanceAudit = (mode: BalanceMode = 'standard'): Summi
     unions,
     relics,
     floorCurve,
+    playerArchetypes,
+    synergyEpistasis,
     redTeam,
     runawaySearch: {
       trialsRun: runawayTrials,
       violations: runawayViolations,
     },
     nathanProbe,
+    nathanAxolotlProbe,
     scorecard: {
       total,
       pillars: {
@@ -1441,24 +1832,53 @@ export const formatSummitPeakBalanceMarkdown = (report: SummitPeakBalanceReport)
         `| ${i + 1} | ${f.fighter} | ${f.badge} | **${f.powerMult.toFixed(2)}×** | ${Math.round(f.clearRate * 100)}% | ${Math.round(f.challengingClearRate * 100)}% | ${Math.round(f.bigBrainClearRate * 100)}% | ${f.avgFloorsCleared.toFixed(1)} | ${f.avgF6DmgPerSet} | ${f.avgFightDurationSec}s | ${f.status} |`
     ),
     '',
-    '## Floor 1–6 Pacing Curve Across All 3 Difficulties',
+    '## Floor 1–6 Experience Pacing Curve (Target: ~20% [15–40%] Clock Left on F3–F6 Wins, <=15% Blowouts)',
     '',
-    '| Difficulty | Floor | Clear % | Avg Sets | Avg Dur | Avg Dmg/Set | Clock Left | Avg Big Chain |',
-    '|---|---:|---:|---:|---:|---:|---:|---:|',
+    '| Difficulty | Floor | Clear % | Avg Sets (Min) | Avg Dur | Avg Dmg/Set | Win Clock Left | Blowout % | Nail-Biter % | Band | Avg Big Chain |',
+    '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|',
     ...report.floorCurve.map(
       fl =>
-        `| ${fl.difficulty} | F${fl.floor} | ${Math.round(fl.clearRate * 100)}% | ${fl.avgMatches.toFixed(1)} | ${fl.avgDurationSec}s | ${fl.avgDmgPerSet} | ${fl.avgTimeLeftPct}% | ${fl.avgBiggestChain} |`
+        `| ${fl.difficulty} | F${fl.floor} | ${Math.round(fl.clearRate * 100)}% | ${fl.avgMatches.toFixed(1)} (${fl.minWinSets}) | ${fl.avgDurationSec}s | ${fl.avgDmgPerSet} | **${fl.avgWinClockLeftPct}%** | ${Math.round(fl.blowoutRate * 100)}% | ${Math.round(fl.nailBiterRate * 100)}% | ${fl.clockInTargetBand ? 'OK' : 'TUNE'} | ${fl.avgBiggestChain} |`
+    ),
+    '',
+    '## Pillar 5 — Orthogonal Player Skill Archetypes (Restored from Adventure Marathon M3)',
+    '',
+    '| Difficulty | Player Archetype | Runs | Clear % | Avg Floor | Win Clock Left | F6 Sets | Avg Fight | Blowout % | Nail-Biter % |',
+    '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|',
+    ...report.playerArchetypes.map(
+      a =>
+        `| ${a.difficulty} | ${a.label} | ${a.runs} | **${Math.round(a.clearRate * 100)}%** | ${a.avgFloorsCleared.toFixed(1)} | **${a.avgWinClockLeftPct}%** | ${a.avgF6Sets.toFixed(1)} | ${a.avgFightDurationSec}s | ${Math.round(a.blowoutRate * 100)}% | ${Math.round(a.nailBiterRate * 100)}% |`
+    ),
+    '',
+    '## Pillar 6 — Cross-Lane Synergy Pair Epistasis Audit',
+    '',
+    '| Relic Pair | Hero | Lift A | Lift B | Pair Lift | Epistasis | F6 Sets | Status |',
+    '|---|---|---:|---:|---:|---:|---:|---|',
+    ...report.synergyEpistasis.map(
+      e =>
+        `| \`${e.relicA}\` + \`${e.relicB}\` | ${e.fighter} | ${e.liftA.toFixed(2)}× | ${e.liftB.toFixed(2)}× | **${e.pairLift.toFixed(2)}×** | ${e.epistasis.toFixed(2)}× | ${e.avgBossSets.toFixed(1)} | ${e.status} |`
     ),
     '',
     '## Nathan `seed=66294` Big Brain Emperor Penguin Regression Probe',
     '',
     `Verdict: **${report.nathanProbe.verdict}** · Cleared Main Climb: **${report.nathanProbe.clearedMainClimb ? 'YES' : 'NO'}** (F${report.nathanProbe.floorsCleared}/6) · Total Combat: **${report.nathanProbe.totalDurationSec}s** (${(report.nathanProbe.totalDurationSec / 60).toFixed(1)}m vs. v0.1.480 18.2m F5 loss!) · Sets: ${report.nathanProbe.totalMatches} · Peak Chain: **${report.nathanProbe.biggestChainDamage}**`,
     '',
-    '| Floor | Won | Sets | Dur (s) | Avg Dmg/Set | Foe Health | Peak Chain |',
-    '|---:|:---:|---:|---:|---:|---:|---:|',
+    '| Floor | Won | Sets | Dur (s) | Clock Left | Avg Dmg/Set | Foe Health | Peak Chain |',
+    '|---:|:---:|---:|---:|---:|---:|---:|---:|',
     ...report.nathanProbe.floors.map(
       fl =>
-        `| F${fl.floor} | ${fl.won ? 'YES' : 'NO'} | ${fl.matches} | ${fl.durationSec}s | ${fl.avgDmgPerSet} | ${fl.foeMaxHp} | ${fl.biggestChain} |`
+        `| F${fl.floor} | ${fl.won ? 'YES' : 'NO'} | ${fl.matches} | ${fl.durationSec}s | ${fl.clockLeftPct}% | ${fl.avgDmgPerSet} | ${fl.foeMaxHp} | ${fl.biggestChain} |`
+    ),
+    '',
+    '## Nathan `seed=99740` Standard Axolotl Anti-Blowout Probe (`VeteranEconBot`)',
+    '',
+    `Verdict: **${report.nathanAxolotlProbe.verdict}** · Cleared Main Climb: **${report.nathanAxolotlProbe.clearedMainClimb ? 'YES' : 'NO'}** (F${report.nathanAxolotlProbe.floorsCleared}/6) · Total Combat: **${report.nathanAxolotlProbe.totalDurationSec}s** · Sets: ${report.nathanAxolotlProbe.totalMatches} · Peak Chain: **${report.nathanAxolotlProbe.biggestChainDamage}**`,
+    '',
+    '| Floor | Won | Sets | Dur (s) | Clock Left | Avg Dmg/Set | Foe Health | Peak Chain |',
+    '|---:|:---:|---:|---:|---:|---:|---:|---:|',
+    ...report.nathanAxolotlProbe.floors.map(
+      fl =>
+        `| F${fl.floor} | ${fl.won ? 'YES' : 'NO'} | ${fl.matches} | ${fl.durationSec}s | ${fl.clockLeftPct}% | ${fl.avgDmgPerSet} | ${fl.foeMaxHp} | ${fl.biggestChain} |`
     ),
     '',
     `## Pillar 4 — 36 Weapons & 72 Evolution Branches`,
@@ -1487,13 +1907,13 @@ export const formatSummitPeakBalanceMarkdown = (report: SummitPeakBalanceReport)
           `| ${r.name} (\`${r.id}\`) | T${r.rarity} | ${r.compositeLift.toFixed(2)}× | ${r.neutralCompositeLift.toFixed(2)}× | ${r.dmgLift.toFixed(2)}× | ${r.triggerCount} | ${r.status} |`
       ),
     '',
-    `## Red-Team Combo Checks & Evolutionary Combo Hunter (${report.runawaySearch.trialsRun} trials · ${report.runawaySearch.violations.length} findings)`,
+    `## Red-Team Combo Checks (All 15 Heroes) & Evolutionary Combo Hunter (${report.runawaySearch.trialsRun} trials · ${report.runawaySearch.violations.length} findings)`,
     '',
-    '| Combo | Clear % | Boss Matches | Max Chain DMG | Avg Floor | Verdict |',
-    '|---|---:|---:|---:|---:|---|',
+    '| Combo | Clear % | Boss Sets | Boss Clock Left | Blowout % | Max Chain DMG | Avg Floor | Verdict |',
+    '|---|---:|---:|---:|---:|---:|---:|---|',
     ...report.redTeam.map(
       rt =>
-        `| ${rt.label} | ${Math.round(rt.clearRate * 100)}% | ${rt.avgBossMatches.toFixed(1)} | ${rt.maxChainDamage} | ${rt.avgFloor8Reached.toFixed(1)} | ${rt.violation ?? 'OK'} |`
+        `| ${rt.label} | ${Math.round(rt.clearRate * 100)}% | ${rt.avgBossMatches.toFixed(1)} | ${rt.avgBossClockLeftPct}% | ${Math.round(rt.blowoutRate * 100)}% | ${rt.maxChainDamage} | ${rt.avgFloor8Reached.toFixed(1)} | ${rt.violation ?? 'OK'} |`
     ),
     ''
   );

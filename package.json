@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.483",
+  "version": "0.1.484",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -39,6 +39,7 @@
     "validate:summit-peak": "npx tsx scripts/validate-summit-peak.ts",
     "balance:summit-peak": "npx tsx scripts/balance-summit-peak.ts",
     "balance:summit-peak:check": "npx tsx scripts/balance-summit-peak.ts --mode quick --check",
+    "balance:summit-peak:marathon": "npx tsx scripts/balance-summit-peak.ts --mode marathon --write --check",
     "balance:calibrate:lab": "npx tsx scripts/balance-summit-peak.ts --calibrate",
     "validate:balance-eras": "npx tsx scripts/balance-eras.ts check",
     "validate:store": "npx tsx scripts/validate-store-readiness.ts",
