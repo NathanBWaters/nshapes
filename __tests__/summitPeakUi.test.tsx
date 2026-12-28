@@ -440,5 +440,59 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
       )
     );
     expect(viewSpark.getByTestId('lab-shop-open-evo')).toBeTruthy();
+
+    // Paid Dare cards (Glass Vow) use Rare Purple rarity color (never red danger!), cost coins (never Free),
+    // and NO card renders floating eyebrow tabs ("High Risk", "Fits your build", "Fits your hero", "Board Tile", "Deck", "Kept")!
+    const withGlassVowAndLock = {
+      ...afterF1,
+      coins: 120,
+      shop: {
+        ...afterF1.shop!,
+        offers: [
+          { ...afterF1.shop!.offers[0], locked: true, fitsHero: true, synergyCallout: 'Chain synergy' },
+          { id: 'offer-glass', kind: 'dare' as const, itemId: 'glass_vow', rarity: 3 as const, price: 22, sold: false },
+          { id: 'offer-tile', kind: 'craft' as const, itemId: 'craft-tile-power', rarity: 2 as const, price: 20, sold: false },
+          { id: 'offer-sig', kind: 'relic' as const, itemId: 'lucky-dice', rarity: 3 as const, price: 32, signature: true, sold: false },
+        ],
+      },
+    };
+    const viewCleanCards = render(
+      wrap(
+        <LabShopView
+          run={withGlassVowAndLock}
+          funRating={null}
+          funTags={[]}
+          onboardingStage={3}
+          onRateFight={() => {}}
+          onBuyOffer={onBuyOffer}
+          onToggleLock={() => {}}
+          onReroll={() => {}}
+          onHeal={() => {}}
+          onOpenEvoModal={() => {}}
+          onOpenBuild={() => {}}
+          onOpenDeck={onOpenDeck}
+          onOpenBreakdown={() => {}}
+          onNextFloor={() => {}}
+          onExit={() => {}}
+        />
+      )
+    );
+    const cleanText = collectText(viewCleanCards.toJSON());
+    expect(cleanText).not.toContain('High Risk');
+    expect(cleanText).not.toContain('Fits your build');
+    expect(cleanText).not.toContain('Fits your hero');
+    expect(cleanText).not.toContain('Made for');
+    expect(cleanText).not.toContain('Board Tile');
+    expect(cleanText).toContain('Glass Vow');
+    // Glass Vow price tag shows 22 coins (NOT "Free")
+    expect(collectText(viewCleanCards.getByTestId('lab-shop-price-1'))).toContain('22');
+    expect(collectText(viewCleanCards.getByTestId('lab-shop-price-1'))).not.toContain('Free');
+    // Glass Vow card uses Rare Purple border (#7C3AED), NEVER red (#B42318 / #DC2626)!
+    const glassCardStyle = JSON.stringify(viewCleanCards.getByTestId('lab-shop-offer-1').props.style);
+    expect(glassCardStyle).toContain('#7C3AED');
+    expect(glassCardStyle).not.toContain('#B42318');
+    expect(glassCardStyle).not.toContain('#DC2626');
+    // Locked card keeps lock indicator inside its corner price tag (zero floating tab above card)
+    expect(viewCleanCards.getByTestId('lab-shop-held-0')).toBeTruthy();
   });
 });

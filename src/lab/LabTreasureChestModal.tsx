@@ -280,7 +280,6 @@ const TreasureChoiceCard: React.FC<{
         layout={compact ? 'row' : 'tile'}
         style={compact ? undefined : st.choiceTall}
         borderColor={claimingState === 'chosen' ? '#FACC15' : undefined}
-        tab={choice.synergyCallout ? { text: 'Fits your build', craftIcon: 'chain-link', color: '#0F6B62' } : null}
         corner={<LabPriceTag word="TAKE FREE" tone="free" />}
         onPress={onClaim}
         disabled={!visible || claimingState !== 'idle'}

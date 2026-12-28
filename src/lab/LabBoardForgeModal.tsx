@@ -200,10 +200,10 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
               </View>
             </View>
             <View style={s.headRight}>
-              <View style={[s.costPill, !payWithHeart && stampMeta.cost === 0 && s.costPillFree]}>
-                {payWithHeart ? <CraftIcon name="heart" size={14} /> : stampMeta.cost > 0 ? <CraftIcon name="coin" size={14} /> : null}
-                <Text style={[s.costText, !payWithHeart && stampMeta.cost === 0 && s.costTextFree, { fontSize: scaleText(13, textScale) }]}>
-                  {payWithHeart ? '1♥' : stampMeta.cost === 0 ? 'Free' : stampMeta.cost}
+              <View style={s.costPill}>
+                {payWithHeart ? <CraftIcon name="heart" size={14} /> : <CraftIcon name="coin" size={14} />}
+                <Text style={[s.costText, { fontSize: scaleText(13, textScale) }]}>
+                  {payWithHeart ? '1♥' : stampMeta.cost}
                 </Text>
               </View>
               <TactilePressable testID="lab-board-forge-close" onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Cancel">
@@ -307,9 +307,7 @@ const s = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: PAPER.goldDark,
   },
-  costPillFree: { backgroundColor: '#15803D', borderColor: '#14532D' },
   costText: { fontFamily: MONO_FONT, fontWeight: '900', color: '#4A3208', fontVariant: ['tabular-nums'] },
-  costTextFree: { color: '#FFFDF7' },
   close: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFAEE', borderBottomWidth: 4, borderColor: '#CBB28B' },
   body: { flexGrow: 0 },
   content: { padding: 12, paddingBottom: 16, gap: 10 },

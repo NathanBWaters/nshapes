@@ -133,7 +133,6 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({
                     style={sideBySide ? st.branchHalf : st.branchFull}
                     dimmed={!canEvolve}
                     disabled={!canEvolve}
-                    tab={{ text: 'A · Engine', craftIcon: 'gear', color: '#0F6B62', testID: `lab-evolve-tab-a-${wid}` }}
                     corner={<LabPriceTag word={canEvolve ? 'Pick A' : 'Locked'} tone={canEvolve ? 'free' : 'quiet'} />}
                     onPress={() => pickBranch(wid, 'A')}
                     accessibilityLabel={`Evolve ${def.name} into Branch A Engine: ${branchA.name}`}
@@ -146,7 +145,6 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({
                     style={sideBySide ? st.branchHalf : st.branchFull}
                     dimmed={!canEvolve}
                     disabled={!canEvolve}
-                    tab={{ text: 'B · Payoff', craftIcon: 'flame', color: '#C2410C', testID: `lab-evolve-tab-b-${wid}` }}
                     corner={<LabPriceTag word={canEvolve ? 'Pick B' : 'Locked'} tone={canEvolve ? 'gold' : 'quiet'} />}
                     onPress={() => pickBranch(wid, 'B')}
                     accessibilityLabel={`Evolve ${def.name} into Branch B Payoff: ${branchB.name}`}

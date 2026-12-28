@@ -2,8 +2,9 @@
  * How Summit Peak shows every card you can pick, buy, evolve, fuse, craft, or dare (`LabItemCard.tsx`).
  *
  * ONE canonical item card across the entire mode: weapons, relics, 2-way evolutions, unions, craft actions,
- * and Crimson Dares all render through `LabItemCard` + pure Green `+` / Red `−` `LabBullets`.
- * Never draw a second item card. Pass `corner`, `footer`, `tab`, or `compact` for layout variations.
+ * and Risk/Dare items all render through `LabItemCard` + pure Green `+` / Red `−` `LabBullets`.
+ * Card colors strictly reflect 4-tier Rarity (`Common` / `Uncommon` / `Rare` / `Legendary` Red) with zero floating tabs above items.
+ * Never draw a second item card. Pass `corner`, `footer`, or `compact` for layout variations.
  */
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -94,14 +95,14 @@ export const labUnionItemInfo = (union: LabComposedUnion): LabItemInfo => ({
   fullRule: union.desc,
 });
 
-/** Canonical `LabItemInfo` adapter for an optional Green `+` / Red `−` Crimson Dare (`catalog.ts`). */
+/** Canonical `LabItemInfo` adapter for an optional Green `+` / Red `−` Dare item (`catalog.ts`). */
 export const labDareItemInfo = (dare: CrimsonDareDef): LabItemInfo => ({
   id: dare.id,
   kind: 'dare',
   name: dare.name,
   icon: dare.icon,
   accent: dare.accent,
-  rarity: dare.isTrap ? 4 : 3,
+  rarity: dare.rarity,
   bullets: {
     good: [{ icon: 'evolve', text: dare.goodText }],
     bad: { icon: 'mistake', text: dare.badText },
@@ -187,10 +188,22 @@ export const LabSentence: React.FC<{ text: string; size?: number; style?: StyleP
 });
 
 /** A price, or the word that stands where a price would. */
-export const LabPriceTag: React.FC<{ coins?: number; word?: string; tone?: 'gold' | 'cant' | 'free' | 'quiet' | 'saved' | 'blood'; testID?: string }> = ({ coins, word, tone = 'gold', testID }) => {
+export const LabPriceTag: React.FC<{
+  coins?: number;
+  word?: string;
+  tone?: 'gold' | 'cant' | 'free' | 'quiet' | 'saved' | 'blood';
+  locked?: boolean;
+  lockedTestID?: string;
+  testID?: string;
+}> = ({ coins, word, tone = 'gold', locked = false, lockedTestID, testID }) => {
   const textScale = useTextScale();
   return (
     <View testID={testID} style={[s.price, s[`price_${tone}`]]}>
+      {locked ? (
+        <View testID={lockedTestID} style={s.lockBadge}>
+          <CraftIcon name="lock" size={13} />
+        </View>
+      ) : null}
       {tone === 'blood' ? <CraftIcon name="heart" size={14} /> : word === undefined ? <CraftIcon name="coin" size={16} /> : null}
       <Text style={[s.priceText, { fontSize: scaleText(word ? 12 : 14, textScale), color: PRICE_INK[tone] }]} numberOfLines={1}>{word ?? coins}</Text>
     </View>
@@ -207,8 +220,6 @@ export interface LabItemCardProps {
   /** The weapon's name before it evolved, shown small above the new one. */
   formerName?: string;
   evolved?: boolean;
-  /** A tab on the card's top edge, such as "Fits your build". */
-  tab?: { text: string; craftIcon: CraftIconName; color: string; testID?: string } | null;
   corner?: React.ReactNode;
   footer?: React.ReactNode;
   borderColor?: string;
@@ -223,7 +234,7 @@ export interface LabItemCardProps {
 }
 
 export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard({
-  item, layout = 'tile', compact = false, formerName, evolved = false, tab, corner, footer, borderColor,
+  item, layout = 'tile', compact = false, formerName, evolved = false, corner, footer, borderColor,
   dimmed = false, used = false, disabled = false, onPress, accessibilityLabel, accessibilityExpanded, testID, style,
 }) {
   const textScale = useTextScale();
@@ -238,13 +249,7 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
   const body = (
     <>
       <PaperTextureLayer tone="cream" opacity={0.3} borderRadius={13} />
-      {tab ? (
-        <View style={[s.tab, { backgroundColor: tab.color }]} testID={tab.testID}>
-          <CraftIcon name={tab.craftIcon} size={14} />
-          <Text style={[s.tabText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{tab.text}</Text>
-        </View>
-      ) : null}
-      <View style={[s.body, isRow && s.bodyRow, compact && s.bodyCompact, tab ? s.bodyUnderTab : null, used && s.used]}>
+      <View style={[s.body, isRow && s.bodyRow, compact && s.bodyCompact, used && s.used]}>
         {isRow ? (
           <View style={[s.rowHead, compact && s.rowHeadCompact]}>
             <LabItemArt item={item} size={compact ? 34 : 50} evolved={evolved} />
@@ -337,7 +342,6 @@ const s = StyleSheet.create({
   body: { padding: 10, gap: 6, zIndex: 2 },
   bodyRow: { gap: 7 },
   bodyCompact: { padding: 8, gap: 4 },
-  bodyUnderTab: { paddingTop: 15 },
   tileHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
   tileHeadCompact: { alignItems: 'center', gap: 4 },
   tileCorner: { alignItems: 'flex-end', flexShrink: 1 },
@@ -346,8 +350,7 @@ const s = StyleSheet.create({
   nameCol: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
   former: { fontFamily: BODY_FONT, fontWeight: '700', color: '#5C4A3A', flexShrink: 1 },
-  tab: { position: 'absolute', top: -10, left: 9, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 6, paddingRight: 9, paddingVertical: 2.5, borderRadius: 999, borderWidth: 1.5, borderColor: PAPER.stickerWhite, zIndex: 5, maxWidth: '92%' },
-  tabText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', letterSpacing: 0.2, flexShrink: 1 },
+  lockBadge: { marginRight: 1 },
 
   art: { position: 'relative', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: PAPER.stickerWhite, flexShrink: 0 },
   artStar: { position: 'absolute', top: -7, right: -7 },

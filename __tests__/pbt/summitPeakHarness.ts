@@ -547,7 +547,7 @@ export const assertSummitPeakInvariants = (
     for (let i = 0; i < run.shop.offers.length; i++) {
       const o = run.shop.offers[i];
       const p = assertFiniteNumber(o.price, `run.shop.offers[${i}].price`, ctx);
-      if (p < 0 || (p === 0 && !o.gift && o.kind !== 'dare')) {
+      if (p < 0 || (p === 0 && !o.gift)) {
         throw new Error(`${ctx} Invalid offer price at index ${i}: ${p}`);
       }
       if (o.kind === 'weapon' && !LAB_WEAPON_MAP.has(o.itemId)) {

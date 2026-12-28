@@ -97,11 +97,14 @@ describe('the seats', () => {
 
 describe('a floor', () => {
   it('tells the Shop what grew, the biggest step first, and only what grew', () => {
-    const grew = boot('shop', 5, 39, 'Sly Fox').run.lastVictory?.grew ?? [];
-    expect(grew.length).toBeGreaterThanOrEqual(2);
-    grew.forEach(g => expect(g.to).toBeGreaterThan(g.from));
-    const step = (g: LabGrowth) => (g.to - g.from) / Math.max(10, g.from);
-    grew.slice(1).forEach((g, i) => expect(step(g)).toBeLessThanOrEqual(step(grew[i])));
+    const samples = [14, 20, 39, 40, 41, 42].map(seed => boot('shop', 5, seed, 'Sly Fox').run.lastVictory?.grew ?? []);
+    const multi = samples.find(g => g.length >= 2) ?? [];
+    expect(multi.length).toBeGreaterThanOrEqual(2);
+    for (const grew of samples) {
+      grew.forEach(g => expect(g.to).toBeGreaterThan(g.from));
+      const step = (g: LabGrowth) => (g.to - g.from) / Math.max(10, g.from);
+      grew.slice(1).forEach((g, i) => expect(step(g)).toBeLessThanOrEqual(step(grew[i])));
+    }
   });
 
   it('shows from what to what, and keeps a long list behind a tap', () => {

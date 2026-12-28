@@ -346,6 +346,7 @@ export interface CrimsonDareDef {
   name: string;
   icon: IconName;
   accent: string;
+  rarity: LabRarity;
   price: number;
   minDifficulty: LabDifficultyId;
   isTrap: boolean;
@@ -719,7 +720,7 @@ export interface LabShopCraftDef {
   goodText: string;
   badText?: string;
   summary: string;
-  /** Optional synergy tags so Shop "Fits your hero" / affinity highlights connect naturally. */
+  /** Optional synergy tags for soft Shop weighting. */
   tags?: readonly LabAttrId[];
   /** Board-tile placement stamp (clicking & buying opens the live board grid to pick a tile!). */
   boardTileStamp?: 'power' | 'echo_well';

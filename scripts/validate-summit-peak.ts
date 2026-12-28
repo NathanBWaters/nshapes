@@ -166,6 +166,7 @@ const weaponIds = new Set<string>();
 for (const w of LAB_WEAPONS) {
   if (weaponIds.has(w.id)) errors.push(`Duplicate weapon id: ${w.id}`);
   weaponIds.add(w.id);
+  if (w.price <= 0) errors.push(`Weapon ${w.id} must have a positive coin price (got ${w.price})`);
   if (!validIcons.has(w.icon)) errors.push(`Weapon ${w.id} uses unregistered icon: ${w.icon}`);
   if (w.evolutionA.icon && !validIcons.has(w.evolutionA.icon)) errors.push(`Weapon ${w.id} evoA uses unregistered icon: ${w.evolutionA.icon}`);
   if (w.evolutionB.icon && !validIcons.has(w.evolutionB.icon)) errors.push(`Weapon ${w.id} evoB uses unregistered icon: ${w.evolutionB.icon}`);
@@ -216,6 +217,7 @@ const sigByTier: Record<number, number> = { 2: 0, 3: 0, 4: 0 };
 for (const r of LAB_RELICS) {
   if (relicIds.has(r.id)) errors.push(`Duplicate relic id: ${r.id}`);
   relicIds.add(r.id);
+  if (r.price <= 0) errors.push(`Relic ${r.id} must have a positive coin price (got ${r.price})`);
   if (!validIcons.has(r.icon)) errors.push(`Relic ${r.id} uses unregistered icon: ${r.icon}`);
   checkCopy(`Relic ${r.id} summary`, r.summary, 135);
   checkBullets(`Item ${r.id}`, LAB_RELIC_BULLETS[r.id]);
@@ -292,6 +294,8 @@ if (LAB_ENEMIES.length !== 6) {
 }
 for (const dare of LAB_CRIMSON_DARES) {
   if (!validIcons.has(dare.icon)) errors.push(`Crimson Dare ${dare.id} uses unregistered icon: ${dare.icon}`);
+  if (dare.price <= 0) errors.push(`Crimson Dare ${dare.id} must have a positive coin price (got ${dare.price})`);
+  if (![1, 2, 3, 4].includes(dare.rarity)) errors.push(`Crimson Dare ${dare.id} must have valid rarity 1-4 (got ${dare.rarity})`);
   checkCopy(`Crimson Dare ${dare.id}`, dare.summary, 130);
   if (dare.isTrap && dare.minDifficulty === 'standard') {
     errors.push(`Trap Dare ${dare.id} must not appear on Standard difficulty`);
@@ -301,11 +305,22 @@ const craftIds = new Set<string>();
 for (const craft of LAB_SHOP_CRAFTS) {
   if (craftIds.has(craft.id)) errors.push(`Duplicate shop craft id: ${craft.id}`);
   craftIds.add(craft.id);
+  if (craft.price <= 0) errors.push(`Shop Craft ${craft.id} must have a positive coin price (got ${craft.price})`);
   if (!validIcons.has(craft.icon)) errors.push(`Shop Craft ${craft.id} uses unregistered icon: ${craft.icon}`);
   checkCopy(`Shop Craft ${craft.id} name`, craft.name, 36);
   checkCopy(`Shop Craft ${craft.id} good`, craft.goodText, 64);
   if (craft.badText) checkCopy(`Shop Craft ${craft.id} bad`, craft.badText, 64);
   checkCopy(`Shop Craft ${craft.id} summary`, craft.summary, 130);
+}
+
+// Guardrail: Zero floating eyebrow/badge tabs ("High Risk", "Fits your build", "Fits your hero") above LabItemCard
+for (const rel of ['src/lab/LabItemCard.tsx', 'src/lab/LabShopView.tsx', 'src/lab/LabTreasureChestModal.tsx']) {
+  const src = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
+  for (const bannedBadge of ['High Risk', 'High Danger', 'Fits your build', 'Fits your hero']) {
+    if (src.includes(bannedBadge)) {
+      errors.push(`Forbidden item-card eyebrow badge "${bannedBadge}" found in ${rel}`);
+    }
+  }
 }
 
 // 7. Zero trademark mentions in src/lab/

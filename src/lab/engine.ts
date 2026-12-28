@@ -8777,20 +8777,28 @@ export const generateLabShop = (
       }
     }
     if (wantDareSlot && daresInShop === 0 && slotsLeft === 1 && validDares.length > 0) {
-      const dareDef = pickOne(validDares, rng);
+      const legendaryOdds = rarityOdds[3] ?? 0;
+      const eligibleDares = legendaryOdds > 0 ? validDares : validDares.filter(d => d.rarity <= 3);
+      const darePool = eligibleDares.length > 0 ? eligibleDares : validDares;
+      const dareDef =
+        pickWeighted(
+          darePool,
+          d => (d.rarity === 4 ? Math.max(0.15, legendaryOdds / 30) : 1),
+          rng
+        ) ?? darePool[0];
       usedDareIds.add(dareDef.id);
       daresInShop += 1;
       const heroMult = getLabFighterPassive(nextRun.fighter).shopPriceMult ?? 1;
-      const price = dareDef.price <= 0 ? 0 : Math.max(1, Math.round(dareDef.price * heroMult * priceMult));
+      const price = Math.max(1, Math.round(dareDef.price * heroMult * priceMult));
       offers.push({
         id: `offer-d-${run.floor}-${rerolls}-${dIdx}`,
         kind: 'dare',
         itemId: dareDef.id,
-        rarity: dareDef.isTrap ? 4 : 3,
+        rarity: dareDef.rarity,
         price,
         sold: false,
         locked: false,
-        bloodShopEligible: isTabby && price > 0,
+        bloodShopEligible: isTabby,
       });
       dIdx += 1;
       continue;

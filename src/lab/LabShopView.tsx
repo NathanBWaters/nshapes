@@ -611,35 +611,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 used={offer.sold}
                 dimmed={!offer.sold && !picking && !canBuy && !bloodEligible && !showBuyAndFuse}
                 disabled={!picking && !canBuy}
-                borderColor={
-                  offer.locked && !offer.sold
-                    ? '#8A4B0F'
-                    : offer.kind === 'dare' && !offer.sold
-                      ? '#B42318'
-                      : undefined
-                }
-                tab={
-                  offer.sold
-                    ? null
-                    : offer.locked
-                      ? { text: 'Kept', craftIcon: 'lock', color: '#8A4B0F', testID: `lab-shop-held-${idx}` }
-                      : offer.signature
-                        ? { text: `Made for ${run.fighter}`, craftIcon: 'star', color: '#A16207', testID: `lab-shop-signature-${idx}` }
-                        : offer.kind === 'dare'
-                          ? { text: 'High Risk', craftIcon: 'flame', color: '#B42318' }
-                          : offer.fitsHero
-                            ? { text: 'Fits your hero', craftIcon: 'star', color: '#6D28D9' }
-                            : offer.synergyCallout
-                              ? { text: 'Fits your build', craftIcon: 'chain-link', color: '#0F6B62' }
-                              : tileStamp
-                                ? { text: 'Board Tile', craftIcon: 'sparkles', color: '#9A3412' }
-                                : offer.kind === 'craft'
-                                  ? { text: 'Deck', craftIcon: 'shapes-trio', color: '#0F6B62' }
-                                  : null
-                }
                 corner={
                   <LabPriceTag
                     testID={`lab-shop-price-${idx}`}
+                    locked={!offer.sold && !picking && Boolean(offer.locked)}
+                    lockedTestID={!offer.sold && Boolean(offer.locked) ? `lab-shop-held-${idx}` : undefined}
                     coins={offer.price > 0 ? offer.price : undefined}
                     word={
                       offer.sold
@@ -650,7 +626,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                             : 'Keep'
                           : beltFull
                             ? 'Belt full'
-                            : offer.gift || offer.price === 0
+                            : offer.gift
                               ? 'Free'
                               : undefined
                     }
@@ -661,11 +637,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                           ? offer.locked
                             ? 'saved'
                             : 'quiet'
-                          : offer.gift || offer.price === 0
-                            ? 'free'
-                            : canAfford
-                              ? 'gold'
-                              : 'cant'
+                          : offer.locked
+                            ? 'saved'
+                            : offer.gift
+                              ? 'free'
+                              : canAfford
+                                ? 'gold'
+                                : 'cant'
                     }
                   />
                 }
@@ -688,7 +666,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                     ? `${item.name}, yours`
                     : lockMode
                       ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop`
-                      : offer.gift || offer.price === 0
+                      : offer.gift
                         ? `Take ${item.name} for free`
                         : `Buy ${item.name} for ${offer.price} coins`
                 }
@@ -866,7 +844,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               layout="row"
               evolved
               item={labUnionItemInfo(activeFusePreview.union)}
-              tab={{ text: 'Union · Frees 1 slot', craftIcon: 'sparkles', color: '#6D28D9' }}
               corner={
                 <LabPriceTag
                   coins={activeFusePreview.fee}

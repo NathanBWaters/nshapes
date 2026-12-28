@@ -1108,9 +1108,12 @@ describe('bigBrainEngine: 6 Green + / Red − Crimson Dares & Standard 0-Trap Ga
     expect(mHour.suddenDeathClamped).toBe(true);
     expect(mHour.fight.timeLeftMs).toBe(HOURGLASS_SUDDEN_DEATH_FLOOR_MS); // Clamped to 5s!
 
-    // 2. Glass Vow drops Max Hearts to 2 and restores cleanly on floor clear!
-    const actGlass = activateCrimsonDare(makeRun({ floor: 3, hearts: 8, maxHearts: 8 }), 'glass_vow', 'standard');
+    // 2. Glass Vow costs coins (never free!), drops Max Hearts to 2 and restores cleanly on floor clear!
+    expect(LAB_CRIMSON_DARES.every(d => d.price > 0 && d.rarity >= 1 && d.rarity <= 4)).toBe(true);
+    const actGlass = activateCrimsonDare(makeRun({ coins: 40, floor: 3, hearts: 8, maxHearts: 8 }), 'glass_vow', 'standard');
     expect(actGlass.ok).toBe(true);
+    expect(actGlass.coinsSpent).toBe(22);
+    expect(actGlass.run.coins).toBe(18);
     expect(actGlass.run.maxHearts).toBe(2);
     expect(actGlass.run.hearts).toBe(2);
     const clearedGlass = completeCrimsonDaresOnFloorClear(actGlass.run, actGlass.dareRuntime);

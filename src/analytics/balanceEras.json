@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E95",
-  "currentAppVersion": "0.1.482",
+  "currentEraId": "E96",
+  "currentAppVersion": "0.1.483",
   "eras": [
     {
       "id": "E0",
@@ -1899,11 +1899,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E96",
+      "minVersion": "0.1.483",
+      "date": "2026-12-28",
+      "commit": "cc433f54",
+      "summary": "Price Glass Vow and Tight-Box Vow at 22 coins (zero free catalog items), enforce strict 4-tier Rarity-only card colors (Red = Legendary, never danger), and remove all floating eyebrow tabs above item cards",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "6d76c6614bab00e9",
+      "src/lab/engine.ts": "30f9317230293287",
       "src/lab/signatures.ts": "fd3ca101c507d2f6"
     },
     "items": {
