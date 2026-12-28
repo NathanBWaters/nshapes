@@ -2405,8 +2405,9 @@ export const retryLabFloor = (
     maxHearts: snap ? snap.maxHearts : run.maxHearts,
     hearts: snap ? snap.maxHearts : run.maxHearts,
     coins: snap ? snap.coins : run.coins,
-    // Strictly preserve pre-floor Hints (never mint free hints on retry!)
-    hints: snap ? Math.min(run.hints, snap.hints) : run.hints,
+    // Restore exact pre-floor Hints on Retry so hints spent during a failed attempt aren't lost
+    // (still resets to `snap.hints` so retrying can never farm extra hints earned mid-floor!)
+    hints: snap ? snap.hints : run.hints,
     weapons: snap?.weapons ? [...snap.weapons] : [...run.weapons],
     evolvedWeapons: snap?.evolvedWeapons ? [...snap.evolvedWeapons] : [...run.evolvedWeapons],
     evolvedBranches: snap?.evolvedBranches ? { ...snap.evolvedBranches } : run.evolvedBranches,
@@ -2771,8 +2772,12 @@ export const tickLabFightEnemy = (
     nextFight.timeLeftMs = Math.max(0, nextFight.timeLeftMs - drain);
   }
 
-  // Re-sync board metadata & solvency if enemy board shrink / frost / bomb modified board
-  if (enemyTick.events.some(e => e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant')) {
+  // Re-sync board metadata & solvency if enemy board shrink / frost / chrono freeze / bomb modified board
+  if (
+    enemyTick.events.some(
+      e => e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant' || e.type === 'chrono_shift'
+    )
+  ) {
     resyncBoardMetadataSlots(nextFight);
     if (nextFight.deckState) {
       const mandatorySlot = nextFight.dareRuntime?.lethalTrap?.slot ?? enemyTick.enemyRuntime.activeBombs[0]?.slot ?? null;

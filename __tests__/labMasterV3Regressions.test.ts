@@ -333,10 +333,10 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     expect(gifted.run.hints).toBe(2);
     expect(gifted.fight.board.some(c => c.holo && c.wildMask?.color)).toBe(true);
 
-    // Retry neither refunds spent Hints nor allows farming Big-Brain earned Hints, and restores challengeProgress!
+    // Retry restores pre-floor Hints (so hints spent on a failed attempt aren't lost!) while still blocking mid-floor Hint farming, and restores challengeProgress!
     const fEntry = startLabFloor({ ...createLabRunForFighter('Orange Tabby', 43), hints: 3, challengeProgress: { clean_floor: 1 } });
     const spentRetry = retryLabFloor({ ...fEntry.run, hints: 1, challengeProgress: { clean_floor: 99 }, phase: 'defeat', hearts: 0 })!;
-    expect(spentRetry.run.hints).toBe(1);
+    expect(spentRetry.run.hints).toBe(3);
     expect(spentRetry.run.challengeProgress).toEqual({ clean_floor: 1 });
     const farmedRetry = retryLabFloor({ ...fEntry.run, hints: 5, phase: 'defeat', hearts: 0 })!;
     expect(farmedRetry.run.hints).toBe(3);

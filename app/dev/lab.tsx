@@ -51,23 +51,26 @@ const resolveDevFighter = (raw?: string): CharacterName | undefined => {
 
 const ALL_FOUR_TRAITS: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
 
-const V3_STATE_SLOT_POWER: readonly number[] = [14, 10, 0, 8, 25, 6, 0, 12, 0, 0, 0, 0];
+const V3_STATE_SLOT_POWER: readonly number[] = [14, 10, 0, 8, 25, 6, 0, 12, 0, 0, 0, 0, 0, 0, 0];
 const V3_STATE_SLOT_STAMPS: readonly BoardSlotStamp[] = [
-  'echo_well', 'none', 'none', 'none', 'cairn', 'none', 'none', 'none', 'none', 'none', 'none', 'none',
+  'echo_well', 'none', 'none', 'none', 'cairn', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'none', 'none',
 ];
 const V3_STATE_CARDS: readonly Omit<LabCard, 'id' | 'selected'>[] = [
-  { shape: 'oval', color: 'red', number: 2, shading: 'solid', material: 'glass', wildMask: { color: true }, bonusPoints: 18 },
-  { shape: 'diamond', color: 'green', number: 2, shading: 'solid', material: 'gold', wildMask: { shape: true }, bonusMoney: 8 },
+  { shape: 'diamond', color: 'green', number: 3, shading: 'solid', material: 'glass', bonusPoints: 18 },
+  { shape: 'diamond', color: 'red', number: 2, shading: 'solid', material: 'gold', bonusMoney: 8 },
   { shape: 'squiggle', color: 'purple', number: 1, shading: 'open', material: 'steel' },
+  { shape: 'oval', color: 'red', number: 2, shading: 'striped', frozen: 2, locked: true, bonusPoints: 15 },
+  { shape: 'diamond', color: 'purple', number: 3, shading: 'solid', isCrystalLocked: true, crystalHitsLeft: 3, locked: true },
+  { shape: 'squiggle', color: 'green', number: 2, shading: 'striped', holo: true, retriggerCount: 1, stamps: ['prism'] },
+  { shape: 'oval', color: 'red', number: 1, shading: 'solid', isWild: true, holo: false },
+  { shape: 'diamond', color: 'green', number: 1, shading: 'solid', goldenEgg: true, orchardKind: 'golden_egg', orchardStacks: 3, stamps: ['mirror'] },
+  { shape: 'oval', color: 'purple', number: 2, shading: 'open' },
   { shape: 'diamond', color: 'red', number: 2, shading: 'striped', stickyCharges: 2, health: 2, stamps: ['sticky', 'oil'] },
   { shape: 'squiggle', color: 'purple', number: 1, shading: 'solid', wildMask: { number: true }, retriggerCount: 2, stamps: ['retrigger'] },
   { shape: 'oval', color: 'green', number: 1, shading: 'solid', wildMask: { shading: true }, stamps: ['powder'] },
-  { shape: 'oval', color: 'red', number: 1, shading: 'solid', isWild: true, holo: false },
-  { shape: 'squiggle', color: 'green', number: 2, shading: 'striped', holo: true, retriggerCount: 1, stamps: ['prism'] },
+  { shape: 'oval', color: 'red', number: 2, shading: 'solid', material: 'glass', wildMask: { color: true } },
   { shape: 'diamond', color: 'purple', number: 3, shading: 'open', isTrapBomb: true },
   { shape: 'oval', color: 'red', number: 3, shading: 'open', isTrapSpike: true, stamps: ['time_crystal'] },
-  { shape: 'diamond', color: 'green', number: 1, shading: 'solid', goldenEgg: true, orchardKind: 'golden_egg', orchardStacks: 3, stamps: ['mirror'] },
-  { shape: 'squiggle', color: 'red', number: 2, shading: 'striped', frozen: 2, marked: true, bounty: 35, bonusPoints: 24, bonusMoney: 6 },
 ];
 
 /** Enriches `?view=fight&states=true` with all Master Plan v3 card states, traps, wilds, oil slick, and Top Mat Tabs. */
@@ -84,7 +87,7 @@ const applyV3StatesShowcase = (boot: LabBootState): LabBootState => {
     createEnemyRuntimeState(rtFight.enemy, boot.run.difficulty ?? 'challenging', { boardLen: board.length });
   const enemyRuntime = {
     ...baseEnemyRt,
-    activeBombs: [{ slot: 8, cardId: 'state-8', armedAtMs: rtFight.elapsedMs, fuseMs: 14_000 }],
+    activeBombs: [{ slot: 13, cardId: 'state-13', armedAtMs: rtFight.elapsedMs, fuseMs: 14_000 }],
   };
   const nextFight: LabFightRuntimeState = {
     ...rtFight,
@@ -94,7 +97,7 @@ const applyV3StatesShowcase = (boot: LabBootState): LabBootState => {
     slotPower: [...V3_STATE_SLOT_POWER],
     boardSlotStamps: [...V3_STATE_SLOT_STAMPS],
     cairnSlot: 4,
-    oiledSlots: [3],
+    oiledSlots: [9],
     activeAttributes: [...ALL_FOUR_TRAITS],
     baseAttributes: [...ALL_FOUR_TRAITS],
     enemyRuntime,

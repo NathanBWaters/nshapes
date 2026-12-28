@@ -1039,7 +1039,7 @@ export const tickEnemyAbilities = (
         message:
           chronoPhase.phase === 'fast'
             ? 'Fast Clock! Your Sets deal +40% damage!'
-            : 'Chrono Freeze! Clock stops and 3 icy cards bank bursts!',
+            : 'Chrono Freeze! Clock paused — 3 cards iced!',
       });
       if (chronoPhase.phase === 'freeze') {
         const frozen = applyFrostLocks(curFight, CHRONO_FREEZE_ICED_COUNT);
@@ -1135,7 +1135,7 @@ export const tickEnemyAbilities = (
       if (locked.lockedSlots.length > 0) {
         events.push({
           type: 'frost_lock',
-          message: `${locked.lockedSlots.length} outer card${locked.lockedSlots.length === 1 ? '' : 's'} froze!`,
+          message: `${locked.lockedSlots.length} card${locked.lockedSlots.length === 1 ? '' : 's'} froze solid!`,
           affectedSlots: locked.lockedSlots,
         });
       }

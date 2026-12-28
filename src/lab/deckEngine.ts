@@ -2358,7 +2358,7 @@ export const computeSteelBoardMultiplier = (board: readonly LabBoardCard[]): num
   for (const c of board) {
     if (c.material === 'steel') steelCount += 1;
   }
-  return Math.pow(1.3, steelCount);
+  return Math.pow(1.2, steelCount);
 };
 
 export const computeGoldCoinMultiplier = (matchedCards: readonly LabBoardCard[]): number => {

@@ -137,6 +137,7 @@ describe('Card 375px Visual Budget: Materials, Corner Anchors & Border Rule', ()
       { stickyCharges: 2, health: 2 },
       { goldenEgg: true },
       { frozen: 2 },
+      { isCrystalLocked: true, crystalHitsLeft: 3 },
       { isWild: true },
       { phantomWildOverlay: true },
     ];
@@ -156,25 +157,71 @@ describe('Card 375px Visual Budget: Materials, Corner Anchors & Border Rule', ()
     expect(selView.getByTestId('card-selected-ring')).toBeTruthy();
   });
 
-  it('renders Glass sheen + shard, Steel Dud unmatchable coverplate, Gold Foil 2×¢, and Sticky honey drop + hit pip', () => {
+  it('renders distinct material faces (Glass emerald ×2, Steel ×1.2, Frozen Ice coverplate, Crystal Lock coverplate, Gold Foil 2×¢, Sticky)', () => {
     const glass = render(React.createElement(Card, { card: mkCard('g', { material: 'glass' }), onClick: jest.fn() }));
     expect(glass.getByTestId('card-glass-sheen')).toBeTruthy();
     expect(glass.getByTestId('card-glass-badge')).toBeTruthy();
+    const glassCardStyle = StyleSheet.flatten(glass.getByTestId('card-oval-red-2-solid').props.style);
 
     const steel = render(React.createElement(Card, { card: mkCard('st', { material: 'steel' }), onClick: jest.fn() }));
     expect(steel.getByTestId('card-steel-sheen')).toBeTruthy();
     expect(steel.getByTestId('card-steel-face')).toBeTruthy();
-    expect(steel.getByText('×1.3')).toBeTruthy();
+    expect(steel.getByText('×1.2')).toBeTruthy();
+    const steelCardStyle = StyleSheet.flatten(steel.getByTestId('card-oval-red-2-solid').props.style);
+
+    const frozen = render(React.createElement(Card, { card: mkCard('fr', { frozen: 2, locked: true }), onClick: jest.fn() }));
+    expect(frozen.getByTestId('card-frost-sheen')).toBeTruthy();
+    expect(frozen.getByTestId('card-frozen-face')).toBeTruthy();
+    expect(frozen.getByTestId('card-frost-badge')).toBeTruthy();
+    expect(frozen.getByText('FROZEN')).toBeTruthy();
+    expect(frozen.getByText('2 SETS')).toBeTruthy();
+    // Frozen unmatchable coverplate hides the card's match shapes (no shape SVG Circle/Polygon inside #card-shapes)
+    expect(frozen.UNSAFE_queryAllByType('Circle' as never)).toHaveLength(0);
+    const frozenCardStyle = StyleSheet.flatten(frozen.getByTestId('card-oval-red-2-solid').props.style);
+
+    const crystal = render(
+      React.createElement(Card, { card: mkCard('cr', { isCrystalLocked: true, crystalHitsLeft: 3, locked: true }), onClick: jest.fn() }),
+    );
+    expect(crystal.getByTestId('card-crystal-sheen')).toBeTruthy();
+    expect(crystal.getByTestId('card-crystal-face')).toBeTruthy();
+    expect(crystal.getByTestId('card-crystal-badge')).toBeTruthy();
+    expect(crystal.getByText('LOCKED')).toBeTruthy();
+    expect(crystal.getByText('3 HITS')).toBeTruthy();
+    const crystalCardStyle = StyleSheet.flatten(crystal.getByTestId('card-oval-red-2-solid').props.style);
 
     const gold = render(React.createElement(Card, { card: mkCard('au', { material: 'gold' }), onClick: jest.fn() }));
     expect(gold.getByTestId('card-gold-sheen')).toBeTruthy();
     expect(gold.getByTestId('card-gold-foil-badge')).toBeTruthy();
     expect(gold.getByText('2×¢')).toBeTruthy();
+    const goldCardStyle = StyleSheet.flatten(gold.getByTestId('card-oval-red-2-solid').props.style);
+
+    const holo = render(React.createElement(Card, { card: mkCard('ho', { holo: true }), onClick: jest.fn() }));
+    expect(holo.getByTestId('card-holo-sheen')).toBeTruthy();
+    const holoCardStyle = StyleSheet.flatten(holo.getByTestId('card-oval-red-2-solid').props.style);
+
+    // Every special card background uses its own distinct color family (Glass != Frozen != Steel != Crystal != Gold != Holo).
+    const distinctBgs = new Set([
+      glassCardStyle.backgroundColor,
+      steelCardStyle.backgroundColor,
+      frozenCardStyle.backgroundColor,
+      crystalCardStyle.backgroundColor,
+      goldCardStyle.backgroundColor,
+      holoCardStyle.backgroundColor,
+    ]);
+    expect(distinctBgs.size).toBe(6);
 
     const sticky = render(React.createElement(Card, { card: mkCard('stk', { stickyCharges: 2 }), onClick: jest.fn() }));
     expect(sticky.getByTestId('card-sticky-badge')).toBeTruthy();
     expect(sticky.getByTestId('card-sticky-drop')).toBeTruthy();
     expect(sticky.getByText('2')).toBeTruthy();
+
+    // If a Glass card is temporarily frozen, Frozen coverplate wins cleanly and hides Glass shapes/badges until thawed.
+    const frozenGlass = render(
+      React.createElement(Card, { card: mkCard('fg', { material: 'glass', frozen: 2, locked: true }), onClick: jest.fn() }),
+    );
+    expect(frozenGlass.getByTestId('card-frozen-face')).toBeTruthy();
+    expect(frozenGlass.queryByTestId('card-glass-sheen')).toBeNull();
+    expect(frozenGlass.queryByTestId('card-glass-badge')).toBeNull();
   });
 
   it('renders Top-Right Retrigger / Bomb countdown, Bottom-Right Pop-Off Stamps / Orchard, and Bottom-Left Frost / Ball / Phantom', () => {

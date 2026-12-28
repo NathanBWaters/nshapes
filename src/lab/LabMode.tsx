@@ -1301,7 +1301,10 @@ export const LabMode: React.FC<LabModeProps> = ({
           e.type === 'stall_strike' || e.type === 'bomb_explode' || e.type === 'boss_roar' || e.type === 'brain_zap'
         );
         const boardChanged = tick.events.some(e =>
-          e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant'
+          e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant' || e.type === 'chrono_shift'
+        );
+        const frozeCards = tick.events.some(e =>
+          e.type === 'frost_lock' || (e.type === 'chrono_shift' && e.message.includes('Freeze'))
         );
         if (hurtEv) {
           if ((hurtEv.heartsDelta ?? 0) < 0) {
@@ -1314,6 +1317,9 @@ export const LabMode: React.FC<LabModeProps> = ({
             const t = setTimeout(() => setShieldNotice(false), 1400);
             chainTimersRef.current.push(t);
           }
+        } else if (frozeCards) {
+          try { band.cue('shield'); } catch { sfx('confirm'); }
+          triggerHaptic('light');
         }
         if (boardChanged) {
           anchors.measure();

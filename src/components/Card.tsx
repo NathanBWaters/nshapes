@@ -120,30 +120,42 @@ const resolveEffectiveWildMask = (card: VisualCard, overrideMask?: WildTraitMask
 // ─── Calm Surface Washes (Strictly Max 1 Material Wash · Zero Extra Borders) ──
 
 const HoloPrismSheen: React.FC = memo(function HoloPrismSheen() {
-  const bandFill = 'rgba(124, 58, 237, 0.10)';
-  const gleamFill = 'rgba(236, 72, 153, 0.08)';
-  const starFill = 'rgba(124, 58, 237, 0.28)';
+  const bandFill = 'rgba(147, 51, 234, 0.16)';
+  const gleamFill = 'rgba(236, 72, 153, 0.14)';
+  const edgeFill = 'rgba(255, 255, 255, 0.42)';
+  const starFill = 'rgba(124, 58, 237, 0.36)';
   return (
     <View testID="card-holo-sheen" pointerEvents="none" style={styles.patternLayer}>
       <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
-        <Polygon points="56,0 100,0 100,44" fill={bandFill} />
-        <Polygon points="42,0 52,0 100,48 100,58" fill={gleamFill} />
-        <Polygon points="0,92 38,130 0,130" fill={bandFill} />
-        <Polygon points="0,82 48,130 40,130 0,90" fill={gleamFill} />
-        <Path d="M88 102 L90 107 L95 109 L90 111 L88 116 L86 111 L81 109 L86 107 Z" fill={starFill} />
+        <Polygon points="50,0 100,0 100,50" fill={bandFill} />
+        <Polygon points="34,0 48,0 100,52 100,66" fill={gleamFill} />
+        <Polygon points="24,0 32,0 100,68 100,76" fill={edgeFill} />
+        <Polygon points="0,84 46,130 0,130" fill={bandFill} />
+        <Polygon points="0,72 58,130 48,130 0,82" fill={gleamFill} />
+        <Path d="M86 100 L88.5 106 L94 108.5 L88.5 111 L86 117 L83.5 111 L78 108.5 L83.5 106 Z" fill={starFill} />
+        <Path d="M16 20 L17.8 24.2 L22 26 L17.8 27.8 L16 32 L14.2 27.8 L10 26 L14.2 24.2 Z" fill={starFill} />
       </Svg>
     </View>
   );
 });
 
+/** Crisp emerald-mint faceted glass glaze with white pane reflections and corner fracture glints (zero sky-blue!). */
 const GlassCrystalSheen: React.FC = memo(function GlassCrystalSheen() {
   return (
     <View testID="card-glass-sheen" pointerEvents="none" style={styles.patternLayer}>
       <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
-        <Polygon points="0,0 44,0 0,52" fill="rgba(255, 255, 255, 0.56)" />
-        <Polygon points="54,0 74,0 16,130 0,130" fill="rgba(14, 165, 233, 0.09)" />
-        <Polygon points="82,0 92,0 36,130 28,130" fill="rgba(255, 255, 255, 0.44)" />
-        <Polygon points="68,130 100,88 100,130" fill="rgba(56, 189, 248, 0.14)" />
+        <Polygon points="0,0 46,0 0,56" fill="rgba(255, 255, 255, 0.68)" />
+        <Polygon points="48,0 70,0 12,130 0,130" fill="rgba(13, 148, 136, 0.13)" />
+        <Polygon points="76,0 90,0 34,130 22,130" fill="rgba(255, 255, 255, 0.54)" />
+        <Polygon points="62,130 100,82 100,130" fill="rgba(16, 185, 129, 0.18)" />
+        <Path
+          d="M 6 18 L 17 24 L 12 36 M 17 24 L 26 21 M 94 112 L 82 105 L 88 94 M 82 105 L 74 109"
+          fill="none"
+          stroke="rgba(15, 118, 110, 0.28)"
+          strokeWidth="1.05"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </Svg>
     </View>
   );
@@ -153,10 +165,11 @@ const GoldFoilSheen: React.FC = memo(function GoldFoilSheen() {
   return (
     <View testID="card-gold-sheen" pointerEvents="none" style={styles.patternLayer}>
       <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
-        <Polygon points="0,0 34,0 0,44" fill="rgba(254, 240, 138, 0.48)" />
-        <Polygon points="38,0 64,0 14,130 0,130" fill="rgba(217, 119, 6, 0.10)" />
-        <Polygon points="68,0 82,0 32,130 22,130" fill="rgba(255, 251, 235, 0.46)" />
-        <Polygon points="64,130 100,82 100,130" fill="rgba(180, 83, 9, 0.11)" />
+        <Polygon points="0,0 38,0 0,48" fill="rgba(255, 251, 235, 0.66)" />
+        <Polygon points="36,0 64,0 14,130 0,130" fill="rgba(217, 119, 6, 0.16)" />
+        <Polygon points="68,0 84,0 34,130 20,130" fill="rgba(255, 253, 238, 0.62)" />
+        <Polygon points="58,130 100,76 100,130" fill="rgba(180, 83, 9, 0.16)" />
+        <Path d="M84 18 L86 23 L91 25 L86 27 L84 32 L82 27 L77 25 L82 23 Z" fill="rgba(180, 83, 9, 0.28)" />
       </Svg>
     </View>
   );
@@ -166,31 +179,106 @@ const SteelPlateSheen: React.FC = memo(function SteelPlateSheen() {
   return (
     <View testID="card-steel-sheen" pointerEvents="none" style={styles.patternLayer}>
       <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
-        <Polygon points="0,0 56,0 16,130 0,130" fill="rgba(255, 255, 255, 0.18)" />
-        <Polygon points="66,0 78,0 40,130 28,130" fill="rgba(30, 41, 59, 0.08)" />
-        <Circle cx="10" cy="11" r="2.6" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
-        <Circle cx="90" cy="11" r="2.6" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
-        <Circle cx="10" cy="119" r="2.6" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
-        <Circle cx="90" cy="119" r="2.6" fill="#94A3B8" stroke="#475569" strokeWidth="1" />
+        <Rect x="0" y="0" width="100" height="16" fill="rgba(51, 65, 85, 0.14)" />
+        <Rect x="0" y="114" width="100" height="16" fill="rgba(51, 65, 85, 0.16)" />
+        <Polygon points="0,0 56,0 16,130 0,130" fill="rgba(255, 255, 255, 0.26)" />
+        <Polygon points="64,0 78,0 40,130 26,130" fill="rgba(30, 41, 59, 0.12)" />
+      </Svg>
+      <View style={[styles.steelRivet, styles.steelRivetTL]} />
+      <View style={[styles.steelRivet, styles.steelRivetTR]} />
+      <View style={[styles.steelRivet, styles.steelRivetBL]} />
+      <View style={[styles.steelRivet, styles.steelRivetBR]} />
+    </View>
+  );
+});
+
+/** Opaque glacier-ice coverplate facets & frost cracks for Frozen (unmatchable) cards (zero extra borders!). */
+const FrostIceSheen: React.FC = memo(function FrostIceSheen() {
+  return (
+    <View testID="card-frost-sheen" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Rect x="0" y="0" width="100" height="130" fill="rgba(14, 165, 233, 0.14)" />
+        <Polygon points="0,0 52,0 28,22 0,46" fill="rgba(224, 242, 254, 0.84)" />
+        <Polygon points="100,0 58,0 78,20 100,40" fill="rgba(56, 189, 248, 0.36)" />
+        <Polygon points="0,130 0,86 22,108 48,130" fill="rgba(56, 189, 248, 0.34)" />
+        <Polygon points="100,130 54,130 78,106 100,82" fill="rgba(224, 242, 254, 0.82)" />
+        <Polygon points="0,0 22,0 0,24" fill="rgba(255, 255, 255, 0.72)" />
+        <Polygon points="100,130 80,130 100,108" fill="rgba(255, 255, 255, 0.64)" />
+        <Path
+          d="M 8 16 L 26 28 L 20 44 M 26 28 L 40 24 M 92 114 L 74 102 L 80 88 M 74 102 L 58 108"
+          fill="none"
+          stroke="rgba(255, 255, 255, 0.72)"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </Svg>
     </View>
   );
 });
 
-/** Calm crystalline icy-blue corner frost glaze for Frozen cards (zero extra card borders!). */
-const FrostIceSheen: React.FC = memo(function FrostIceSheen() {
+/** Opaque amethyst crystal-cage lattice for Crystal-Locked (unmatchable) cards (zero extra borders!). */
+const CrystalLockSheen: React.FC = memo(function CrystalLockSheen() {
   return (
-    <View testID="card-frost-sheen" pointerEvents="none" style={styles.patternLayer}>
+    <View testID="card-crystal-sheen" pointerEvents="none" style={styles.patternLayer}>
       <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
-        <Rect x="0" y="0" width="100" height="130" fill="rgba(56, 189, 248, 0.14)" />
-        <Polygon points="0,0 44,0 24,18 0,38" fill="rgba(186, 230, 253, 0.72)" />
-        <Polygon points="100,0 64,0 82,16 100,34" fill="rgba(125, 211, 252, 0.56)" />
-        <Polygon points="0,130 0,94 18,112 42,130" fill="rgba(125, 211, 252, 0.52)" />
-        <Polygon points="100,130 62,130 82,110 100,90" fill="rgba(186, 230, 253, 0.68)" />
-        <Polygon points="0,0 18,0 0,20" fill="rgba(255, 255, 255, 0.62)" />
-        <Polygon points="100,130 84,130 100,112" fill="rgba(255, 255, 255, 0.54)" />
+        <Polygon points="0,0 44,0 20,24 0,42" fill="rgba(109, 40, 217, 0.22)" />
+        <Polygon points="100,0 60,0 82,22 100,38" fill="rgba(167, 139, 250, 0.38)" />
+        <Polygon points="0,130 0,90 20,110 42,130" fill="rgba(167, 139, 250, 0.36)" />
+        <Polygon points="100,130 56,130 80,106 100,86" fill="rgba(109, 40, 217, 0.24)" />
+        <Path
+          d="M 0 32 L 32 0 M 68 0 L 100 32 M 0 98 L 32 130 M 68 130 L 100 98 M 0 65 L 65 0 M 35 130 L 100 65"
+          fill="none"
+          stroke="rgba(91, 33, 182, 0.18)"
+          strokeWidth="2.4"
+        />
       </Svg>
     </View>
+  );
+});
+
+/** Warm golden-straw nest cradle wash for fragile Golden Egg cards. */
+const GoldenEggNestSheen: React.FC = memo(function GoldenEggNestSheen() {
+  return (
+    <View testID="card-golden-egg-sheen" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Circle cx="50" cy="62" r="44" fill="rgba(254, 240, 138, 0.34)" />
+        <Path
+          d="M 4 114 Q 50 96 96 114 M 8 122 Q 50 106 92 122"
+          fill="none"
+          stroke="rgba(202, 138, 4, 0.26)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+      </Svg>
+    </View>
+  );
+});
+
+/** Soft radial sunburst behind Full Wildcard & Phantom Wild emblems. */
+const WildSunburstSheen: React.FC = memo(function WildSunburstSheen() {
+  return (
+    <View testID="card-wild-sheen" pointerEvents="none" style={styles.patternLayer}>
+      <Svg width="100%" height="100%" viewBox="0 0 100 130" preserveAspectRatio="none">
+        <Polygon points="50,65 18,0 44,0" fill="rgba(255, 255, 255, 0.42)" />
+        <Polygon points="50,65 76,0 100,12" fill="rgba(109, 40, 217, 0.10)" />
+        <Polygon points="50,65 100,54 100,82" fill="rgba(255, 255, 255, 0.38)" />
+        <Polygon points="50,65 82,130 56,130" fill="rgba(255, 255, 255, 0.42)" />
+        <Polygon points="50,65 24,130 0,118" fill="rgba(109, 40, 217, 0.10)" />
+        <Polygon points="50,65 0,76 0,48" fill="rgba(255, 255, 255, 0.38)" />
+      </Svg>
+    </View>
+  );
+});
+
+/** Crisp faceted emerald-mint glass shard glyph for Glass ×2 badge (distinct from Ice & purple Crystal Lock). */
+const GlassShardGlyph: React.FC<{ size?: number }> = memo(function GlassShardGlyph({ size = 10 }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 12 12">
+      <Polygon points="6,0.8 10.6,5.2 6,11.2 1.4,5.2" fill="#CCFBF1" stroke="#FFFFFF" strokeWidth="1" strokeLinejoin="round" />
+      <Polygon points="6,0.8 10.6,5.2 6,5.4" fill="#FFFFFF" />
+      <Polygon points="6,5.4 10.6,5.2 6,11.2" fill="#5EEAD4" />
+    </Svg>
   );
 });
 
@@ -314,21 +402,47 @@ const CardTopLeftBadges: React.FC<{
 );
 
 const CardSurfaceLayers: React.FC<{
-  material: CardMaterial; holo: boolean; frozen?: boolean; hintWash?: boolean; isWildNumber?: boolean; withRimTestId?: boolean;
-}> = ({ material, holo, frozen = false, hintWash, isWildNumber, withRimTestId }) => {
+  material: CardMaterial;
+  holo: boolean;
+  frozen?: boolean;
+  crystalLocked?: boolean;
+  goldenEgg?: boolean;
+  wildFace?: boolean;
+  hintWash?: boolean;
+  isWildNumber?: boolean;
+  withRimTestId?: boolean;
+}> = ({
+  material,
+  holo,
+  frozen = false,
+  crystalLocked = false,
+  goldenEgg = false,
+  wildFace = false,
+  hintWash,
+  isWildNumber,
+  withRimTestId,
+}) => {
+  const isSteelCover = material === 'steel';
+  const isFrozenCover = !isSteelCover && frozen;
+  const isCrystalCover = !isSteelCover && !isFrozenCover && crystalLocked;
+  const hasLockedCover = isSteelCover || isFrozenCover || isCrystalCover;
   const usesCustomMaterialWash = material !== 'paper';
+  const showPaperTexture = !hasLockedCover && !usesCustomMaterialWash && !holo && !goldenEgg && !wildFace;
   return (
     <>
-      {!usesCustomMaterialWash && !holo && !frozen && (
+      {showPaperTexture && (
         <PaperTextureLayer tone="cream" opacity={hintWash ? 0.24 : 0.42} blendMode={hintWash ? 'multiply' : 'normal'} borderRadius={RADIUS.module - 2} />
       )}
       <CardstockRim tone="light" borderRadius={RADIUS.module - 3} testID={withRimTestId ? 'card-paper-rim' : undefined} />
-      {material === 'steel' && <SteelPlateSheen />}
-      {material === 'glass' && <GlassCrystalSheen />}
-      {material === 'gold' && <GoldFoilSheen />}
-      {!usesCustomMaterialWash && holo && <HoloPrismSheen />}
-      {frozen && <FrostIceSheen />}
-      {isWildNumber && material !== 'steel' && <WildNumberCardFan />}
+      {isSteelCover && <SteelPlateSheen />}
+      {isFrozenCover && <FrostIceSheen />}
+      {isCrystalCover && <CrystalLockSheen />}
+      {!hasLockedCover && material === 'glass' && <GlassCrystalSheen />}
+      {!hasLockedCover && material === 'gold' && <GoldFoilSheen />}
+      {!hasLockedCover && !usesCustomMaterialWash && holo && <HoloPrismSheen />}
+      {!hasLockedCover && !usesCustomMaterialWash && !holo && goldenEgg && <GoldenEggNestSheen />}
+      {!hasLockedCover && !usesCustomMaterialWash && !holo && !goldenEgg && wildFace && <WildSunburstSheen />}
+      {!hasLockedCover && isWildNumber && <WildNumberCardFan />}
     </>
   );
 };
@@ -482,13 +596,56 @@ const CardShapesSvg: React.FC<{
   );
 });
 
-const SteelCoverplateFace: React.FC<{ compact: boolean; textScale: number }> = memo(function SteelCoverplateFace({ compact, textScale }) {
+const SteelCoverplateFace: React.FC<{ compact: boolean; textScale: number; withTestIds?: boolean }> = memo(function SteelCoverplateFace({
+  compact,
+  textScale,
+  withTestIds = true,
+}) {
   return (
-    <View testID="card-steel-face" style={styles.steelFace}>
-      <Icon name="lorc/anvil" size={compact ? 18 : 24} color="#334155" noShadow />
+    <View testID={withTestIds ? 'card-steel-face' : undefined} style={styles.coverplateFace}>
+      <Icon name="lorc/anvil" size={compact ? 28 : 36} color="#334155" noShadow />
+      {!compact && <Text style={[styles.coverplateTitle, styles.steelTitle, { fontSize: scaleText(10.5, textScale) }]} numberOfLines={1}>STEEL</Text>}
       <View style={styles.steelMultiplierPill}>
-        <Icon name="lorc/padlock" size={compact ? 9 : 10} color="#F8FAFC" noShadow />
-        <Text style={[styles.steelMultiplierText, { fontSize: scaleText(compact ? 9.5 : 11, textScale) }]} numberOfLines={1}>×1.3</Text>
+        <Icon name="lorc/padlock" size={compact ? 9 : 11} color="#F8FAFC" noShadow />
+        <Text style={[styles.steelMultiplierText, { fontSize: scaleText(compact ? 10 : 11, textScale) }]} numberOfLines={1}>×1.2</Text>
+      </View>
+    </View>
+  );
+});
+
+const FrozenIceFace: React.FC<{ turns: number; compact: boolean; textScale: number; withTestIds?: boolean }> = memo(function FrozenIceFace({
+  turns,
+  compact,
+  textScale,
+  withTestIds = true,
+}) {
+  const pillLabel = compact ? `${turns}` : `${turns} ${turns === 1 ? 'SET' : 'SETS'}`;
+  return (
+    <View testID={withTestIds ? 'card-frozen-face' : undefined} style={styles.coverplateFace}>
+      <Icon name="lorc/ice-cube" size={compact ? 28 : 38} color="#0369A1" noShadow />
+      {!compact && <Text style={[styles.coverplateTitle, styles.frozenTitle, { fontSize: scaleText(10.5, textScale) }]} numberOfLines={1}>FROZEN</Text>}
+      <View testID={withTestIds ? 'card-frost-badge' : undefined} style={styles.frozenLockPill}>
+        <Icon name="lorc/padlock" size={compact ? 9 : 11} color="#F0F9FF" noShadow />
+        <Text style={[styles.frozenLockPillText, { fontSize: scaleText(compact ? 10 : 11, textScale) }]} numberOfLines={1}>{pillLabel}</Text>
+      </View>
+    </View>
+  );
+});
+
+const CrystalLockFace: React.FC<{ hits: number; compact: boolean; textScale: number; withTestIds?: boolean }> = memo(function CrystalLockFace({
+  hits,
+  compact,
+  textScale,
+  withTestIds = true,
+}) {
+  const pillLabel = compact ? `${hits}` : `${hits} ${hits === 1 ? 'HIT' : 'HITS'}`;
+  return (
+    <View testID={withTestIds ? 'card-crystal-face' : undefined} style={styles.coverplateFace}>
+      <Icon name="lorc/crystal-bars" size={compact ? 28 : 36} color="#5B21B6" noShadow />
+      {!compact && <Text style={[styles.coverplateTitle, styles.crystalTitle, { fontSize: scaleText(10.5, textScale) }]} numberOfLines={1}>LOCKED</Text>}
+      <View testID={withTestIds ? 'card-crystal-badge' : undefined} style={styles.crystalLockPill}>
+        <Icon name="lorc/padlock" size={compact ? 9 : 11} color="#F5F3FF" noShadow />
+        <Text style={[styles.crystalLockPillText, { fontSize: scaleText(compact ? 10 : 11, textScale) }]} numberOfLines={1}>{pillLabel}</Text>
       </View>
     </View>
   );
@@ -631,6 +788,7 @@ const buildTopRightCandidates = (
   textScale: number,
   withTestIds: boolean,
   compact = false,
+  hasLockedCover = false,
 ): PrioritizedChip[] => {
   const out: PrioritizedChip[] = [];
   const iconSz = compact ? 11 : CARD_HAZARD_ICON_SIZE - 1;
@@ -668,7 +826,7 @@ const buildTopRightCandidates = (
     });
   }
   const retrigger = retriggerCountOf(card);
-  if (retrigger > 0) {
+  if (retrigger > 0 && !hasLockedCover) {
     const label = `↻${retrigger}`;
     out.push({
       key: 'retrigger',
@@ -683,24 +841,7 @@ const buildTopRightCandidates = (
       ),
     });
   }
-  if (card.isCrystalLocked) {
-    const hits = Math.max(1, card.crystalHitsLeft ?? 3);
-    const label = `${hits}`;
-    out.push({
-      key: 'crystal-lock',
-      priority: BADGE_PRIORITY.crystalLock,
-      summary: `Crystal Lock (${hits})`,
-      width: badgeWidth(label, { textScale, icon: CARD_HAZARD_ICON_SIZE - 2, pad: 4 }),
-      node: (
-        <View key="crystal-lock" testID={withTestIds ? 'card-crystal-badge' : undefined} pointerEvents="none"
-          style={[styles.stateIndicator, styles.crystalChip, chipH]}>
-          <Icon name="lorc/crystal-bars" size={CARD_HAZARD_ICON_SIZE - 2} color="#0369A1" noShadow />
-          <Text style={[styles.crystalText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
-        </View>
-      ),
-    });
-  }
-  if (card.isBrainCard) {
+  if (card.isBrainCard && !hasLockedCover) {
     out.push({
       key: 'brain-card',
       priority: BADGE_PRIORITY.brainCard,
@@ -714,7 +855,7 @@ const buildTopRightCandidates = (
       ),
     });
   }
-  if (card.isWild) {
+  if (card.isWild && !hasLockedCover) {
     out.push({
       key: 'wild-half',
       priority: BADGE_PRIORITY.wildHalf,
@@ -728,16 +869,16 @@ const buildTopRightCandidates = (
       ),
     });
   }
-  if (card.material === 'glass') {
+  if (card.material === 'glass' && !hasLockedCover) {
     out.push({
       key: 'glass-shard',
       priority: BADGE_PRIORITY.glass,
       summary: 'Glass ×2 (50% shatter)',
-      width: badgeWidth('×2', { textScale, icon: 10, pad: 4 }),
+      width: badgeWidth('×2', { textScale, icon: 10, pad: 4.5 }),
       node: (
         <View key="glass-shard" testID={withTestIds ? 'card-glass-badge' : undefined} pointerEvents="none"
           style={[styles.stateIndicator, styles.glassChip, chipH]}>
-          <Icon name="lorc/crystal-shine" size={10} color="#0284C7" noShadow />
+          <GlassShardGlyph size={10} />
           <Text style={[styles.glassChipText, { fontSize: scaleText(10, textScale) }]} numberOfLines={1}>×2</Text>
         </View>
       ),
@@ -786,23 +927,29 @@ const Card: React.FC<CardProps> = ({
   const colorblind = useColorblind();
   const reducedMotion = useReducedMotion();
   const material: CardMaterial = card.material ?? 'paper';
+  const frozenTurns = card.frozen ?? 0;
+  const crystalHits = Math.max(1, card.crystalHitsLeft ?? 3);
   const isSteel = material === 'steel';
-  const isGlass = material === 'glass';
-  const isGoldFoil = material === 'gold';
-  const isHolo = Boolean(card.holo) && !isSteel;
-  const effectiveWildMask = resolveEffectiveWildMask(card, wildMask);
+  const isFrozenCover = !isSteel && frozenTurns > 0;
+  const isCrystalCover = !isSteel && !isFrozenCover && Boolean(card.isCrystalLocked);
+  const hasLockedCover = isSteel || isFrozenCover || isCrystalCover;
+  const isGlass = material === 'glass' && !hasLockedCover;
+  const isGoldFoil = material === 'gold' && !hasLockedCover;
+  const isHolo = Boolean(card.holo) && !hasLockedCover;
+  const isGoldenEggCard = Boolean(card.goldenEgg || card.orchardKind === 'golden_egg') && !hasLockedCover;
+  const effectiveWildMask = hasLockedCover ? undefined : resolveEffectiveWildMask(card, wildMask);
   const isWildColor = Boolean(effectiveWildMask?.color);
   const isWildShape = Boolean(effectiveWildMask?.shape);
   const isWildNumber = Boolean(effectiveWildMask?.number);
   const isWildShading = Boolean(effectiveWildMask?.shading);
-  const isFullPhantomWild = Boolean(card.phantomWildOverlay && !card.phantomWildTrait && !card.isWild);
+  const isFullPhantomWild = !hasLockedCover && Boolean(card.phantomWildOverlay && !card.phantomWildTrait && !card.isWild);
+  const isWildFace = !hasLockedCover && (Boolean(card.isWild) || isFullPhantomWild);
   const effectiveBombSec = bombCountdownSec !== undefined ? bombCountdownSec : (card.bombCountdownSec ?? null);
   const markFlavor = markFlavorOf(card);
   const totalMarkCount = markCountOf(card);
-  const isSticky = isCardSticky(card);
+  const isSticky = !hasLockedCover && isCardSticky(card);
   const stickyHits = stickyHitsOf(card);
-  const frozenTurns = card.frozen ?? 0;
-  const popOffStamps = getPopOffStamps(card, isOiled);
+  const popOffStamps = hasLockedCover ? [] : getPopOffStamps(card, isOiled);
 
   const finePointer = isFinePointerWeb();
   const [isHovered, setIsHovered] = useState(false);
@@ -853,7 +1000,7 @@ const Card: React.FC<CardProps> = ({
   const handleHoverOut = useCallback(() => { setIsHovered(prev => (prev ? false : prev)); }, []);
 
   const hasCoinBadge = (card.bonusMoney ?? 0) > 0;
-  const cbColorCode = colorblind && !card.isWild && !isSteel && !isFullPhantomWild
+  const cbColorCode = colorblind && !card.isWild && !hasLockedCover && !isFullPhantomWild
     ? (isWildColor ? 'O·B·P' : cardColorCode(color, true))
     : '';
   const cbShapeColor = isWildColor ? PAPER.ink : cardColorHex(color, undefined, true);
@@ -862,11 +1009,11 @@ const Card: React.FC<CardProps> = ({
 
   const cell = useCardCell();
   const hasTopRight = Boolean(
-    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike || retriggerCountOf(card) > 0 ||
-    card.isCrystalLocked || card.isBrainCard || card.isWild || isGlass,
+    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike ||
+    (!hasLockedCover && (retriggerCountOf(card) > 0 || card.isBrainCard || card.isWild || isGlass)),
   );
   const hasBottomSpecial = Boolean(
-    (card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || isSticky || frozenTurns > 0 ||
+    (card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || isSticky ||
     Boolean(card.twinOf) || Boolean(card.goldenEgg) || Boolean(card.orchardKind) ||
     Boolean(card.isCursedChest) || Boolean(card.isBombedChest) || Boolean(card.isGoldenBall) ||
     Boolean(card.phantomWildOverlay) || popOffStamps.length > 0 || selected,
@@ -897,7 +1044,7 @@ const Card: React.FC<CardProps> = ({
   const hasLeadTopLeft = Boolean(cbColorCode || isWildNumber || isGoldFoil || (hasCoinBadge && !deferCoinToTray));
 
   // Build Top-Right corner candidates (first claims Top-Right on non-compact cards; extras enter Bottom-Left tray)
-  const topRightCandidates = buildTopRightCandidates(card, effectiveBombSec, chipH, scaled11, textScale, true, badges.compact);
+  const topRightCandidates = buildTopRightCandidates(card, effectiveBombSec, chipH, scaled11, textScale, true, badges.compact, hasLockedCover);
   const primaryTopRight = topRightCandidates[0] ?? null;
   const holoWordW = badgeWidth('HOLO', { textScale, icon: 10, pad: 5 });
   const topRail = !badges.compact
@@ -935,22 +1082,6 @@ const Card: React.FC<CardProps> = ({
         node: (
           <View key="golden-ball" testID="card-golden-ball-badge" pointerEvents="none" style={[styles.stateIndicator, styles.goldenBallChip, chipH]}>
             <Icon name="delapouite/sitting-dog" size={CARD_HAZARD_ICON_SIZE} color="#92400E" noShadow />
-          </View>
-        ),
-      });
-    }
-
-    if (frozenTurns > 0) {
-      const frostIcon = badges.compact ? 11 : CARD_HAZARD_ICON_SIZE;
-      leftChips.push({
-        key: 'frozen',
-        priority: BADGE_PRIORITY.frozen,
-        summary: frozenTurns > 1 ? `Frozen ${frozenTurns}` : 'Frozen',
-        width: badgeWidth(`${frozenTurns}`, { textScale, icon: frostIcon, pad: badges.compact ? 3.5 : 4 }),
-        node: (
-          <View key="frozen" testID="card-frost-badge" pointerEvents="none" style={[styles.stateIndicator, styles.frostChip, chipH]}>
-            <Icon name="lorc/ice-cube" size={frostIcon} color="#0369A1" noShadow />
-            <Text style={[styles.stateIndicatorLabel, { color: '#0369A1', fontSize: scaled11 }]}>{frozenTurns}</Text>
           </View>
         ),
       });
@@ -1148,10 +1279,14 @@ const Card: React.FC<CardProps> = ({
   const shapeBody = (
     <View nativeID="card-shapes" testID={wildTestId} style={[styles.shapesContainer, { paddingTop: badges.reserveTop, paddingBottom: badges.reserveBottom }]}>
       {isSteel ? (
-        <SteelCoverplateFace compact={badges.compact} textScale={textScale} />
-      ) : card.isWild || isFullPhantomWild ? (
+        <SteelCoverplateFace compact={badges.compact} textScale={textScale} withTestIds />
+      ) : isFrozenCover ? (
+        <FrozenIceFace turns={frozenTurns} compact={badges.compact} textScale={textScale} withTestIds />
+      ) : isCrystalCover ? (
+        <CrystalLockFace hits={crystalHits} compact={badges.compact} textScale={textScale} withTestIds />
+      ) : isWildFace ? (
         <View testID="card-wild" style={styles.wildContent}>
-          <Icon name={isFullPhantomWild ? 'lorc/ghost' : 'delapouite/card-joker'} size={badges.compact ? 24 : 30} color="#4C1D95" noShadow />
+          <Icon name={isFullPhantomWild ? 'lorc/ghost' : 'delapouite/card-joker'} size={badges.compact ? 28 : 38} color="#4C1D95" noShadow />
           <Text style={[styles.wildText, { fontSize: scaled11 }]}>{isFullPhantomWild ? 'PHANTOM' : 'WILD'}</Text>
         </View>
       ) : isSpaciousSingle ? (
@@ -1171,44 +1306,53 @@ const Card: React.FC<CardProps> = ({
   );
 
   const a11yLabel = isSteel
-    ? 'steel dud, unmatchable, plus 30 percent damage while on board'
-    : [
-        `${isWildNumber ? 'any count' : number} ${isWildColor ? 'any color' : cardColorLabel(color, colorblind)} ${isWildShading ? 'any shading' : shading} ${isWildShape ? 'any shape star' : formatShapeName(shape).toLowerCase()}`,
-        card.isWild && 'full wildcard, half damage',
-        card.phantomWildOverlay && 'phantom wild',
-        isGlass && 'glass card, double damage',
-        isGoldFoil && 'gold foil, double coins',
-        isHolo && 'holo card, plus 4 base damage and 1.2x multiplier',
-        retriggerCountOf(card) > 0 && `retriggers ${retriggerCountOf(card)} times`,
-        effectiveBombSec !== null && `bomb trap ${Math.ceil(effectiveBombSec)} seconds`,
-        card.isTrapSpike && 'spike trap',
-        (card.goldenEgg || card.orchardKind === 'golden_egg') && 'fragile golden egg, avoid matching',
-        card.orchardKind === 'bonsai' && `bonsai sapling ${card.orchardStacks ?? 0} of 3`,
-        card.isGoldenBall && 'golden ball',
-        popOffStamps.length > 0 && popOffStamps.map(s => POP_OFF_STAMP_META[s].summary).join(', '),
-        markFlavor && (totalMarkCount > 1 ? `marked, ${totalMarkCount} marks` : 'marked'),
-        isSticky && `sticky ${stickyHits} hits`,
-        isConnected && 'linked card',
-        card.bounty && `bounty ${card.bounty}`,
-        frozenTurns > 0 && (frozenTurns > 1 ? `frozen ${frozenTurns}` : 'frozen'),
-      ].filter(Boolean).join(', ');
+    ? 'steel dud, unmatchable, plus 20 percent damage while on board'
+    : isFrozenCover
+      ? [
+          `frozen card, unmatchable, ${frozenTurns} ${frozenTurns === 1 ? 'set' : 'sets'} left to thaw`,
+          card.isGoldenBall && 'golden ball',
+          (card.bonusPoints ?? 0) > 0 && `plus ${card.bonusPoints} power when thawed`,
+        ].filter(Boolean).join(', ')
+      : isCrystalCover
+        ? `crystal locked card, unmatchable, ${crystalHits} ${crystalHits === 1 ? 'hit' : 'hits'} left to crack`
+        : [
+            `${isWildNumber ? 'any count' : number} ${isWildColor ? 'any color' : cardColorLabel(color, colorblind)} ${isWildShading ? 'any shading' : shading} ${isWildShape ? 'any shape star' : formatShapeName(shape).toLowerCase()}`,
+            card.isWild && 'full wildcard, half damage',
+            card.phantomWildOverlay && 'phantom wild',
+            isGlass && 'glass card, double damage',
+            isGoldFoil && 'gold foil, double coins',
+            isHolo && 'holo card, plus 4 base damage and 1.2x multiplier',
+            retriggerCountOf(card) > 0 && `retriggers ${retriggerCountOf(card)} times`,
+            effectiveBombSec !== null && `bomb trap ${Math.ceil(effectiveBombSec)} seconds`,
+            card.isTrapSpike && 'spike trap',
+            (card.goldenEgg || card.orchardKind === 'golden_egg') && 'fragile golden egg, avoid matching',
+            card.orchardKind === 'bonsai' && `bonsai sapling ${card.orchardStacks ?? 0} of 3`,
+            card.isGoldenBall && 'golden ball',
+            popOffStamps.length > 0 && popOffStamps.map(s => POP_OFF_STAMP_META[s].summary).join(', '),
+            markFlavor && (totalMarkCount > 1 ? `marked, ${totalMarkCount} marks` : 'marked'),
+            isSticky && `sticky ${stickyHits} hits`,
+            isConnected && 'linked card',
+            card.bounty && `bounty ${card.bounty}`,
+          ].filter(Boolean).join(', ');
 
-  // Strictly max 1 calm surface wash; ZERO non-selection card borders!
+  // Strictly max 1 calm surface wash; unmatchable coverplates take precedence; ZERO non-selection card borders!
   const surfaceWashStyle = isSteel
     ? styles.steelSurfaceBg
-    : isGlass
-      ? styles.glassSurfaceBg
-      : isGoldFoil
-        ? styles.goldSurfaceBg
-        : isHolo && !isHint
-          ? styles.holoLightBg
-          : (card.goldenEgg || card.orchardKind === 'golden_egg') && !isHint
-            ? styles.goldenEggWashBg
-            : frozenTurns > 0 && !isHint
-              ? styles.frostWashBg
-              : (card.isWild || card.phantomWildOverlay) && !isHint
-                ? styles.wildWashBg
-                : undefined;
+    : isFrozenCover
+      ? styles.frostWashBg
+      : isCrystalCover
+        ? styles.crystalLockWashBg
+        : isGlass
+          ? styles.glassSurfaceBg
+          : isGoldFoil
+            ? styles.goldSurfaceBg
+            : isHolo && !isHint
+              ? styles.holoLightBg
+              : isGoldenEggCard && !isHint
+                ? styles.goldenEggWashBg
+                : (card.isWild || card.phantomWildOverlay) && !isHint
+                  ? styles.wildWashBg
+                  : undefined;
 
   const hasBottomRightCluster = Boolean((card.bonusPoints ?? 0) > 0 || anchorInBottomRight);
 
@@ -1233,7 +1377,10 @@ const Card: React.FC<CardProps> = ({
       <CardSurfaceLayers
         material={material}
         holo={isHolo}
-        frozen={frozenTurns > 0}
+        frozen={isFrozenCover}
+        crystalLocked={isCrystalCover}
+        goldenEgg={isGoldenEggCard}
+        wildFace={isWildFace}
         hintWash={isHint && !selected}
         isWildNumber={isWildNumber}
         withRimTestId
@@ -1290,16 +1437,24 @@ export const StaticCardFace: React.FC<{
   const { shape, color, number, shading } = card;
   const colorblind = getColorblindMode();
   const material: CardMaterial = card.material ?? 'paper';
+  const frozenTurns = card.frozen ?? 0;
+  const crystalHits = Math.max(1, card.crystalHitsLeft ?? 3);
   const isSteel = material === 'steel';
-  const isGoldFoil = material === 'gold';
-  const isHolo = Boolean(card.holo) && !isSteel;
-  const effectiveWildMask = resolveEffectiveWildMask(card, wildMask);
+  const isFrozenCover = !isSteel && frozenTurns > 0;
+  const isCrystalCover = !isSteel && !isFrozenCover && Boolean(card.isCrystalLocked);
+  const hasLockedCover = isSteel || isFrozenCover || isCrystalCover;
+  const isGlass = material === 'glass' && !hasLockedCover;
+  const isGoldFoil = material === 'gold' && !hasLockedCover;
+  const isHolo = Boolean(card.holo) && !hasLockedCover;
+  const isGoldenEggCard = Boolean(card.goldenEgg || card.orchardKind === 'golden_egg') && !hasLockedCover;
+  const effectiveWildMask = hasLockedCover ? undefined : resolveEffectiveWildMask(card, wildMask);
   const isWildColor = Boolean(effectiveWildMask?.color);
   const isWildShape = Boolean(effectiveWildMask?.shape);
   const isWildNumber = Boolean(effectiveWildMask?.number);
-  const isFullPhantomWild = Boolean(card.phantomWildOverlay && !card.phantomWildTrait && !card.isWild);
+  const isFullPhantomWild = !hasLockedCover && Boolean(card.phantomWildOverlay && !card.phantomWildTrait && !card.isWild);
+  const isWildFace = !hasLockedCover && (Boolean(card.isWild) || isFullPhantomWild);
 
-  const cbColorCode = colorblind && !card.isWild && !isSteel && !isFullPhantomWild
+  const cbColorCode = colorblind && !card.isWild && !hasLockedCover && !isFullPhantomWild
     ? (isWildColor ? 'O·B·P' : cardColorCode(color, true))
     : '';
   const cbShapeColor = isWildColor ? PAPER.ink : cardColorHex(color, undefined, true);
@@ -1312,7 +1467,7 @@ export const StaticCardFace: React.FC<{
   const hasPower = (card.bonusPoints ?? 0) > 0;
   const hasTopLeft = Boolean(cbColorCode || isWildNumber || isGoldFoil || hasCoinBadge);
   const retrigger = retriggerCountOf(card);
-  const hasTopRight = Boolean(retrigger > 0 || card.isWild || material === 'glass');
+  const hasTopRight = !hasLockedCover && Boolean(retrigger > 0 || card.isWild || isGlass);
   const badges = cardBadgeLayout({ cellW, cellH, textScale, hasTop: hasTopLeft || isHolo || hasTopRight, hasBottom: hasPower });
   const chipH: ViewStyle = { minHeight: 0, height: badges.railH };
 
@@ -1323,7 +1478,7 @@ export const StaticCardFace: React.FC<{
     hasCoinBadge ? badgeWidth(`+${formatCoins(card.bonusMoney ?? 0)}`, { textScale, icon: 10, pad: 5 }) : 0,
   ].filter(w => w > 0);
   const topLeftW = leftParts.reduce((s, w) => s + w, 0) + BADGE_GAP * Math.max(0, leftParts.length - 1);
-  const topRightCandidates = buildTopRightCandidates(card, card.bombCountdownSec ?? null, chipH, scaled11, textScale, false);
+  const topRightCandidates = buildTopRightCandidates(card, card.bombCountdownSec ?? null, chipH, scaled11, textScale, false, badges.compact, hasLockedCover);
   const primaryTopRight = topRightCandidates[0] ?? null;
   const topRail = !badges.compact
     ? layoutTopRail({
@@ -1356,21 +1511,33 @@ export const StaticCardFace: React.FC<{
 
   const surfaceWashStyle = isSteel
     ? styles.steelSurfaceBg
-    : material === 'glass'
-      ? styles.glassSurfaceBg
-      : isGoldFoil
-        ? styles.goldSurfaceBg
-        : isHolo
-          ? styles.holoLightBg
-          : (card.frozen ?? 0) > 0
-            ? styles.frostWashBg
-            : (card.isWild || card.phantomWildOverlay)
-              ? styles.wildWashBg
-              : undefined;
+    : isFrozenCover
+      ? styles.frostWashBg
+      : isCrystalCover
+        ? styles.crystalLockWashBg
+        : isGlass
+          ? styles.glassSurfaceBg
+          : isGoldFoil
+            ? styles.goldSurfaceBg
+            : isHolo
+              ? styles.holoLightBg
+              : isGoldenEggCard
+                ? styles.goldenEggWashBg
+                : (card.isWild || card.phantomWildOverlay)
+                  ? styles.wildWashBg
+                  : undefined;
 
   return (
     <View pointerEvents="none" testID={CARD_TEST_ID(card)} style={[styles.card, surfaceWashStyle, disabled && styles.disabled]}>
-      <CardSurfaceLayers material={material} holo={isHolo} frozen={(card.frozen ?? 0) > 0} isWildNumber={isWildNumber} />
+      <CardSurfaceLayers
+        material={material}
+        holo={isHolo}
+        frozen={isFrozenCover}
+        crystalLocked={isCrystalCover}
+        goldenEgg={isGoldenEggCard}
+        wildFace={isWildFace}
+        isWildNumber={isWildNumber}
+      />
       {badges.compact ? <View style={[styles.stateIndicatorContainer, { bottom: badges.edge }]} pointerEvents="none">{topBadges}</View> : topBadges}
       {!badges.compact && topRail?.showRight && primaryTopRight && (
         <View pointerEvents="none" style={[styles.topRightRow, { top: badges.railTop }]}>
@@ -1386,10 +1553,14 @@ export const StaticCardFace: React.FC<{
       )}
       <View style={[styles.shapesContainer, { paddingTop: badges.reserveTop, paddingBottom: badges.reserveBottom }]}>
         {isSteel ? (
-          <SteelCoverplateFace compact={badges.compact} textScale={textScale} />
-        ) : card.isWild || isFullPhantomWild ? (
+          <SteelCoverplateFace compact={badges.compact} textScale={textScale} withTestIds={false} />
+        ) : isFrozenCover ? (
+          <FrozenIceFace turns={frozenTurns} compact={badges.compact} textScale={textScale} withTestIds={false} />
+        ) : isCrystalCover ? (
+          <CrystalLockFace hits={crystalHits} compact={badges.compact} textScale={textScale} withTestIds={false} />
+        ) : isWildFace ? (
           <View style={styles.wildContent}>
-            <Icon name={isFullPhantomWild ? 'lorc/ghost' : 'delapouite/card-joker'} size={badges.compact ? 24 : 30} color="#4C1D95" noShadow />
+            <Icon name={isFullPhantomWild ? 'lorc/ghost' : 'delapouite/card-joker'} size={badges.compact ? 28 : 38} color="#4C1D95" noShadow />
             <Text style={styles.wildText}>{isFullPhantomWild ? 'PHANTOM' : 'WILD'}</Text>
           </View>
         ) : isSpaciousSingle ? (
@@ -1430,20 +1601,21 @@ const styles = StyleSheet.create({
   topLeftRow: { position: 'absolute', left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 11 },
   coinBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FFD54A', borderWidth: 1, borderColor: '#92400E' },
   coinBadgeText: { fontSize: 11, fontWeight: '900', color: '#451A03' },
-  goldFoilBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FDE68A', borderWidth: 1.15, borderColor: '#B45309' },
-  goldFoilBadgeText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#78350F', ...TABULAR },
+  goldFoilBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FCD34D', borderWidth: 1.15, borderColor: '#92400E' },
+  goldFoilBadgeText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#451A03', ...TABULAR },
   wildNumberPill: { borderRadius: 6, paddingHorizontal: 4, ...CENTER, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#0F172A' },
   wildNumberPillText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: '#F8FAFC', letterSpacing: 0.2, ...TABULAR },
   colorblindBadge: { minWidth: 18, minHeight: 18, borderRadius: 4, borderWidth: 1.5, ...CENTER, paddingHorizontal: 2.5 },
   colorblindBadgeText: { fontSize: 11, lineHeight: 13, fontWeight: '900' },
-  // Calm material washes (ZERO border overrides!)
-  holoLightBg: { backgroundColor: '#FAF5FF' },
-  glassSurfaceBg: { backgroundColor: '#EAF7FF' },
-  goldSurfaceBg: { backgroundColor: '#FDF3D0' },
-  steelSurfaceBg: { backgroundColor: '#CBD5E1' },
-  goldenEggWashBg: { backgroundColor: '#FEFCE8' },
-  frostWashBg: { backgroundColor: '#DDF1FF' },
-  wildWashBg: { backgroundColor: '#F5F3FF' },
+  // Distinct non-colliding material washes (ZERO border overrides — borders belong ONLY to selection!)
+  holoLightBg: { backgroundColor: '#F2E4FF' },
+  glassSurfaceBg: { backgroundColor: '#DCF9EF' },
+  goldSurfaceBg: { backgroundColor: '#FDEAA0' },
+  steelSurfaceBg: { backgroundColor: '#C0CBD7' },
+  goldenEggWashBg: { backgroundColor: '#FEF3C7' },
+  frostWashBg: { backgroundColor: '#A8DEF9' },
+  crystalLockWashBg: { backgroundColor: '#DDD2FB' },
+  wildWashBg: { backgroundColor: '#E8E1FE' },
   holoBadge: { flexDirection: 'row', gap: 2, minHeight: 19, minWidth: 0, paddingHorizontal: 4.5, backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
   holoBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
   card: {
@@ -1461,9 +1633,22 @@ const styles = StyleSheet.create({
   hint: { backgroundColor: '#FBE588', borderTopColor: '#DFBF58', borderLeftColor: '#D4B24A', borderRightColor: '#D4B24A', borderBottomColor: '#C8A444', ...PAPER_SHADOW.md },
   wildContent: { ...CENTER, gap: 2 },
   wildText: { fontSize: 11, fontWeight: '900', letterSpacing: 1, color: '#4C1D95' },
-  steelFace: { ...CENTER, gap: 3 },
-  steelMultiplierPill: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999, backgroundColor: '#334155' },
+  steelRivet: { position: 'absolute', width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#94A3B8', borderWidth: 1.25, borderColor: '#334155' },
+  steelRivetTL: { top: 6, left: 6 },
+  steelRivetTR: { top: 6, right: 6 },
+  steelRivetBL: { bottom: 6, left: 6 },
+  steelRivetBR: { bottom: 6, right: 6 },
+  coverplateFace: { ...CENTER, gap: 2.5 },
+  coverplateTitle: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.9 },
+  steelTitle: { color: '#1E293B' },
+  frozenTitle: { color: '#0C4A6E' },
+  crystalTitle: { color: '#4C1D95' },
+  steelMultiplierPill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#64748B' },
   steelMultiplierText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#F8FAFC', ...TABULAR },
+  frozenLockPill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: '#0369A1', borderWidth: 1, borderColor: '#BAE6FD' },
+  frozenLockPillText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#F0F9FF', ...TABULAR },
+  crystalLockPill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: '#5B21B6', borderWidth: 1, borderColor: '#DDD6FE' },
+  crystalLockPillText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#F5F3FF', ...TABULAR },
   stateIndicatorContainer: { position: 'absolute', bottom: RAIL_EDGE, left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: BADGE_GAP, zIndex: 12 },
   stateIndicator: {
     minWidth: 18, minHeight: 19, borderRadius: 9.5, flexDirection: 'row', gap: 2, paddingHorizontal: 3.5,
@@ -1477,14 +1662,11 @@ const styles = StyleSheet.create({
   trapBombText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', ...TABULAR },
   trapSpikeChip: { backgroundColor: '#FEE2E2', borderColor: '#DC2626', borderBottomColor: '#991B1B', paddingHorizontal: 4 },
   trapSpikeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#991B1B', ...TABULAR },
-  crystalChip: { backgroundColor: '#E0F2FE', borderColor: '#0284C7', borderBottomColor: '#075985', paddingHorizontal: 4 },
-  crystalText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#075985', ...TABULAR },
   brainChip: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED', borderBottomColor: '#5B21B6', paddingHorizontal: 4 },
   wildHalfChip: { backgroundColor: '#EDE9FE', borderColor: '#6D28D9', borderBottomColor: '#4C1D95', paddingHorizontal: 5 },
   wildHalfText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#4C1D95' },
-  glassChip: { backgroundColor: '#E0F2FE', borderColor: '#0284C7', borderBottomColor: '#0369A1', paddingHorizontal: 4 },
-  glassChipText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: '#0369A1', ...TABULAR },
-  frostChip: { backgroundColor: '#E0F2FE', borderColor: '#38BDF8', borderBottomColor: '#0284C7', paddingHorizontal: 4 },
+  glassChip: { backgroundColor: '#0F766E', borderColor: '#99F6E4', borderBottomColor: '#115E59', paddingHorizontal: 4.5 },
+  glassChipText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: '#FFFFFF', ...TABULAR },
   goldenBallChip: { backgroundColor: '#FEF08A', borderColor: '#CA8A04', borderBottomColor: '#854D0E', paddingHorizontal: 4 },
   phantomChip: { backgroundColor: '#EDE9FE', borderColor: '#8B5CF6', borderBottomColor: '#5B21B6', paddingHorizontal: 4 },
   orchardGreenChip: { backgroundColor: '#DCFCE7', borderColor: '#16A34A', borderBottomColor: '#166534', paddingHorizontal: 4.5 },

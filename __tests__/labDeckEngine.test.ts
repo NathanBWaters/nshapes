@@ -837,7 +837,7 @@ describe('Card mutations, 6 Pop-Off Stamps, 6 Shop Craft Actions & Board Shrink 
     expect(r4.affectedCardIds).toHaveLength(6);
     expect(getDeckSummary(r4.deck).glassCount).toBe(6);
     expect(computeGlassMultiplier([makeCard('x1', { material: 'glass' }), makeCard('x2', { material: 'glass' }), makeCard('x3', { material: 'glass' })])).toBe(8);
-    expect(computeSteelBoardMultiplier([makeCard('s1', { material: 'steel' }), makeCard('s2', { material: 'steel' })])).toBeCloseTo(1.69, 5);
+    expect(computeSteelBoardMultiplier([makeCard('s1', { material: 'steel' }), makeCard('s2', { material: 'steel' })])).toBeCloseTo(1.44, 5);
     deck = r4.deck;
 
     // 5. wild_stamp (strictly 1 trait bit per card!)

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E97",
-  "currentAppVersion": "0.1.484",
+  "currentEraId": "E98",
+  "currentAppVersion": "0.1.485",
   "eras": [
     {
       "id": "E0",
@@ -1925,11 +1925,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E98",
+      "minVersion": "0.1.485",
+      "date": "2026-12-28",
+      "commit": "ec4558df",
+      "summary": "Restore pre-floor Hints on Retry + hide shapes on all unmatchable cards (Ice, Steel, Crystal Lock) and separate Glass/Ice/Gold/Holo card visuals",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "e043e5d8e53bed07",
+      "src/lab/engine.ts": "62c72f09b2f01757",
       "src/lab/signatures.ts": "fd3ca101c507d2f6"
     },
     "items": {
