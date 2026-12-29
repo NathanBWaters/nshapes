@@ -662,17 +662,17 @@ describe('Summit Peak Engine', () => {
     expect(res200.steps[0].damageDelta).toBe(Math.round(baseDmg * 3));
     expect(res200.fight.superCritsThisFight).toBe(1);
 
-    // 2. Executioner's Crown lifts Crits to 2.05× and Super Crits to 3.05×!
+    // 2. Executioner's Crown doubles Crit damage (4× Crit, 5× Super Crit)!
     const crownRun100 = {
       ...start0.run,
       relics: ['executioners-crown'],
       attrs: { ...start0.run.attrs, bonusCritPct: 80 }, // 20% + 80% = 100% Crit
     };
-    expect(computeLabLiveStats(crownRun100, start0.fight).critMult).toBe(2.05);
+    expect(computeLabLiveStats(crownRun100, start0.fight).critMult).toBe(4);
     const crownRes25 = resolveLabMatch(crownRun100, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
     expect(crownRes25.steps[0].isCrit).toBe(true);
     expect(crownRes25.steps[0].isSuperCrit).toBe(false);
-    expect(crownRes25.steps[0].damageDelta).toBe(Math.round(baseDmg * 2.05));
+    expect(crownRes25.steps[0].damageDelta).toBe(Math.round(baseDmg * 4));
 
     const crownRun200 = {
       ...start0.run,
@@ -681,7 +681,7 @@ describe('Summit Peak Engine', () => {
     };
     const crownRes35 = resolveLabMatch(crownRun200, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
     expect(crownRes35.steps[0].isSuperCrit).toBe(true);
-    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 3.05));
+    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 5));
 
     // 3. Crossbow Sight guarantees Crit on Marked cards across all seeds!
     const xbowRun = { ...start0.run, weapons: ['crossbow-sight'], relics: [] };

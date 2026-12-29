@@ -291,7 +291,7 @@ export const LAB_RELIC_BULLETS: Readonly<Record<string, LabBullets>> = {
   'kinetic-coil': does([['ricochet', '+5% Bounce damage all climb'], ['coins', '+6 coins']], { when: 'Every Bounce' }),
   'bulwark-bash': does([['shields', '1 Shield every floor'], ['hit', '+6% damage per Shield you hold']]),
   'blood-pact': does([['hit', '+15% damage per heart under 8'], ['crit', '+10% Crit per heart under 8']]),
-  'tempo-engine': does([['hit', '+10% damage this floor'], ['hourglass', '+1 second']], { when: FAST }),
+  'tempo-engine': does([['hourglass', '+2 seconds']], { when: FAST }),
   'gilded-deck': does([['hit', '+3% damage per upgraded deck card']]),
 
   // Tier 4
@@ -302,7 +302,7 @@ export const LAB_RELIC_BULLETS: Readonly<Record<string, LabBullets>> = {
   'jackpot-crown': does([['luck', '+25 Luck'], ['laser', '+5% Laser and Blast per 10 Luck']], { bad: ['vitality', '−2 hearts'] }),
   'chroma-supernova': does([['laser', 'Fires a free Laser'], ['blast', 'Fires a free Blast']], { set: 'rainbow', bad: ['hit', '−30% damage on other Sets'] }),
   'omega-anvil': does([['slot_power', 'Spot damage counts ×2.5']]),
-  'executioners-crown': does([['crit', '+20% Crit chance'], ['crit', 'Crits deal ×2.05 damage']], { bad: ['vitality', '−2 hearts'] }),
+  'executioners-crown': does([['crit', '+20% Crit chance'], ['crit', 'Crits deal double damage']], { bad: ['vitality', '−4 hearts'] }),
   'immortal-bloom': does([['vitality', '+1 heart'], ['crit', '+20% Crit and Echo at full hearts']]),
   'chain-reaction': does([['echo', 'Echoes can Echo 1 more time'], ['echo', 'Every Echo adds +2% Echo chance']], { bad: ['hit', '−20% damage'] }),
   'master-anvil': does([['evolve', 'Evolve 1 weapon for free now']]),

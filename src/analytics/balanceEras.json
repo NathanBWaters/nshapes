@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E104",
-  "currentAppVersion": "0.1.493",
+  "currentEraId": "E105",
+  "currentAppVersion": "0.1.494",
   "eras": [
     {
       "id": "E0",
@@ -2016,11 +2016,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E105",
+      "minVersion": "0.1.494",
+      "date": "2026-12-29",
+      "commit": "6289ece2",
+      "summary": "Address 3 TrioEvo Card Studio items: Overclock Drum simplified to +2s on Sets under 5s, Iron Bamboo moved to Legendary (168c), Executioner's Crown doubled Crit damage (4x Crit / 5x Super Crit) at -4 hearts",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "548baa949e44770c",
+      "src/lab/engine.ts": "0d63d6ad610aac30",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "53e09f26622f03d0",
       "src/lab/difficulty.ts": "1b46cdaad78c25ad",
@@ -2161,7 +2174,7 @@
         "hot-spot": "c58faff33a132596",
         "immortal-bloom": "27397052202de1c7",
         "inferno-core": "b9ed8b35064be7ac",
-        "iron-bamboo": "c406e83922b4682c",
+        "iron-bamboo": "54493bb567d90b0e",
         "jackpot-crown": "1ecf9934dd591519",
         "kinetic-coil": "63695648fc67bbcb",
         "kintsugi-gold": "0b5fd521e9f6f19f",
@@ -2221,7 +2234,7 @@
         "tar-detonator": "dca80f4a7e9c17f7",
         "tardigrade-shell": "de72d05ebc372f32",
         "target-surge": "e0164597952ac037",
-        "tempo-engine": "bdd3529018db0914",
+        "tempo-engine": "09201b98100e622a",
         "thunderhead": "02c774395e37b09f",
         "titans-heart": "dba2a40b5f7b2953",
         "top-banana": "79da7fb38cf23abd",

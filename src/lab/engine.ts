@@ -1051,12 +1051,12 @@ export const computeLabLiveStats = (
       (atFullHearts ? immortalBloomCount * 20 : 0) +
       (fight?.tempCritBonusPct ?? 0)
   );
-  const critMult =
+  const baseCritMult =
     2.0 +
     (getLabWeaponEvoBranch(run, 'keen-dagger') === 'B' ? 0.5 : 0) +
     (getLabWeaponEvoBranch(run, 'sniper-lens') === 'B' ? 0.65 : 0) +
-    (executionerCrownCount > 0 ? 0.05 : 0) +
     (run.attrs.bonusCritMultPct ?? 0) / 100;
+  const critMult = baseCritMult * (executionerCrownCount > 0 ? 2 : 1);
   const luckyCritPct = critPct;
 
   // ── VITALITY SCALING ──────────────────────────────────────────────────────
@@ -6528,11 +6528,10 @@ export const resolveLabMatch = (
       });
     }
 
-    // Overclock Drum (`tempo-engine`): Sets under 5 seconds -> +10% damage this floor & +1 second!
+    // Overclock Drum (`tempo-engine`): Sets under 5 seconds -> +2 seconds!
     const tempoCnt = relicCount(run, 'tempo-engine');
     if (tempoCnt > 0 && isFastMatch) {
-      fight.tempMatchDmgPct = (fight.tempMatchDmgPct ?? 0) + 10 * tempoCnt;
-      const addedMs = addFightClockMs(fight, 1000 * tempoCnt);
+      const addedMs = addFightClockMs(fight, 2000 * tempoCnt);
       const secGain = Math.round(addedMs / 1000);
       pushStep({
         kind: 'streak',
@@ -6540,9 +6539,9 @@ export const resolveLabMatch = (
         sourceName: 'Overclock Drum',
         icon: 'delapouite/speedometer',
         accent: '#EA580C',
-        causeText: `Fast Set → +${10 * tempoCnt}% damage this floor${secGain > 0 ? ` & +${secGain}s` : ''}!`,
-        badge: secGain > 0 ? `+${10 * tempoCnt}% · +${secGain}s` : `+${10 * tempoCnt}% FLOOR`,
-        say: secGain > 0 ? `+${10 * tempoCnt}% & +${secGain}s` : `+${10 * tempoCnt}% damage`,
+        causeText: secGain > 0 ? `Fast Set → +${secGain}s!` : 'Fast Set (clock gain cap reached)!',
+        badge: secGain > 0 ? `+${secGain}s` : 'CAP',
+        ...(secGain > 0 ? { say: `+${secGain}s` } : {}),
         damageDelta: 0,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -11246,7 +11245,10 @@ const applyLabItemHeartDelta = (
     if (itemId === 'glass-furnace') {
       nextMaxHearts = Math.max(1, nextMaxHearts - 3);
       nextHearts = Math.min(nextHearts, nextMaxHearts);
-    } else if (itemId === 'jackpot-crown' || itemId === 'executioners-crown') {
+    } else if (itemId === 'executioners-crown') {
+      nextMaxHearts = Math.max(1, nextMaxHearts - 4);
+      nextHearts = Math.min(nextHearts, nextMaxHearts);
+    } else if (itemId === 'jackpot-crown') {
       nextMaxHearts = Math.max(1, nextMaxHearts - 2);
       nextHearts = Math.min(nextHearts, nextMaxHearts);
     } else if (itemId === 'loaded-dice' || itemId === 'devils-bargain' || itemId === 'glass-lance') {

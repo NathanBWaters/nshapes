@@ -10,7 +10,7 @@
  *     "1D".."5D", "/dim", "Pink", "grace", "inactivity", "Rare+", "Set damage", "effect damage",
  *     "HP", "dmg", "Slot Power" (use Spot Power), or trademarked terms.
  *  4. 36-Weapon 2-Way Branching Evolution invariants (evolutionA & evolutionB <= 12 words + unionFacets).
- *  5. 15 Global Signatures (3 T2 / 7 T3 / 5 T4), 8 Big-Brain Relics (4 Hint-Earners), 77 combat aliens
+ *  5. 15 Global Signatures (3 T2 / 6 T3 / 6 T4), 8 Big-Brain Relics (4 Hint-Earners), 77 combat aliens
  *     referencing real slugs in `alienEnemyAssets.ts`, and 0 trap abilities on Standard.
  *  6. 100% Mechanical Honesty: every Weapon & Relic ID wired in `src/lab/engine.ts` + `LAB_VOICE_MAP`.
  */
@@ -219,7 +219,7 @@ for (const u of LAB_WEAPON_UNIONS) {
   }
 }
 
-// 5. Validate Relics (95–130 anti-bloat bound), 15 Global Signatures (3 T2 / 7 T3 / 5 T4) & 8 Big-Brain Relics
+// 5. Validate Relics (95–130 anti-bloat bound), 15 Global Signatures (3 T2 / 6 T3 / 6 T4) & 8 Big-Brain Relics
 if (LAB_RELICS.length < 95 || LAB_RELICS.length > 130) {
   errors.push(`Expected 95–130 relics (anti-bloat cap), found ${LAB_RELICS.length}`);
 }
@@ -254,8 +254,8 @@ if (bigBrainRelics !== 8 || LAB_BIG_BRAIN_CHALLENGES.length !== 8) {
 if (hintEarnerRelics !== 4) {
   errors.push(`Expected 4 Hint-Earner Big-Brain relics, found ${hintEarnerRelics}`);
 }
-if (sigByTier[2] !== 3 || sigByTier[3] !== 7 || sigByTier[4] !== 5) {
-  errors.push(`Expected Global Signatures re-tiered 3 T2 / 7 T3 / 5 T4, found ${sigByTier[2]} / ${sigByTier[3]} / ${sigByTier[4]}`);
+if (sigByTier[2] !== 3 || sigByTier[3] !== 6 || sigByTier[4] !== 6) {
+  errors.push(`Expected Global Signatures re-tiered 3 T2 / 6 T3 / 6 T4, found ${sigByTier[2]} / ${sigByTier[3]} / ${sigByTier[4]}`);
 }
 
 // 6. Validate Presets, Enemy Abilities, 77 Aliens/Bosses, Crimson Dares & Difficulty Gates

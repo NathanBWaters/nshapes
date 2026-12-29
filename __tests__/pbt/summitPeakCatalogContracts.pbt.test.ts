@@ -1976,7 +1976,6 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     expectMatchDelta(id, {
       fightOver: { elapsedMs: 1200, lastMatchAtMs: 0, timeLeftMs: 40_000, timerTotalMs: 90_000 },
       check: (w, b) => {
-        expect(w.fight.tempMatchDmgPct ?? 0).toBeGreaterThan(b.fight.tempMatchDmgPct ?? 0);
         expect(w.fight.timeLeftMs).toBeGreaterThan(b.fight.timeLeftMs);
       },
     }),
