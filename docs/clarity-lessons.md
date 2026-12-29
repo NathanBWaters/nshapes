@@ -115,6 +115,9 @@ Avoid these terms in player-facing copy anywhere in the game (internal code/type
 - **Do not mark the answer before the question is answered**, and keep a wrong pick in sight while it is explained.
 - **Cut the rule, not the words.** When a card needs small print, take the extra effect out of the engine. A hidden rider helps nobody.
 - **Write each rule once.** A number copied into a tip is wrong a month later. Tips say what to do, the card says how much.
+- **Let the one who does it say it.** "I steal your coins", in a bubble that points at the foe, needs no heading. The same words on a grey tag were read as a rule of the Shop.
+- **Draw the board, do not list the traits.** Three all-different cards say "color and shape count" faster than two word chips, and it is what the player will see a moment later.
+- **Two buttons beside each other are read, four are not.** What you look up now and then (deck, damage) lives behind the button you already know.
 - **A sign belongs to its number.** "+ Burns 2 cards" reads like a sum.
 - **Teach a screen by using it.** One tap on the real button beats a paragraph. Hide what is not needed yet, and let the player see what their tap did before the next tip.
 

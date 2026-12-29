@@ -86,12 +86,12 @@ export const GoldPlayPlate: React.FC<{
     >
       <NineSlicePlate source={NB3_ASSETS.mapPlayBtnGold} slice={NB3_SLICES.mapPlayBtnGold.slice} edgeWidth={NB3_SLICES.mapPlayBtnGold.edgeWidth} style={s.plateArt} />
       <View style={[s.plateRow, narrow && s.plateRowNarrow]}>
-        {leading ? <View style={[s.plateLeading, narrow && s.plateLeadingNarrow]}>{leading}</View> : null}
-        <View style={[s.plateCopy, !leading && s.plateCopyCentered]}>
-          <Text style={[s.plateLabel, narrow && s.plateLabelNarrow, !leading && s.centerText, { fontSize: scaleText(narrow ? 15 : 18, textScale) }]} numberOfLines={labelLines} adjustsFontSizeToFit={labelLines > 1}>{label}</Text>
-          {sub ? <Text style={[s.plateSub, narrow && s.plateSubNarrow, !leading && s.centerText, { fontSize: scaleText(narrow ? 11.2 : 13, textScale) }]} numberOfLines={1}>{sub}</Text> : null}
+        {leading ? <View style={s.plateLeading}>{leading}</View> : null}
+        <View style={s.plateCopy}>
+          <Text style={[s.plateLabel, narrow && s.plateLabelNarrow, s.centerText, { fontSize: scaleText(narrow ? 15 : 18, textScale) }]} numberOfLines={labelLines} adjustsFontSizeToFit={labelLines > 1}>{label}</Text>
+          {sub ? <Text style={[s.plateSub, narrow && s.plateSubNarrow, s.centerText, { fontSize: scaleText(narrow ? 11.2 : 13, textScale) }]} numberOfLines={1}>{sub}</Text> : null}
         </View>
-        {trailing}
+        {trailing ?? (leading ? <View pointerEvents="none" style={[s.plateBalance, narrow && s.plateBalanceNarrow]} /> : null)}
       </View>
     </AnimatedPressable>
   );
@@ -144,12 +144,15 @@ const s = StyleSheet.create({
 
   plateOuter: { position: 'relative', flexGrow: 1, borderRadius: 12 },
   plateArt: { top: -3, right: -3, bottom: -4, left: -3, zIndex: 0 },
-  plateRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 7, paddingLeft: 10, paddingRight: 14, minHeight: 52, zIndex: 4 },
-  plateRowNarrow: { gap: 6, paddingLeft: 6, paddingRight: 8 },
-  plateLeading: { marginTop: -24, marginBottom: -4, marginLeft: -2, flexShrink: 0, zIndex: 6 },
-  plateLeadingNarrow: { marginTop: -14, marginBottom: -2 },
-  plateCopy: { flex: 1, minWidth: 0 },
-  plateCopyCentered: { alignItems: 'center' },
+  /** Four px more under than over: the torn edge and its shadow are at the bottom, so the gold itself sits 2 px higher than the button. */
+  plateRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingTop: 5, paddingBottom: 9, paddingHorizontal: 12, minHeight: 52, zIndex: 4 },
+  plateRowNarrow: { gap: 6, paddingHorizontal: 8 },
+  /** In the middle of the plate. It never makes the button taller. */
+  plateLeading: { marginVertical: -4, flexShrink: 0, zIndex: 6 },
+  plateCopy: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, alignItems: 'center' },
+  /** As wide as the picture on the left, so the words sit in the middle of the button. A long label takes its room first. */
+  plateBalance: { width: 38, flexShrink: 1000 },
+  plateBalanceNarrow: { width: 28 },
   plateLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 18, color: '#452C14', letterSpacing: 0.5, fontVariant: ['tabular-nums'], flexShrink: 1 },
   plateLabelNarrow: { fontSize: 15, letterSpacing: 0.1 },
   plateSub: { fontFamily: BODY_FONT, flexShrink: 1, fontSize: 13, fontWeight: '700', color: '#5A3B1E' },

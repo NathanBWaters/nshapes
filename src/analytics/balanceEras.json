@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "currentEraId": "E99",
-  "currentAppVersion": "0.1.486",
+  "currentAppVersion": "0.1.487",
   "eras": [
     {
       "id": "E0",
@@ -1955,7 +1955,7 @@
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "f2eff7a2ad12d549",
+      "src/lab/engine.ts": "bfc521c6c9d7efdc",
       "src/lab/signatures.ts": "fd3ca101c507d2f6"
     },
     "items": {
@@ -2157,12 +2157,12 @@
         "Sly Fox": "69d6fcf0c0495ee3"
       },
       "levels": {
-        "lab-floor-1": "283abc270595edaa",
-        "lab-floor-2": "c256eef8b4b52c64",
-        "lab-floor-3": "2f59d8d6650e17b5",
-        "lab-floor-4": "8711fec48daaae94",
-        "lab-floor-5": "eaac2eed8ad2dcf3",
-        "lab-floor-6": "6a7981556ac488a8"
+        "lab-floor-1": "7771965a09c75f5f",
+        "lab-floor-2": "97ea8e981a217055",
+        "lab-floor-3": "1b03eb5d8dc11f25",
+        "lab-floor-4": "02b2137dfda97547",
+        "lab-floor-5": "c80fb878d3bf436a",
+        "lab-floor-6": "a0aaa09f105bd063"
       }
     }
   }

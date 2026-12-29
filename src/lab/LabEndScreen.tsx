@@ -40,7 +40,6 @@ export interface LabEndScreenProps {
   onNewClimb: () => void;
   onExit: () => void;
   onBuild: () => void;
-  onDamage: () => void;
 }
 
 const Fact: React.FC<{ icon: CraftIconName; value: number; label: string }> = ({ icon, value, label }) => {
@@ -55,7 +54,7 @@ const Fact: React.FC<{ icon: CraftIconName; value: number; label: string }> = ({
 };
 
 export const LabEndScreen: React.FC<LabEndScreenProps> = ({
-  run, foeHpLeft, coop, crew, children, topInset, bottomInset, onRetry, onEndless, onRematch, onNewClimb, onExit, onBuild, onDamage,
+  run, foeHpLeft, coop, crew, children, topInset, bottomInset, onRetry, onEndless, onRematch, onNewClimb, onExit, onBuild,
 }) => {
   const { width, height } = useWindowDimensions();
   const textScale = useTextScale();
@@ -120,9 +119,8 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
             {primary.id !== 'lab-play-again' && <StitchedButton testID="lab-play-again" variant="cream" size="sm" label={coop.on ? 'Leave the party' : 'New climb'} onPress={onNewClimb} />}
           </View>
         ) : undefined}>
-        <DockButton testID="lab-end-build-btn" craftIcon="briefcase" label="My Build" onPress={onBuild} />
+        <DockButton testID="lab-end-build-btn" craftIcon="briefcase" label="Build" onPress={onBuild} />
         <View style={s.plate}>{canRetry ? <SpotlightTarget id="lab:retry-floor">{plate}</SpotlightTarget> : plate}</View>
-        {run.lastFloorHistory.length > 0 && <DockButton testID="lab-end-breakdown-btn" craftIcon="target" label="Damage" onPress={onDamage} />}
       </ModeDock>
       <LabGroupPhoto visible={photoOpen} stories={stories} won={won} topInset={topInset} bottomInset={bottomInset} onClose={() => setPhotoOpen(false)}
         subtitle={`${labDifficulty(run.difficulty).name} climb · Floor ${run.floor}`} />

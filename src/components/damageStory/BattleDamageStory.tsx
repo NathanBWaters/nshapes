@@ -14,7 +14,7 @@ import { WeaponArtIcon } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { band,sfx } from '@/audio';
 import { PAPER,PAPER_SHADOW } from '@/utils/colors';
-import { BODY_FONT,DISPLAY_FONT,MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT,DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS,EASE,MS,SCALE,SPRING,exitMs,reducedFadeMs,stayTiming } from '@/utils/motion';
 import type { CrescendoBeat,DamageSourceKind,DamageSourceSummary,DamageStory } from './story';
 import { FILL_LEFT,RotatingCaret } from '@/components/hudShared';
@@ -293,7 +293,7 @@ const BattleDamageStory: React.FC<Props> = ({
   const empoweredSlotCount = (slotBonus ?? []).filter(v => v > 0).length;
 
   return (
-    <CreamPanel stitched={!reelMode} elevation={reelMode ? 'none' : 'sm'} style={st.panelOuter} contentStyle={[st.panel, reelMode && st.panelReel]} testID={testID}>
+    <CreamPanel stitched={false} elevation={reelMode ? 'none' : 'sm'} style={st.panelOuter} contentStyle={[st.panel, reelMode && st.panelReel]} testID={testID}>
       <TactilePressable
         testID={`${testID}-toggle`}
         disabled={reelMode}
@@ -310,7 +310,7 @@ const BattleDamageStory: React.FC<Props> = ({
           <Text style={st.titleText} numberOfLines={1}>{title ?? (story.xAxisMode === 'floors' ? 'Climb Damage Report' : 'Damage Breakdown')}</Text>
         </View>
         <View style={st.totalPillWrap}>
-          <Text style={st.totalPill} testID={`${testID}-summary-total`}>{Math.round(story.totalDamage).toLocaleString()} Damage</Text>
+          <Text style={st.totalPill} testID={`${testID}-summary-total`}>{Math.round(story.totalDamage).toLocaleString('en-US')}</Text>
         </View>
       </TactilePressable>
 
@@ -332,7 +332,7 @@ const BattleDamageStory: React.FC<Props> = ({
                   <Text style={st.chartAxisHint} numberOfLines={1}>{story.xAxisMode === 'floors' ? 'Total damage by floor' : 'Total damage over time'}</Text>
                 )}
               </Animated.View>
-              <Text style={st.liveTotal} testID={`${testID}-total`}>{Math.round(liveTotal).toLocaleString()} Damage</Text>
+              <Text style={st.liveTotal} testID={`${testID}-total`}>{Math.round(liveTotal).toLocaleString('en-US')}</Text>
             </View>
 
             <Svg width={chartWidth} height={chartH} pointerEvents="none">
@@ -394,12 +394,12 @@ const BattleDamageStory: React.FC<Props> = ({
               <View style={st.slotPowerIcon}><Icon name="lorc/anvil-impact" size={14} color="#78350F" noShadow /></View>
               <View style={bs.flex1}>
                 <Text style={st.slotPowerTitle} numberOfLines={1}>
-                  Permanent Board-Slot Power{slotPowerSource ? ` · ${Math.round(slotPowerSource.totalDamage).toLocaleString()} damage` : ''}
+                  Spot damage{slotBonusTotal > 0 ? ` +${Math.round(slotBonusTotal)}` : ''}
                 </Text>
                 <Text style={st.slotPowerSub} numberOfLines={2}>
                   {slotBonusTotal > 0
-                    ? `+${Math.round(slotBonusTotal)} permanent damage forged across ${empoweredSlotCount} board ${empoweredSlotCount === 1 ? 'slot' : 'slots'} (persists under new refills).`
-                    : `Persisted on board sockets across card refills (${Math.max(1, Math.round((slotPowerSource?.share ?? 0) * 100))}% of fight damage).`}
+                    ? `${empoweredSlotCount} ${empoweredSlotCount === 1 ? 'spot' : 'spots'} on the board, all climb`
+                    : 'Spots on the board that deal extra'}
                 </Text>
               </View>
             </View>
@@ -412,7 +412,6 @@ const BattleDamageStory: React.FC<Props> = ({
               const pct = Math.max(1, Math.round(src.share * 100));
               const isSlotPower = isSlotPowerSource(src);
               const rowDisplayName = formatSourceName(src.name);
-              const kindLabel = isSlotPower ? 'SLOT POWER' : src.id === 'bonus:holo' ? 'HOLO' : src.id === 'bonus:synergy' || src.id.startsWith('synergy:') ? 'SYNERGY' : (KIND_TAG[src.kind] ?? 'BONUS');
               const selectedSharePct = selectedSource ? (selectedSource.share > 0 ? Math.max(1, Math.round(selectedSource.share * 100)) : 0) : 0;
               const hitText = selectedSource ? `${Math.round(selectedSource.totalDamage).toLocaleString()} total damage (${selectedSharePct}%) · ${selectedSource.hits} ${selectedSource.hits === 1 ? 'hit' : 'hits'} · biggest hit +${Math.round(selectedSource.biggestHit)}.` : '';
 
@@ -442,16 +441,9 @@ const BattleDamageStory: React.FC<Props> = ({
                         <Text style={st.rowName} numberOfLines={1}>{rowDisplayName}</Text>
                         {isMvp ? (
                           <Animated.View style={[st.mvpBadge, mvpStyle]}>
-                            <Icon name="lorc/crown" size={10} color={INK} />
-                            <Text style={st.mvpText}>Top Hit</Text>
+                            <Icon name="lorc/crown" size={12} color={INK} />
                           </Animated.View>
-                        ) : src.kind === 'weapon' ? null : (
-                          <View style={[st.kindPill, src.kind === 'evolution' && st.evoKindPill, isSlotPower && st.slotPowerKindPill]}>
-                            {src.kind === 'evolution' && <Icon name="lorc/crystal-shine" size={9} color="#6D28D9" />}
-                            {isSlotPower && <Icon name="lorc/anvil-impact" size={9} color="#92400E" noShadow />}
-                            <Text style={[st.kindText, src.kind === 'evolution' && st.evoKindText, isSlotPower && st.slotPowerKindText]}>{kindLabel}</Text>
-                          </View>
-                        )}
+                        ) : null}
                       </View>
                       <DamageSourceBar ratio={src.totalDamage / topSourceDmg} color={src.color} barProgress={sweep} reduced={reduced} />
                     </View>
@@ -476,7 +468,7 @@ const BattleDamageStory: React.FC<Props> = ({
                           subtitle={customCopy?.subtitle}
                           body={customCopy?.body}
                           scopeLabel={story.xAxisMode === 'floors' ? 'THIS CLIMB' : 'THIS BATTLE'}
-                          badge={selectedSource === story.sources[0] ? 'Top Hit' : `${selectedSharePct}% Damage`}
+                          badge={selectedSource === story.sources[0] ? 'Most damage' : `${selectedSharePct}% Damage`}
                           result={{ text: hitText, share: selectedSource.share }}
                         />
                       </View>
@@ -488,7 +480,7 @@ const BattleDamageStory: React.FC<Props> = ({
 
             {hiddenCount > 0 && (
               <TactilePressable testID={`${testID}-show-all`} onPress={() => { sfx('click'); onInteract?.(); setShowAll(true); }} style={st.moreBtn} translateY={BTN_PRESS.smallTranslateY} accessibilityRole="button">
-                <Text style={st.moreBtnText}>Show all {story.sources.length} damage sources (+{hiddenCount})</Text>
+                <Text style={st.moreBtnText}>Show all {story.sources.length}</Text>
               </TactilePressable>
             )}
           </View>
@@ -508,7 +500,7 @@ const st = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minWidth: 0, minHeight: 44 },
   chevronWrap: { width: 14 },
   totalPillWrap: { backgroundColor: PAPER.creamDeep, borderRadius: 999, borderWidth: 1, borderColor: '#D4C3A8', paddingHorizontal: 8, paddingVertical: 2, flexShrink: 0 },
-  totalPill: { fontFamily: MONO_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
+  totalPill: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   expandedControls: { flexDirection: 'row', justifyContent: 'flex-end' },
   titleGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 },
   titleText: { fontFamily: DISPLAY_FONT, fontSize: 15.5, fontWeight: '900', color: INK, flexShrink: 1 },
@@ -542,17 +534,11 @@ const st = StyleSheet.create({
   rowName: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: INK, flex: 1, flexShrink: 1 },
   mvpBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: PAPER.gold, borderWidth: 1.25, borderColor: PAPER.goldEdge, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1, flexShrink: 0 },
   mvpText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: INK, letterSpacing: 0.5 },
-  kindPill: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderColor: '#DAC8AC', borderRadius: 5, paddingHorizontal: 5, paddingVertical: 1, flexShrink: 0 },
-  evoKindPill: { backgroundColor: PAPER.lavenderBanner, borderColor: '#C2AEE0' },
-  slotPowerKindPill: { backgroundColor: '#FCF3D6', borderWidth: 1, borderColor: PAPER.goldDark },
-  kindText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.inkMuted, letterSpacing: 0.5 },
-  evoKindText: { color: '#6D28D9' },
-  slotPowerKindText: { color: '#92400E' },
   barTrack: { position: 'relative', height: 7.5, backgroundColor: PAPER.creamMuted, borderRadius: 999, borderWidth: 0.75, borderColor: '#D6C5AA', overflow: 'hidden' },
   barFillGpu: { ...FILL_LEFT, borderRadius: 999 },
   rowMetrics: { alignItems: 'flex-end', minWidth: 46, flexShrink: 0 },
-  rowDmg: { fontFamily: MONO_FONT, fontSize: 13.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
-  rowSub: { fontFamily: MONO_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkSoft, fontVariant: ['tabular-nums'] },
+  rowDmg: { fontFamily: DISPLAY_FONT, fontSize: 13.5, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  rowSub: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '800', color: PAPER.inkSoft, fontVariant: ['tabular-nums'] },
   moreBtn: { alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 8, backgroundColor: PAPER.creamDeep, borderWidth: 1.25, borderStyle: 'dashed', borderColor: PAPER.kraftDark },
   moreBtnText: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: INK },
   inspector: { paddingLeft: 4 },

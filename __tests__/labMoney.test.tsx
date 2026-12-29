@@ -29,7 +29,7 @@ const wonShop = (coins: number): LabRunState => {
 };
 const shopOf = (run: LabRunState) => wrap(
   <LabShopView run={run} funRating={null} funTags={[]} onRateFight={noop} onBuyOffer={noop} onToggleLock={noop} onReroll={noop} onHeal={noop}
-    onOpenEvoModal={noop} onNextFloor={noop} onOpenBuild={noop} onOpenBreakdown={noop} onExit={noop} />,
+    onOpenEvoModal={noop} onNextFloor={noop} onOpenBuild={noop} onExit={noop} />,
 );
 
 describe('the purse in the Shop', () => {

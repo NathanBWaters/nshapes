@@ -3,20 +3,17 @@
  *
  * Clean, dead-simple flow on 375px mobile:
  *  - Top bar: back, climb dots, hearts, and unified coin purse (+ transient wave pay delta).
- *  - Next foe preview: traits (`LabTraitChips`), 1-line Enemy Rule Stamp, and calm Peak Boss Medallion.
+ *  - Next foe (`LabNextFoe`): what it does, in its own speech bubble, and the cards you will match, as a picture.
  *  - ONE unified 4-card Shop grid (Weapons, Relics, Deck/Tile upgrades, and Risk/Dare items — all rolled & locked together;
  *    buying a Board-Tile item opens the live board grid picker right after you tap it!).
  *  - Tools row: Lock, escalating Roll, Heal, and Free Evolve ONLY when earned at Floor 3 / Floor 5 Elites.
  *  - Inline weapon belt (`3` Panda / `6` default / `9` Raccoon) with `⇄ Fuse` Union preview.
- *  - Bottom dock: Build, Deck & Damage on the bottom-left; Fight Floor N on the right!
+ *  - Bottom dock: Build (it holds the deck and the damage too) and Fight. Two things to press, so the way on is plain.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
-import Icon from '@/components/Icon';
-import { EnemyAvatar } from '@/components/enemies';
 import { CraftIcon } from '@/components/papercraft';
-import { FighterAvatar } from '@/components/fighters';
 import { RollingNumber } from '@/components/RollingNumber';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
@@ -27,11 +24,10 @@ import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SpotlightTarget } from '@/spotlight';
 import { PAPER } from '@/utils/colors';
-import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, SCALE, SPRING, exitMs } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
-import { DECK_INITIAL_SIZE } from './deckEngine';
 import { labEnemyFor } from './difficulty';
 import {
   computeLabLiveStats,
@@ -45,19 +41,17 @@ import {
 import { HERO } from './heroRules';
 import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModal';
 import { LabWordList, labWordsIn } from './LabBullets';
-import { LabPeakBossMedallion } from './LabClimbTrail';
-import { LabDeckDrawer } from './LabDeckDrawer';
 import { LabGrowthStrip } from './LabGrowthStrip';
+import { LabNextFoe } from './LabNextFoe';
 import {
   LabItemArt,
   LabItemCard,
   labItemInfo,
   LabPriceTag,
   LabToolButton,
-  LabTraitChips,
   labUnionItemInfo,
 } from './LabItemCard';
-import { LabPlace, LabSign, LabTag } from './LabPlace';
+import { LabPlace, LabTag } from './LabPlace';
 import { getSummitOnboardingStage, loadSummitProgress } from './progress';
 import {
   canBuyAndFuse,
@@ -98,10 +92,8 @@ export interface LabShopViewProps {
   onReorderWeapon?: (fromIdx: number, toIdx: number) => void;
   onOpenEvoModal?: () => void;
   onOpenBuild: () => void;
-  onOpenBreakdown: () => void;
   onNextFloor: () => void;
   onExit: () => void;
-  onOpenDeck?: () => void;
   onFuseWeapons?: (uidA: string, uidB: string) => void;
   onBuyAndFuse?: (offerIndex: number, partnerUid: string, opts?: { payWithHeart?: boolean }) => void;
   /** Orange Tabby 9-Lives Blood Shop purchase callback (costs 1 Max Heart instead of coins). */
@@ -133,10 +125,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onReorderWeapon,
   onOpenEvoModal,
   onOpenBuild,
-  onOpenBreakdown,
   onNextFloor,
   onExit,
-  onOpenDeck,
   onFuseWeapons,
   onBuyAndFuse,
   onBuyWithHeart,
@@ -156,7 +146,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const [lockMode, setLockMode] = useState(false);
   const [showWords, setShowWords] = useState(false);
   const [boughtAt, setBoughtAt] = useState(-1);
-  const [localDeckOpen, setLocalDeckOpen] = useState(false);
   const [pendingTilePurchase, setPendingTilePurchase] = useState<PendingTilePurchase | null>(null);
   const [fuseMode, setFuseMode] = useState(false);
   const [fusePickA, setFusePickA] = useState<string | null>(null);
@@ -284,10 +273,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
   const isTabbyBloodShop = Boolean(run.bloodShopHearts || run.fighter === 'Orange Tabby');
   const canPayBloodHeart = isTabbyBloodShop && run.maxHearts > HERO.tabbyMinMaxHearts && Boolean(onBuyWithHeart);
-  const deckCount = run.deck?.length ?? DECK_INITIAL_SIZE;
   const fightBoardSize = targetLabBoardSize(run);
 
   const narrow = winW < 380;
+  /** Two things share the dock, so only the smallest phones need the small ones. */
+  const slimDock = winW < 350;
+  /** Picture beside the word: a lower row, so Roll is in sight without scrolling. Four on a small phone need to stack. */
+  const toolsInRow = !canOpenEvo || winW >= 400;
+  const tagSize = winW < 360 ? 'slim' : 'normal';
   const wide = winW >= 760;
   const short = winH < 700;
   const beltFullNow = weaponSlots.length >= maxWeapons;
@@ -296,12 +289,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const pointAt = first && winH < 780 ? pointed : -1;
   const canPoint = first && pointed >= 0;
   const canReorder = Boolean(onReorderWeapon) && weaponSlots.length >= 2 && run.weapons.includes('understudy');
-
-  const openDeckInspector = () => {
-    sfx('click');
-    if (onOpenDeck) onOpenDeck();
-    else setLocalDeckOpen(true);
-  };
 
   const handleToggleFuseMode = () => {
     sfx('click');
@@ -415,7 +402,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 icon="shield"
                 value={stats.shields}
                 label={`${stats.shields} shields`}
-                size={winW < 360 ? 'slim' : 'normal'}
+                size={tagSize}
               />
             )}
             <LabTag
@@ -423,22 +410,22 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               value={run.hearts}
               label={`${run.hearts} of ${run.maxHearts} hearts`}
               hot={run.hearts <= 1}
-              size={stats.shields > 0 && winW < 360 ? 'slim' : 'normal'}
+              size={tagSize}
             />
             <SpotlightTarget id="lab:shop-coins">
               <Animated.View style={purseAnimStyle} testID="lab-shop-coins">
-                <LabTag icon="coin" label={`${run.coins} coins`}>
+                <LabTag icon="coin" label={`${run.coins} coins`} size={tagSize}>
                   <RollingNumber
                     value={purse}
                     format={formatCoinTotal}
                     durationMs={520}
                     popOnChange
-                    style={StyleSheet.flatten([st.purseText, { fontSize: scaleText(15, textScale) }])}
+                    style={StyleSheet.flatten([st.purseText, { fontSize: scaleText(tagSize === 'slim' ? 13 : 14, textScale) }])}
                     testID="lab-shop-coins-total"
                   />
                 </LabTag>
                 {showPay && (
-                  <Animated.View style={[st.earned, payStyle]} testID="lab-shop-coin-earned">
+                  <Animated.View style={[st.earned, tagSize === 'slim' && st.earnedSlim, payStyle]} testID="lab-shop-coin-earned">
                     <Text style={[st.earnedText, { fontSize: scaleText(14, textScale) }]}>+{coinReward}</Text>
                   </Animated.View>
                 )}
@@ -447,37 +434,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           </>
         }
       >
-        <View style={st.stall}>
-          <FighterAvatar character={run.fighter} size={short ? 64 : 80} mood="idle" lightweight paperCutout showStandeeBase />
-          <View style={st.stallMiddle}>
-            <Text style={[st.nextWord, { fontSize: scaleText(12.5, textScale) }]}>Next foe</Text>
-            <LabSign text={nextEnemy.name} size={short ? 14.5 : 16} />
-            <LabTraitChips traits={nextEnemy.startTraits} changes={Boolean(nextEnemy.shiftTraits)} />
-            {nextEnemy.ability?.ruleStamp ? (
-              <View style={st.ruleStamp} testID="lab-shop-enemy-rule">
-                <Icon name={nextEnemy.ability.icon} size={13} color={nextEnemy.ability.accent} noShadow />
-                <Text style={[st.ruleStampText, { fontSize: scaleText(11, textScale) }]} numberOfLines={2}>
-                  {nextEnemy.ability.ruleStamp}
-                </Text>
-              </View>
-            ) : null}
-            <LabPeakBossMedallion
-              bossSlug={run.selectedBossSlug}
-              seed={run.seed}
-              compact
-              prefix={run.floor >= 6 ? 'Peak Boss:' : 'Peak:'}
-              testID="lab-shop-boss-medallion"
-            />
-          </View>
-          <EnemyAvatar enemy={nextEnemy.enemy} size={short ? 68 : 86} mood="idle" animate={false} lightweight paperCutout showStandeeBase />
-        </View>
+        <LabNextFoe run={run} foe={nextEnemy} short={short} narrow={winW < 360} />
       </LabPlace>
 
       <ScrollView ref={scrollRef} style={st.scroll} contentContainerStyle={[st.content, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
         {coopBanner}
         {coopComparisonCard}
 
-        {!!lastVic?.grew?.length && <LabGrowthStrip grew={lastVic.grew} floor={lastVic.floor} play={paying && !IS_TEST && !reducedMotion} />}
+        {!!lastVic?.grew?.length && <LabGrowthStrip grew={lastVic.grew} play={paying && !IS_TEST && !reducedMotion} />}
 
         {lockMode && (
           <View style={st.lockNote} testID="lab-lock-mode-banner">
@@ -532,7 +496,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 ? (bestFuseMatch.fuseFee > 0 ? `⇄ Fuse (1♥+${bestFuseMatch.fuseFee})` : '⇄ Fuse (1♥)')
                 : `⇄ Buy & Fuse (${bestFuseMatch.totalCost})`;
 
-            // Render Buy 1♥ / ⇄ Buy & Fuse as SIBLING buttons below LabItemCard (zero nested <button> DOM error!)
+            // Render Or pay 1 heart / ⇄ Buy & Fuse as SIBLING buttons below LabItemCard (zero nested <button> DOM error!)
             const stackOfferActions = !wide && bloodEligible && showBuyAndFuse;
             const siblingActions =
               bloodEligible || showBuyAndFuse ? (
@@ -555,10 +519,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       accessibilityRole="button"
                       accessibilityLabel={`Buy ${item.name} for 1 heart`}
                     >
-                      <CraftIcon name="heart" size={14} />
-                      <Text style={[st.bloodBtnText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
-                        Buy 1♥
+                      <Text style={[st.bloodBtnText, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>
+                        Or pay 1
                       </Text>
+                      <CraftIcon name="heart" size={17} />
                     </TactilePressable>
                   )}
                   {showBuyAndFuse && bestFuseMatch && (
@@ -694,6 +658,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           {!first && (
             <SpotlightTarget id="lab:shop-lock" scrollRef={scrollRef} style={st.toolSlot}>
               <LabToolButton
+              row={toolsInRow}
                 testID="lab-shop-lock-mode"
                 craftIcon="lock"
                 label={lockMode ? 'Done' : 'Lock'}
@@ -710,6 +675,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           )}
           <SpotlightTarget id="lab:shop-roll" scrollRef={scrollRef} style={st.toolSlot}>
             <LabToolButton
+              row={toolsInRow}
               testID="lab-shop-reroll"
               craftIcon="dice"
               label="Roll"
@@ -730,9 +696,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             />
           </SpotlightTarget>
           <LabToolButton
+              row={toolsInRow}
             testID="lab-shop-heal"
             craftIcon="heart"
-            label={`+${healAmount} ♥`}
+            label={`Heal ${healAmount}`}
             coins={heartsFull ? undefined : LAB_HEAL_COST}
             note={heartsFull ? 'Full' : undefined}
             disabled={heartsFull || run.coins < LAB_HEAL_COST}
@@ -744,6 +711,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           />
           {canOpenEvo && (
             <LabToolButton
+              row={toolsInRow}
               testID="lab-shop-open-evo"
               craftIcon="sparkles"
               label="Evolve"
@@ -895,45 +863,26 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         )}
       </ScrollView>
 
-      <ModeDock bottomInset={bottomInset} narrow={narrow}>
-        <View style={[st.dockLeftGroup, narrow && st.dockLeftGroupNarrow]} testID="lab-shop-dock-left">
+      <ModeDock bottomInset={bottomInset} narrow={slimDock}>
+        <View style={[st.dockLeftGroup, slimDock && st.dockLeftGroupNarrow]} testID="lab-shop-dock-left">
           <DockButton
             testID="lab-shop-build-btn"
-            compact={narrow}
+            compact={slimDock}
             craftIcon="briefcase"
             label="Build"
             onPress={onOpenBuild}
-            accessibilityLabel="Build: everything you own"
+            accessibilityLabel="Build: everything you own, your deck and your damage"
           />
-          <DockButton
-            testID="lab-shop-deck-pill"
-            compact={narrow}
-            craftIcon="shapes-trio"
-            label="Deck"
-            countBadge={deckCount}
-            onPress={openDeckInspector}
-            accessibilityLabel={`Deck: inspect your ${deckCount}-card deck`}
-          />
-          {run.lastFloorHistory.length > 0 && (
-            <DockButton
-              testID="lab-shop-breakdown-btn"
-              compact={narrow}
-              craftIcon="target"
-              label="Damage"
-              onPress={onOpenBreakdown}
-              accessibilityLabel="Damage: what each item did last floor"
-            />
-          )}
         </View>
         <SpotlightTarget id="lab:shop-fight" style={st.plateSlot}>
           <GoldPlayPlate
             testID="lab-shop-next-floor"
-            narrow={narrow}
+            narrow={slimDock}
             label={coopNextFloorLabel ?? `Fight Floor ${run.floor}`}
             labelLines={coopNextFloorLabel ? 2 : 1}
             sub={coopNextFloorLabel ? undefined : `${nextEnemy.hp.toLocaleString('en-US')} health`}
             selected={isCoop ? Boolean(coopNextFloorActive) : undefined}
-            leading={<CraftIcon name="swords" size={narrow ? 28 : 38} />}
+            leading={<CraftIcon name="swords" size={slimDock ? 28 : 38} />}
             onPress={() => {
               setLockMode(false);
               setFuseMode(false);
@@ -943,10 +892,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </SpotlightTarget>
       </ModeDock>
 
-      {/* Self-contained Deck Drawer fallback when parent hasn't hoisted it */}
-      {!onOpenDeck && run.deck && (
-        <LabDeckDrawer visible={localDeckOpen} deck={run.deck} onClose={() => setLocalDeckOpen(false)} />
-      )}
       {/* Live board-tile picker shown ONLY right after clicking & buying a Board-Tile Shop item! */}
       {pendingTilePurchase && (
         <LabBoardForgeModal
@@ -979,10 +924,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 const st = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   scroll: { flex: 1 },
-  content: { padding: 12, paddingTop: 18, paddingBottom: 20, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center' },
+  content: { padding: 12, paddingTop: 13, paddingBottom: 20, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center' },
   contentWide: { maxWidth: 940 },
 
-  purseText: { fontFamily: MONO_FONT, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
+  purseText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
   earned: {
     position: 'absolute',
     top: 35,
@@ -994,32 +939,8 @@ const st = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 1,
   },
-  earnedText: { fontFamily: MONO_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-
-  stall: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 12, paddingBottom: 5 },
-  nextWord: {
-    fontFamily: DISPLAY_FONT,
-    fontWeight: '900',
-    color: '#FFFDF7',
-    textShadowColor: '#3B2C1E',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-    marginBottom: -4,
-  },
-  stallMiddle: { flex: 1, minWidth: 0, alignItems: 'center', alignSelf: 'center', gap: 4 },
-  ruleStamp: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255, 250, 238, 0.94)',
-    borderRadius: 9,
-    borderWidth: 1.2,
-    borderColor: '#CDB993',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    maxWidth: '100%',
-  },
-  ruleStampText: { flexShrink: 1, fontFamily: BODY_FONT, fontWeight: '800', color: '#3B2C1E', textAlign: 'center' },
+  earnedSlim: { top: 26 },
+  earnedText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
 
   lockNote: {
     flexDirection: 'row',
@@ -1037,7 +958,7 @@ const st = StyleSheet.create({
   },
   lockNoteText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5F320A', flexShrink: 1 },
 
-  offers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 16 },
+  offers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 12 },
   offerCol: { flexDirection: 'column', gap: 6, minWidth: 0 },
   offerFill: { flexGrow: 1 },
   offerFull: { width: '100%' },
@@ -1054,7 +975,8 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     gap: 4,
     paddingHorizontal: 8,
-    paddingVertical: 5,
+    minHeight: 36,
+    paddingVertical: 4,
     borderRadius: 10,
     backgroundColor: '#FDE7E4',
     borderWidth: 1.5,
@@ -1069,7 +991,8 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 5,
+    minHeight: 36,
+    paddingVertical: 4,
     borderRadius: 10,
     backgroundColor: '#EDE9FE',
     borderWidth: 1.5,
@@ -1092,7 +1015,7 @@ const st = StyleSheet.create({
   oddsLuck: { color: '#15703A' },
   oddsBar: { flex: 1, flexDirection: 'row', height: 21, borderRadius: 7, overflow: 'hidden', borderWidth: 1.5, borderColor: '#8C7354' },
   oddsPart: { flexBasis: 0, minWidth: 30, alignItems: 'center', justifyContent: 'center' },
-  oddsPct: { fontFamily: MONO_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  oddsPct: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
 
   words: { alignSelf: 'stretch' },
   wordsBtn: { alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10 },
@@ -1103,7 +1026,7 @@ const st = StyleSheet.create({
   beltHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   beltHeadRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   beltTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  beltCount: { fontFamily: MONO_FONT, fontWeight: '900', color: '#5C4A3A', fontVariant: ['tabular-nums'] },
+  beltCount: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5C4A3A', fontVariant: ['tabular-nums'] },
   fuseBtn: {
     paddingHorizontal: 10,
     paddingVertical: 4,

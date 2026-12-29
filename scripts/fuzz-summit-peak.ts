@@ -57,6 +57,7 @@ import {
   type LabBoardCard,
 } from '../src/lab/deckEngine';
 import {
+  LAB_DIFFICULTIES,
   activeTraitMultiplier,
   generateRunTraitPlan,
   labEnemyFor,
@@ -85,6 +86,7 @@ import {
   startLabFloor,
   tickLabFightEnemy,
 } from '../src/lab/engine';
+import { FOE_MAX_WORDS, labFoeSays } from '../src/lab/foeSays';
 import { LAB_MAX_HINTS, LAB_STARTING_HINTS } from '../src/lab/heroRules';
 import {
   LAB_HERO_BULLETS,
@@ -765,7 +767,9 @@ const runCategory5AudioAndCopyLint = (): CategorySummary => {
     if (br) copyChecks.push({ owner: `RelicBullets:${r.id}`, text: labBulletsText(br) });
   }
   for (const ab of LAB_ENEMY_ABILITIES) {
-    copyChecks.push({ owner: `Ability:${ab.id}`, text: ab.ruleStamp, maxWords: 12 });
+    for (const d of LAB_DIFFICULTIES) {
+      copyChecks.push({ owner: `Ability:${ab.id}`, text: labFoeSays(ab.id, { traits: ['shape', 'color', 'number'], difficulty: d.id }), maxWords: FOE_MAX_WORDS });
+    }
   }
   for (const dare of LAB_CRIMSON_DARES) {
     copyChecks.push({ owner: `Dare:${dare.id}`, text: dare.summary });

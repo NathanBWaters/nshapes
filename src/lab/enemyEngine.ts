@@ -509,6 +509,12 @@ export const getBombFuseSeconds = (
   return base;
 };
 
+/** Seconds a mistake costs against a Clock Thief. */
+export const getClockThiefSeconds = (difficulty?: LabDifficultyId | null): number => (labDifficulty(difficulty).id === 'standard' ? 9 : 12);
+
+/** Cards a Spike Trapper keeps spiked. */
+export const getSpikeCount = (difficulty?: LabDifficultyId | null): number => (labDifficulty(difficulty).trapDensity === 2 ? 3 : 2);
+
 /** Trait-scaled Board Shrink interval in seconds (Std 14/17/20s · Chal/BB 12/14/17s). */
 export const getBoardShrinkIntervalSeconds = (
   activeTraitCount: number,
@@ -1204,9 +1210,7 @@ export const tickEnemyAbilities = (
   if (diff.trapsEnabled && abilities.includes('spike_trapper')) {
     const desiredSpikes = curFight.enemy.isBoss
       ? getBossTrapConfig(curFight.enemy.abilityId, diff.id).spikeCount
-      : diff.trapDensity === 2
-        ? 3
-        : 2;
+      : getSpikeCount(diff.id);
     const planted = plantSpikeTraps(curFight, desiredSpikes, diff.id, rng);
     curFight = planted.fight;
     if (planted.plantedSlots.length > 0) {
@@ -1321,9 +1325,7 @@ export const applyEnemyOnMistake = (
     if (dmgRes.shieldsBroken === 0) {
       const baseSec = abilities.includes('boss_chrono_zero')
         ? 12
-        : diff.id === 'standard'
-          ? 9
-          : 12;
+        : getClockThiefSeconds(diff.id);
       const partyDiv = Math.max(1, opts?.partySize ?? 1);
       timeLostMs = Math.round((baseSec * 1000) / partyDiv);
       curFight.timeLeftMs = Math.max(0, curFight.timeLeftMs - timeLostMs);

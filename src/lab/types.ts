@@ -417,8 +417,6 @@ export interface LabEnemyAbility {
   name: string;
   icon: IconName;
   accent: string;
-  /** Mom-readable <= 12 word rule stamp shown in Shop & Fight HUD. */
-  ruleStamp: string;
   /** Minimum difficulty where this ability can roll ('challenging' for Bomb & Spike traps!). */
   minDifficulty: LabDifficultyId;
   isTrap?: boolean;

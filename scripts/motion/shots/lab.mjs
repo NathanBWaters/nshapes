@@ -72,7 +72,7 @@ export default {
   'lab-growth': {
     id: 'lab-growth',
     about: 'Summit Peak, into the Shop after a floor: the coins count up, then every stat the floor raised counts from what it was to what it is',
-    path: '/dev/lab?view=shop&floor=5&seed=39',
+    path: '/dev/lab?view=shop&floor=6&fighter=Corgi&seed=7',
     ready: async (p, h) => {
       // No first-time guide over it.
       await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
@@ -101,7 +101,7 @@ export default {
   },
   'lab-build-open': {
     id: 'lab-build-open',
-    about: 'Summit Peak, My Build: the backpack opening over the fight, and closing again',
+    about: 'Summit Peak, Build: the backpack opening over the fight, and closing again',
     path: '/dev/lab?start=true&seed=4242',
     ready: (p, h) => h.until('lab-fight-screen'),
     prepare: async (p, h) => {

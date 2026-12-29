@@ -40,7 +40,7 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
   {
     id: 'standard',
     name: 'Standard',
-    line: 'Zero traps. Pure SET combos and big chains.',
+    line: 'A calm climb. Win 1 look.',
     icon: 'star',
     color: '#2D8A8A',
     hpMult: 1.0,
@@ -54,7 +54,7 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
   {
     id: 'challenging',
     name: 'Challenging',
-    line: 'Tougher foes who plant Bombs and Spikes. Win 2 looks.',
+    line: 'Bombs and Spikes. Win 2 looks.',
     icon: 'campfire',
     color: '#C2410C',
     hpMult: 1.28,
@@ -68,7 +68,7 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
   {
     id: 'big_brain',
     name: 'Big Brain',
-    line: 'One extra trait every floor, combo traps, and +15s clocks. Win 3 looks.',
+    line: '1 more trait. Win 3 looks.',
     icon: 'sparkles',
     color: '#7C3AED',
     hpMult: 1.35,

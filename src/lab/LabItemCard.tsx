@@ -13,7 +13,7 @@ import { CraftIcon, type CraftIconName, PaperTextureLayer, PassiveArtIcon, Weapo
 import { INK, TactilePressable } from '@/components/ui';
 import type { AttributeName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
-import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
+import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
@@ -244,17 +244,16 @@ const TRAITS: Partial<Record<AttributeName, { label: string; color: string; bg: 
 };
 
 /** Which card traits count against this foe. */
-export const LabTraitChips: React.FC<{ traits: readonly AttributeName[]; changes?: boolean }> = memo(function LabTraitChips({ traits, changes = false }) {
+export const LabTraitChips: React.FC<{ traits: readonly AttributeName[] }> = memo(function LabTraitChips({ traits }) {
   const textScale = useTextScale();
   const chip = (key: string, label: string, color: string, bg: string) => (
     <View key={key} style={[s.trait, { backgroundColor: bg }]}><Text style={[s.traitText, { color, fontSize: scaleText(11, textScale) }]}>{label}</Text></View>
   );
   return (
-    <View style={s.traitRow} accessible accessibilityLabel={`Match on ${traits.map(t => TRAITS[t]?.label ?? t).join(', ')}${changes ? '. Changes during the fight' : ''}`}>
+    <View style={s.traitRow} accessible accessibilityLabel={`Match on ${traits.map(t => TRAITS[t]?.label ?? t).join(', ')}`}>
       {traits.length >= 4
         ? chip('all', `All ${traits.length} traits`, '#6D28D9', '#EDE9FE')
         : traits.map(t => chip(t, TRAITS[t]?.label ?? t, TRAITS[t]?.color ?? INK, TRAITS[t]?.bg ?? PAPER.cream))}
-      {changes && chip('changes', 'then more', '#9F1239', '#FFE4E6')}
     </View>
   );
 });
@@ -263,19 +262,23 @@ export const LabTraitChips: React.FC<{ traits: readonly AttributeName[]; changes
 export const LabToolButton: React.FC<{
   craftIcon: CraftIconName; label: string; coins?: number; note?: string; tone?: 'plain' | 'on' | 'free';
   onPress: () => void; disabled?: boolean; selected?: boolean; accessibilityLabel?: string; testID?: string; style?: StyleProp<ViewStyle>;
-}> = memo(function LabToolButton({ craftIcon, label, coins, note, tone = 'plain', onPress, disabled = false, selected, accessibilityLabel, testID, style }) {
+  /** The picture beside the words instead of over them. */
+  row?: boolean;
+}> = memo(function LabToolButton({ row = false, craftIcon, label, coins, note, tone = 'plain', onPress, disabled = false, selected, accessibilityLabel, testID, style }) {
   const textScale = useTextScale();
   const light = tone !== 'plain';
   const ink = light ? '#FFFDF7' : INK;
   return (
     <TactilePressable testID={testID} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
-      style={[s.tool, tone === 'on' && s.toolOn, tone === 'free' && s.toolFree, disabled && s.toolOff, style]}>
+      style={[s.tool, row && s.toolRow, tone === 'on' && s.toolOn, tone === 'free' && s.toolFree, disabled && s.toolOff, style]}>
       <CraftIcon name={craftIcon} size={24} />
-      <Text style={[s.toolLabel, { color: ink, fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{label}</Text>
+      <View style={row ? s.toolWords : s.toolWordsUnder}>
+      <Text style={[s.toolLabel, { color: ink, fontSize: scaleText(row ? 13.5 : 12.5, textScale) }]} numberOfLines={1}>{label}</Text>
       {coins !== undefined ? (
         <View style={s.toolCost}><CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, { color: ink, fontSize: scaleText(12, textScale) }]}>{coins}</Text></View>
-      ) : note ? <Text style={[s.toolCostText, { color: ink, fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{note}</Text> : null}
+      ) : note ? <Text style={[s.toolCostText, { color: ink, fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{note}</Text> : null}
+      </View>
     </TactilePressable>
   );
 });
@@ -316,17 +319,20 @@ const s = StyleSheet.create({
   price_quiet: { backgroundColor: PAPER.creamDeep, borderColor: PAPER.kraftRim, paddingLeft: 8 },
   price_saved: { backgroundColor: '#8A4B0F', borderColor: '#5F320A', paddingLeft: 8 },
   price_blood: { backgroundColor: '#FDE7E4', borderColor: '#B42318', paddingLeft: 6 },
-  priceText: { flexShrink: 1, fontFamily: MONO_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  priceText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
 
   traitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 },
   trait: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   traitText: { fontFamily: BODY_FONT, fontWeight: '800' },
 
   tool: { flex: 1, minWidth: 0, minHeight: 70, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 6, paddingHorizontal: 3, backgroundColor: PAPER.stickerWhite, borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#BCA380' },
+  toolRow: { flexDirection: 'row', minHeight: 50, gap: 7, paddingVertical: 4 },
+  toolWords: { flexShrink: 1, minWidth: 0, alignItems: 'flex-start' },
+  toolWordsUnder: { maxWidth: '100%', alignItems: 'center', gap: 1 },
   toolOn: { backgroundColor: '#8A4B0F', borderColor: '#5F320A' },
   toolFree: { backgroundColor: '#15803D', borderColor: '#14532D' },
   toolOff: { opacity: 0.45, borderBottomWidth: 1.5 },
   toolLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', flexShrink: 1 },
   toolCost: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  toolCostText: { flexShrink: 1, fontFamily: MONO_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  toolCostText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
 });

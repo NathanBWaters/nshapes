@@ -18,7 +18,7 @@ import type { LabGrowth } from './types';
 const INK = '#2A1810';
 const SHOWN = 6;
 
-const Grown: React.FC<{ growth: LabGrowth; index: number; wide: boolean; play: boolean }> = memo(function Grown({ growth, index, wide, play }) {
+const Grown: React.FC<{ growth: LabGrowth; index: number; wide: boolean; alone: boolean; play: boolean }> = memo(function Grown({ growth, index, wide, alone, play }) {
   const { label, unit, icon, color, bg } = growthLook(growth.id);
   const textScale = useTextScale();
   const [value, setValue] = useState(play ? growth.from : growth.to);
@@ -37,9 +37,9 @@ const Grown: React.FC<{ growth: LabGrowth; index: number; wide: boolean; play: b
   const iconStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value * GROWTH.hop }, { scale: 1 + lift.value * 0.18 }] }));
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
-    <View testID={`lab-grew-${growth.id}`} style={[s.item, { flexBasis: wide ? '30%' : '46%' }]} accessible accessibilityLabel={`${label}: ${growth.from}${unit} to ${growth.to}${unit}`}>
+    <View testID={`lab-grew-${growth.id}`} style={[s.item, alone ? s.itemAlone : { flexBasis: wide ? '30%' : '46%' }]} accessible accessibilityLabel={`${label}: ${growth.from}${unit} to ${growth.to}${unit}`}>
       <Animated.View style={[s.icon, { backgroundColor: bg, borderColor: `${color}66` }, iconStyle]}><Icon name={icon} size={20} color={color} noShadow /></Animated.View>
-      <View style={s.words}>
+      <View style={alone ? s.wordsAlone : s.words}>
         <Text style={[s.label, { fontSize: scaleText(12, textScale) }]} numberOfLines={2}>{label}</Text>
         <View style={s.numbers}>
           <RollingNumber value={value} format={n => `${Math.round(n)}${unit}`} durationMs={GROWTH.countMs} style={StyleSheet.flatten([s.value, { fontSize: scaleText(17, textScale) }])} />
@@ -50,16 +50,16 @@ const Grown: React.FC<{ growth: LabGrowth; index: number; wide: boolean; play: b
   );
 });
 
-export const LabGrowthStrip: React.FC<{ grew: readonly LabGrowth[]; floor: number; play: boolean }> = memo(function LabGrowthStrip({ grew, floor, play }) {
+export const LabGrowthStrip: React.FC<{ grew: readonly LabGrowth[]; play: boolean }> = memo(function LabGrowthStrip({ grew, play }) {
   const textScale = useTextScale();
   const wide = useWindowDimensions().width >= 700;
   const [all, setAll] = useState(false);
   const shown = all ? grew : grew.slice(0, SHOWN);
   return (
-    <View style={s.strip} testID="lab-shop-growth">
-      <Text style={[s.title, { fontSize: scaleText(14.5, textScale) }]}>You got stronger on floor {floor}</Text>
-      <View style={s.items}>
-        {shown.map((g, i) => <Grown key={g.id} growth={g} index={i} wide={wide} play={play && i < SHOWN} />)}
+    <View style={[s.strip, grew.length === 1 && s.stripOne]} testID="lab-shop-growth">
+      <Text style={[s.title, grew.length === 1 && s.titleOne, { fontSize: scaleText(14.5, textScale) }]}>You got stronger!</Text>
+      <View style={[s.items, grew.length === 1 && s.itemsOne]}>
+        {shown.map((g, i) => <Grown key={g.id} growth={g} index={i} wide={wide} alone={grew.length === 1} play={play && i < SHOWN} />)}
       </View>
       {grew.length > SHOWN && !all && (
         <TactilePressable testID="lab-shop-growth-more" onPress={() => setAll(true)} translateY={0} hitSlop={{ top: 8, bottom: 8 }} accessibilityRole="button">
@@ -72,6 +72,12 @@ export const LabGrowthStrip: React.FC<{ grew: readonly LabGrowth[]; floor: numbe
 
 const s = StyleSheet.create({
   strip: { gap: 7, paddingHorizontal: 11, paddingTop: 8, paddingBottom: 10, borderRadius: 14, backgroundColor: '#FFFAEE', borderWidth: 2, borderBottomWidth: 4, borderColor: '#CBB28B' },
+  /** One number: the title and it share a line. */
+  stripOne: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 7, paddingBottom: 7 },
+  titleOne: { flex: 1 },
+  itemsOne: { flexShrink: 1 },
+  itemAlone: { flexGrow: 0, flexShrink: 1 },
+  wordsAlone: { flexShrink: 1, minWidth: 0 },
   title: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   items: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 8 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 7, flexGrow: 1, minWidth: 0 },

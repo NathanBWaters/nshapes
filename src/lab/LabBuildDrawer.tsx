@@ -1,10 +1,9 @@
 /**
- * Your backpack: what you carry, and what it did (`LabBuildDrawer.tsx` — Master Plan v3 §4.2, §5.1, §6.1).
+ * Your Build, in three pages. It is the one button beside Fight, so everything you may want to look up is in here:
  *
- *  My Build: dynamic 3/6/9-slot weapon belt (`weaponSlots[]` supporting duplicates, Branch A/B evolutions,
- *            and fused Unions with pure Green `+` / Red `−` bullets), items, quick Deck summary link,
- *            and your live numbers + synergy loops.
- *  Damage:   the shared damage story, then every Set you made: its cards, its sum, and each thing that added to it.
+ *  Build:   the hero, the weapons (3, 6 or 9 places), the items, your numbers, and what feeds what.
+ *  Deck:    how many cards of each kind, and the special ones (`LabDeckTab.tsx`).
+ *  Damage:  the shared damage story, then every Set you made: its cards, its sum, and each thing that added to it.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -26,7 +25,6 @@ import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getLabFighterPassive } from './catalog';
 import { buildLabFloorDamageStory } from './damageStory';
-import { getDeckSummary } from './deckEngine';
 import {
   formatLabStatValue,
   getLabWeaponEvoBranch,
@@ -40,8 +38,7 @@ import {
 } from './engine';
 import { LAB_WORD_MEANINGS, labHeroBullets } from './itemBullets';
 import { LabBullets, labSourceCopy } from './LabBullets';
-import { LabPeakBossMedallion } from './LabClimbTrail';
-import { LabDeckDrawer } from './LabDeckDrawer';
+import { LabDeckTab } from './LabDeckTab';
 import {
   LabEffectGlyphs,
   LabItemArt,
@@ -55,7 +52,7 @@ import {
 import { composeAnyWeaponUnion, normalizeWeaponSlots } from './unions';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabMatchRecord, LabRunState, LabWeaponSlot } from './types';
 
-export type LabDrawerTab = 'build' | 'breakdown';
+export type LabDrawerTab = 'build' | 'deck' | 'breakdown';
 
 export interface LabBuildDrawerProps {
   visible: boolean;
@@ -63,13 +60,12 @@ export interface LabBuildDrawerProps {
   run: LabRunState;
   fight: LabFightState | null;
   onReorderWeapon?: (fromIdx: number, toIdx: number) => void;
-  /** Optional Deck Inspector opener (falls back to an inline `LabDeckDrawer` modal if omitted). */
-  onOpenDeck?: () => void;
   onClose: () => void;
 }
 
 const TABS = [
-  { id: 'build', label: 'My Build', icon: 'briefcase' },
+  { id: 'build', label: 'Build', icon: 'briefcase' },
+  { id: 'deck', label: 'Deck', icon: 'shapes-trio' },
   { id: 'breakdown', label: 'Damage', icon: 'target' },
 ] as const;
 
@@ -177,8 +173,7 @@ const BuildTab: React.FC<{
   didOf: (ref: string) => Did;
   when: string;
   onReorderWeapon?: (from: number, to: number) => void;
-  onOpenDeck?: () => void;
-}> = ({ run, fight, didOf, when, onReorderWeapon, onOpenDeck }) => {
+}> = ({ run, fight, didOf, when, onReorderWeapon }) => {
   const textScale = useTextScale();
   const slots = useMemo(() => normalizeWeaponSlots(run), [run]);
   const maxWeapons = maxLabWeaponsFor(run);
@@ -187,7 +182,6 @@ const BuildTab: React.FC<{
   const [word, setWord] = useState<LabAttrId | null>(null);
   const summary = useMemo(() => summarizeLabBuild(run, fight), [run, fight]);
   const attrs = useMemo(() => getVisibleLabAttributes(run, fight, summary.stats, null), [run, fight, summary.stats]);
-  const deckSummary = useMemo(() => (run.deck && run.deck.length > 0 ? getDeckSummary(run.deck) : null), [run.deck]);
   const gift = getLabFighterPassive(run.fighter);
   const copied = new Set(getUnderstudyTargets(run));
   const understudy = understudyStatus(run);
@@ -321,27 +315,12 @@ const BuildTab: React.FC<{
   ));
   const waveStats = stats('wave');
 
-  const deckHighlights = useMemo(() => {
-    if (!deckSummary) return '';
-    const bits: string[] = [];
-    if (deckSummary.glassCount > 0) bits.push(`${deckSummary.glassCount} Glass`);
-    if (deckSummary.goldCount > 0) bits.push(`${deckSummary.goldCount} Gold`);
-    if (deckSummary.steelCount > 0) bits.push(`${deckSummary.steelCount} Steel`);
-    if (deckSummary.stickyCount > 0) bits.push(`${deckSummary.stickyCount} Sticky`);
-    if (deckSummary.retriggerCardCount > 0) bits.push(`${deckSummary.retriggerCardCount} ↻`);
-    if (deckSummary.singleWildCount > 0) bits.push(`${deckSummary.singleWildCount} Wild`);
-    return bits.length > 0 ? bits.slice(0, 4).join(' · ') : 'Full 4-trait deck · tap to inspect';
-  }, [deckSummary]);
-
   return (
     <>
       <View style={s.hero}>
         <FighterAvatar character={run.fighter} size={76} mood="idle" lightweight paperCutout showStandeeBase />
         <View style={s.heroText}>
-          <View style={s.heroTopRow}>
-            <Text style={[s.heroName, { fontSize: scaleText(17, textScale) }]}>{gift.title}</Text>
-            <LabPeakBossMedallion bossSlug={run.selectedBossSlug} seed={run.seed} compact prefix="Peak:" />
-          </View>
+          <Text style={[s.heroName, { fontSize: scaleText(17, textScale) }]}>{gift.title}</Text>
           <LabBullets bullets={labHeroBullets(run.fighter)} size={14} />
           <DidLine did={didOf(`fighter:${run.fighter}`)} when={when} />
         </View>
@@ -357,30 +336,6 @@ const BuildTab: React.FC<{
         </View>
         {readingWeapon()}
       </View>
-
-      {deckSummary && (
-        <TactilePressable
-          testID="lab-build-deck-link"
-          onPress={() => { sfx('click'); onOpenDeck?.(); }}
-          translateY={BTN_PRESS.smallTranslateY}
-          style={s.deckCard}
-          accessibilityRole="button"
-          accessibilityLabel={`Your Deck: ${deckSummary.totalCards} cards. ${deckHighlights}`}
-        >
-          <View style={s.deckIconWrap}>
-            <Icon name="delapouite/card-joker" size={22} color="#6D28D9" noShadow />
-          </View>
-          <View style={s.deckCol}>
-            <Text style={[s.deckTitle, { fontSize: scaleText(14.5, textScale) }]}>
-              Your Deck · {deckSummary.totalCards} cards
-            </Text>
-            <Text style={[s.deckSub, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>
-              {deckHighlights}
-            </Text>
-          </View>
-          <Text style={[s.deckArrow, { fontSize: scaleText(14, textScale) }]}>Inspect ›</Text>
-        </TactilePressable>
-      )}
 
       <View style={s.section} testID="lab-build-relics">
         <Heading text="Items" note={run.relics.length ? String(run.relics.length) : undefined} />
@@ -535,11 +490,10 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
   );
 };
 
-export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initialTab, run, fight, onReorderWeapon, onOpenDeck, onClose }) => {
+export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initialTab, run, fight, onReorderWeapon, onClose }) => {
   const textScale = useTextScale();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const [tab, setTab] = useState<LabDrawerTab>(initialTab);
-  const [localDeckOpen, setLocalDeckOpen] = useState(false);
   const modal = useModalMotion(visible);
   const live = fight && fight.matchHistory.length > 0 ? fight : null;
   const history = live?.matchHistory ?? run.lastFloorHistory ?? [];
@@ -548,21 +502,12 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const times = live?.sourceTriggers ?? run.lastFloorSourceTriggers ?? {};
   const close = () => { sfx('click'); onClose(); };
 
-  const handleOpenDeck = () => {
-    if (onOpenDeck) {
-      onOpenDeck();
-      return;
-    }
-    setLocalDeckOpen(true);
-  };
-
   useEffect(() => { if (visible) setTab(initialTab); }, [visible, initialTab]);
   useAndroidBackHandler(() => { onClose(); return true; }, visible);
   if (!modal.rendered) return null;
 
   return (
-    <>
-    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="My Build">
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="Your Build">
       <View style={s.overlay} testID="lab-build-drawer" pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, modal.backdropStyle]} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
@@ -573,8 +518,8 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
               {TABS.map(t => (
                 <TactilePressable key={t.id} testID={`lab-drawer-tab-${t.id}`} translateY={0} onPress={() => { sfx('click'); setTab(t.id); }}
                   style={[s.tab, tab === t.id && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }}>
-                  <CraftIcon name={t.icon} size={24} />
-                  <Text style={[s.tabText, { fontSize: scaleText(16, textScale) }]} numberOfLines={1}>{t.label}</Text>
+                  {width >= 375 && <CraftIcon name={t.icon} size={20} />}
+                  <Text style={[s.tabText, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>{t.label}</Text>
                 </TactilePressable>
               ))}
             </View>
@@ -582,24 +527,17 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
               <Icon name="lorc/cross-mark" size={18} color={INK} noShadow />
             </TactilePressable>
           </View>
-          <ScrollView key={tab} style={s.body} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} testID={tab === 'build' ? 'lab-build-tab-content' : 'lab-breakdown-tab-content'}>
+          <ScrollView key={tab} style={s.body} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} testID={`lab-${tab}-tab-content`}>
             {tab === 'build'
-              ? <BuildTab run={run} fight={fight} when={live ? 'This floor' : 'Last floor'} onReorderWeapon={onReorderWeapon} onOpenDeck={handleOpenDeck}
+              ? <BuildTab run={run} fight={fight} when={live ? 'This floor' : 'Last floor'} onReorderWeapon={onReorderWeapon}
                   didOf={ref => ({ damage: damage[ref] ?? 0, coins: coins[ref] ?? 0, times: times[ref] ?? 0 })} />
+              : tab === 'deck'
+              ? <LabDeckTab deck={run.deck ?? []} drawPile={fight && run.phase === 'fight' ? (fight as LabFightRuntimeState).deckState?.drawPile : undefined} />
               : <DamageTab run={run} fight={fight} history={history} floor={(live ? live.floor : run.lastFloorNumber) ?? undefined} foe={(live ? live.enemy.name : run.lastFloorEnemyName) ?? undefined} />}
           </ScrollView>
         </Animated.View>
       </View>
     </MotionModal>
-    {!onOpenDeck && run.deck && (
-      <LabDeckDrawer
-        visible={localDeckOpen}
-        deck={run.deck}
-        drawPile={fight ? (fight as LabFightRuntimeState).deckState?.drawPile : undefined}
-        onClose={() => setLocalDeckOpen(false)}
-      />
-    )}
-    </>
   );
 };
 
@@ -612,7 +550,7 @@ const s = StyleSheet.create({
   texture: { ...StyleSheet.absoluteFillObject },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, backgroundColor: '#8A6239', borderBottomWidth: 3, borderBottomColor: '#5B3E20' },
   tabs: { flex: 1, flexDirection: 'row', gap: 6 },
-  tab: { flex: 1, minWidth: 0, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 14, backgroundColor: '#E3CFA8' },
+  tab: { flex: 1, minWidth: 0, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderRadius: 14, backgroundColor: '#E3CFA8' },
   tabOn: { backgroundColor: PAPER.goldLight },
   tabText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   close: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFAEE', borderBottomWidth: 4, borderColor: '#CBB28B' },
@@ -621,7 +559,6 @@ const s = StyleSheet.create({
 
   hero: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heroText: { flex: 1, minWidth: 0, gap: 6 },
-  heroTopRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   heroName: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
 
   section: { gap: 9 },
@@ -648,24 +585,6 @@ const s = StyleSheet.create({
   branchPill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: '#EDE9FE', borderWidth: 1, borderColor: '#7C3AED' },
   branchPillUnion: { backgroundColor: '#FEF3C7', borderColor: '#B45309' },
   branchPillText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#4C1D95' },
-
-  deckCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 15,
-    backgroundColor: '#FFFAEE',
-    borderWidth: 1.75,
-    borderBottomWidth: 3.5,
-    borderColor: '#CBB28B',
-  },
-  deckIconWrap: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#EDE9FE', alignItems: 'center', justifyContent: 'center' },
-  deckCol: { flex: 1, minWidth: 0, gap: 2 },
-  deckTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  deckSub: { fontFamily: BODY_FONT, fontWeight: '700', color: SOFT },
-  deckArrow: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#0F6B62' },
 
   did: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 9, rowGap: 2 },
   didWhen: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: SOFT },

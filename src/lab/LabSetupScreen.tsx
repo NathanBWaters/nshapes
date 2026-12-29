@@ -266,7 +266,7 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
             </View>
           }>
           <View style={s.plate}>
-            <GoldPlayPlate testID="lab-start-run" label={peek ? `Pick ${bringer ?? fighter}` : `Climb as ${fighter}`} sub={peek ? undefined : labDifficulty(difficulty).line} onPress={peek ? () => pick(bringer ?? fighter) : onStart} narrow={width < 380} leading={<CraftIcon name="mountain-comet" size={38} />} />
+            <GoldPlayPlate testID="lab-start-run" label={peek ? `Pick ${bringer ?? fighter}` : `Climb as ${fighter}`} sub={peek ? undefined : labDifficulty(difficulty).line} onPress={peek ? () => pick(bringer ?? fighter) : onStart} narrow={width < 380} leading={<CraftIcon name="mountain-comet" size={width < 380 ? 28 : 38} />} />
           </View>
         </ModeDock>
       )}

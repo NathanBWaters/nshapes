@@ -34,8 +34,10 @@ import { activeTraitMultiplier } from './difficulty';
 import {
   getBoardShrinkIntervalSeconds,
   getChronoArchitectPhase,
+  getClockThiefSeconds,
   getStallStrikeSeconds,
 } from './enemyEngine';
+import { labFoeSays } from './foeSays';
 import {
   LAB_VOICE_MAP,
   computeLabLiveStats,
@@ -48,7 +50,6 @@ import {
 import { LAB_WORD_MEANINGS, labBulletsText, labHeroBullets, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import { LabChestCarried } from './LabChestFlight';
-import { LabPeakBossMedallion } from './LabClimbTrail';
 import { heroTell } from './heroRules';
 import { LabHeroTell } from './LabHeroTell';
 import type { AttributeName, Color } from '@/types';
@@ -144,6 +145,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
   const ability = fight.enemy.ability ?? (abilityId ? LAB_ENEMY_ABILITY_MAP[abilityId] : undefined);
   if (!ability) return null;
 
+  const detail = labFoeSays(ability.id, { traits: fight.activeAttributes, difficulty: run.difficulty, fighter: run.fighter });
   const tone: EnemyBadgeInfo['tone'] = fight.enemy.isBoss ? 'boss' : ability.isTrap ? 'warn' : 'calm';
 
   if (rt) {
@@ -170,7 +172,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: `Hydra Head ${headNum}/3${suffix}`,
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'boss',
@@ -180,7 +182,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: `Brain ${Math.min(3, rt.setsSinceBrainMatch)}/3 · Switch Colors`,
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'boss',
@@ -194,7 +196,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
               ? `Fast +40% · ${remSec}s`
               : `Freeze ×${rt.chronoBankedBursts} · ${remSec}s`,
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'boss',
@@ -205,7 +207,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: `Void Shrink · ${left} Staggers`,
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'boss',
@@ -215,7 +217,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: rt.activeCrystalQuills > 0 ? `Quills ${rt.activeCrystalQuills}/3` : 'Quills Shattered!',
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'boss',
@@ -224,7 +226,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: rt.draconisPhase2Triggered ? 'Psychic 4-Trait Surge' : `Shift ${rt.draconisSetsSinceShift}/3`,
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'boss',
@@ -233,7 +235,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: rt.shellCrackedSetsLeft > 0 ? `Shell Cracked (${rt.shellCrackedSetsLeft})` : 'Thick Shell',
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone,
@@ -243,7 +245,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: pot > 0 ? `Pickpocket +${pot * 2}¢` : 'Coin Pickpocket',
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone,
@@ -256,7 +258,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: `Stall ${leftSec}s`,
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone,
@@ -264,30 +266,30 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
       }
       case 'board_shrinker': {
         if (fight.board.length <= 6) {
-          return { label: 'Min 6 Cards', title: ability.name, detail: ability.ruleStamp, icon: ability.icon, accent: ability.accent, tone };
+          return { label: 'Min 6 Cards', title: ability.name, detail, icon: ability.icon, accent: ability.accent, tone };
         }
         const intervalSec = getBoardShrinkIntervalSeconds(fight.activeAttributes.length, run.difficulty);
         const leftSec = Math.max(1, Math.ceil((intervalSec * 1000 - Math.max(0, fight.elapsedMs - rt.lastShrinkAtMs)) / 1000));
         return {
           label: `Shrink ${leftSec}s`,
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone,
         };
       }
       case 'clock_thief': {
-        const steal = !run.difficulty || run.difficulty === 'standard' ? 9 : 12;
-        return { label: `Clock Thief −${steal}s`, title: ability.name, detail: ability.ruleStamp, icon: ability.icon, accent: ability.accent, tone };
+        const steal = getClockThiefSeconds(run.difficulty);
+        return { label: `Clock Thief −${steal}s`, title: ability.name, detail, icon: ability.icon, accent: ability.accent, tone };
       }
       case 'crystal_locks': {
         const locked = fight.board.filter(c => c.isCrystalLocked).length;
-        return { label: locked > 0 ? `Crystal Locks · ${locked}` : 'Crystal Shattered', title: ability.name, detail: ability.ruleStamp, icon: ability.icon, accent: ability.accent, tone };
+        return { label: locked > 0 ? `Crystal Locks · ${locked}` : 'Crystal Shattered', title: ability.name, detail, icon: ability.icon, accent: ability.accent, tone };
       }
       case 'frost_locker': {
         const iced = fight.board.filter(c => (c.frozen ?? 0) > 0).length;
-        return { label: iced > 0 ? `Frost · ${iced} Iced` : 'Frost Locker', title: ability.name, detail: ability.ruleStamp, icon: ability.icon, accent: ability.accent, tone };
+        return { label: iced > 0 ? `Frost · ${iced} Iced` : 'Frost Locker', title: ability.name, detail, icon: ability.icon, accent: ability.accent, tone };
       }
       case 'bomb_trapper': {
         const bomb = rt.activeBombs[0];
@@ -295,7 +297,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: remSec !== null ? `Bomb ${remSec}s` : 'Bomb Trapper',
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'warn',
@@ -306,7 +308,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: spiked > 0 ? `Spikes · ${spiked}` : 'Spike Trapper',
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'warn',
@@ -316,7 +318,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
         return {
           label: rt.gleamSlot !== null ? 'Gleam +10¢' : 'Fair Fight',
           title: ability.name,
-          detail: ability.ruleStamp,
+          detail,
           icon: ability.icon,
           accent: ability.accent,
           tone: 'calm',
@@ -329,7 +331,7 @@ const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeI
   return {
     label: ability.name,
     title: ability.name,
-    detail: ability.ruleStamp,
+    detail,
     icon: ability.icon,
     accent: ability.accent,
     tone,
@@ -493,12 +495,6 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           )}
         </LabTopRow>
 
-        {!demo && run.floor === 1 && !fight.enemy.isBoss && (
-          <View style={s.peakRow}>
-            <LabPeakBossMedallion bossSlug={run.selectedBossSlug} seed={run.seed} compact testID="lab-hud-peak-boss" />
-          </View>
-        )}
-
         {coopBanner}
 
         <View style={[s.stage, { minHeight: foeSize + 8 }]}>
@@ -528,7 +524,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                 onPress={() => show({
                   key: `foe-ability:${fight.floor}`,
                   title: enemyBadge.title,
-                  kind: fight.enemy.isBoss ? 'Peak Boss' : 'Foe ability',
+                  kind: fight.enemy.name,
                   body: enemyBadge.detail,
                   accent: enemyBadge.accent,
                   icon: enemyBadge.icon,
@@ -779,7 +775,6 @@ const s = StyleSheet.create({
   sceneWide: { borderRadius: 16, overflow: 'hidden', borderWidth: 2, borderColor: PAPER.kraftDark, paddingBottom: 6 },
   sceneArt: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   sceneShade: { position: 'absolute', left: 0, right: 0, top: 0, height: 64, backgroundColor: 'rgba(255, 246, 224, 0.2)' },
-  peakRow: { alignItems: 'center', marginTop: 1, zIndex: 3 },
   hint: { height: 42, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 8, borderRadius: 13, backgroundColor: PAPER.goldLight, borderWidth: 2, borderBottomWidth: 4, borderColor: '#8A5A0B' },
   hintNudge: { backgroundColor: '#FDE047', borderColor: '#B45309' },
   hintLocked: { backgroundColor: '#E7DDD0', borderColor: '#8C7355' },

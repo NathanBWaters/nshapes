@@ -142,6 +142,12 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-build-tab-content')).toBeTruthy();
     expect(screen.getByTestId('lab-build-weapons')).toBeTruthy();
     expect(screen.getByTestId('lab-build-stats')).toBeTruthy();
+
+    // The deck is a page of the same drawer, and lists only the special cards there are.
+    fireEvent.press(screen.getByTestId('lab-drawer-tab-deck'));
+    expect(screen.getByTestId('lab-deck-tab-content')).toBeTruthy();
+    expect(screen.getByTestId('lab-deck-bar-color')).toBeTruthy();
+    expect(collectText(screen.toJSON())).not.toMatch(/Glass ×2 0/);
   });
 
   it('renders visual-first Shop with unified top-right Coin Purse, top-right prices, plain-English copy, Lock Mode & Co-Op controls', () => {
@@ -172,7 +178,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onOpenEvoModal={onOpenEvoModal}
           onNextFloor={onNextFloor}
           onOpenBuild={noop}
-          onOpenBreakdown={noop}
           onExit={noop}
           isCoop
           coopNextFloorLabel="READY FOR FLOOR 2 (1/2)"
@@ -198,8 +203,8 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(shopText).not.toContain('UNCOMMON');
     expect(shopText).not.toContain('LEGENDARY');
     expect(shopText).not.toContain('RUN BOARD BLUEPRINT');
-    // Medic Pouch boosts Shop Heal to +3 ♥
-    expect(shopText).toContain('+3 ♥');
+    // Medic Pouch boosts the Shop's Heal to 3
+    expect(shopText).toContain('Heal 3');
 
     // Normal mode tap buys the item AND immediately clears the wave payout delta leaving total-only!
     fireEvent.press(screen.getByTestId('lab-shop-offer-0'));
@@ -316,7 +321,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onHeal={() => {}}
           onReorderWeapon={onReorder}
           onOpenBuild={() => {}}
-          onOpenBreakdown={() => {}}
           onNextFloor={() => {}}
           onExit={() => {}}
         />
@@ -342,7 +346,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onHeal={() => {}}
           onReorderWeapon={onReorder}
           onOpenBuild={() => {}}
-          onOpenBreakdown={() => {}}
           onNextFloor={() => {}}
           onExit={() => {}}
         />
@@ -370,7 +373,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
       },
     };
     const onBuyOffer = jest.fn();
-    const onOpenDeck = jest.fn();
+    const onOpenBuild = jest.fn();
     const view = render(
       wrap(
         <LabShopView
@@ -384,9 +387,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onReroll={() => {}}
           onHeal={() => {}}
           onOpenEvoModal={() => {}}
-          onOpenBuild={() => {}}
-          onOpenDeck={onOpenDeck}
-          onOpenBreakdown={() => {}}
+          onOpenBuild={onOpenBuild}
           onNextFloor={() => {}}
           onExit={() => {}}
         />
@@ -404,13 +405,12 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     // No Floor-1 evolution button even with maxed mastery!
     expect(view.queryByTestId('lab-shop-open-evo')).toBeNull();
 
-    // Bottom-left dock has Build + Deck + Damage cleanly beside Fight Floor 2!
-    expect(view.getByTestId('lab-shop-dock-left')).toBeTruthy();
-    expect(view.getByTestId('lab-shop-build-btn')).toBeTruthy();
-    expect(view.getByTestId('lab-shop-deck-pill')).toBeTruthy();
+    // Two things in the dock: Build (the deck and the damage are inside it) and Fight.
+    expect(view.queryByTestId('lab-shop-deck-pill')).toBeNull();
+    expect(view.queryByTestId('lab-shop-breakdown-btn')).toBeNull();
     expect(view.getByTestId('lab-shop-next-floor')).toBeTruthy();
-    fireEvent.press(view.getByTestId('lab-shop-deck-pill'));
-    expect(onOpenDeck).toHaveBeenCalledTimes(1);
+    fireEvent.press(view.getByTestId('lab-shop-build-btn'));
+    expect(onOpenBuild).toHaveBeenCalledTimes(1);
 
     // Clicking a Board-Tile item in the regular 4 offers opens the live board tile picker!
     fireEvent.press(view.getByTestId('lab-shop-offer-3'));
@@ -432,8 +432,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onHeal={() => {}}
           onOpenEvoModal={() => {}}
           onOpenBuild={() => {}}
-          onOpenDeck={onOpenDeck}
-          onOpenBreakdown={() => {}}
           onNextFloor={() => {}}
           onExit={() => {}}
         />
@@ -470,8 +468,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onHeal={() => {}}
           onOpenEvoModal={() => {}}
           onOpenBuild={() => {}}
-          onOpenDeck={onOpenDeck}
-          onOpenBreakdown={() => {}}
           onNextFloor={() => {}}
           onExit={() => {}}
         />

@@ -2618,24 +2618,24 @@ export const LAB_SHOP_CRAFT_MAP: ReadonlyMap<string, LabShopCraftDef> = new Map(
 
 export const LAB_ENEMY_ABILITIES: readonly LabEnemyAbility[] = [
   // 8 Standard+ Non-Trap Abilities
-  { id: 'gleam_warmup', name: 'Gleam Warm-Up', icon: 'delapouite/sparkles', accent: '#0284C7', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Match the glowing card for +10 coins.' },
-  { id: 'stall_striker', name: 'Stall Striker', icon: 'lorc/claw-slashes', accent: '#DC2626', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Costs 1 heart if you take 12 seconds for a Set.' },
-  { id: 'clock_thief', name: 'Clock Thief', icon: 'lorc/stopwatch', accent: '#D97706', minDifficulty: 'standard', isTrap: false, ruleStamp: 'A mistake costs you 9 seconds.' },
-  { id: 'board_shrinker', name: 'Board Shrinker', icon: 'lorc/stone-block', accent: '#475569', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Takes 1 card off the board every 14 seconds.' },
-  { id: 'thick_shell', name: 'Thick Shell', icon: 'lorc/layered-armor', accent: '#15803D', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Blocks 15 damage. Crits go right through.' },
-  { id: 'crystal_locks', name: 'Crystal Locks', icon: 'lorc/crystal-bars', accent: '#7C3AED', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Locks 2 cards in crystal. Crack them for big hits.' },
-  { id: 'frost_locker', name: 'Frost Locker', icon: 'lorc/frozen-block', accent: '#0284C7', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Freezes 2 cards. They deal +15 once they thaw.' },
-  { id: 'coin_pickpocket', name: 'Coin Pickpocket', icon: 'lorc/swap-bag', accent: '#CA8A04', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Steals 3 coins a Set. Win to get double back.' },
+  { id: 'gleam_warmup', name: 'Gleam Warm-Up', icon: 'delapouite/sparkles', accent: '#0284C7', minDifficulty: 'standard', isTrap: false },
+  { id: 'stall_striker', name: 'Stall Striker', icon: 'lorc/claw-slashes', accent: '#DC2626', minDifficulty: 'standard', isTrap: false },
+  { id: 'clock_thief', name: 'Clock Thief', icon: 'lorc/stopwatch', accent: '#D97706', minDifficulty: 'standard', isTrap: false },
+  { id: 'board_shrinker', name: 'Board Shrinker', icon: 'lorc/stone-block', accent: '#475569', minDifficulty: 'standard', isTrap: false },
+  { id: 'thick_shell', name: 'Thick Shell', icon: 'lorc/layered-armor', accent: '#15803D', minDifficulty: 'standard', isTrap: false },
+  { id: 'crystal_locks', name: 'Crystal Locks', icon: 'lorc/crystal-bars', accent: '#7C3AED', minDifficulty: 'standard', isTrap: false },
+  { id: 'frost_locker', name: 'Frost Locker', icon: 'lorc/frozen-block', accent: '#0284C7', minDifficulty: 'standard', isTrap: false },
+  { id: 'coin_pickpocket', name: 'Coin Pickpocket', icon: 'lorc/swap-bag', accent: '#CA8A04', minDifficulty: 'standard', isTrap: false },
   // 2 Challenging & Big Brain Trap Abilities (EXCLUDED on Standard!)
-  { id: 'bomb_trapper', name: 'Bomb Trapper', icon: 'lorc/time-bomb', accent: '#B91C1C', minDifficulty: 'challenging', isTrap: true, ruleStamp: 'Plants a Bomb. Match it in 14 seconds or lose 1 heart.' },
-  { id: 'spike_trapper', name: 'Spike Trapper', icon: 'lorc/wolf-trap', accent: '#991B1B', minDifficulty: 'challenging', isTrap: true, ruleStamp: 'Puts spikes on 2 cards. Matching one costs 1 heart.' },
+  { id: 'bomb_trapper', name: 'Bomb Trapper', icon: 'lorc/time-bomb', accent: '#B91C1C', minDifficulty: 'challenging', isTrap: true },
+  { id: 'spike_trapper', name: 'Spike Trapper', icon: 'lorc/wolf-trap', accent: '#991B1B', minDifficulty: 'challenging', isTrap: true },
   // 6 Peak Boss Signatures
-  { id: 'boss_tri_hydra', name: 'Tri-Hydra Surge', icon: 'lorc/hydra', accent: '#DC2626', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Thick shell. The board shrinks. Then all 4 traits at once.' },
-  { id: 'boss_all_brains', name: 'Mind Match', icon: 'lorc/brain', accent: '#7C3AED', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Change colors and match a Brain every 3 Sets.' },
-  { id: 'boss_chrono_zero', name: 'Chrono Cycle', icon: 'lorc/clockwork', accent: '#0284C7', minDifficulty: 'standard', isTrap: false, ruleStamp: 'The clock runs 40% faster and then stops for a moment.' },
-  { id: 'boss_void_maw', name: 'Void Collapse', icon: 'lorc/vortex', accent: '#4F46E5', minDifficulty: 'standard', isTrap: false, ruleStamp: 'The board shrinks. Big hits make it grow back.' },
-  { id: 'boss_quill_star', name: 'Crystal Quills', icon: 'lorc/spiked-halo', accent: '#CA8A04', minDifficulty: 'standard', isTrap: false, ruleStamp: 'Crack 3 Quills for big damage and +15 coins.' },
-  { id: 'boss_draconis', name: 'Psychic Shift', icon: 'lorc/dragon-head', accent: '#9333EA', minDifficulty: 'standard', isTrap: false, ruleStamp: 'The traits change every 3 Sets. Then all 4 come.' },
+  { id: 'boss_tri_hydra', name: 'Tri-Hydra Surge', icon: 'lorc/hydra', accent: '#DC2626', minDifficulty: 'standard', isTrap: false },
+  { id: 'boss_all_brains', name: 'Mind Match', icon: 'lorc/brain', accent: '#7C3AED', minDifficulty: 'standard', isTrap: false },
+  { id: 'boss_chrono_zero', name: 'Chrono Cycle', icon: 'lorc/clockwork', accent: '#0284C7', minDifficulty: 'standard', isTrap: false },
+  { id: 'boss_void_maw', name: 'Void Collapse', icon: 'lorc/vortex', accent: '#4F46E5', minDifficulty: 'standard', isTrap: false },
+  { id: 'boss_quill_star', name: 'Crystal Quills', icon: 'lorc/spiked-halo', accent: '#CA8A04', minDifficulty: 'standard', isTrap: false },
+  { id: 'boss_draconis', name: 'Psychic Shift', icon: 'lorc/dragon-head', accent: '#9333EA', minDifficulty: 'standard', isTrap: false },
 ];
 
 export const LAB_ENEMY_ABILITY_MAP: Readonly<Record<LabEnemyAbilityId, LabEnemyAbility>> = Object.fromEntries(

@@ -29,7 +29,7 @@ const BAD = '#B42318';
 
 // ─── The Set to look for ─────────────────────────────────────────────────────
 
-type MiniCard = readonly [Shape, Color, 1 | 2 | 3, Shading];
+export type MiniCard = readonly [Shape, Color, 1 | 2 | 3, Shading];
 const three = (a: MiniCard, b: MiniCard, c: MiniCard) => [a, b, c] as const;
 /** Three cards of one kind, with the other traits mixed so only the shared one stands out. */
 const shades = (shading: Shading) => three(['oval', 'red', 1, shading], ['diamond', 'green', 1, shading], ['squiggle', 'purple', 1, shading]);
@@ -79,14 +79,14 @@ const SPOTS: Readonly<Record<1 | 2 | 3, readonly (readonly [number, number, numb
   3: [[9.5, 10.5, 0.46], [20.5, 19, 0.46], [9.5, 27.5, 0.46]],
 };
 
-/** Three small cards: the Set to look for. */
-export const LabSetPicture: React.FC<{ set: LabSetPattern; height?: number }> = memo(function LabSetPicture({ set, height = 25 }) {
+/** Small cards in a row, drawn like the ones on the board. */
+export const LabMiniCards: React.FC<{ cards: readonly MiniCard[]; height?: number }> = memo(function LabMiniCards({ cards, height = 25 }) {
   const colorblind = useColorblind();
-  const w = CARD_STEP * 2 + CARD_W + 2;
+  const w = CARD_STEP * (cards.length - 1) + CARD_W + 2;
   const h = CARD_H + 2;
   return (
     <Svg width={(w / h) * height} height={height} viewBox={`-1 -1 ${w} ${h}`}>
-      {SET_CARDS[set].map(([shape, color, count, shading], i) => (
+      {cards.map(([shape, color, count, shading], i) => (
         <G key={i} transform={`translate(${i * CARD_STEP}, 0)`}>
           <Rect x={0} y={0} width={CARD_W} height={CARD_H} rx={5} fill="#FFFDF7" stroke="#B99B6C" strokeWidth={1.6} />
           {SPOTS[count].map(([x, y, size], n) => (
@@ -99,6 +99,9 @@ export const LabSetPicture: React.FC<{ set: LabSetPattern; height?: number }> = 
     </Svg>
   );
 });
+
+/** Three small cards: the Set to look for. */
+export const LabSetPicture: React.FC<{ set: LabSetPattern; height?: number }> = ({ set, height }) => <LabMiniCards cards={SET_CARDS[set]} height={height} />;
 
 // ─── The bullets ─────────────────────────────────────────────────────────────
 

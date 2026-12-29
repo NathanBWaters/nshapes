@@ -109,7 +109,6 @@ import {
 import { HERO_CAIRN_SLOT } from './heroRules';
 import { LabBuildDrawer, type LabDrawerTab } from './LabBuildDrawer';
 import { LabChestFlight } from './LabChestFlight';
-import { LabDeckDrawer } from './LabDeckDrawer';
 import { LabPlaceArt } from './LabPlace';
 import { buildLabStepVfxBundle, type LabImpactStampSpec } from './labDopamine';
 import {
@@ -444,7 +443,6 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [funRating, setFunRating] = useState<FunRating | null>(null);
   const [funTags, setFunTags] = useState<FunTag[]>([]);
   const [drawerTab, setDrawerTab] = useState<LabDrawerTab | null>(null);
-  const [deckDrawerOpen, setDeckDrawerOpen] = useState(false);
 
   // Real Main-Game Clair-Obscur Slow-Mo KO Finisher (`KillCamOverlay` + `setBulletTime`!)
   interface LabKillCamState {
@@ -586,7 +584,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setManualHintIds([]);
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
-    setDeckDrawerOpen(false);
     setRunningDamage(0);
     setBigNumber(null);
     setDopamineBursts([]);
@@ -713,7 +710,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       killCamRef.current = null;
       setKillCam(null);
       setDrawerTab(null);
-      setDeckDrawerOpen(false);
         hintedCardIdsRef.current = [];
       setActiveStepStrideMs(undefined);
       const syncedHearts =
@@ -1107,7 +1103,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     killCamRef.current = null;
     setKillCam(null);
     setDrawerTab(null);
-    setDeckDrawerOpen(false);
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
     const curRun = runRef.current;
@@ -1133,7 +1128,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     killCamRef.current = null;
     setKillCam(null);
     setDrawerTab(null);
-    setDeckDrawerOpen(false);
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
     settleActionRef.current = null;
@@ -1254,7 +1248,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       !defeatFreeze &&
       !demo &&
       (coop.isCoop || !waitsForFirstSet) &&
-      (coop.isCoop || (!chainPlaying && !drawerTab && !deckDrawerOpen && !spotlightFrozen))
+      (coop.isCoop || (!chainPlaying && !drawerTab && !spotlightFrozen))
   );
   useEffect(() => {
     if (!isClockRunning) return;
@@ -1774,7 +1768,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     killCamRef.current = null;
     setKillCam(null);
     setDrawerTab(null);
-    setDeckDrawerOpen(false);
     setManualEvoOpen(false);
     setDismissedFreeEvoFloor(null);
     const { run: nextRun, fight: nextFight } = startLabFloor(run, {
@@ -1823,7 +1816,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     killCamRef.current = null;
     setKillCam(null);
     setDrawerTab(null);
-    setDeckDrawerOpen(false);
     setManualEvoOpen(false);
     if (keepsRef.current) saveLabRun(retried.run, retried.fight);
     setRun(retried.run);
@@ -2312,7 +2304,6 @@ export const LabMode: React.FC<LabModeProps> = ({
             });
           }}
           onBuyWithHeart={handleShopBuyWithHeart}
-          onOpenDeck={() => { sfx('click'); setDeckDrawerOpen(true); }}
           onFuseWeapons={handleShopFuseWeapons}
           onBuyAndFuse={handleShopBuyAndFuse}
           onToggleLock={idx => {
@@ -2342,7 +2333,6 @@ export const LabMode: React.FC<LabModeProps> = ({
             setRun(prev => (prev ? reorderLabWeapon(prev, fromIdx, toIdx) : prev));
           }}
           onOpenBuild={() => handleOpenDrawer('build')}
-          onOpenBreakdown={() => handleOpenDrawer('breakdown')}
           onNextFloor={handleStartNextFloor}
           onExit={() => {
             if (coop.isCoop) coop.leaveRoom();
@@ -2390,13 +2380,7 @@ export const LabMode: React.FC<LabModeProps> = ({
             sfx('click');
             setRun(prev => (prev ? reorderLabWeapon(prev, fromIdx, toIdx) : prev));
           }}
-          onOpenDeck={() => { setDrawerTab(null); setDeckDrawerOpen(true); }}
           onClose={() => setDrawerTab(null)}
-        />
-        <LabDeckDrawer
-          visible={deckDrawerOpen}
-          deck={run.deck ?? []}
-          onClose={() => setDeckDrawerOpen(false)}
         />
       </View>
     );
@@ -2436,7 +2420,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           }}
           onExit={leaveToMenu}
           onBuild={() => handleOpenDrawer('build')}
-          onDamage={() => handleOpenDrawer('breakdown')}
         >
           {climbDamageStory && climbDamageStory.totalDamage > 0 && (
             <BattleDamageStory
@@ -2463,13 +2446,7 @@ export const LabMode: React.FC<LabModeProps> = ({
             sfx('click');
             setRun(prev => (prev ? reorderLabWeapon(prev, fromIdx, toIdx) : prev));
           }}
-          onOpenDeck={() => { setDrawerTab(null); setDeckDrawerOpen(true); }}
           onClose={() => setDrawerTab(null)}
-        />
-        <LabDeckDrawer
-          visible={deckDrawerOpen}
-          deck={run.deck ?? []}
-          onClose={() => setDeckDrawerOpen(false)}
         />
       </View>
     );
@@ -2756,14 +2733,7 @@ export const LabMode: React.FC<LabModeProps> = ({
             sfx('click');
             setRun(prev => (prev ? reorderLabWeapon(prev, fromIdx, toIdx) : prev));
           }}
-          onOpenDeck={() => { setDrawerTab(null); setDeckDrawerOpen(true); }}
           onClose={() => setDrawerTab(null)}
-        />
-        <LabDeckDrawer
-          visible={deckDrawerOpen}
-          deck={run.deck ?? []}
-          drawPile={(fight as LabFightRuntimeState).deckState?.drawPile}
-          onClose={() => setDeckDrawerOpen(false)}
         />
       </View>
     </AnchorsProvider>

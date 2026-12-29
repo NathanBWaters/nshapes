@@ -35,6 +35,7 @@ import {
 } from '../src/lab/catalog';
 import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { LAB_VOICE_MAP } from '../src/lab/engine';
+import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeSays } from '../src/lab/foeSays';
 import {
   LAB_CRAFT_BULLETS,
   LAB_DARE_BULLETS,
@@ -256,9 +257,12 @@ for (const p of LAB_PRESETS) {
 
 for (const ab of LAB_ENEMY_ABILITIES) {
   if (!validIcons.has(ab.icon)) errors.push(`Ability ${ab.id} uses unregistered icon: ${ab.icon}`);
-  checkCopy(`Ability ${ab.id}`, ab.ruleStamp, 110);
-  if (wordCount(ab.ruleStamp) > 12) {
-    errors.push(`Ability ${ab.id} ruleStamp exceeds 12 words (${wordCount(ab.ruleStamp)}): "${ab.ruleStamp}"`);
+  for (const d of LAB_DIFFICULTIES) {
+    const says = labFoeSays(ab.id, { traits: ['shape', 'color', 'number'], difficulty: d.id });
+    checkCopy(`Ability ${ab.id}`, says, FOE_MAX_LETTERS);
+    if (wordCount(says) > FOE_MAX_WORDS) {
+      errors.push(`Ability ${ab.id} says more than ${FOE_MAX_WORDS} words (${wordCount(says)}): "${says}"`);
+    }
   }
   if (ab.isTrap && ab.minDifficulty === 'standard') {
     errors.push(`Trap ability ${ab.id} must be gated to challenging/big_brain (0 traps on Standard!)`);

@@ -322,7 +322,8 @@ export const computeLabHiddenChestChancePct = (
 export const hasLabShadingEnabler = (run: Pick<LabRunState, 'weapons' | 'relics'>): boolean =>
   run.weapons.includes('prism-veil') || run.relics.some(rid => SHADING_ENABLING_RELIC_IDS.has(rid));
 
-const resolveFloorBaseAttributes = (
+/** The traits a floor counts: the foe's, and Shading when your gear needs it. */
+export const resolveFloorBaseAttributes = (
   run: Pick<LabRunState, 'weapons' | 'relics'>,
   enemyTraits: readonly AttributeName[]
 ): AttributeName[] => {
