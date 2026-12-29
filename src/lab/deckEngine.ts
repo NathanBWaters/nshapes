@@ -1377,6 +1377,7 @@ export const enforceBoardOccupancyBudget = (
         ...(tc.isTrapSpike ? { isTrapSpike: true } : null),
         ...(tc.isGoldenBall ? { isGoldenBall: true } : null),
         ...(tc.isBrainCard ? { isBrainCard: true } : null),
+        ...(tc.isGleam ? { isGleam: true } : null),
       };
     } else if (isCardUnmatchable(tc)) {
       thawHazardAt(targetSlot);
@@ -1495,6 +1496,7 @@ const isCriticalBoardCard = (
   Boolean(card.isTrapSpike) ||
   Boolean(card.isGoldenBall) ||
   Boolean(card.isBrainCard) ||
+  Boolean(card.isGleam) ||
   Boolean(card.chest) ||
   Boolean(card.bounty) ||
   Boolean(card.magnet) ||
@@ -1885,7 +1887,7 @@ const tryDoubleSwap = (
  *  - Tier 3: Gently return `1` non-target special `Class M` card intact to TOP of `drawPile` & deal completing card.
  *  - Tier 4: Attach 1-use `phantomWildOverlay: true` (NEVER persisted to `run.deck`!) on `1` non-target `Class M` slot.
  */
-export const resolveDeckSafeSolvency = (
+const solveBoard = (
   board: readonly LabBoardCard[],
   deckState: LabDeckState,
   activeTraits: readonly AttributeName[],
@@ -2110,6 +2112,36 @@ export const resolveDeckSafeSolvency = (
     modifiedSlots: [fallbackSlot],
     witnessSet: finalWitness,
     enforcedBudget,
+  };
+};
+
+/** How the engine deals a trait that does not count: the same on every card. */
+const PLAIN_LOOK = { shape: 'oval', color: 'red', number: 1, shading: 'solid' } as const;
+
+/**
+ * Makes sure there is a Set on the board (see the tiers in `solveBoard`). A card that is swapped in comes straight from
+ * the deck with all four of its traits, so the ones that do not count are made plain: a lone purple card on a floor
+ * without Color would look as if Color mattered.
+ */
+export const resolveDeckSafeSolvency = (
+  board: readonly LabBoardCard[],
+  deckState: LabDeckState,
+  activeTraits: readonly AttributeName[],
+  opts?: SolvencyOptions
+): SolvencyResult => {
+  const solved = solveBoard(board, deckState, activeTraits, opts);
+  const before = new Set(board.map(c => c.id));
+  if (solved.board.every(c => before.has(c.id))) return solved;
+  const counts = (t: AttributeName) => activeTraits.includes(t) && t !== opts?.simplifiedTrait;
+  return {
+    ...solved,
+    board: solved.board.map(c => before.has(c.id) ? c : {
+      ...c,
+      shape: counts('shape') ? c.shape : PLAIN_LOOK.shape,
+      color: counts('color') ? c.color : PLAIN_LOOK.color,
+      number: counts('number') ? c.number : PLAIN_LOOK.number,
+      shading: counts('shading') ? c.shading : PLAIN_LOOK.shading,
+    }),
   };
 };
 
@@ -3035,6 +3067,7 @@ const needsShrinkRescue = (card: LabBoardCard): boolean =>
   Boolean(card.isTrapSpike) ||
   Boolean(card.isGoldenBall) ||
   Boolean(card.isBrainCard) ||
+  Boolean(card.isGleam) ||
   Boolean(card.chest) ||
   Boolean(card.bounty);
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E99",
-  "currentAppVersion": "0.1.487",
+  "currentEraId": "E100",
+  "currentAppVersion": "0.1.488",
   "eras": [
     {
       "id": "E0",
@@ -1951,11 +1951,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E100",
+      "minVersion": "0.1.488",
+      "date": "2026-12-29",
+      "commit": "2734e8f1",
+      "summary": "Foes: every foe has one habit and does only what it says. All the Brains always has 2 Brain cards, Draconis changes the traits every 3 Sets, one bomb at a time, hidden rules removed, bosses evened out",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "bfc521c6c9d7efdc",
+      "src/lab/engine.ts": "3f62ec7167343b80",
       "src/lab/signatures.ts": "fd3ca101c507d2f6"
     },
     "items": {
@@ -2158,11 +2171,11 @@
       },
       "levels": {
         "lab-floor-1": "7771965a09c75f5f",
-        "lab-floor-2": "97ea8e981a217055",
-        "lab-floor-3": "1b03eb5d8dc11f25",
+        "lab-floor-2": "df819391278bfe8b",
+        "lab-floor-3": "5d5a46cefa66c621",
         "lab-floor-4": "02b2137dfda97547",
         "lab-floor-5": "c80fb878d3bf436a",
-        "lab-floor-6": "a0aaa09f105bd063"
+        "lab-floor-6": "e978dbfd46381ead"
       }
     }
   }

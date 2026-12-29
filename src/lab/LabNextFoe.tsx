@@ -17,7 +17,7 @@ import type { AttributeName } from '@/types';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { resolveFloorBaseAttributes } from './engine';
-import { labFoeSays } from './foeSays';
+import { labFoeAlso, labFoeSays } from './foeSays';
 import { LabMiniCards, type MiniCard } from './LabBullets';
 import { SCENE_CREAM } from './LabPlace';
 import { inTeachingOrder, TRAIT_NAME } from './setCheck';
@@ -74,7 +74,8 @@ export const LabFoeSets: React.FC<{ first: readonly AttributeName[]; then?: read
   );
 });
 
-export const LabNextFoe: React.FC<{ run: LabRunState; foe: LabEnemyDef; short: boolean; narrow: boolean }> = ({ run, foe, short, narrow }) => {
+export const LabNextFoe: React.FC<{ run: LabRunState; foe: LabEnemyDef; short: boolean; narrow: boolean; coop?: boolean }> = ({ run, foe, short, narrow, coop }) => {
+  const also = labFoeAlso(foe, run.difficulty);
   const textScale = useTextScale();
   const first = useMemo(() => resolveFloorBaseAttributes(run, foe.startTraits), [run, foe.startTraits]);
   const then = useMemo(() => {
@@ -92,7 +93,7 @@ export const LabNextFoe: React.FC<{ run: LabRunState; foe: LabEnemyDef; short: b
           <Text style={[s.next, { fontSize: scaleText(11.5, textScale) }]}>Next foe</Text>
           <Text style={[s.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.2) }]} numberOfLines={2}>{foe.name}</Text>
         </View>
-        {foe.abilityId && <FoeBubble text={labFoeSays(foe.abilityId, { traits: first, difficulty: run.difficulty, fighter: run.fighter })} />}
+        {foe.abilityId && <FoeBubble text={[labFoeSays(foe.abilityId, { traits: first, difficulty: run.difficulty, fighter: run.fighter, foe, coop }), also].filter(Boolean).join(' ')} />}
         <LabFoeSets first={first} then={then} height={!then ? 38 : narrow ? 27 : 32} />
       </View>
       <EnemyAvatar enemy={foe.enemy} size={short || narrow ? 74 : 92} mood="idle" animate={false} lightweight paperCutout showStandeeBase />

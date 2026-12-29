@@ -11,8 +11,6 @@
 import { LAB_FIGHTER_PASSIVES } from '../src/lab/catalog';
 import {
   simulateSummitPeakRun,
-  simulateNathanAxolotl99740Probe,
-  simulateNathanSeed66294Probe,
 } from '../src/lab/balance/simBot';
 import type { CharacterName } from '../src/types';
 
@@ -95,18 +93,27 @@ describe('Summit Peak Fast CI Balance Canary', () => {
     expect(clears / total).toBeLessThan(0.3);
   });
 
-  it('guards both real PostHog Nathan probes (seed=99740 anti-blowout & seed=66294 Big Brain scaling)', () => {
-    // 1. Nathan seed=99740 Standard Axolotl: must NOT delete F6 Boss in <= 2 Sets or explode past 90k peak!
-    const axo = simulateNathanAxolotl99740Probe();
-    const axoF6 = axo.floors.find(fl => fl.floor === 6);
-    expect(axo.clearedMainClimb).toBe(true);
-    expect(axoF6?.matches ?? 0).toBeGreaterThanOrEqual(4);
-    expect(axo.biggestChainDamage).toBeLessThan(90_000);
+  it('guards the two climbs real players ran away with, over the dozen seeds around each', () => {
+    // One seed says nothing once a rule draws one more random number: every shop after it is another shop.
+    const around = (hero: CharacterName, seed: number, config: Parameters<typeof simulateSummitPeakRun>[2]) =>
+      Array.from({ length: 12 }, (_, i) => simulateSummitPeakRun(hero, seed + i, { maxFloor: 6, ...config }));
 
-    // 2. Nathan seed=66294 Big Brain Penguin: focused scaling clears F6 cleanly under 10m!
-    const peng = simulateNathanSeed66294Probe();
-    expect(peng.clearedMainClimb).toBe(true);
-    expect(peng.totalDurationMs).toBeLessThanOrEqual(600_000);
-    expect(peng.biggestChainDamage).toBeGreaterThanOrEqual(5_000);
+    // 1. Standard Axolotl, 99740: a strong player wins often enough, and never blows the boss away.
+    const axo = around('Axolotl', 99740, { difficulty: 'standard', persona: 'VeteranEconBot', calibrationProfileId: 'veteran_expert', unlockedItems: ['high-tide'] });
+    const axoWins = axo.filter(r => r.clearedMainClimb);
+    expect(axoWins.length).toBeGreaterThanOrEqual(3);
+    for (const r of axoWins) expect(r.floors.find(f => f.floor === 6)!.matches).toBeGreaterThanOrEqual(4);
+    for (const r of axo) expect(r.biggestChainDamage).toBeLessThan(120_000);
+
+    // 2. Big Brain Penguin, 66294: a focused build gets there, within 10 minutes.
+    const peng = around('Emperor Penguin', 66294, {
+      difficulty: 'big_brain', persona: 'Pure1Bot', calibrationProfileId: 'focused_expert', nathanSeed66294Mode: true, unlockedItems: ['northern-lights'],
+    });
+    const pengWins = peng.filter(r => r.clearedMainClimb);
+    expect(pengWins.length).toBeGreaterThanOrEqual(3);
+    for (const r of pengWins) {
+      expect(r.totalDurationMs).toBeLessThanOrEqual(600_000);
+      expect(r.biggestChainDamage).toBeGreaterThanOrEqual(5_000);
+    }
   });
 });

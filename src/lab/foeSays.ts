@@ -7,46 +7,68 @@
  */
 import type { AttributeName, CharacterName } from '@/types';
 import {
-  FROST_THAW_POWER_BONUS,
-  GLEAM_WARMUP_COINS,
-  THICK_SHELL_SMALL_HIT_THRESHOLD,
+  CHRONO_CYCLE_MS,
+  CHRONO_FAST_MS,
+  HYDRA_RAINBOW_MULT,
+  getActiveEnemyAbilities,
   getBoardShrinkIntervalSeconds,
   getBombFuseSeconds,
   getClockThiefSeconds,
   getSpikeCount,
   getStallStrikeSeconds,
+  getThawBonus,
+  getThickShellSize,
 } from './enemyEngine';
-import type { LabDifficultyId, LabEnemyAbilityId } from './types';
+import { GLEAM_WARMUP_COINS } from './gleam';
+import type { LabDifficultyId, LabEnemyAbilityId, LabEnemyDef } from './types';
 
 export interface FoeSaysWhen {
   /** The traits that count right now, or that the floor opens with. */
   traits: readonly AttributeName[];
   difficulty?: LabDifficultyId | null;
   fighter?: CharacterName | null;
+  /** The foe itself: how thick its shell is and what its ice is worth go up with the floor. */
+  foe?: Pick<LabEnemyDef, 'floor' | 'hp'>;
+  /** With friends the clock belongs to everybody, so no foe can make it run faster or stop. */
+  coop?: boolean;
 }
 
 /** Two short lines in the bubble: it is read on the way to the cards. */
 export const FOE_MAX_WORDS = 12;
 export const FOE_MAX_LETTERS = 50;
 
-export function labFoeSays(ability: LabEnemyAbilityId, { traits, difficulty, fighter }: FoeSaysWhen): string {
+export function labFoeSays(ability: LabEnemyAbilityId, { traits, difficulty, fighter, foe = { floor: 1, hp: 0 }, coop }: FoeSaysWhen): string {
   const stall = () => getStallStrikeSeconds(traits.length, difficulty, fighter);
   switch (ability) {
-    case 'gleam_warmup': return `Match my glowing card for +${GLEAM_WARMUP_COINS} coins!`;
+    case 'gleam_warmup': return `Match my shiny card for +${GLEAM_WARMUP_COINS} coins!`;
     case 'stall_striker': return `Find a Set in ${stall()} seconds or lose 1 heart!`;
     case 'clock_thief': return `Make a mistake and I steal ${getClockThiefSeconds(difficulty)} seconds!`;
     case 'board_shrinker': return `I take away a card every ${getBoardShrinkIntervalSeconds(traits.length, difficulty)} seconds!`;
-    case 'thick_shell': return `Hits under ${THICK_SHELL_SMALL_HIT_THRESHOLD} deal half damage. Not Crits!`;
+    case 'thick_shell': return `Hits under ${getThickShellSize(foe)} deal half damage. Not Crits!`;
     case 'crystal_locks': return 'I lock 2 cards. Match next to them to hurt me!';
-    case 'frost_locker': return `I freeze 2 cards. Later they deal +${FROST_THAW_POWER_BONUS} damage!`;
+    case 'frost_locker': return `I freeze 2 cards. Later they deal +${getThawBonus(foe.floor)} damage!`;
     case 'coin_pickpocket': return 'I steal your coins. Beat me to get double back!';
-    case 'bomb_trapper': return `Find a Set in ${getBombFuseSeconds(traits.length, difficulty, fighter)} seconds or my bomb goes off!`;
+    case 'bomb_trapper': return `Match my bomb in ${getBombFuseSeconds(traits.length, difficulty, fighter)} seconds or lose 1 heart!`;
     case 'spike_trapper': return `I put spikes on ${getSpikeCount(difficulty)} cards. They cost 1 heart!`;
-    case 'boss_tri_hydra': return 'I take cards away. Small hits deal half damage!';
+    case 'boss_tri_hydra': return `Rainbows deal +${Math.round((HYDRA_RAINBOW_MULT - 1) * 100)}%! Other Sets deal less!`;
     case 'boss_all_brains': return 'Match a Brain every 3 Sets or lose 1 heart!';
-    case 'boss_chrono_zero': return 'The clock runs fast, but you deal +40% damage!';
+    case 'boss_chrono_zero': return coop
+      ? `${CHRONO_FAST_MS / 1000} seconds of +40% damage, then ${(CHRONO_CYCLE_MS - CHRONO_FAST_MS) / 1000} without!`
+      : 'Fast clock: +40% damage! Then the clock stops!';
     case 'boss_void_maw': return `I eat cards. Wait ${stall()} seconds and lose 2 hearts!`;
     case 'boss_quill_star': return 'Break my 3 crystals! Each blocks 20% damage!';
     case 'boss_draconis': return 'I change the traits every 3 Sets!';
+  }
+}
+
+/** What a foe does on top on the harder difficulties. Every rule of a foe is said before the fight. */
+export function labFoeAlso(foe: Pick<LabEnemyDef, 'abilityId' | 'ability' | 'isBoss' | 'isElite' | 'floor' | 'hp'>, difficulty?: LabDifficultyId | null): string | null {
+  const extra = getActiveEnemyAbilities(foe, difficulty).find(id => id !== (foe.abilityId ?? foe.ability?.id));
+  switch (extra) {
+    case 'spike_trapper': return `And spikes on ${getSpikeCount(difficulty)} cards!`;
+    case 'bomb_trapper': return 'And a bomb!';
+    case 'frost_locker': return 'And I freeze 2 cards!';
+    case 'thick_shell': return `And hits under ${getThickShellSize(foe)} deal half!`;
+    default: return null;
   }
 }

@@ -26,18 +26,25 @@ import { Anchor, type useAnchors } from '@/fx/anchors';
 import type { BiomeId } from '@/utils/biomes';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
-import { BTN_PRESS, EASE, MS, SCALE, SPRING } from '@/utils/motion';
+import { BTN_PRESS, EASE, MS, SCALE, SPRING, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { canUseHintWithDare, getBigBrainHudPips, type BigBrainHudPip } from './bigBrainEngine';
 import { LAB_ENEMY_ABILITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP, getLabFighterPassive } from './catalog';
 import { activeTraitMultiplier } from './difficulty';
 import {
+  BRAIN_EVERY_SETS,
+  DRACONIS_EVERY_SETS,
+  FROST_EVERY_MS,
+  HYDRA_RAINBOW_MULT,
+  LAB_MIN_BOARD_SIZE,
   getBoardShrinkIntervalSeconds,
   getChronoArchitectPhase,
   getClockThiefSeconds,
   getStallStrikeSeconds,
+  getThickShellSize,
 } from './enemyEngine';
-import { labFoeSays } from './foeSays';
+import { GLEAM_WARMUP_COINS } from './gleam';
+import { labFoeAlso, labFoeSays } from './foeSays';
 import {
   LAB_VOICE_MAP,
   computeLabLiveStats,
@@ -52,7 +59,7 @@ import { LabBullets } from './LabBullets';
 import { LabChestCarried } from './LabChestFlight';
 import { heroTell } from './heroRules';
 import { LabHeroTell } from './LabHeroTell';
-import type { AttributeName, Color } from '@/types';
+import type { AttributeName } from '@/types';
 import { LabSentence, LabTraitChips, labUnionItemInfo } from './LabItemCard';
 import { LabLearnLine, LabMissNote } from './LabLearnLine';
 import { LabSign, LabTag, LabTopRow } from './LabPlace';
@@ -60,7 +67,7 @@ import { LabRuleTable } from './LabSetCheck';
 import { livePick } from './livePick';
 import { SET_RULE } from './setCheck';
 import { composeAnyWeaponUnion, normalizeWeaponSlots } from './unions';
-import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabRunState } from './types';
+import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabEnemyAbilityId, LabFightState, LabRunState } from './types';
 
 type LabLiveStats = ReturnType<typeof computeLabLiveStats>;
 
@@ -123,12 +130,6 @@ const TEMP_BONUS: Partial<Record<LabAttrId, (s: LabLiveStats) => number>> = {
 /** Already on screen in the scene, so never again in the numbers line. */
 const SHOWN_IN_SCENE: ReadonlySet<LabAttrId> = new Set<LabAttrId>(['coins', 'shields', 'board'] as LabAttrId[]);
 
-const COLOR_WORD: Readonly<Record<Color, string>> = {
-  red: 'Orange',
-  green: 'Blue',
-  purple: 'Purple',
-};
-
 interface EnemyBadgeInfo {
   label: string;
   title: string;
@@ -138,216 +139,86 @@ interface EnemyBadgeInfo {
   tone: 'calm' | 'warn' | 'boss';
 }
 
-/** Calm 1-line Enemy Ability / Boss Phase summary rendered under the foe's health bar. */
-const describeEnemyBadge = (fight: LabFightState, run: LabRunState): EnemyBadgeInfo | null => {
+/** What the foe is up to right now, in two or three words under its health: the number to watch. */
+const enemyBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRunState, coop: boolean): string | null => {
+  const rt = (fight as LabFightRuntimeState).enemyRuntime;
+  if (!rt) return null;
+  const traits = fight.activeAttributes.length;
+  const secondsLeft = (fromMs: number, everySec: number) => Math.max(1, Math.ceil(everySec - Math.max(0, fight.elapsedMs - fromMs) / 1000));
+  const strikesIn = () => secondsLeft(Math.max(fight.lastMatchAtMs, rt.lastStallStrikeAtMs), getStallStrikeSeconds(traits, run.difficulty, run.fighter));
+  const inSets = (n: number) => `${n} Set${n === 1 ? '' : 's'}`;
+  switch (id) {
+    case 'gleam_warmup': return `Shiny card +${GLEAM_WARMUP_COINS}¢`;
+    case 'stall_striker': return `−1♥ in ${strikesIn()}s`;
+    case 'clock_thief': return `Mistake −${getClockThiefSeconds(run.difficulty)}s`;
+    case 'board_shrinker': return fight.board.length <= LAB_MIN_BOARD_SIZE
+      ? `${fight.board.length} cards left`
+      : `−1 card in ${secondsLeft(rt.lastShrinkAtMs, getBoardShrinkIntervalSeconds(traits, run.difficulty))}s`;
+    case 'thick_shell': return `Under ${getThickShellSize(fight.enemy)}: half`;
+    case 'crystal_locks':
+    case 'boss_quill_star': {
+      const left = fight.board.filter(c => c.isCrystalLocked).length;
+      return left > 0 ? `Crystals ${left}/${id === 'boss_quill_star' ? 3 : 2}` : 'Crystals broken!';
+    }
+    case 'frost_locker': {
+      const iced = fight.board.filter(c => (c.frozen ?? 0) > 0).length;
+      return iced > 0 ? `Frozen: ${iced}` : `Ice in ${secondsLeft(rt.lastFrostAtMs, FROST_EVERY_MS / 1000)}s`;
+    }
+    case 'coin_pickpocket': return fight.stolenCoinsPot ? `Win back ${fight.stolenCoinsPot * 2}¢` : 'Steals coins';
+    case 'bomb_trapper': {
+      const bomb = rt.activeBombs[0];
+      return bomb ? `Bomb ${secondsLeft(bomb.armedAtMs, bomb.fuseMs / 1000)}s` : 'No bomb';
+    }
+    case 'spike_trapper': return `Spikes: ${fight.board.filter(c => c.isTrapSpike).length}`;
+    case 'boss_tri_hydra': return `Rainbow +${Math.round((HYDRA_RAINBOW_MULT - 1) * 100)}%`;
+    case 'boss_all_brains': {
+      const left = BRAIN_EVERY_SETS - rt.setsSinceBrainMatch;
+      return left <= 1 ? 'Brain now!' : `Brain in ${inSets(left)}`;
+    }
+    case 'boss_chrono_zero': {
+      const { phase, phaseRemainingMs } = getChronoArchitectPhase(fight.elapsedMs);
+      const sec = Math.max(1, Math.ceil(phaseRemainingMs / 1000));
+      return phase === 'fast' ? `+40% · ${sec}s` : `${coop ? 'No bonus' : 'Clock stopped'} · ${sec}s`;
+    }
+    case 'boss_void_maw': return `−2♥ in ${strikesIn()}s`;
+    case 'boss_draconis': return `New traits in ${inSets(DRACONIS_EVERY_SETS - rt.draconisSetsSinceShift)}`;
+  }
+};
+
+const describeEnemyBadge = (fight: LabFightState, run: LabRunState, coop: boolean): EnemyBadgeInfo | null => {
   const rt = (fight as LabFightRuntimeState).enemyRuntime;
   const abilityId = fight.enemyAbilityId ?? fight.enemy.abilityId ?? rt?.activeAbilities[0];
   const ability = fight.enemy.ability ?? (abilityId ? LAB_ENEMY_ABILITY_MAP[abilityId] : undefined);
   if (!ability) return null;
-
-  const detail = labFoeSays(ability.id, { traits: fight.activeAttributes, difficulty: run.difficulty, fighter: run.fighter });
-  const tone: EnemyBadgeInfo['tone'] = fight.enemy.isBoss ? 'boss' : ability.isTrap ? 'warn' : 'calm';
-
-  if (rt) {
-    // Explicit Color Tax modifier
-    if (rt.modifiers.includes('color_tax') && rt.colorTaxedColor && !fight.enemy.isBoss) {
-      return {
-        label: `Color Tax · ${COLOR_WORD[rt.colorTaxedColor]}`,
-        title: 'Color Tax',
-        detail: `${COLOR_WORD[rt.colorTaxedColor]} Sets deal less damage. Rainbows hit harder!`,
-        icon: ability.icon,
-        accent: ability.accent,
-        tone,
-      };
-    }
-
-    switch (ability.id) {
-      case 'boss_tri_hydra': {
-        const headNum = rt.hydraHeadIndex + 1;
-        const suffix = rt.hydraPrismBarrierActive
-          ? ' · Prism'
-          : rt.colorTaxedColor
-            ? ` · ${COLOR_WORD[rt.colorTaxedColor]}`
-            : '';
-        return {
-          label: `Hydra Head ${headNum}/3${suffix}`,
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'boss',
-        };
-      }
-      case 'boss_all_brains':
-        return {
-          label: `Brain ${Math.min(3, rt.setsSinceBrainMatch)}/3 · Switch Colors`,
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'boss',
-        };
-      case 'boss_chrono_zero': {
-        const phase = getChronoArchitectPhase(fight.elapsedMs);
-        const remSec = Math.max(1, Math.ceil(phase.phaseRemainingMs / 1000));
-        return {
-          label:
-            phase.phase === 'fast'
-              ? `Fast +40% · ${remSec}s`
-              : `Freeze ×${rt.chronoBankedBursts} · ${remSec}s`,
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'boss',
-        };
-      }
-      case 'boss_void_maw': {
-        const left = Math.max(0, 3 - rt.voidMawStaggersCrossed.length);
-        return {
-          label: `Void Shrink · ${left} Staggers`,
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'boss',
-        };
-      }
-      case 'boss_quill_star':
-        return {
-          label: rt.activeCrystalQuills > 0 ? `Quills ${rt.activeCrystalQuills}/3` : 'Quills Shattered!',
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'boss',
-        };
-      case 'boss_draconis':
-        return {
-          label: rt.draconisPhase2Triggered ? 'Psychic 4-Trait Surge' : `Shift ${rt.draconisSetsSinceShift}/3`,
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'boss',
-        };
-      case 'thick_shell':
-        return {
-          label: rt.shellCrackedSetsLeft > 0 ? `Shell Cracked (${rt.shellCrackedSetsLeft})` : 'Thick Shell',
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone,
-        };
-      case 'coin_pickpocket': {
-        const pot = fight.stolenCoinsPot ?? 0;
-        return {
-          label: pot > 0 ? `Pickpocket +${pot * 2}¢` : 'Coin Pickpocket',
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone,
-        };
-      }
-      case 'stall_striker': {
-        const intervalSec = getStallStrikeSeconds(fight.activeAttributes.length, run.difficulty, run.fighter);
-        const anchorMs = Math.max(fight.lastMatchAtMs, rt.lastStallStrikeAtMs);
-        const leftSec = Math.max(1, Math.ceil((intervalSec * 1000 - Math.max(0, fight.elapsedMs - anchorMs)) / 1000));
-        return {
-          label: `Stall ${leftSec}s`,
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone,
-        };
-      }
-      case 'board_shrinker': {
-        if (fight.board.length <= 6) {
-          return { label: 'Min 6 Cards', title: ability.name, detail, icon: ability.icon, accent: ability.accent, tone };
-        }
-        const intervalSec = getBoardShrinkIntervalSeconds(fight.activeAttributes.length, run.difficulty);
-        const leftSec = Math.max(1, Math.ceil((intervalSec * 1000 - Math.max(0, fight.elapsedMs - rt.lastShrinkAtMs)) / 1000));
-        return {
-          label: `Shrink ${leftSec}s`,
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone,
-        };
-      }
-      case 'clock_thief': {
-        const steal = getClockThiefSeconds(run.difficulty);
-        return { label: `Clock Thief −${steal}s`, title: ability.name, detail, icon: ability.icon, accent: ability.accent, tone };
-      }
-      case 'crystal_locks': {
-        const locked = fight.board.filter(c => c.isCrystalLocked).length;
-        return { label: locked > 0 ? `Crystal Locks · ${locked}` : 'Crystal Shattered', title: ability.name, detail, icon: ability.icon, accent: ability.accent, tone };
-      }
-      case 'frost_locker': {
-        const iced = fight.board.filter(c => (c.frozen ?? 0) > 0).length;
-        return { label: iced > 0 ? `Frost · ${iced} Iced` : 'Frost Locker', title: ability.name, detail, icon: ability.icon, accent: ability.accent, tone };
-      }
-      case 'bomb_trapper': {
-        const bomb = rt.activeBombs[0];
-        const remSec = bomb ? Math.max(1, Math.ceil((bomb.armedAtMs + bomb.fuseMs - fight.elapsedMs) / 1000)) : null;
-        return {
-          label: remSec !== null ? `Bomb ${remSec}s` : 'Bomb Trapper',
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'warn',
-        };
-      }
-      case 'spike_trapper': {
-        const spiked = fight.board.filter(c => c.isTrapSpike).length;
-        return {
-          label: spiked > 0 ? `Spikes · ${spiked}` : 'Spike Trapper',
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'warn',
-        };
-      }
-      case 'gleam_warmup':
-        return {
-          label: rt.gleamSlot !== null ? 'Gleam +10¢' : 'Fair Fight',
-          title: ability.name,
-          detail,
-          icon: ability.icon,
-          accent: ability.accent,
-          tone: 'calm',
-        };
-      default:
-        break;
-    }
-  }
-
+  const says = labFoeSays(ability.id, { traits: fight.activeAttributes, difficulty: run.difficulty, fighter: run.fighter, foe: fight.enemy, coop });
   return {
-    label: ability.name,
+    label: enemyBadgeLabel(ability.id, fight, run, coop) ?? ability.name,
     title: ability.name,
-    detail,
+    detail: [says, labFoeAlso(fight.enemy, run.difficulty)].filter(Boolean).join(' '),
     icon: ability.icon,
     accent: ability.accent,
-    tone,
+    tone: fight.enemy.isBoss ? 'boss' : ability.isTrap ? 'warn' : 'calm',
   };
 };
 
 // ─── Pieces ──────────────────────────────────────────────────────────────────
 
-const Notice: React.FC<{ text: string; color: string; icon: CraftIconName; testID?: string }> = ({ text, color, icon, testID }) => {
+const Notice: React.FC<{ text: string; color: string; icon: CraftIconName; reduced: boolean; testID?: string }> = ({ text, color, icon, reduced, testID }) => {
   const textScale = useTextScale();
   const px = scaleText(12, textScale);
+  const shown = useSharedValue(0);
+  const scale = useSharedValue<number>(reduced ? 1 : SCALE.starStart);
+  useEffect(() => {
+    shown.value = stayTiming(1, { duration: Math.round(MS.feedback / 2), easing: EASE.ui });
+    if (!reduced) scale.value = withSpring(1, SPRING.lively);
+    return () => { cancelAnimation(shown); cancelAnimation(scale); };
+  }, [reduced, scale, shown]);
+  const pop = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ scale: scale.value }] }));
   return (
-    <View style={[s.notice, { backgroundColor: color }]} testID={testID}>
+    <Animated.View style={[s.notice, { backgroundColor: color }, pop]} testID={testID}>
       <CraftIcon name={icon} size={15} />
       <Text style={[s.noticeText, { fontSize: px, lineHeight: Math.round(px * 1.24) }]}>{text}</Text>
-    </View>
+    </Animated.View>
   );
 };
 
@@ -447,7 +318,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   // Honest manual Active Trait Multiplier (×1 / ×2 / ×8, crediting baseAttributes so Clarity Lens never nerfs!)
   const traitTierCount = Math.max(fight.activeAttributes.length, fight.baseAttributes?.length ?? 0);
   const traitMult = activeTraitMultiplier(traitTierCount);
-  const enemyBadge = useMemo(() => (demo ? null : describeEnemyBadge(fight, run)), [demo, fight, run]);
+  const enemyBadge = useMemo(() => (demo ? null : describeEnemyBadge(fight, run, coop)), [demo, fight, run, coop]);
   const bigBrainPips = useMemo(() => (demo ? [] : getBigBrainHudPips(run, fight)), [demo, run, fight]);
 
   // Strict 3-Hint scarcity + Lethal Dare Trap lock (`canUseHintWithDare`) + calm >=12s / <25s gold highlight
@@ -590,11 +461,11 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
         {(shieldNotice || traitNotice || chestNotice) && (
           <View pointerEvents="none" style={s.noticeOverlay}>
             {shieldNotice ? (
-              <Notice text="Shield blocked it!" color="#166534" icon="shield" />
+              <Notice text="Shield blocked it!" color="#166534" icon="shield" reduced={reduced} />
             ) : traitNotice ? (
-              <Notice text={traitNotice} color="#5B21B6" icon="warning-tri" testID="lab-trait-shift-banner" />
+              <Notice key={traitNotice} text={traitNotice} color="#5B21B6" icon="warning-tri" reduced={reduced} testID="lab-trait-shift-banner" />
             ) : (
-              <Notice text="Open it when you win!" color="#92400E" icon="chest" testID="lab-chest-notice" />
+              <Notice text="Open it when you win!" color="#92400E" icon="chest" reduced={reduced} testID="lab-chest-notice" />
             )}
           </View>
         )}

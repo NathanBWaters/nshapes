@@ -39,6 +39,7 @@ import {
   pickAlienForFloor,
   pickBossForRun,
 } from './catalog';
+import { GLEAM_WARMUP_COINS } from './gleam';
 import { activeTraitMultiplier, generateRunTraitPlan, labDifficulty, labEnemyFor } from './difficulty';
 import {
   fitsLabHero as fitsLabHeroRule,
@@ -98,11 +99,12 @@ import {
   applyEnemyOnMistake,
   applyEnemyOnSetResolved,
   createEnemyRuntimeState,
+  foeTargetSlot,
   getActiveEnemyAbilities,
   getChronoArchitectPhase,
+  keepFoeCards,
   tickEnemyAbilities,
   type ChronoPhaseState,
-  type ColorPatternKey,
   type EnemyEvent,
   type EnemySetContext,
   type LabEnemyRuntimeState,
@@ -120,6 +122,7 @@ import {
   grantLabHintWithOverflow,
   resolveCrimsonDareOnMatch,
   tickCrimsonDareTimers,
+  type ColorPatternKey,
   type LabCrimsonDareRuntimeState,
 } from './bigBrainEngine';
 import type {
@@ -1636,7 +1639,10 @@ export const createLabRunForFighter = (
     ...(passive.requiredTrait ? [passive.requiredTrait] : []),
     ...(opts?.extraRequiredTraits ?? []),
   ];
-  const floorTraitPlan = generateRunTraitPlan(seed, difficulty, requiredTraits, opts?.isFirstRun ?? false);
+  const boss = pickBossForRun(seed);
+  const floorTraitPlan = generateRunTraitPlan(
+    seed, difficulty, requiredTraits, opts?.isFirstRun ?? false, boss.abilityId === 'boss_tri_hydra' ? 'color' : undefined
+  );
 
   // Pre-roll climb alien roster (Floors 1-5) & Peak Boss (Floor 6) deterministically from seed!
   const usedSlugs = new Set<string>();
@@ -1646,7 +1652,7 @@ export const createLabRunForFighter = (
     floorEnemySlugs[f] = alien.slug;
     usedSlugs.add(alien.slug);
   }
-  const selectedBossSlug = pickBossForRun(seed).slug;
+  const selectedBossSlug = boss.slug;
 
   const maxHearts = passive.maxHearts ?? HERO.defaultMaxHearts;
   const maxWeapons = passive.maxWeapons ?? HERO.defaultMaxWeapons;
@@ -2122,7 +2128,7 @@ export const startLabFloor = (
   }
 
   // Initialize Active Enemy Runtime (`enemyEngine.ts` — strictly 0 traps on Standard!)
-  const enemyRuntime = createEnemyRuntimeState(enemy, nextRun.difficulty, { boardLen: board.length });
+  const enemyRuntime = createEnemyRuntimeState(enemy, nextRun.difficulty);
   const activeAbilities = enemyRuntime.activeAbilities;
   if (activeAbilities.includes('boss_quill_star') || activeAbilities.includes('crystal_locks')) {
     const crystalCount = activeAbilities.includes('boss_quill_star') ? 3 : 2;
@@ -2139,18 +2145,6 @@ export const startLabFloor = (
       enemyRuntime.activeCrystalQuills = cSlots.length;
     }
   }
-  if (activeAbilities.includes('boss_all_brains')) {
-    const bSlots = shuffle(
-      Array.from({ length: boardSize }, (_, i) => i).filter(
-        i => !isSlotOrchard(board[i]) && board[i].material !== 'steel' && !board[i].locked
-      ),
-      rng
-    ).slice(0, 2);
-    for (const bs of bSlots) {
-      board[bs] = { ...board[bs], isBrainCard: true };
-    }
-  }
-
   // Initialize per-floor Crimson Dare Runtime (`bigBrainEngine.ts` — 0 Trap Dares on Standard!)
   const prevDareRt = asRunRt(nextRun).dareRuntime;
   const dareRuntime: LabCrimsonDareRuntimeState = {
@@ -2331,9 +2325,33 @@ export const startLabFloor = (
     dareRuntime,
     mirrorStampUsedThisFloor: false,
   };
+  // The foe's own cards (Brains, the shiny card) come last: they go on cards that already make a Set.
+  fight.board = keepFoeCards(fight.board, activeAbilities, fight, rng);
 
   return { run: nextRun, fight };
 };
+
+/**
+ * The foe's card must always be in a Set, whatever the last Set, a sort or a smaller board did to its neighbours.
+ * A dare's trap comes first: it can end the climb.
+ */
+const keepTargetInASet = (run: LabRunState, fight: LabFightRuntimeState, rng: () => number): void => {
+  if (!fight.deckState) return;
+  const solv = resolveDeckSafeSolvency(fight.board as LabBoardCard[], fight.deckState, fight.activeAttributes, {
+    simplifiedTrait: fight.simplifiedTrait,
+    mandatoryTargetSlot: fight.dareRuntime?.lethalTrap?.slot ?? foeTargetSlot(fight),
+    requireOrchardFree: true,
+    rng,
+  });
+  fight.board = solv.board;
+  fight.deckState = solv.deckState;
+  run.deck = solv.deckState.deck;
+  resyncBoardMetadataSlots(fight);
+};
+
+/** Phoenix Feather fires a free Blast when it brings you back, whatever it was that hurt you. */
+const phoenixBlast = (run: LabRunState, fight: LabFightState): number =>
+  Math.round(48 * computeLabLiveStats(run, fight).procDamageMult * activeTraitMultiplier(fight.baseAttributes.length));
 
 /**
  * Retry the current floor after a defeat (up to `LAB_MAX_RETRIES` = 2 per climb).
@@ -2389,7 +2407,7 @@ export const retryLabFloor = (
 /**
  * Handles a mistaken SET tap via `enemyEngine.ts:applyEnemyOnMistake`:
  *  - Overshields (with Tardigrade counter Bounce + Laser steps) -> Nine Lives -> Phoenix Feather -> Hearts!
- *  - Active enemy mistake abilities: Heavy Punisher (2♥), Clock Thief (-9s/-12s), Board Shrinker (-1 card + solvency)!
+ *  - A Clock Thief takes seconds as well.
  */
 export const applyLabMistake = (
   run: LabRunState,
@@ -2421,23 +2439,6 @@ export const applyLabMistake = (
     enemyRuntime: enemyRes.enemyRuntime,
     streak: 0,
   };
-
-  // Re-sync board metadata & solvency if Board Shrinker / Void-Maw removed a card
-  if (enemyRes.boardShrunkBy > 0) {
-    resyncBoardMetadataSlots(nextFight);
-    if (nextFight.deckState) {
-      const rng = () => nextLabRand(nextRun);
-      const solv = resolveDeckSafeSolvency(nextFight.board, nextFight.deckState, nextFight.activeAttributes, {
-        simplifiedTrait: nextFight.simplifiedTrait,
-        requireOrchardFree: true,
-        rng,
-      });
-      nextFight.board = solv.board;
-      nextFight.deckState = solv.deckState;
-      nextRun.deck = solv.deckState.deck;
-      resyncBoardMetadataSlots(nextFight);
-    }
-  }
 
   const shielded = enemyRes.shieldsBroken > 0 && enemyRes.heartsLost === 0;
 
@@ -2558,9 +2559,7 @@ export const applyLabMistake = (
   }
 
   if (enemyRes.revivedBy === 'phoenix-feather') {
-    const live = computeLabLiveStats(nextRun, nextFight);
-    const traitMult = activeTraitMultiplier(nextFight.baseAttributes.length);
-    const rescueDmg = Math.round(48 * live.procDamageMult * traitMult);
+    const rescueDmg = phoenixBlast(nextRun, nextFight);
     const nextFoeHp = Math.max(0, nextFight.foeHp - rescueDmg);
     const foeWon = nextFoeHp <= 0;
     const rescueStep: ChainStep = {
@@ -2655,7 +2654,7 @@ export interface TickLabFightEnemyResult {
 
 /**
  * Pure per-tick fight clock & enemy ability driver for `LabMode.tsx` and `simBot.ts`:
- *  - Scales clock drain by hero `clockSpeedMult` (Sleepy Sloth `0.5×`) & Chrono-Architect Zero (`1.5×` Fast / `0×` Freeze)
+ *  - Scales clock drain by hero `clockSpeedMult` (Sleepy Sloth `0.5×`) & Chrono-Architect Zero (`1.75×` fast / `0×` stopped)
  *  - Pauses clock & all stall/bomb/dare fuses cleanly while `opts.isChainPlaying` is true!
  *  - Drives `tickEnemyAbilities` (0 traps on Standard!) & `tickCrimsonDareTimers`
  */
@@ -2666,7 +2665,6 @@ export const tickLabFightEnemy = (
   opts?: {
     isChainPlaying?: boolean;
     partySize?: number;
-    serverEpochMs?: number;
     coopMode?: boolean;
   }
 ): TickLabFightEnemyResult => {
@@ -2674,7 +2672,7 @@ export const tickLabFightEnemy = (
   if (fight.status !== 'playing' || safeDelta === 0) {
     const rt = asFightRt(fight).enemyRuntime;
     const chronoPhase = rt?.activeAbilities.includes('boss_chrono_zero')
-      ? getChronoArchitectPhase(opts?.serverEpochMs ?? fight.elapsedMs)
+      ? getChronoArchitectPhase(fight.elapsedMs)
       : null;
     return {
       fight,
@@ -2702,7 +2700,6 @@ export const tickLabFightEnemy = (
       isChainPlaying: opts?.isChainPlaying,
       run: nextRun,
       partySize: opts?.partySize,
-      serverEpochMs: opts?.serverEpochMs,
       coopMode: opts?.coopMode,
     }
   );
@@ -2725,25 +2722,13 @@ export const tickLabFightEnemy = (
   }
 
   // Re-sync board metadata & solvency if enemy board shrink / frost / chrono freeze / bomb modified board
-  if (
-    enemyTick.events.some(
-      e => e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant' || e.type === 'chrono_shift'
-    )
-  ) {
+  if (enemyTick.events.some(e => e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant' || e.type === 'bomb_explode')) {
     resyncBoardMetadataSlots(nextFight);
-    if (nextFight.deckState) {
-      const mandatorySlot = nextFight.dareRuntime?.lethalTrap?.slot ?? enemyTick.enemyRuntime.activeBombs[0]?.slot ?? null;
-      const solv = resolveDeckSafeSolvency(nextFight.board, nextFight.deckState, nextFight.activeAttributes, {
-        simplifiedTrait: nextFight.simplifiedTrait,
-        mandatoryTargetSlot: mandatorySlot,
-        requireOrchardFree: true,
-        rng,
-      });
-      nextFight.board = solv.board;
-      nextFight.deckState = solv.deckState;
-      nextRun.deck = solv.deckState.deck;
-      resyncBoardMetadataSlots(nextFight);
-    }
+    keepTargetInASet(nextRun, nextFight, rng);
+  }
+  // It cannot win the fight on its own: the last blow is a Set.
+  if (nextFight.phoenixUsedThisFight && !fight.phoenixUsedThisFight) {
+    nextFight.foeHp = Math.max(1, nextFight.foeHp - phoenixBlast(nextRun, nextFight));
   }
 
   // Tick Crimson Dare timers (Bombed Chest & Guillotine Crown / Clockwork Snare fuses; 0 on Standard!)
@@ -2833,7 +2818,7 @@ export const applyCoopLabBossHp = (
     fight.activeAttributes = [...nextBase];
     fight.simplifiedTrait = null;
     fight.clarityMatchesLeft = 0;
-    fight.traitShiftBanner = fight.enemy.shiftBanner ?? 'TRAIT SHIFT!';
+    fight.traitShiftBanner = fight.enemy.shiftBanner ?? 'The traits changed!';
     fight.board = adaptBoardForTraits(fight.board, prevActive, nextBase, rng, seqRef, run.deck);
     resyncBoardMetadataSlots(fight);
     fight.cardSeq = seqRef.cardSeq;
@@ -3021,22 +3006,8 @@ export const resolveLabMatch = (
   };
   // Ensure enemyRuntime exists for active enemy filtering & post-Set abilities (`enemyEngine.ts`)
   if (!fight.enemyRuntime) {
-    fight.enemyRuntime = createEnemyRuntimeState(fight.enemy, run.difficulty, { boardLen: fight.board.length });
+    fight.enemyRuntime = createEnemyRuntimeState(fight.enemy, run.difficulty);
   }
-  const hasActiveEnemyDamageFilter = Boolean(
-    fight.enemyRuntime &&
-      (fight.enemyRuntime.activeAbilities.some(
-        a =>
-          a === 'thick_shell' ||
-          a === 'boss_tri_hydra' ||
-          a === 'boss_all_brains' ||
-          a === 'boss_quill_star' ||
-          a === 'boss_chrono_zero'
-      ) ||
-        fight.enemyRuntime.colorTaxedColor !== null ||
-        fight.enemyRuntime.modifiers.includes('no_repeat_mimic'))
-  );
-
   const steps: ChainStep[] = [];
   let stepSeq = 0;
   let totalDamage = 0;
@@ -3053,6 +3024,7 @@ export const resolveLabMatch = (
   let totalFiresForEnemyCtx = 0;
   let totalWipesThisSet = 0;
   let anyCritThisSet = false;
+  let brainThisSet = false;
   const aoeHitSlotsThisSet = new Set<number>();
   const shatteredCardIds = new Set<string>();
   const openingHinted = Boolean(opts?.hinted);
@@ -3109,17 +3081,16 @@ export const resolveLabMatch = (
   let supernovaIdx = -1;
   const pushStep = (sInput: Omit<ChainStep, 'id'>, stepOpts?: { bypassEnemyFilter?: boolean }) => {
     let s = sInput;
-    if (s.damageDelta > 0 && hasActiveEnemyDamageFilter && !stepOpts?.bypassEnemyFilter) {
+    if (s.damageDelta > 0 && !stepOpts?.bypassEnemyFilter) {
       const filtered = applyEnemyDamageFilter(s.damageDelta, fight, {
         ...activeEnemyFilterCtx,
         isCrit: Boolean(s.isCrit),
       });
-      fight.enemyRuntime = filtered.enemyRuntime;
       if (filtered.damage !== s.damageDelta) {
         s = {
           ...s,
           damageDelta: filtered.damage,
-          ...(filtered.notes.length > 0 ? { causeText: `${s.causeText} (${filtered.notes[0]})` } : {}),
+          ...(filtered.note ? { causeText: `${s.causeText} (${filtered.note})` } : {}),
         };
       }
     }
@@ -7428,6 +7399,23 @@ export const resolveLabMatch = (
       refillClearedSlots(overflowUnclearedSlots);
     }
 
+    // The shiny card pays here, so that everything that counts coins counts these too.
+    for (const c of liveCards) {
+      brainThisSet ||= Boolean(c.isBrainCard);
+      if (!c.isGleam) continue;
+      run.coins += GLEAM_WARMUP_COINS;
+      run.attrs.totalCoinsEarned += GLEAM_WARMUP_COINS;
+      fight.coinsEarnedThisFight += GLEAM_WARMUP_COINS;
+      pushStep(
+        {
+          kind: 'coin', sourceRef: 'board', sourceName: 'Shiny card!', icon: 'delapouite/two-coins', accent: '#CA8A04',
+          causeText: `Shiny card! +${GLEAM_WARMUP_COINS} coins!`, badge: `+${GLEAM_WARMUP_COINS}¢`, damageDelta: 0, coinsDelta: GLEAM_WARMUP_COINS,
+          affectedSlots: matchedSlots, vfx: 'coin', highlightAttr: 'coins', sound: 'coin',
+        },
+        { bypassEnemyFilter: true }
+      );
+    }
+
     // Money Cannon: every coin earned on this Set deals 1 damage (scaled cleanly through whole-chain!)
     const coinsThisSet = fight.coinsEarnedThisFight - coinsBeforeSet;
     if (coinsThisSet > 0 && relicCount(run, 'money-cannon') > 0) {
@@ -7717,8 +7705,7 @@ export const resolveLabMatch = (
     // Tiered Deck-Safe Solvency Guarantee (`deckEngine.ts`: enforces U+P <= budget & Orchard-free Set!)
     const mandatorySolvSlot =
       fight.dareRuntime?.lethalTrap?.slot ??
-      fight.enemyRuntime?.activeBombs?.[0]?.slot ??
-      null;
+      foeTargetSlot(fight);
     const solv = resolveDeckSafeSolvency(fight.board as LabBoardCard[], deckState, fight.activeAttributes, {
       simplifiedTrait: fight.simplifiedTrait,
       mandatoryTargetSlot: mandatorySolvSlot,
@@ -7798,12 +7785,14 @@ export const resolveLabMatch = (
     aoeHitSlots: [...aoeHitSlotsThisSet],
     partySize: opts?.partySize ?? 1,
     foeDefeated: fight.foeHp <= 0,
+    brainMatched: brainThisSet,
   };
   const enemyPost = applyEnemyOnSetResolved(fight, enemySetCtx, rng, {
     difficulty: run.difficulty,
     run,
     coopMode: opts?.coopMode,
     elapsedMs: fight.elapsedMs,
+    keepTrait: normalizeRequiredTrait(getLabFighterPassive(run.fighter).requiredTrait),
   });
   fight.board = enemyPost.fight.board;
   fight.foeHp = enemyPost.fight.foeHp;
@@ -7812,13 +7801,31 @@ export const resolveLabMatch = (
   fight.activeTrapSlots = enemyPost.fight.activeTrapSlots;
   fight.caged = enemyPost.fight.caged;
   fight.enemyRuntime = enemyPost.enemyRuntime;
+  // Both save you once a floor, also when it is a spike or a Brain that hurts.
+  const phoenixNow = Boolean(enemyPost.fight.phoenixUsedThisFight && !fight.phoenixUsedThisFight);
+  fight.phoenixUsedThisFight = enemyPost.fight.phoenixUsedThisFight;
+  fight.nineLivesUsedThisFight = enemyPost.fight.nineLivesUsedThisFight;
   if (enemyPost.run) {
     run.coins = enemyPost.run.coins;
     run.hearts = enemyPost.run.hearts;
+    run.attrs.nineLives = enemyPost.run.attrs.nineLives;
+  }
+  if (phoenixNow) {
+    const blast = phoenixBlast(run, fight);
+    fight.foeHp = Math.max(0, fight.foeHp - blast);
+    pushStep(
+      {
+        kind: 'heal', sourceRef: 'relic:phoenix-feather', sourceName: 'Phoenix Feather', icon: 'lorc/feather', accent: '#EA580C',
+        causeText: `Back with 1 heart, and a free Blast (+${blast} damage)!`, badge: `1 ♥ · +${blast}`,
+        damageDelta: blast, coinsDelta: 0, affectedSlots: openingSlots, vfx: 'explosion', weaponVoiceId: 'blast-powder',
+        highlightAttr: 'vitality', sound: 'blast',
+      },
+      { bypassEnemyFilter: true }
+    );
   }
 
-  const enemyBurstDmg = enemyPost.crystalBurstDamage + enemyPost.chronoBurstDamage;
-  const enemyBonusCoins = enemyPost.gleamCoinsEarned + enemyPost.crystalCoinsEarned + enemyPost.pickpocketCoinsReturned;
+  const enemyBurstDmg = enemyPost.crystalBurstDamage;
+  const enemyBonusCoins = enemyPost.pickpocketCoinsReturned;
   if (enemyBonusCoins > 0) {
     run.attrs.totalCoinsEarned += enemyBonusCoins;
     fight.coinsEarnedThisFight += enemyBonusCoins;
@@ -7828,11 +7835,11 @@ export const resolveLabMatch = (
       {
         kind: enemyBurstDmg > 0 ? 'blast' : 'coin',
         sourceRef: 'board',
-        sourceName: enemyBurstDmg > 0 ? 'Crystal Shatter!' : 'Foe Spoils!',
+        sourceName: enemyBurstDmg > 0 ? 'Crystal broken!' : 'Your coins!',
         icon: enemyBurstDmg > 0 ? 'lorc/shattered-glass' : 'delapouite/two-coins',
         accent: enemyBurstDmg > 0 ? '#0284C7' : '#CA8A04',
-        causeText: enemyPost.events.find(e => e.damageDelta || e.coinsDelta)?.message ?? 'Foe counter-burst resolved!',
-        badge: `${enemyBurstDmg > 0 ? `+${enemyBurstDmg} BURST` : ''}${enemyBurstDmg > 0 && enemyBonusCoins > 0 ? ' · ' : ''}${enemyBonusCoins > 0 ? `+${enemyBonusCoins}¢` : ''}`,
+        causeText: enemyPost.events.find(e => e.damageDelta || e.coinsDelta)?.message ?? '',
+        badge: `${enemyBurstDmg > 0 ? `+${enemyBurstDmg}` : ''}${enemyBurstDmg > 0 && enemyBonusCoins > 0 ? ' · ' : ''}${enemyBonusCoins > 0 ? `+${enemyBonusCoins}¢` : ''}`,
         damageDelta: enemyBurstDmg,
         coinsDelta: enemyBonusCoins,
         affectedSlots: openingSlots,
@@ -7985,7 +7992,7 @@ export const resolveLabMatch = (
     fight.activeAttributes = [...nextBase];
     fight.simplifiedTrait = null;
     fight.clarityMatchesLeft = 0;
-    fight.traitShiftBanner = fight.enemy.shiftBanner ?? 'TRAIT SHIFT!';
+    fight.traitShiftBanner = fight.enemy.shiftBanner ?? 'The traits changed!';
     fight.board = adaptBoardForTraits(fight.board, prevActive, nextBase, rng, seqRef, run.deck);
     const shiftSolv = resolveDeckSafeSolvency(fight.board as LabBoardCard[], deckState, nextBase, {
       mandatoryTargetSlot: fight.dareRuntime?.lethalTrap?.slot ?? null,
@@ -8004,7 +8011,7 @@ export const resolveLabMatch = (
         icon: 'delapouite/prism',
         accent: '#7C3AED',
         causeText: fight.traitShiftBanner,
-        badge: nextBase.length >= 4 ? '4-TRAIT SURGE!' : 'TRAIT SHIFT!',
+        badge: nextBase.length >= 4 ? '4-TRAIT SURGE!' : 'The traits changed!',
         damageDelta: 0,
         coinsDelta: 0,
         affectedSlots: Array.from({ length: fight.board.length }, (_, i) => i),
@@ -8015,6 +8022,26 @@ export const resolveLabMatch = (
       { bypassEnemyFilter: true }
     );
   }
+
+  // Draconis: other traits count now. What a Set is worth stays the same.
+  else if (enemyPost.traitsNow && fight.foeHp > 0) {
+    const prevActive = [...fight.activeAttributes];
+    if (fight.baseAttributes.length <= 3) fight.baseAttributes = resolveFloorBaseAttributes(run, enemyPost.traitsNow);
+    fight.activeAttributes = fight.baseAttributes.length <= 3 ? [...fight.baseAttributes] : [...enemyPost.traitsNow];
+    fight.simplifiedTrait = null;
+    fight.clarityMatchesLeft = 0;
+    fight.traitShiftBanner = 'The traits changed!';
+    fight.board = adaptBoardForTraits(fight.board, prevActive, fight.activeAttributes, rng, seqRef, run.deck);
+    pushStep(
+      {
+        kind: 'board', sourceRef: 'board', sourceName: 'New traits!', icon: 'delapouite/prism', accent: '#7C3AED',
+        causeText: fight.traitShiftBanner, badge: 'NEW TRAITS!', damageDelta: 0, coinsDelta: 0,
+        affectedSlots: Array.from({ length: fight.board.length }, (_, i) => i), vfx: 'starburst', highlightAttr: 'board', sound: 'rainbow',
+      },
+      { bypassEnemyFilter: true }
+    );
+  }
+  if (fight.foeHp > 0) keepTargetInASet(run, fight, rng);
 
   const late = takeGains();
   if (late.length > 0 && steps.length > 0) {
@@ -8077,6 +8104,7 @@ export const resolveLabMatch = (
     totalCoins,
     foeDefeated,
     isRainbow: openingWasRainbow,
+    foeEvents: enemyPost.events,
     traitMult: openingTraitMult,
     hinted: openingHinted,
   };
@@ -9548,7 +9576,7 @@ export const applyLabBoardShrink = (
   if (nextFight.deckState) {
     const solv = resolveDeckSafeSolvency(nextFight.board as LabBoardCard[], nextFight.deckState, nextFight.activeAttributes, {
       simplifiedTrait: nextFight.simplifiedTrait,
-      mandatoryTargetSlot: nextFight.dareRuntime?.lethalTrap?.slot ?? null,
+      mandatoryTargetSlot: nextFight.dareRuntime?.lethalTrap?.slot ?? foeTargetSlot(nextFight),
       requireOrchardFree: true,
     });
     nextFight.board = solv.board;

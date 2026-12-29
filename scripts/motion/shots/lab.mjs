@@ -231,6 +231,32 @@ export default {
     trigger: (p, h) => h.tap('lab-quiz-yes'),
     frames: 90,
   },
+  'lab-foe-waits': {
+    id: 'lab-foe-waits',
+    about: 'A foe acts on its own clock: no Set in time, the badge runs out, a heart goes, the note says why',
+    path: '/dev/lab?view=fight&floor=2&seed=7&fighter=Panda&against=stall_striker',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => { await dismissSpotlights(h); for (let i = 0; i < 60 && !/(in|Stall) 1s/.test(await p.evaluate(() => document.body.innerText)); i++) await h.advance(250); },
+    trigger: () => {},
+    frames: 260,
+  },
+  'lab-foe-spikes': {
+    id: 'lab-foe-spikes',
+    about: 'A foe acts on a Set: one of the cards has spikes, the heart goes and the note says why',
+    path: '/dev/lab?view=fight&floor=3&seed=2&fighter=Panda&difficulty=big_brain&against=spike_trapper',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => {
+      await dismissSpotlights(h);
+      await h.advance(1200);
+      const spiky = await p.evaluate(() => [...document.querySelectorAll('[data-testid^="card-slot-"]')].flatMap((el, i) => (el.querySelector('[data-testid="card-trap-spike-badge"]') ? [i] : [])));
+      let set = null;
+      for (const slot of spiky) set ??= await findLabSet(p, 4, slot);
+      if (!set) throw new Error('No Set with a spiky card on this board');
+      thirdOfSet = await pickTwoCards(h, set);
+    },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 200,
+  },
   'lab-learn-miss': {
     id: 'lab-learn-miss',
     about: 'A learner\'s fight, three cards that are not a Set: the crosses, then the note that says why, then it leaves on the next pick',

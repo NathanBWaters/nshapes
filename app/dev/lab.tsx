@@ -11,6 +11,7 @@
  *   - `&difficulty=standard|challenging|big_brain`, `&unlock=all|none` -> what the climb is played on and with.
  *     `view=victory` pays its prizes for real, into this browser's own progress
  *   - `?view=fight&floor=8&hp=1` -> the foe has that much HP left, so the next Set is the slow-motion finisher
+ *   - `?view=fight&floor=6&against=boss_draconis` -> any foe, by its ability or its slug (also `view=shop`)
  *   - `?view=fight&floor=6&seed=39&foe=2000` -> the foe's full health, to see the Set's number at any heat
  *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
  *   - `?view=fight&states=true` -> Master Plan v3 card showcase: Glass, Steel, Gold, Sticky, all 4 Single-Trait Wilds,
@@ -57,14 +58,14 @@ const V3_STATE_SLOT_STAMPS: readonly BoardSlotStamp[] = [
 ];
 const V3_STATE_CARDS: readonly Omit<LabCard, 'id' | 'selected'>[] = [
   { shape: 'diamond', color: 'green', number: 3, shading: 'solid', material: 'glass', bonusPoints: 18 },
-  { shape: 'diamond', color: 'red', number: 2, shading: 'solid', material: 'gold', bonusMoney: 8 },
+  { shape: 'diamond', color: 'red', number: 2, shading: 'solid', material: 'gold', bonusMoney: 8, isBrainCard: true },
   { shape: 'squiggle', color: 'purple', number: 1, shading: 'open', material: 'steel' },
   { shape: 'oval', color: 'red', number: 2, shading: 'striped', frozen: 2, locked: true, bonusPoints: 15 },
   { shape: 'diamond', color: 'purple', number: 3, shading: 'solid', isCrystalLocked: true, crystalHitsLeft: 3, locked: true },
   { shape: 'squiggle', color: 'green', number: 2, shading: 'striped', holo: true, retriggerCount: 1, stamps: ['prism'] },
   { shape: 'oval', color: 'red', number: 1, shading: 'solid', isWild: true, holo: false },
   { shape: 'diamond', color: 'green', number: 1, shading: 'solid', goldenEgg: true, orchardKind: 'golden_egg', orchardStacks: 3, stamps: ['mirror'] },
-  { shape: 'oval', color: 'purple', number: 2, shading: 'open' },
+  { shape: 'oval', color: 'purple', number: 2, shading: 'open', isGleam: true },
   { shape: 'diamond', color: 'red', number: 2, shading: 'striped', stickyCharges: 2, health: 2, stamps: ['sticky', 'oil'] },
   { shape: 'squiggle', color: 'purple', number: 1, shading: 'solid', wildMask: { number: true }, retriggerCount: 2, stamps: ['retrigger'] },
   { shape: 'oval', color: 'green', number: 1, shading: 'solid', wildMask: { shading: true }, stamps: ['powder'] },
@@ -84,7 +85,7 @@ const applyV3StatesShowcase = (boot: LabBootState): LabBootState => {
   }));
   const baseEnemyRt =
     rtFight.enemyRuntime ??
-    createEnemyRuntimeState(rtFight.enemy, boot.run.difficulty ?? 'challenging', { boardLen: board.length });
+    createEnemyRuntimeState(rtFight.enemy, boot.run.difficulty ?? 'challenging');
   const enemyRuntime = {
     ...baseEnemyRt,
     activeBombs: [{ slot: 13, cardId: 'state-13', armedAtMs: rtFight.elapsedMs, fuseMs: 14_000 }],
@@ -134,6 +135,7 @@ export default function DevLabStudio() {
     crew?: string;
     learn?: string;
     lesson?: string;
+    against?: string;
   }>();
 
   const handleExit = useCallback(() => router.push('/dev' as Href), []);
@@ -157,6 +159,7 @@ export default function DevLabStudio() {
   const initialFighter = resolveDevFighter(firstParam(params.fighter));
 
   const lesson = firstParam(params.lesson);
+  const against = firstParam(params.against);
   const floorNum = Number(firstParam(params.floor));
   const floor = Number.isFinite(floorNum) && floorNum > 0 ? Math.floor(floorNum) : bootView === 'shop' ? 2 : undefined;
   const crowd = Number(firstParam(params.crowd)) || undefined;
@@ -184,6 +187,7 @@ export default function DevLabStudio() {
     unlock ?? '',
     crew,
     lesson ?? '',
+    against ?? '',
     devForceHiddenChestSlot ?? '',
     devLearn ? '1' : '0',
   ].join(':');
@@ -209,6 +213,7 @@ export default function DevLabStudio() {
       difficulty,
       unlock,
       lesson,
+      against,
     });
     const decorated = bootView === 'fight' && states ? applyV3StatesShowcase(base) : base;
     const withCrew = crew > 1 ? { ...decorated, crew: bootLabCrew(decorated.run, crew) } : decorated;
@@ -223,7 +228,7 @@ export default function DevLabStudio() {
         }
       : withCrew;
     setDevBootEntry({ key: bootKey, boot: finalBoot });
-  }, [bootKey, bootView, devLearn, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew, lesson]);
+  }, [bootKey, bootView, devLearn, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew, lesson, against]);
 
   if (bootView && devBootEntry?.key !== bootKey) return null;
   return (

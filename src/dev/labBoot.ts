@@ -8,6 +8,7 @@ import {
   advanceAfterLabFloorWin, buyLabShopOffer, createLabRunForFighter, LAB_FINAL_FLOOR, resolveLabMatch, startLabFloor,
 } from '@/lab/engine';
 import { COOP_PLAYER_PALETTE } from '@/coop/protocol';
+import { LAB_ALIEN_POOL, LAB_PEAK_BOSSES } from '@/lab/catalog';
 import type { CrewClimber } from '@/lab/crewStory';
 import { DEMO_LESSONS, startDemo, turnDemoPage, type DemoState } from '@/lab/demo';
 import { loadSummitProgress, resetSummitProgress, unlockWholeSummit, winSummit } from '@/lab/progress';
@@ -65,7 +66,7 @@ const buyWhatFits = (run: LabRunState): LabRunState =>
   (run.shop?.offers ?? []).reduce((acc, _, i) => buyLabShopOffer(acc, i), run);
 
 /** `floor` is the floor you are on (fight, defeat) or about to climb to (shop, evo). */
-export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; states?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none'; lesson?: string }): LabBootState => {
+export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; states?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none'; lesson?: string; against?: string }): LabBootState => {
   if (view === 'demo') {
     let at = startDemo(opts.seed);
     for (let i = DEMO_LESSONS.findIndex(l => l.id === opts.lesson); i > 0; i--) at = turnDemoPage(at.demo, at.run, at.fight);
@@ -75,6 +76,10 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
   if (opts.unlock === 'none') resetSummitProgress();
   const target = view === 'victory' ? LAB_FINAL_FLOOR + 1 : Math.max(view === 'shop' || view === 'evo' ? 2 : 1, opts.floor ?? 4);
   let run = createLabRunForFighter(opts.fighter, opts.seed, { difficulty: opts.difficulty, unlockedItems: loadSummitProgress().items });
+  if (opts.against) {
+    const foe = [...LAB_ALIEN_POOL, ...LAB_PEAK_BOSSES].find(f => f.slug === opts.against || f.abilityId === opts.against);
+    if (foe) run = { ...run, floorEnemySlugs: { ...run.floorEnemySlugs, [target]: foe.slug }, selectedBossSlug: foe.slug };
+  }
   let fight: LabFightState | null = null;
   while (run.phase !== 'victory' && run.floor < target) {
     const played = playFloor(run);

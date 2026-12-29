@@ -20,6 +20,7 @@ import {
 } from '@/components/cardBadges';
 import Card, { StaticCardFace, type VisualCard } from '@/components/Card';
 import GameBoard from '@/components/GameBoard';
+import { CardCellProvider } from '@/components/cardCell';
 import { CARD_MOTION } from '@/components/CardMotion';
 import { COLORS } from '@/utils/colors';
 
@@ -435,5 +436,24 @@ describe('GameBoard Dynamic Sizes, Mat Tabs, Mirror Seam & Slot Picker Mode', ()
     });
     expect(onMatch).toHaveBeenCalledTimes(1);
     expect(onInvalid).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the foe put on a card', () => {
+  const MARKS: [string, Partial<VisualCard>][] = [
+    ['card-trap-bomb-badge', { isTrapBomb: true }],
+    ['card-trap-spike-badge', { isTrapSpike: true }],
+    ['card-brain-badge', { isBrainCard: true }],
+    ['card-gleam-badge', { isGleam: true }],
+  ];
+  const BUSY: Partial<VisualCard> = { material: 'gold', bonusMoney: 18, bonusPoints: 18, holo: true, retriggers: 2, stamps: ['time_crystal'], marks: 2 } as Partial<VisualCard>;
+  it.each(MARKS)('%s is seen on the busiest card, on every phone', (testID, mark) => {
+    // [cell width, cell height]: a small phone with 9 and 18 cards, a phone, and a board of 6 tall cards.
+    for (const [w, h] of [[92, 94], [92, 64], [110, 88], [110, 120], [110, 200]]) {
+      const card = React.createElement(Card, { card: mkCard('busy', { ...BUSY, ...mark }), bombCountdownSec: 'isTrapBomb' in mark ? 24 : null, onClick: () => {} });
+      const view = render(React.createElement(CardCellProvider, { w, h }, card));
+      expect([w, h, view.queryAllByTestId(testID).length]).toEqual([w, h, 1]);
+      view.unmount();
+    }
   });
 });

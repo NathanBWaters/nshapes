@@ -130,6 +130,8 @@ export interface SimBotConfig {
   /** Nathan `seed=66294` regression probe flag (forces Rainbow/Laser Penguin focus). */
   nathanSeed66294Mode?: boolean;
   difficulty?: LabDifficultyId;
+  /** Who stands on which floor, whatever the seed says: the same climb against another foe. */
+  foeSlugs?: Readonly<Record<number, string>>;
   /** Signature items the shops and chests may offer. */
   unlockedItems?: readonly string[];
 }
@@ -361,7 +363,7 @@ export const pickSmartLabSet = (
   const aff = buildAttrAffinity(run);
   const ownedRelics = new Set(run.relics);
   const wantBolts = aff.has('bolts') || run.fighter === 'Chill Capybara';
-  const wantRainbow = aff.has('rainbow') || run.fighter === 'Emperor Penguin';
+  const wantRainbow = aff.has('rainbow') || run.fighter === 'Emperor Penguin' || fight.enemyAbilityId === 'boss_tri_hydra';
   const wantOrange = run.fighter === 'Ember Tiger' || run.weapons.includes('flint-spark') || run.weapons.includes('oil-canister');
   const wantUnique = aff.has('prism') || run.weapons.includes('prism-compass') || ownedRelics.has('five-star-genius');
   const wantMarks = aff.has('marks') || run.weapons.includes('crossbow-sight') || run.weapons.includes('magnet');
@@ -1107,6 +1109,14 @@ export const simulateSummitPeakRun = (
     difficulty,
     unlockedItems: config.unlockedItems,
   });
+
+  if (config.foeSlugs) {
+    run = {
+      ...run,
+      floorEnemySlugs: { ...run.floorEnemySlugs, ...config.foeSlugs },
+      selectedBossSlug: config.foeSlugs[LAB_FINAL_FLOOR] ?? run.selectedBossSlug,
+    };
+  }
 
   // Pillar 2 Hero Ablation: neutralize hero-exclusive multipliers & passive hooks on the EXACT same seed!
   if (config.ablateHero) {

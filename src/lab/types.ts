@@ -177,6 +177,8 @@ export type LabCard = Card & {
   isTrapBomb?: boolean;
   isTrapSpike?: boolean;
   isBrainCard?: boolean;
+  /** The shiny card of a Gleam foe: a Set with it pays coins. */
+  isGleam?: boolean;
   isCrystalLocked?: boolean;
   crystalHitsLeft?: number;
 };
@@ -440,6 +442,8 @@ export interface LabPeakBossDef {
   title: string;
   icon: IconName;
   abilityId: LabEnemyAbilityId;
+  /** Share of the floor's health, so that no boss is the lucky or the unlucky draw. */
+  hpMult?: number;
   taunt: string;
   artComplete: boolean;
 }
@@ -859,6 +863,8 @@ export interface LabMatchResult {
   /** Whole-chain active-trait multiplier applied to this match (×1 / ×2 / ×8 manual; stepped down if hinted). */
   traitMult?: number;
   hinted?: boolean;
+  /** What the foe did after this Set (a zap, spikes, a thaw), to be said and heard. */
+  foeEvents?: { type: string; message: string; heartsDelta?: number }[];
 }
 
 /** One visual, causal beat played sequentially in the Balatro-style Chain Theater! */

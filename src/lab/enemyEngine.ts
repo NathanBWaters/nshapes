@@ -1,16 +1,16 @@
 /**
- * Summit Peak Enemy Abilities, Peak Bosses & Difficulty-Gated Trap Engine (Master Plan v3 §7 & §8).
+ * What the foes of Summit Peak do: ten floor foes and six bosses. Pure and deterministic, no React.
  *
- * 100% pure, deterministic TypeScript — zero React imports, ZERO Counters/Parries, ZERO banned words.
+ * The one rule of this file: **a foe does what it says (`foeSays.ts`) and nothing more.** Every rule can be seen on the
+ * board or on the foe's badge, and every rule has an answer the player can give. `__tests__/labFoeRules.test.ts` plays
+ * real fights against each of them.
  *
- * Hard Invariants:
- *  - Standard difficulty ALWAYS has 0 traps (`bomb_trapper`, `spike_trapper`, and boss trap spawns excluded).
- *  - Challenging difficulty uses `trapDensity = 1`; Big Brain uses `trapDensity = 2` (+ paired Elite combos).
- *  - Calm trait-scaled timers pause during chain playback and give Sleepy Sloth +4s buffer.
- *  - Boss Phase Roars obey a hard max 1 Roar / 5s cooldown and skip caged Co-Op allies.
- *  - Frost-Locks, Board Shrinks, and Spikes strictly respect Board Occupancy (`Class U/P/M`) and Orchard Immunity.
+ *  - Standard never has a Bomb or a Spike.
+ *  - Timers stand still while a chain plays, and Sleepy Sloth gets 4 seconds more.
+ *  - Ice, Spikes, Bombs and a shrinking board always leave a Set, and never touch the cards that grow.
+ *  - The blow that wins costs nothing.
  */
-import type { AttributeName, CharacterName, Color } from '@/types';
+import type { AttributeName, CharacterName } from '@/types';
 import { allSets } from '@/utils/setMath';
 import { LAB_ENEMY_ABILITY_MAP } from './catalog';
 import { labDifficulty } from './difficulty';
@@ -34,49 +34,43 @@ export const TRAP_ABILITY_IDS: ReadonlySet<LabEnemyAbilityId> = new Set<LabEnemy
 export const LAB_GRID_COLS = 3;
 export const LAB_MIN_BOARD_SIZE = 6;
 export const LAB_MAX_BOARD_SIZE = 18;
-export const HYDRA_MIN_BOARD_SIZE = 9;
 
-export const ROAR_COOLDOWN_MS = 5000;
 export const PICKPOCKET_INTERVAL_MS = 10000;
 export const PICKPOCKET_STEAL_AMOUNT = 8;
-export const PICKPOCKET_KNOCKOUT_AMOUNT = 12;
 export const PICKPOCKET_MAX_POT = 64;
 
-export const THICK_SHELL_SMALL_HIT_THRESHOLD = 30;
-export const THICK_SHELL_CRACK_THRESHOLD = 90;
-export const THICK_SHELL_CRACK_SETS = 2;
-export const THICK_SHELL_CRACK_BONUS_MULT = 1.25;
+/** A hit is small below this share of the foe's health (`getThickShellSize`). */
+export const THICK_SHELL_SHARE = 0.012;
+export const THICK_SHELL_MIN = 30;
 
-export const COLOR_TAX_PENALTY_MULT = 0.6;
-export const COLOR_TAX_RAINBOW_BONUS_MULT = 1.2;
-export const NO_REPEAT_MIMIC_PENALTY_MULT = 0.6;
+/** Tri-Hydra: three heads, three colors. A Rainbow hits them all. */
+export const HYDRA_RAINBOW_MULT = 1.3;
+export const HYDRA_OTHER_MULT = 0.7;
 
+/** Shared with the room server (`COOP_CHRONO_CYCLE_MS`): 14 seconds fast, then 8 seconds stopped. */
 export const CHRONO_CYCLE_MS = 22000;
 export const CHRONO_FAST_MS = 14000;
-export const CHRONO_FAST_CLOCK_SPEED = 1.5;
+export const CHRONO_FAST_CLOCK_SPEED = 1.75;
 export const CHRONO_FAST_DMG_MULT = 1.4;
-export const CHRONO_FREEZE_ICED_COUNT = 3;
-export const CHRONO_FREEZE_BURST_PCT = 0.04;
 
 export const FROST_THAW_POWER_BONUS = 15;
 export const FROST_LOCK_SETS = 2;
+export const FROST_EVERY_MS = 16000;
 export const CRYSTAL_LOCK_HITS = 3;
-export const CRYSTAL_BOSS_BURST_PCT = 0.10;
-export const CRYSTAL_FLOOR_BURST_PCT = 0.15;
-export const CRYSTAL_BOSS_COINS = 15;
-export const CRYSTAL_FLOOR_COINS = 10;
-export const GLEAM_WARMUP_COINS = 10;
+export const CRYSTAL_BURST_PCT = 0.10;
+export const QUILL_BLOCK_PCT = 20;
 
-const HYDRA_HEAD_COLORS: readonly Color[] = ['red', 'green', 'purple'];
-const ALL_FOUR_TRAITS: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
+/** All the Brains: this many Brain cards are always on the board, and one is due every 3 Sets. */
+export const BRAIN_CARDS = 2;
+export const BRAIN_EVERY_SETS = 3;
+export const DRACONIS_EVERY_SETS = 3;
+
 const DRACONIS_TRIPLETS: readonly (readonly AttributeName[])[] = [
   ['shape', 'color', 'number'],
   ['shape', 'color', 'shading'],
   ['shape', 'number', 'shading'],
   ['color', 'number', 'shading'],
 ];
-
-export type ColorPatternKey = 'orange' | 'blue' | 'purple' | 'rainbow' | 'mixed';
 
 export interface ActiveBombTrap {
   slot: number;
@@ -107,48 +101,25 @@ export interface BoardOccupancyLimits {
   minM: number;
 }
 
-/** Deterministic per-fight enemy runtime state (JSON-serializable for saves/retries). */
+/** What a foe remembers during a fight (JSON, so a saved climb and a retry keep it). */
 export interface LabEnemyRuntimeState {
   activeAbilities: LabEnemyAbilityId[];
-  /** Extra optional enemy modifiers (e.g. 'heavy_punisher', 'color_tax', 'no_repeat_mimic'). */
-  modifiers: string[];
-  pausedChainMs: number;
   lastTickMs: number;
   lastStallStrikeAtMs: number;
   lastShrinkAtMs: number;
   lastPickpocketAtMs: number;
   lastFrostAtMs: number;
-  lastRoarAtMs: number;
-  /** Thick Shell state: >0 means shell is cracked and takes +25% damage for that many Sets. */
-  shellCrackedSetsLeft: number;
-  shellCrackedThisSet: boolean;
-  /** Optional Color Tax target color (also driven by Nebula Tri-Hydra active head). */
-  colorTaxedColor: Color | null;
-  /** Active Bomb traps (ALWAYS empty on Standard!). */
+  /** Bombs on the board. Always empty on Standard. */
   activeBombs: ActiveBombTrap[];
-  /** Nebula Tri-Hydra phase state (0=Orange, 1=Blue, 2=Purple). */
-  hydraHeadIndex: 0 | 1 | 2;
-  hydraPrismBarrierActive: boolean;
-  hydraPrismBarrierBroken: boolean;
-  hydraPhase2Triggered: boolean;
-  /** All the Brains state. */
-  lastPlayerColorPattern: ColorPatternKey | null;
+  /** All the Brains: Sets since the last Brain. */
   setsSinceBrainMatch: number;
-  brainsPhase2Triggered: boolean;
-  /** Viceroy Quill-Star state. */
+  /** Viceroy Quill-Star: crystals still on the board. */
   activeCrystalQuills: number;
-  quillPhase2Triggered: boolean;
-  quillSetsInPhase2: number;
-  /** Void-Maw Omega stagger thresholds already crossed (75, 50, 25). */
+  /** Void-Maw: the shares of its health (75, 50, 25) where it already gave 2 cards back. */
   voidMawStaggersCrossed: number[];
-  /** Arch-Psychic Draconis state. */
+  /** Draconis: Sets since the traits last changed. */
   draconisSetsSinceShift: number;
-  draconisPhase2Triggered: boolean;
-  /** Chrono-Architect Zero state. */
   chronoPhase: 'fast' | 'freeze';
-  chronoBankedBursts: number;
-  /** Gleam Warm-Up slot (Floor 1 Standard). */
-  gleamSlot: number | null;
 }
 
 /** `LabFightState` optionally carrying `enemyRuntime` for seamless chaining. */
@@ -161,7 +132,6 @@ export interface EnemyEvent {
     | 'stall_strike'
     | 'board_shrink'
     | 'pickpocket_steal'
-    | 'pickpocket_knockout'
     | 'pickpocket_spill'
     | 'frost_lock'
     | 'frost_thaw'
@@ -171,17 +141,12 @@ export interface EnemyEvent {
     | 'spike_plant'
     | 'spike_hit'
     | 'clock_thief'
-    | 'shell_block'
-    | 'shell_crack'
     | 'crystal_hit'
     | 'crystal_shatter'
-    | 'boss_roar'
     | 'boss_phase'
     | 'boss_stagger'
-    | 'prism_barrier_shatter'
     | 'brain_zap'
     | 'chrono_shift'
-    | 'gleam_bonus'
     | 'mistake_damage';
   message: string;
   heartsDelta?: number;
@@ -206,6 +171,8 @@ export interface EnemySetContext {
   aoeHitSlots?: readonly number[];
   partySize?: number;
   foeDefeated?: boolean;
+  /** A Brain card was matched, by hand or by an Echo. */
+  brainMatched?: boolean;
 }
 
 export interface ApplyHeartDamageOptions {
@@ -233,7 +200,6 @@ export interface EnemyTickOptions {
   isChainPlaying?: boolean;
   run?: LabRunState;
   partySize?: number;
-  serverEpochMs?: number;
   coopMode?: boolean;
 }
 
@@ -252,7 +218,6 @@ export interface EnemyMistakeOptions {
   run?: LabRunState;
   partySize?: number;
   coopMode?: boolean;
-  heavyPunisher?: boolean;
 }
 
 export interface EnemyMistakeResult {
@@ -262,7 +227,6 @@ export interface EnemyMistakeResult {
   heartsLost: number;
   shieldsBroken: number;
   timeLostMs: number;
-  boardShrunkBy: number;
   revivedBy: 'phoenix-feather' | 'nine-lives' | null;
   tardigradeTriggered: boolean;
   defeated: boolean;
@@ -272,20 +236,8 @@ export interface EnemyMistakeResult {
 
 export interface EnemyDamageFilterResult {
   damage: number;
-  rawDamage: number;
-  enemyRuntime: LabEnemyRuntimeState;
-  fight: LabFightWithEnemyState;
-  shellBlocked: boolean;
-  shellCrackedNow: boolean;
-  shellBonusApplied: boolean;
-  colorTaxApplied: boolean;
-  rainbowBonusApplied: boolean;
-  mimicPenaltyApplied: boolean;
-  prismBarrierBlocked: boolean;
-  prismBarrierShatteredNow: boolean;
-  chronoBonusApplied: boolean;
-  crystalReductionPct: number;
-  notes: string[];
+  /** What the foe did to this hit, in a few words, or null when it did nothing. */
+  note: string | null;
 }
 
 export interface EnemySetResolvedOptions {
@@ -293,6 +245,8 @@ export interface EnemySetResolvedOptions {
   run?: LabRunState;
   coopMode?: boolean;
   elapsedMs?: number;
+  /** The trait the hero lives from: Draconis never takes that one away. */
+  keepTrait?: AttributeName | null;
 }
 
 export interface EnemySetResolvedResult {
@@ -303,13 +257,11 @@ export interface EnemySetResolvedResult {
   cardsThawed: number;
   pickpocketCoinsReturned: number;
   crystalBurstDamage: number;
-  crystalCoinsEarned: number;
-  chronoBurstDamage: number;
   boardRegrowRequested: number;
-  gleamCoinsEarned: number;
   heartsLost: number;
   shieldsBroken: number;
-  phaseShifted: boolean;
+  /** Draconis: the traits that count from now on. The engine deals the board for them. */
+  traitsNow: AttributeName[] | null;
   events: EnemyEvent[];
 }
 
@@ -351,7 +303,7 @@ const isProtectedTargetSlot = (fight: LabFightState, slot: number): boolean => {
   const card = fight.board[slot];
   if (!card) return true;
   if (isOrchardCard(card)) return true;
-  if (card.isGoldenBall || card.isTrapBomb || card.isTrapSpike || card.isBrainCard || card.isCrystalLocked) {
+  if (card.isGoldenBall || card.isTrapBomb || card.isTrapSpike || card.isBrainCard || card.isGleam || card.isCrystalLocked) {
     return true;
   }
   if (fight.cairnSlot === slot || fight.goldenBallSlot === slot || fight.hiddenChestSlot === slot) {
@@ -384,20 +336,6 @@ const areGridNeighbors = (slotA: number, slotB: number, cols = LAB_GRID_COLS): b
   return Math.abs(rA - rB) + Math.abs(cA - cB) === 1;
 };
 
-export const getColorPatternFromCards = (cards: readonly LabCard[]): ColorPatternKey => {
-  if (cards.length !== 3) return 'mixed';
-  const [a, b, c] = cards;
-  if (a.color === b.color && b.color === c.color) {
-    if (a.color === 'red') return 'orange';
-    if (a.color === 'green') return 'blue';
-    return 'purple';
-  }
-  if (a.color !== b.color && b.color !== c.color && a.color !== c.color) {
-    return 'rainbow';
-  }
-  return 'mixed';
-};
-
 // ─── Difficulty Trap Gate & Trait-Scaled Timers ──────────────────────────────
 
 /** Trap density: `0` on Standard (ZERO traps!), `1` on Challenging, `2` on Big Brain. */
@@ -417,7 +355,7 @@ export const getBossTrapConfig = (
     return { spawnsBombs: false, bombCount: 0, spawnsSpikes: true, spikeCount: density === 2 ? 3 : 2 };
   }
   if (bossAbilityId === 'boss_quill_star') {
-    return { spawnsBombs: true, bombCount: density === 2 ? 2 : 1, spawnsSpikes: false, spikeCount: 0 };
+    return { spawnsBombs: true, bombCount: 1, spawnsSpikes: false, spikeCount: 0 };
   }
   if (bossAbilityId === 'boss_chrono_zero' && density === 2) {
     return { spawnsBombs: true, bombCount: 1, spawnsSpikes: false, spikeCount: 0 };
@@ -492,7 +430,7 @@ export const getStallStrikeSeconds = (
   return base;
 };
 
-/** Trait-scaled Bomb Trap fuse duration (Challenging 14/18/24s · Big Brain 12/16/21s · Sloth +4s). */
+/** Seconds to match the Bomb. It has to be that card, so there is more time than for any Set. */
 export const getBombFuseSeconds = (
   activeTraitCount: number,
   difficulty?: LabDifficultyId | null,
@@ -500,17 +438,24 @@ export const getBombFuseSeconds = (
 ): number => {
   const isBB = labDifficulty(difficulty).id === 'big_brain';
   const traits = Math.max(2, Math.min(4, Math.floor(activeTraitCount)));
-  let base = isBB
-    ? traits <= 2 ? 12 : traits === 3 ? 16 : 21
-    : traits <= 2 ? 14 : traits === 3 ? 18 : 24;
-  if (heroId === 'Sleepy Sloth') {
-    base += HERO.slothStallBufferMs / 1000;
-  }
-  return base;
+  const base = isBB
+    ? traits <= 2 ? 16 : traits === 3 ? 20 : 26
+    : traits <= 2 ? 18 : traits === 3 ? 24 : 30;
+  return base + (heroId === 'Sleepy Sloth' ? HERO.slothStallBufferMs / 1000 : 0);
 };
 
+/** Below this, a hit bounces off a thick shell: it grows with the foe, or it would mean nothing from floor 3 on. */
+export const getThickShellSize = (enemy: Pick<LabEnemyDef, 'hp'>): number => {
+  const raw = Math.max(THICK_SHELL_MIN, enemy.hp * THICK_SHELL_SHARE);
+  const step = raw < 100 ? 5 : raw < 1000 ? 50 : 500;
+  return Math.max(THICK_SHELL_MIN, Math.round(raw / step) * step);
+};
+
+/** What a card that thawed deals on top. */
+export const getThawBonus = (floor: number): number => FROST_THAW_POWER_BONUS * Math.max(1, Math.min(6, Math.floor(floor)));
+
 /** Seconds a mistake costs against a Clock Thief. */
-export const getClockThiefSeconds = (difficulty?: LabDifficultyId | null): number => (labDifficulty(difficulty).id === 'standard' ? 9 : 12);
+export const getClockThiefSeconds = (difficulty?: LabDifficultyId | null): number => (labDifficulty(difficulty).id === 'standard' ? 6 : 8);
 
 /** Cards a Spike Trapper keeps spiked. */
 export const getSpikeCount = (difficulty?: LabDifficultyId | null): number => (labDifficulty(difficulty).trapDensity === 2 ? 3 : 2);
@@ -528,11 +473,7 @@ export const getBoardShrinkIntervalSeconds = (
   return traits <= 2 ? 12 : traits === 3 ? 14 : 17;
 };
 
-/**
- * Deterministic 22s Chrono-Architect Zero phase derived cleanly from elapsed/server epoch ms:
- *  - 0..13,999ms (14s): Fast Clock (1.5× speed, player deals +40% damage!)
- *  - 14,000..21,999ms (8s): Freeze (clock frozen, iced cards bank 4% bursts!)
- */
+/** Chrono-Architect Zero: 14 seconds of a clock that runs almost twice as fast (and +40% damage), then 8 seconds of no clock at all. */
 export const getChronoArchitectPhase = (epochMs: number): ChronoPhaseState => {
   const safe = Math.max(0, Math.floor(epochMs));
   const phaseElapsedMs = ((safe % CHRONO_CYCLE_MS) + CHRONO_CYCLE_MS) % CHRONO_CYCLE_MS;
@@ -556,47 +497,21 @@ export const getChronoArchitectPhase = (epochMs: number): ChronoPhaseState => {
 
 // ─── Runtime State Initialization ────────────────────────────────────────────
 
-export const createEnemyRuntimeState = (
-  enemy: LabEnemyDef,
-  difficulty?: LabDifficultyId | null,
-  opts?: { modifiers?: readonly string[]; colorTaxedColor?: Color | null; boardLen?: number }
-): LabEnemyRuntimeState => {
+export const createEnemyRuntimeState = (enemy: LabEnemyDef, difficulty?: LabDifficultyId | null): LabEnemyRuntimeState => {
   const activeAbilities = getActiveEnemyAbilities(enemy, difficulty);
-  const isHydra = activeAbilities.includes('boss_tri_hydra');
-  const isQuill = activeAbilities.includes('boss_quill_star');
-  const isGleam = activeAbilities.includes('gleam_warmup');
-  const boardLen = opts?.boardLen ?? 12;
-
   return {
     activeAbilities,
-    modifiers: opts?.modifiers ? [...opts.modifiers] : [],
-    pausedChainMs: 0,
     lastTickMs: 0,
     lastStallStrikeAtMs: 0,
     lastShrinkAtMs: 0,
     lastPickpocketAtMs: 0,
     lastFrostAtMs: -999999,
-    lastRoarAtMs: -ROAR_COOLDOWN_MS,
-    shellCrackedSetsLeft: 0,
-    shellCrackedThisSet: false,
-    colorTaxedColor: opts?.colorTaxedColor ?? (isHydra ? HYDRA_HEAD_COLORS[0] : null),
     activeBombs: [],
-    hydraHeadIndex: 0,
-    hydraPrismBarrierActive: false,
-    hydraPrismBarrierBroken: false,
-    hydraPhase2Triggered: false,
-    lastPlayerColorPattern: null,
     setsSinceBrainMatch: 0,
-    brainsPhase2Triggered: false,
-    activeCrystalQuills: isQuill ? 3 : 0,
-    quillPhase2Triggered: false,
-    quillSetsInPhase2: 0,
+    activeCrystalQuills: activeAbilities.includes('boss_quill_star') ? 3 : 0,
     voidMawStaggersCrossed: [],
     draconisSetsSinceShift: 0,
-    draconisPhase2Triggered: false,
     chronoPhase: 'fast',
-    chronoBankedBursts: 0,
-    gleamSlot: isGleam && boardLen > 0 ? Math.min(4, boardLen - 1) : null,
   };
 };
 
@@ -614,7 +529,6 @@ const ensureEnemyRuntime = (
       return {
         ...fight.enemyRuntime,
         activeAbilities: cleaned,
-        modifiers: [...fight.enemyRuntime.modifiers],
         activeBombs: [],
         voidMawStaggersCrossed: [...fight.enemyRuntime.voidMawStaggersCrossed],
       };
@@ -622,12 +536,56 @@ const ensureEnemyRuntime = (
     return {
       ...fight.enemyRuntime,
       activeAbilities: [...fight.enemyRuntime.activeAbilities],
-      modifiers: [...fight.enemyRuntime.modifiers],
       activeBombs: fight.enemyRuntime.activeBombs.map(b => ({ ...b })),
       voidMawStaggersCrossed: [...fight.enemyRuntime.voidMawStaggersCrossed],
     };
   }
-  return createEnemyRuntimeState(fight.enemy, difficulty, { boardLen: fight.board.length });
+  return createEnemyRuntimeState(fight.enemy, difficulty);
+};
+
+/**
+ * Bombs are followed by card, not by place: sorting, shrinking or refilling the board moves cards about, and a bomb left
+ * behind would sit there for ever without a clock.
+ */
+const followBombs = (board: readonly LabCard[], bombs: readonly ActiveBombTrap[]): ActiveBombTrap[] =>
+  bombs.flatMap(b => {
+    const at = board.findIndex(c => c.id === b.cardId);
+    if (at >= 0) return board[at].isTrapBomb ? [{ ...b, slot: at }] : [];
+    // The same card under a new id (its look was changed so that a Set is there).
+    return board[b.slot]?.isTrapBomb ? [{ ...b, cardId: board[b.slot].id }] : [];
+  });
+
+/** The card the foe is asking for. The board is always dealt so that a Set with it exists. */
+export const foeTargetSlot = (fight: LabFightWithEnemyState): number | null => {
+  const bomb = fight.board.findIndex(c => c.isTrapBomb && !isClassU(c));
+  if (bomb >= 0) return bomb;
+  const brain = fight.board.findIndex(c => c.isBrainCard && !isClassU(c));
+  return brain >= 0 ? brain : null;
+};
+
+/** The foe's own cards (2 Brains, 1 shiny card) are always there: put back what was matched or burned, on cards that make a Set. */
+export const keepFoeCards = (
+  board: readonly LabCard[],
+  abilities: readonly LabEnemyAbilityId[],
+  fight: LabFightState,
+  rng: () => number
+): LabCard[] => {
+  const out = board.map(c => ({ ...c }));
+  const keep = (flag: 'isBrainCard' | 'isGleam', count: number) => {
+    let missing = count - out.filter(c => c[flag]).length;
+    if (missing <= 0) return;
+    const inSet = new Set(allSets(out.map(c => (isClassU(c) ? { ...c, locked: true } : c)), fight.activeAttributes).flat().map(c => c.id));
+    const free = out.map((_, i) => i).filter(i => !isClassU(out[i]) && !isProtectedTargetSlot({ ...fight, board: out }, i));
+    const pool = [free.filter(i => inSet.has(out[i].id)), free.filter(i => !inSet.has(out[i].id))];
+    for (const from of pool) while (missing > 0 && from.length > 0) {
+      const at = from.splice(Math.floor(rng() * from.length) % from.length, 1)[0];
+      out[at] = { ...out[at], [flag]: true };
+      missing -= 1;
+    }
+  };
+  if (abilities.includes('boss_all_brains')) keep('isBrainCard', BRAIN_CARDS);
+  if (abilities.includes('gleam_warmup')) keep('isGleam', 1);
+  return out;
 };
 
 // ─── Unified Heart Damage & Revive Resolver ──────────────────────────────────
@@ -765,6 +723,7 @@ const shrinkBoardByOne = (
     removedCard.isGoldenBall ||
     removedCard.isTrapBomb ||
     removedCard.isBrainCard ||
+    removedCard.isGleam ||
     hiddenChestSlot === removedIdx ||
     goldenBallSlot === removedIdx ||
     goldenEggSlot === removedIdx;
@@ -874,9 +833,7 @@ const plantBombTraps = (
   }
 
   const board = fight.board.map(c => ({ ...c }));
-  const activeBombs = rt.activeBombs.filter(
-    b => b.slot < board.length && board[b.slot]?.id === b.cardId && board[b.slot]?.isTrapBomb
-  );
+  const activeBombs = followBombs(board, rt.activeBombs);
   const plantedSlots: number[] = [];
 
   if (activeBombs.length >= maxBombs) {
@@ -968,11 +925,7 @@ const plantSpikeTraps = (
 
 // ─── Main Tick Resolver (`tickEnemyAbilities`) ───────────────────────────────
 
-/**
- * Pure deterministic time-tick resolver for all 10 floor enemy abilities & 6 Peak Bosses.
- * Pauses stall, shrink, and bomb timers during chain playback (`opts.isChainPlaying`).
- * Strictly enforces 0 traps on Standard and max 1 Boss Roar / 5s cooldown.
- */
+/** One tick of the foe's clock: strikes, thefts, ice, bombs and spikes. */
 export const tickEnemyAbilities = (
   fight: LabFightWithEnemyState,
   elapsedMs: number,
@@ -994,16 +947,16 @@ export const tickEnemyAbilities = (
 
   const deltaMs = Math.max(0, elapsedMs - rt.lastTickMs);
   rt.lastTickMs = elapsedMs;
+  rt.activeBombs = followBombs(curFight.board, rt.activeBombs);
 
   // Pause timers cleanly during chain animation playback!
   if (opts?.isChainPlaying) {
-    rt.pausedChainMs += deltaMs;
     rt.lastStallStrikeAtMs += deltaMs;
     rt.lastShrinkAtMs += deltaMs;
     rt.lastPickpocketAtMs += deltaMs;
     rt.activeBombs = rt.activeBombs.map(b => ({ ...b, armedAtMs: b.armedAtMs + deltaMs }));
     const chronoPhase = rt.activeAbilities.includes('boss_chrono_zero')
-      ? getChronoArchitectPhase(opts.serverEpochMs ?? elapsedMs)
+      ? getChronoArchitectPhase(elapsedMs)
       : null;
     curFight.enemyRuntime = rt;
     return {
@@ -1034,26 +987,18 @@ export const tickEnemyAbilities = (
 
   const abilities = rt.activeAbilities;
 
-  // 1. Chrono-Architect Zero 22s Fast/Freeze cycle (derived cleanly from server/elapsed epoch!)
+  // 1. Chrono-Architect Zero: fast, then stopped
   let chronoPhase: ChronoPhaseState | null = null;
   if (abilities.includes('boss_chrono_zero')) {
-    chronoPhase = getChronoArchitectPhase(opts?.serverEpochMs ?? elapsedMs);
+    chronoPhase = getChronoArchitectPhase(elapsedMs);
     if (chronoPhase.phase !== rt.chronoPhase) {
       rt.chronoPhase = chronoPhase.phase;
       events.push({
         type: 'chrono_shift',
-        message:
-          chronoPhase.phase === 'fast'
-            ? 'Fast Clock! Your Sets deal +40% damage!'
-            : 'Chrono Freeze! Clock paused — 3 cards iced!',
+        message: chronoPhase.phase === 'fast'
+          ? opts?.coopMode ? '+40% damage!' : 'Fast clock! +40% damage!'
+          : opts?.coopMode ? 'The +40% is over!' : 'The clock stops!',
       });
-      if (chronoPhase.phase === 'freeze') {
-        const frozen = applyFrostLocks(curFight, CHRONO_FREEZE_ICED_COUNT);
-        curFight = frozen.fight;
-        if (frozen.lockedSlots.length > 0) {
-          rt.chronoBankedBursts += frozen.lockedSlots.length;
-        }
-      }
     }
   }
 
@@ -1079,31 +1024,24 @@ export const tickEnemyAbilities = (
         type: 'stall_strike',
         message:
           hit.shieldsBroken > 0
-            ? 'Shield blocked the Stall Strike!'
-            : `Stall Strike hit for ${strikeHearts} heart${strikeHearts > 1 ? 's' : ''}!`,
+            ? 'Your Shield blocked it!'
+            : `Too slow! −${strikeHearts} heart${strikeHearts > 1 ? 's' : ''}!`,
         heartsDelta: -hit.heartsLost,
       });
     }
   }
 
-  // 3. Board Shrinker (min 6 cards; Hydra min 9 cards)
-  if (
-    abilities.includes('board_shrinker') ||
-    abilities.includes('boss_tri_hydra') ||
-    abilities.includes('boss_void_maw')
-  ) {
-    const intervalSec = abilities.includes('boss_tri_hydra')
-      ? 15
-      : getBoardShrinkIntervalSeconds(curFight.activeAttributes.length, diff.id);
-    const minCards = abilities.includes('boss_tri_hydra') ? HYDRA_MIN_BOARD_SIZE : LAB_MIN_BOARD_SIZE;
-    if (elapsedMs - rt.lastShrinkAtMs >= intervalSec * 1000 && curFight.board.length > minCards) {
-      const res = shrinkBoardByOne(curFight, minCards);
+  // 3. Board Shrinker and Void-Maw: a card less every few seconds, down to 6
+  if (abilities.includes('board_shrinker') || abilities.includes('boss_void_maw')) {
+    const intervalMs = getBoardShrinkIntervalSeconds(curFight.activeAttributes.length, diff.id) * 1000;
+    if (elapsedMs - rt.lastShrinkAtMs >= intervalMs && curFight.board.length > LAB_MIN_BOARD_SIZE) {
+      const res = shrinkBoardByOne(curFight, LAB_MIN_BOARD_SIZE);
       curFight = res.fight;
       rt.lastShrinkAtMs = elapsedMs;
       if (res.shrunk) {
         events.push({
           type: 'board_shrink',
-          message: `Board shrank to ${curFight.board.length} cards!`,
+          message: `One card gone! ${curFight.board.length} left!`,
           affectedSlots: res.removedSlot !== null ? [res.removedSlot] : [],
         });
       }
@@ -1124,7 +1062,7 @@ export const tickEnemyAbilities = (
         totalCoinsStolen += stolen;
         events.push({
           type: 'pickpocket_steal',
-          message: `Pickpocket grabbed ${stolen} coins (win to take back double)!`,
+          message: `${stolen} coins stolen! Win to get double back!`,
           coinsDelta: -stolen,
         });
       }
@@ -1134,7 +1072,7 @@ export const tickEnemyAbilities = (
   // 5. Frost-Locker (stamps calm ice frame on outer cards, obeying Class U cap)
   if (abilities.includes('frost_locker')) {
     const existingFrozen = curFight.board.filter(c => (c.frozen ?? 0) > 0).length;
-    if (existingFrozen === 0 && elapsedMs - rt.lastFrostAtMs >= 16000) {
+    if (existingFrozen === 0 && elapsedMs - rt.lastFrostAtMs >= FROST_EVERY_MS) {
       const locked = applyFrostLocks(curFight, 2);
       curFight = locked.fight;
       rt.lastFrostAtMs = elapsedMs;
@@ -1152,7 +1090,7 @@ export const tickEnemyAbilities = (
   if (diff.trapsEnabled && abilities.includes('bomb_trapper')) {
     const maxBombs = curFight.enemy.isBoss
       ? getBossTrapConfig(curFight.enemy.abilityId, diff.id).bombCount
-      : diff.trapDensity;
+      : 1;
 
     // Tick existing armed bombs first
     const survivingBombs: ActiveBombTrap[] = [];
@@ -1175,8 +1113,8 @@ export const tickEnemyAbilities = (
           type: 'bomb_explode',
           message:
             hit.shieldsBroken > 0
-              ? 'Shield blocked the Bomb explosion!'
-              : 'Bomb trap exploded for 1 heart!',
+              ? 'Your Shield blocked the bomb!'
+              : 'Boom! −1 heart!',
           heartsDelta: -hit.heartsLost,
           affectedSlots: [bomb.slot],
         });
@@ -1199,7 +1137,7 @@ export const tickEnemyAbilities = (
       if (planted.plantedSlots.length > 0) {
         events.push({
           type: 'bomb_plant',
-          message: `Planted ${planted.plantedSlots.length} Bomb trap! Match a Set to defuse.`,
+          message: 'A bomb! Match that card!',
           affectedSlots: planted.plantedSlots,
         });
       }
@@ -1216,44 +1154,10 @@ export const tickEnemyAbilities = (
     if (planted.plantedSlots.length > 0) {
       events.push({
         type: 'spike_plant',
-        message: `Spiked ${planted.plantedSlots.length} cards — steer around them!`,
+        message: `${planted.plantedSlots.length} cards got spikes!`,
         affectedSlots: planted.plantedSlots,
       });
     }
-  }
-
-  // 8. Boss Phase Roar check (max 1 Roar / 5s cooldown, skips caged Co-Op allies!)
-  const hpPct = curFight.foeHp / Math.max(1, curFight.foeMaxHp);
-  if (
-    curFight.status === 'playing' &&
-    hpPct <= 0.5 &&
-    elapsedMs - rt.lastRoarAtMs >= ROAR_COOLDOWN_MS &&
-    ((abilities.includes('boss_tri_hydra') && !rt.hydraPhase2Triggered) ||
-      (abilities.includes('boss_quill_star') && !rt.quillPhase2Triggered))
-  ) {
-    if (abilities.includes('boss_tri_hydra')) {
-      rt.hydraPhase2Triggered = true;
-      if (!rt.hydraPrismBarrierBroken) rt.hydraPrismBarrierActive = true;
-    }
-    if (abilities.includes('boss_quill_star')) {
-      rt.quillPhase2Triggered = true;
-    }
-    rt.lastRoarAtMs = elapsedMs;
-    const roarHit = applyLabHeartDamage(curFight, 1, {
-      run: curRun,
-      coopMode: opts?.coopMode,
-      skipIfCaged: true,
-      source: 'boss_roar',
-    });
-    curFight = roarHit.fight;
-    curRun = roarHit.run;
-    totalHeartsLost += roarHit.heartsLost;
-    totalShieldsBroken += roarHit.shieldsBroken;
-    events.push({
-      type: 'boss_roar',
-      message: 'Boss Phase Roar! 4-Trait Surge begins!',
-      heartsDelta: -roarHit.heartsLost,
-    });
   }
 
   curFight.enemyRuntime = rt;
@@ -1271,12 +1175,7 @@ export const tickEnemyAbilities = (
 
 // ─── Mistake Resolver (`applyEnemyOnMistake`) ────────────────────────────────
 
-/**
- * Pure mistake handler:
- *  - Heavy Punisher (`2♥`) vs normal (`1♥`) via unified `applyLabHeartDamage` (Shield blocks first!).
- *  - Clock Thief (`-9s` Std / `-12s` Chal & BB; Chrono-Architect Zero always `-12s`; Shield blocks!).
- *  - Board Shrinker (`-1` card down to min 6, protecting Orchard/Cairn/Ball/Chests!).
- */
+/** Three cards that are not a Set cost a heart, and against a Clock Thief some time too. A Shield stops both. */
 export const applyEnemyOnMistake = (
   fight: LabFightWithEnemyState,
   difficulty: LabDifficultyId = 'standard',
@@ -1294,62 +1193,30 @@ export const applyEnemyOnMistake = (
   const events: EnemyEvent[] = [];
 
   const abilities = rt.activeAbilities;
-  const isHeavyPunisher = Boolean(
-    opts?.heavyPunisher || rt.modifiers.includes('heavy_punisher')
-  );
-  const mistakeHearts = isHeavyPunisher ? 2 : 1;
-
-  const dmgRes = applyLabHeartDamage(curFight, mistakeHearts, {
+  const dmgRes = applyLabHeartDamage(curFight, 1, {
     run: curRun,
     coopMode: opts?.coopMode,
     skipIfCaged: true,
-    source: isHeavyPunisher ? 'heavy_punisher' : 'mistake',
+    source: 'mistake',
   });
   curFight = dmgRes.fight;
   curRun = dmgRes.run;
 
   events.push({
     type: 'mistake_damage',
-    message:
-      dmgRes.shieldsBroken > 0
-        ? 'Shield absorbed the mistake!'
-        : isHeavyPunisher
-          ? 'Heavy Punisher struck for 2 hearts!'
-          : 'Wrong Set cost 1 heart.',
+    message: dmgRes.shieldsBroken > 0 ? 'Your Shield blocked it!' : 'Not a Set! −1 heart!',
     heartsDelta: -dmgRes.heartsLost,
   });
 
-  // Clock Thief (-9s Std / -12s Chal & BB; Chrono-Architect Zero -12s; Shield blocks!)
   let timeLostMs = 0;
-  if (abilities.includes('clock_thief') || abilities.includes('boss_chrono_zero')) {
-    if (dmgRes.shieldsBroken === 0) {
-      const baseSec = abilities.includes('boss_chrono_zero')
-        ? 12
-        : getClockThiefSeconds(diff.id);
-      const partyDiv = Math.max(1, opts?.partySize ?? 1);
-      timeLostMs = Math.round((baseSec * 1000) / partyDiv);
-      curFight.timeLeftMs = Math.max(0, curFight.timeLeftMs - timeLostMs);
-      events.push({
-        type: 'clock_thief',
-        message: `Clock Thief stole ${Math.round(timeLostMs / 1000)} seconds!`,
-        timeDeltaMs: -timeLostMs,
-      });
-    }
-  }
-
-  // Board Shrinker (-1 card on mistake, min 6!)
-  let boardShrunkBy = 0;
-  if (abilities.includes('board_shrinker') || abilities.includes('boss_void_maw')) {
-    const shrunk = shrinkBoardByOne(curFight, LAB_MIN_BOARD_SIZE);
-    curFight = shrunk.fight;
-    if (shrunk.shrunk) {
-      boardShrunkBy = 1;
-      events.push({
-        type: 'board_shrink',
-        message: `Board shrank to ${curFight.board.length} cards!`,
-        affectedSlots: shrunk.removedSlot !== null ? [shrunk.removedSlot] : [],
-      });
-    }
+  if (abilities.includes('clock_thief') && dmgRes.shieldsBroken === 0) {
+    timeLostMs = getClockThiefSeconds(diff.id) * 1000;
+    curFight.timeLeftMs = Math.max(0, curFight.timeLeftMs - timeLostMs);
+    events.push({
+      type: 'clock_thief',
+      message: `${timeLostMs / 1000} seconds stolen!`,
+      timeDeltaMs: -timeLostMs,
+    });
   }
 
   curFight.enemyRuntime = rt;
@@ -1360,7 +1227,6 @@ export const applyEnemyOnMistake = (
     heartsLost: dmgRes.heartsLost,
     shieldsBroken: dmgRes.shieldsBroken,
     timeLostMs,
-    boardShrunkBy,
     revivedBy: dmgRes.revivedBy,
     tardigradeTriggered: dmgRes.tardigradeTriggered,
     defeated: dmgRes.defeated,
@@ -1371,166 +1237,42 @@ export const applyEnemyOnMistake = (
 
 // ─── Damage Filter (`applyEnemyDamageFilter`) ────────────────────────────────
 
-/**
- * Pure damage step filter handling:
- *  - Thick Shell: halves steps <30 (Crits smash through!) until a >=90 hit cracks shell for 2 Sets at +25%!
- *  - Color Tax & Nebula Tri-Hydra Heads: ×0.6 on taxed mono-color, +20% on Rainbow!
- *  - Nebula Tri-Hydra Prism Barrier: ×0.5 until shattered by All-Different or Rainbow!
- *  - No-Repeat Mimic (All the Brains): ×0.6 on back-to-back repeated color pattern!
- *  - Viceroy Quill-Star Crystal Quills: -20% damage per intact Quill!
- *  - Chrono-Architect Zero Fast Phase: +40% player damage!
- */
+/** What the foe makes of one hit: a thick shell, Hydra's heads, Quill-Star's crystals, Zero's fast clock. */
 export const applyEnemyDamageFilter = (
   stepDmg: number,
   fight: LabFightWithEnemyState,
   setContext: EnemySetContext
 ): EnemyDamageFilterResult => {
-  const rt = ensureEnemyRuntime(fight);
-  const rawDamage = Math.max(0, Math.round(stepDmg));
-  let dmg = rawDamage;
-  const notes: string[] = [];
-
-  let shellBlocked = false;
-  let shellCrackedNow = false;
-  let shellBonusApplied = false;
-  let colorTaxApplied = false;
-  let rainbowBonusApplied = false;
-  let mimicPenaltyApplied = false;
-  let prismBarrierBlocked = false;
-  let prismBarrierShatteredNow = false;
-  let chronoBonusApplied = false;
-  let crystalReductionPct = 0;
-
-  if (dmg === 0) {
-    return {
-      damage: 0,
-      rawDamage: 0,
-      enemyRuntime: rt,
-      fight: { ...fight, enemyRuntime: rt },
-      shellBlocked,
-      shellCrackedNow,
-      shellBonusApplied,
-      colorTaxApplied,
-      rainbowBonusApplied,
-      mimicPenaltyApplied,
-      prismBarrierBlocked,
-      prismBarrierShatteredNow,
-      chronoBonusApplied,
-      crystalReductionPct,
-      notes,
-    };
-  }
-
+  const raw = Math.max(0, Math.round(stepDmg));
+  const rt = fight.enemyRuntime;
+  if (raw === 0 || !rt) return { damage: raw, note: null };
   const abilities = rt.activeAbilities;
-  const hasThickShell =
-    abilities.includes('thick_shell') || abilities.includes('boss_tri_hydra');
+  let mult = 1;
+  let note: string | null = null;
 
-  // 1. Thick Shell (halves <30 unless Crit; >=90 cracks shell for 2 Sets at +25%!)
-  if (hasThickShell) {
-    if (rt.shellCrackedSetsLeft > 0) {
-      dmg = Math.round(dmg * THICK_SHELL_CRACK_BONUS_MULT);
-      shellBonusApplied = true;
-      notes.push('Cracked Shell +25%');
-    } else if (rawDamage >= THICK_SHELL_CRACK_THRESHOLD) {
-      rt.shellCrackedSetsLeft = THICK_SHELL_CRACK_SETS;
-      rt.shellCrackedThisSet = true;
-      shellCrackedNow = true;
-      notes.push('Shell Cracked! +25% for 2 Sets');
-    } else if (rawDamage < THICK_SHELL_SMALL_HIT_THRESHOLD && !setContext.isCrit) {
-      dmg = Math.max(1, Math.round(dmg * 0.5));
-      shellBlocked = true;
-      notes.push('Thick Shell halved small hit');
-    }
+  if (abilities.includes('thick_shell') && raw < getThickShellSize(fight.enemy) && !setContext.isCrit) {
+    mult *= 0.5;
+    note = 'Small hit: half damage';
   }
-
-  // 2. Color Tax & Nebula Tri-Hydra active head color (×0.6 mono-color tax; +20% Rainbow!)
-  const taxedColor =
-    rt.colorTaxedColor ??
-    (abilities.includes('boss_tri_hydra') ? HYDRA_HEAD_COLORS[rt.hydraHeadIndex] : null);
-  if (taxedColor && setContext.matchedCards.length === 3) {
-    const allTaxed = setContext.matchedCards.every(c => c.color === taxedColor);
-    if (setContext.isRainbow) {
-      dmg = Math.round(dmg * COLOR_TAX_RAINBOW_BONUS_MULT);
-      rainbowBonusApplied = true;
-      notes.push('Rainbow beats Color Tax +20%');
-    } else if (allTaxed) {
-      dmg = Math.max(1, Math.round(dmg * COLOR_TAX_PENALTY_MULT));
-      colorTaxApplied = true;
-      notes.push('Color Tax ×0.6');
-    }
+  if (abilities.includes('boss_tri_hydra') && setContext.activeAttributes.includes('color')) {
+    mult *= setContext.isRainbow ? HYDRA_RAINBOW_MULT : HYDRA_OTHER_MULT;
+    note = setContext.isRainbow ? 'Rainbow: all 3 heads!' : 'Not a Rainbow: less damage';
   }
-
-  // 3. No-Repeat Mimic (All the Brains or modifier: ×0.6 on repeated color pattern)
-  const hasMimic =
-    abilities.includes('boss_all_brains') || rt.modifiers.includes('no_repeat_mimic');
-  if (hasMimic && !setContext.isEcho && setContext.matchedCards.length === 3) {
-    const pattern = getColorPatternFromCards(setContext.matchedCards);
-    if (rt.lastPlayerColorPattern !== null && pattern !== 'mixed' && pattern === rt.lastPlayerColorPattern) {
-      dmg = Math.max(1, Math.round(dmg * NO_REPEAT_MIMIC_PENALTY_MULT));
-      mimicPenaltyApplied = true;
-      notes.push('Repeat color pattern ×0.6');
-    }
-  }
-
-  // 4. Nebula Tri-Hydra Prism Barrier (shattered by All-Different or Rainbow!)
-  if (abilities.includes('boss_tri_hydra') && rt.hydraPrismBarrierActive && !rt.hydraPrismBarrierBroken) {
-    if (setContext.isAllUnique || setContext.isRainbow) {
-      rt.hydraPrismBarrierActive = false;
-      rt.hydraPrismBarrierBroken = true;
-      prismBarrierShatteredNow = true;
-      dmg = Math.round(dmg * 1.25);
-      notes.push('Prism Barrier shattered! +25%');
-    } else {
-      dmg = Math.max(1, Math.round(dmg * 0.5));
-      prismBarrierBlocked = true;
-      notes.push('Prism Barrier ×0.5 (use Rainbow or All-Different)');
-    }
-  }
-
-  // 5. Viceroy Quill-Star Crystal Quills (-20% per intact Quill)
   if (abilities.includes('boss_quill_star') && rt.activeCrystalQuills > 0) {
-    crystalReductionPct = Math.min(60, rt.activeCrystalQuills * 20);
-    dmg = Math.max(1, Math.round(dmg * (1 - crystalReductionPct / 100)));
-    notes.push(`Crystal Quills −${crystalReductionPct}%`);
+    const blocked = rt.activeCrystalQuills * QUILL_BLOCK_PCT;
+    mult *= 1 - blocked / 100;
+    note = `Crystals block ${blocked}%`;
   }
-
-  // 6. Chrono-Architect Zero Fast Phase (+40% damage!)
   if (abilities.includes('boss_chrono_zero') && rt.chronoPhase === 'fast') {
-    dmg = Math.round(dmg * CHRONO_FAST_DMG_MULT);
-    chronoBonusApplied = true;
-    notes.push('Fast Clock +40%');
+    mult *= CHRONO_FAST_DMG_MULT;
+    note = 'Fast clock +40%';
   }
-
-  const nextFight: LabFightWithEnemyState = { ...fight, enemyRuntime: rt };
-  return {
-    damage: dmg,
-    rawDamage,
-    enemyRuntime: rt,
-    fight: nextFight,
-    shellBlocked,
-    shellCrackedNow,
-    shellBonusApplied,
-    colorTaxApplied,
-    rainbowBonusApplied,
-    mimicPenaltyApplied,
-    prismBarrierBlocked,
-    prismBarrierShatteredNow,
-    chronoBonusApplied,
-    crystalReductionPct,
-    notes,
-  };
+  return { damage: mult === 1 ? raw : Math.max(1, Math.round(raw * mult)), note };
 };
 
 // ─── Post-Set Resolver (`applyEnemyOnSetResolved`) ───────────────────────────
 
-/**
- * Pure post-Set resolver for enemy abilities & Peak Bosses:
- *  - Defuses Bomb Traps (Challenging/BB), applies Spike hits if a Spiked card was manually matched.
- *  - Thaws Frost-Lock neighbors / AoE hits and awards +15 Card Power on thaw.
- *  - Knocks 12¢ out of Coin Pickpocket on Crits/Blasts; spills 2× pot on KO.
- *  - Chips/cracks 3-hit Crystal Locks & Viceroy Crystal Quills (bursting 10% Boss / 15% Floor HP ÷ partySize).
- *  - Advances Hydra 3-head phases, All-the-Brains counters, Void-Maw staggers, Quill-Star & Draconis phases.
- */
+/** What the foe does after a Set: bombs, spikes, ice, crystals, stolen coins, and what each boss counts. */
 export const applyEnemyOnSetResolved = (
   fight: LabFightWithEnemyState,
   setContext: EnemySetContext,
@@ -1538,7 +1280,7 @@ export const applyEnemyOnSetResolved = (
   opts?: EnemySetResolvedOptions
 ): EnemySetResolvedResult => {
   const diff = labDifficulty(opts?.difficulty);
-  let rt = ensureEnemyRuntime(fight, diff.id);
+  const rt = ensureEnemyRuntime(fight, diff.id);
   let curFight: LabFightWithEnemyState = {
     ...fight,
     board: fight.board.map(c => ({ ...c })),
@@ -1557,58 +1299,25 @@ export const applyEnemyOnSetResolved = (
   let cardsThawed = 0;
   let pickpocketCoinsReturned = 0;
   let crystalBurstDamage = 0;
-  let crystalCoinsEarned = 0;
-  let chronoBurstDamage = 0;
   let boardRegrowRequested = 0;
-  let gleamCoinsEarned = 0;
   let heartsLost = 0;
   let shieldsBroken = 0;
-  let phaseShifted = false;
+  let traitsNow: AttributeName[] | null = null;
 
-  // 1. Gleam Warm-Up (+10¢ when matching the glowing card)
-  if (
-    abilities.includes('gleam_warmup') &&
-    rt.gleamSlot !== null &&
-    setContext.matchedSlots.includes(rt.gleamSlot)
-  ) {
-    gleamCoinsEarned = GLEAM_WARMUP_COINS;
-    if (curRun) curRun.coins += gleamCoinsEarned;
-    // Move gleam to a fresh slot
-    rt.gleamSlot = curFight.board.length > 0 ? Math.floor(rng() * curFight.board.length) : null;
-    events.push({
-      type: 'gleam_bonus',
-      message: `Gleam card matched! +${gleamCoinsEarned} coins!`,
-      coinsDelta: gleamCoinsEarned,
-    });
-  }
-
-  // 2. Defuse matched or active Bomb Traps (Challenging/BB ONLY)
+  // 2. A bomb that was matched (or cleared away) is gone
   if (diff.trapsEnabled && rt.activeBombs.length > 0) {
-    const matchedSlotSet = new Set(setContext.matchedSlots);
-    const remainingBombs: ActiveBombTrap[] = [];
-    let defusedOneAnySet = false;
-    for (const bomb of rt.activeBombs) {
-      const directlyMatched = matchedSlotSet.has(bomb.slot);
-      if (directlyMatched || !defusedOneAnySet) {
-        if (curFight.board[bomb.slot]) {
-          curFight.board[bomb.slot] = { ...curFight.board[bomb.slot], isTrapBomb: false };
-        }
-        bombsDefused += 1;
-        defusedOneAnySet = true;
-        events.push({
-          type: 'bomb_defuse',
-          message: 'Bomb Trap defused!',
-          affectedSlots: [bomb.slot],
-        });
-      } else {
-        remainingBombs.push(bomb);
-      }
+    const matched = new Set(setContext.matchedCards.map(c => c.id));
+    const before = rt.activeBombs;
+    rt.activeBombs = followBombs(curFight.board, before).filter(b => !matched.has(b.cardId));
+    for (const b of before) if (matched.has(b.cardId) && curFight.board[b.slot]?.id === b.cardId) {
+      curFight.board[b.slot] = { ...curFight.board[b.slot], isTrapBomb: false };
     }
-    rt.activeBombs = remainingBombs;
+    bombsDefused = before.length - rt.activeBombs.length;
+    if (bombsDefused > 0) events.push({ type: 'bomb_defuse', message: 'Bomb gone!', affectedSlots: before.map(b => b.slot) });
   }
 
   // 3. Spike Trap hit on manual match (Challenging/BB ONLY; Echoes/Mirrors safe!)
-  if (diff.trapsEnabled && !setContext.isEcho && !setContext.isMirrorWave) {
+  if (diff.trapsEnabled && !foeDead && !setContext.isEcho && !setContext.isMirrorWave) {
     const spikedHits = setContext.matchedCards.filter(c => c.isTrapSpike).length;
     if (spikedHits > 0) {
       const hit = applyLabHeartDamage(curFight, spikedHits, {
@@ -1625,8 +1334,8 @@ export const applyEnemyOnSetResolved = (
         type: 'spike_hit',
         message:
           hit.shieldsBroken > 0
-            ? 'Shield blocked the Spike Trap!'
-            : `Spiked card cost ${spikedHits} heart${spikedHits > 1 ? 's' : ''}!`,
+            ? 'Your Shield blocked the spikes!'
+            : `Spikes! −${spikedHits} heart${spikedHits > 1 ? 's' : ''}!`,
         heartsDelta: -hit.heartsLost,
       });
     }
@@ -1649,18 +1358,12 @@ export const applyEnemyOnSetResolved = (
         frozen: 0,
         locked: false,
         thawed: true,
-        bonusPoints: (c.bonusPoints ?? 0) + FROST_THAW_POWER_BONUS,
+        bonusPoints: (c.bonusPoints ?? 0) + getThawBonus(curFight.floor),
       };
       cardsThawed += 1;
-      if (abilities.includes('boss_chrono_zero') && rt.chronoBankedBursts > 0) {
-        rt.chronoBankedBursts -= 1;
-        const burst = Math.round((CHRONO_FREEZE_BURST_PCT * curFight.foeMaxHp) / partySize);
-        chronoBurstDamage += burst;
-        curFight.foeHp = Math.max(0, curFight.foeHp - burst);
-      }
       events.push({
         type: 'frost_thaw',
-        message: `Thawed! That card deals +${FROST_THAW_POWER_BONUS} damage!`,
+        message: `Thawed! That card deals +${getThawBonus(curFight.floor)} damage!`,
         affectedSlots: [i],
       });
     } else {
@@ -1672,7 +1375,6 @@ export const applyEnemyOnSetResolved = (
   const hasCrystals =
     abilities.includes('crystal_locks') || abilities.includes('boss_quill_star');
   if (hasCrystals) {
-    const isBossQuill = abilities.includes('boss_quill_star');
     const wiped = (setContext.wipesTriggered ?? 0) > 0;
     for (let i = 0; i < curFight.board.length; i++) {
       const c = curFight.board[i];
@@ -1688,21 +1390,13 @@ export const applyEnemyOnSetResolved = (
       const nextHits = wiped ? 0 : Math.max(0, hitsBefore - 1);
       if (nextHits <= 0) {
         curFight.board[i] = { ...c, isCrystalLocked: false, crystalHitsLeft: 0, locked: false };
-        if (isBossQuill && rt.activeCrystalQuills > 0) {
-          rt.activeCrystalQuills -= 1;
-        }
-        const pct = isBossQuill ? CRYSTAL_BOSS_BURST_PCT : CRYSTAL_FLOOR_BURST_PCT;
-        const burst = Math.round((pct * curFight.foeMaxHp) / partySize);
-        const coins = isBossQuill ? CRYSTAL_BOSS_COINS : CRYSTAL_FLOOR_COINS;
+        const burst = Math.round((CRYSTAL_BURST_PCT * curFight.foeMaxHp) / partySize);
         crystalBurstDamage += burst;
-        crystalCoinsEarned += coins;
         curFight.foeHp = Math.max(0, curFight.foeHp - burst);
-        if (curRun) curRun.coins += coins;
         events.push({
           type: 'crystal_shatter',
-          message: `Crystal shattered for ${burst} damage and +${coins} coins!`,
+          message: `Crystal broken! ${burst} damage!`,
           damageDelta: burst,
-          coinsDelta: coins,
           affectedSlots: [i],
         });
       } else {
@@ -1714,23 +1408,13 @@ export const applyEnemyOnSetResolved = (
         });
       }
     }
+    // Asked of the board, so a crystal that a wipe swept away stops blocking too.
+    if (abilities.includes('boss_quill_star')) rt.activeCrystalQuills = curFight.board.filter(c => c.isCrystalLocked).length;
   }
 
-  // 6. Coin Pickpocket: Crits/Blasts knock 12¢ out; KO spills 2× remaining pot!
+  // 6. Coin Pickpocket: beaten, it pays double
   if (abilities.includes('coin_pickpocket')) {
-    let pot = curFight.stolenCoinsPot ?? 0;
-    if (pot > 0 && (setContext.isCrit || (setContext.blastsTriggered ?? 0) > 0)) {
-      const knocked = Math.min(pot, PICKPOCKET_KNOCKOUT_AMOUNT);
-      pot -= knocked;
-      curFight.stolenCoinsPot = pot;
-      pickpocketCoinsReturned += knocked;
-      if (curRun) curRun.coins += knocked;
-      events.push({
-        type: 'pickpocket_knockout',
-        message: `Knocked ${knocked} coins loose from Pickpocket!`,
-        coinsDelta: knocked,
-      });
-    }
+    const pot = curFight.stolenCoinsPot ?? 0;
     if ((foeDead || curFight.foeHp <= 0) && pot > 0) {
       const spill = pot * 2;
       curFight.stolenCoinsPot = 0;
@@ -1738,65 +1422,23 @@ export const applyEnemyOnSetResolved = (
       if (curRun) curRun.coins += spill;
       events.push({
         type: 'pickpocket_spill',
-        message: `Pickpocket defeated! Spilled double (${spill} coins)!`,
+        message: `Double back! +${spill} coins!`,
         coinsDelta: spill,
       });
     }
   }
 
-  // 7. Thick Shell crack countdown (decrement on subsequent manual Sets!)
-  if (rt.shellCrackedThisSet) {
-    rt.shellCrackedThisSet = false;
-  } else if (rt.shellCrackedSetsLeft > 0 && !setContext.isEcho) {
-    rt.shellCrackedSetsLeft = Math.max(0, rt.shellCrackedSetsLeft - 1);
-  }
-
-  // 8. Record player's color pattern for No-Repeat Mimic / All the Brains
-  if (!setContext.isEcho && setContext.matchedCards.length === 3) {
-    const pattern = getColorPatternFromCards(setContext.matchedCards);
-    if (pattern !== 'mixed') {
-      rt.lastPlayerColorPattern = pattern;
-    }
-  }
-
-  // 9. Boss Phase Threshold Advancements
   const hpPct = curFight.foeHp / Math.max(1, curFight.foeMaxHp);
   const stillAlive = curFight.foeHp > 0 && curFight.status === 'playing';
 
-  // 9a. Nebula Tri-Hydra: 3-Head rotation (Orange / Blue / Purple) + 50% Prism Barrier & 4T Surge
-  if (abilities.includes('boss_tri_hydra') && stillAlive) {
-    const nextHead: 0 | 1 | 2 = hpPct > 0.66 ? 0 : hpPct > 0.33 ? 1 : 2;
-    if (nextHead !== rt.hydraHeadIndex) {
-      rt.hydraHeadIndex = nextHead;
-      rt.colorTaxedColor = HYDRA_HEAD_COLORS[nextHead];
-      phaseShifted = true;
-      const headLabel = nextHead === 0 ? 'Orange' : nextHead === 1 ? 'Blue' : 'Purple';
-      events.push({
-        type: 'boss_phase',
-        message: `Tri-Hydra shifted to ${headLabel} Head!`,
-      });
-    }
-    if (hpPct <= 0.5 && !rt.hydraPhase2Triggered) {
-      rt.hydraPhase2Triggered = true;
-      if (!rt.hydraPrismBarrierBroken) rt.hydraPrismBarrierActive = true;
-      curFight.activeAttributes = [...ALL_FOUR_TRAITS];
-      curFight.traitShifted = true;
-      phaseShifted = true;
-      events.push({
-        type: 'boss_phase',
-        message: 'Prism Barrier raised! Match Rainbow or All-Different to shatter it!',
-      });
-    }
-  }
-
-  // 9b. All the Brains: match 1 Brain card every 3 Sets to stop 1♥ zap; <45% 4T Surge
+  // 7. All the Brains: a Brain every 3 Sets, or a heart
   if (abilities.includes('boss_all_brains') && stillAlive && !setContext.isEcho) {
-    const matchedBrain = setContext.matchedCards.some(c => c.isBrainCard);
+    const matchedBrain = setContext.brainMatched ?? setContext.matchedCards.some(c => c.isBrainCard);
     if (matchedBrain) {
       rt.setsSinceBrainMatch = 0;
     } else {
       rt.setsSinceBrainMatch += 1;
-      if (rt.setsSinceBrainMatch >= 3) {
+      if (rt.setsSinceBrainMatch >= BRAIN_EVERY_SETS) {
         rt.setsSinceBrainMatch = 0;
         const zap = applyLabHeartDamage(curFight, 1, {
           run: curRun,
@@ -1812,25 +1454,15 @@ export const applyEnemyOnSetResolved = (
           type: 'brain_zap',
           message:
             zap.shieldsBroken > 0
-              ? 'Shield blocked the Brain Zap!'
-              : 'Missed a Brain card for 3 Sets — zapped for 1 heart!',
+              ? 'Your Shield blocked the zap!'
+              : 'No Brain in 3 Sets! −1 heart!',
           heartsDelta: -zap.heartsLost,
         });
       }
     }
-    if (hpPct < 0.45 && !rt.brainsPhase2Triggered) {
-      rt.brainsPhase2Triggered = true;
-      curFight.activeAttributes = [...ALL_FOUR_TRAITS];
-      curFight.traitShifted = true;
-      phaseShifted = true;
-      events.push({
-        type: 'boss_phase',
-        message: 'All the Brains unlocked all 4 traits!',
-      });
-    }
   }
 
-  // 9c. Void-Maw Omega: 75% / 50% / 25% stagger & regrow +2 cards
+  // 8. Void-Maw gives 2 cards back at 75%, 50% and 25%
   if (abilities.includes('boss_void_maw') && stillAlive) {
     const thresholds = [75, 50, 25];
     for (const t of thresholds) {
@@ -1838,72 +1470,27 @@ export const applyEnemyOnSetResolved = (
         rt.voidMawStaggersCrossed.push(t);
         rt.lastStallStrikeAtMs = nowMs;
         boardRegrowRequested += 2;
-        phaseShifted = true;
         events.push({
           type: 'boss_stagger',
-          message: `Void-Maw staggered at ${t}% health! Regrow +2 cards!`,
+          message: '2 cards are back!',
         });
       }
     }
   }
 
-  // 9d. Viceroy Quill-Star: 50% 4T Surge + (Chal/BB ONLY) Bomb every 4 Sets in P2
-  if (abilities.includes('boss_quill_star') && stillAlive) {
-    if (hpPct <= 0.5 && !rt.quillPhase2Triggered) {
-      rt.quillPhase2Triggered = true;
-      curFight.activeAttributes = [...ALL_FOUR_TRAITS];
-      curFight.traitShifted = true;
-      phaseShifted = true;
-      events.push({
-        type: 'boss_phase',
-        message: 'Viceroy Quill-Star unleashed the 4-Trait Surge!',
-      });
-    }
-    if (rt.quillPhase2Triggered && !setContext.isEcho && diff.trapsEnabled) {
-      rt.quillSetsInPhase2 += 1;
-      if (rt.quillSetsInPhase2 % 4 === 0) {
-        const cfg = getBossTrapConfig('boss_quill_star', diff.id);
-        const planted = plantBombTraps(curFight, rt, cfg.bombCount, nowMs, diff.id, null, rng);
-        curFight = planted.fight;
-        rt = planted.rt;
-        if (planted.plantedSlots.length > 0) {
-          events.push({
-            type: 'bomb_plant',
-            message: 'Viceroy Quill-Star planted a Bomb trap!',
-            affectedSlots: planted.plantedSlots,
-          });
-        }
-      }
-    }
-  }
-
-  // 9e. Arch-Psychic Draconis: shifts 3-trait triplet every 3 Sets before 50% 4T Surge
+  // 9. Draconis: other traits count. What a Set is worth stays the same (`baseAttributes`), like with the Clarity Lens.
   if (abilities.includes('boss_draconis') && stillAlive && !setContext.isEcho) {
-    if (hpPct <= 0.5 && !rt.draconisPhase2Triggered) {
-      rt.draconisPhase2Triggered = true;
-      curFight.activeAttributes = [...ALL_FOUR_TRAITS];
-      curFight.traitShifted = true;
-      phaseShifted = true;
-      events.push({
-        type: 'boss_phase',
-        message: 'Arch-Psychic Draconis unleashed all 4 traits!',
-      });
-    } else if (!rt.draconisPhase2Triggered) {
-      rt.draconisSetsSinceShift += 1;
-      if (rt.draconisSetsSinceShift >= 3) {
-        rt.draconisSetsSinceShift = 0;
-        const curKey = [...curFight.activeAttributes].sort().join('+');
-        const options = DRACONIS_TRIPLETS.filter(t => [...t].sort().join('+') !== curKey);
-        const nextTriplet = options[Math.floor(rng() * options.length) % options.length] ?? DRACONIS_TRIPLETS[0];
-        curFight.activeAttributes = [...nextTriplet];
-        phaseShifted = true;
-        events.push({
-          type: 'boss_phase',
-          message: 'Arch-Psychic Draconis twisted the active traits!',
-        });
-      }
+    rt.draconisSetsSinceShift += 1;
+    if (rt.draconisSetsSinceShift >= DRACONIS_EVERY_SETS) {
+      rt.draconisSetsSinceShift = 0;
+      const key = (a: readonly AttributeName[]) => [...a].sort().join('+');
+      const others = DRACONIS_TRIPLETS.filter(a => key(a) !== key(curFight.activeAttributes) && (!opts?.keepTrait || a.includes(opts.keepTrait)));
+      traitsNow = [...others[Math.floor(rng() * others.length) % others.length]];
+      events.push({ type: 'boss_phase', message: 'The traits changed!' });
     }
   }
+
+  if (stillAlive) curFight.board = keepFoeCards(curFight.board, abilities, curFight, rng);
 
   curFight.activeTrapSlots = curFight.board
     .map((c, i) => (c.isTrapBomb || c.isTrapSpike ? i : -1))
@@ -1918,13 +1505,10 @@ export const applyEnemyOnSetResolved = (
     cardsThawed,
     pickpocketCoinsReturned,
     crystalBurstDamage,
-    crystalCoinsEarned,
-    chronoBurstDamage,
     boardRegrowRequested,
-    gleamCoinsEarned,
     heartsLost,
     shieldsBroken,
-    phaseShifted,
+    traitsNow,
     events,
   };
 };

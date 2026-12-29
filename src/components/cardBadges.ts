@@ -23,10 +23,11 @@ export const BADGE_GAP = 2;
 export const BADGE_PRIORITY = {
   trapBomb: 10,
   trapSpike: 11,
+  brainCard: 11.2,
+  gleam: 11.3,
   frozen: 11.5,
   retrigger: 12,
   crystalLock: 13,
-  brainCard: 13.5,
   goldenBall: 14,
   hazardChest: 15,
   orchard: 17,

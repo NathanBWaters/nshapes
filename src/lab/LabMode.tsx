@@ -340,6 +340,10 @@ const climbRules = (difficulty: LabDifficultyId) => {
   return { difficulty, unlockedItems: progress.items, isFirstRun: progress.climbs === 0 };
 };
 
+/** What a foe does that hurts (or that a Shield stops), and what else is worth a word. */
+const FOE_HURTS: ReadonlySet<string> = new Set(['stall_strike', 'bomb_explode', 'brain_zap', 'spike_hit']);
+const FOE_NEWS: ReadonlySet<string> = new Set(['board_shrink', 'frost_lock', 'frost_thaw', 'bomb_plant', 'boss_stagger', 'chrono_shift', 'clock_thief']);
+
 export const LabMode: React.FC<LabModeProps> = ({
   onExit,
   initialCoopCode,
@@ -477,6 +481,19 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [dopamineBursts, setDopamineBursts] = useState<DopamineBurstPayload[]>([]);
   const [impactStamps, setImpactStamps] = useState<LabImpactStampSpec[]>([]);
   const [traitShiftNotice, setTraitShiftNotice] = useState<string | null>(null);
+  /** New traits on the same Set that hurt: first why the heart went, then the traits. */
+  const nextNoticeRef = useRef<string | null>(null);
+  // Each word goes away by itself. Their timers used to be the chain's, which stops them all when it ends: the word stayed.
+  useEffect(() => {
+    if (!traitShiftNotice) { nextNoticeRef.current = null; return; }
+    const t = setTimeout(() => { setTraitShiftNotice(nextNoticeRef.current); nextNoticeRef.current = null; }, nextNoticeRef.current ? 2000 : 2600);
+    return () => clearTimeout(t);
+  }, [traitShiftNotice]);
+  useEffect(() => {
+    if (!shieldNotice) return;
+    const t = setTimeout(() => setShieldNotice(false), 1400);
+    return () => clearTimeout(t);
+  }, [shieldNotice]);
   const chainNonceRef = useRef(0);
   /** A chest on its way from its card to your hero: `from` and `to` are known once it sets off. */
   const [chestTrip, setChestTrip] = useState<{ from: Rect; to: Rect } | 'soon' | null>(null);
@@ -889,8 +906,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       setDisplayHp(synced.fight.foeHp);
       if (synced.traitShifted && synced.fight.traitShiftBanner) {
         setTraitShiftNotice(synced.fight.traitShiftBanner);
-        const clearB = setTimeout(() => setTraitShiftNotice(null), 3200);
-        chainTimersRef.current.push(clearB);
       }
     },
     onFightEnded: (outcome, nextPhase, snap) => {
@@ -1237,6 +1252,26 @@ export const LabMode: React.FC<LabModeProps> = ({
   const inFight = run?.phase === 'fight';
   useEffect(() => { if (inFight) setLesson(null); }, [inFight]);
 
+  /** What the foe just did, on its clock or after a Set: a word over the board, and a sound and a shake when it hurt. */
+  const sayFoeEvents = useCallback((events: readonly { type: string; message: string; heartsDelta?: number }[]) => {
+    const hurt = events.find(e => FOE_HURTS.has(e.type));
+    const said = hurt ?? events.find(e => FOE_NEWS.has(e.type));
+    if (!said) return;
+    if (hurt && (hurt.heartsDelta ?? 0) < 0) {
+      try { band.cue('hurt'); } catch { sfx('hurt'); }
+      triggerHaptic('error');
+      triggerBoardShake(5.5);
+    } else if (hurt) {
+      try { band.cue('shield'); } catch { sfx('confirm'); }
+      setShieldNotice(true);
+      return;
+    } else if (said.type === 'frost_lock') {
+      try { band.cue('shield'); } catch { sfx('confirm'); }
+      triggerHaptic('light');
+    }
+    setTraitShiftNotice(said.message);
+  }, [triggerBoardShake]);
+
   // Countdown timer + enemy ability / trap engine (`tickLabFightEnemy`):
   // Paused during chain/KillCam/drawer/Spotlight in Solo; anchored to server clock in Co-Op!
   const spotlightFrozen = Boolean(spotlight?.isBlockingActive);
@@ -1265,7 +1300,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       const tick = tickLabFightEnemy(curFight, curRun, 250, {
         isChainPlaying: chainActive,
         partySize,
-        serverEpochMs: isCoop ? Date.now() : undefined,
         coopMode: isCoop,
       });
 
@@ -1289,43 +1323,14 @@ export const LabMode: React.FC<LabModeProps> = ({
         }
       }
 
-      // Surface enemy tick events (stall strike, shrink, pickpocket, frost, bomb, roar, chrono phase)
-      if (tick.events.length > 0) {
-        const hurtEv = tick.events.find(e =>
-          e.type === 'stall_strike' || e.type === 'bomb_explode' || e.type === 'boss_roar' || e.type === 'brain_zap'
-        );
-        const boardChanged = tick.events.some(e =>
-          e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant' || e.type === 'chrono_shift'
-        );
-        const frozeCards = tick.events.some(e =>
-          e.type === 'frost_lock' || (e.type === 'chrono_shift' && e.message.includes('Freeze'))
-        );
-        if (hurtEv) {
-          if ((hurtEv.heartsDelta ?? 0) < 0) {
-            try { band.cue('hurt'); } catch { sfx('hurt'); }
-            triggerHaptic('error');
-            triggerBoardShake(5.5);
-          } else {
-            try { band.cue('shield'); } catch { sfx('confirm'); }
-            setShieldNotice(true);
-            const t = setTimeout(() => setShieldNotice(false), 1400);
-            chainTimersRef.current.push(t);
-          }
-        } else if (frozeCards) {
-          try { band.cue('shield'); } catch { sfx('confirm'); }
-          triggerHaptic('light');
-        }
-        if (boardChanged) {
-          anchors.measure();
-        }
-        const noticeEv = hurtEv ?? tick.events.find(e =>
-          e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant' || e.type === 'chrono_shift'
-        );
-        if (noticeEv?.message) {
-          setTraitShiftNotice(noticeEv.message);
-          const clearN = setTimeout(() => setTraitShiftNotice(null), 2200);
-          chainTimersRef.current.push(clearN);
-        }
+      sayFoeEvents(tick.events);
+      if (tick.events.some(e => e.type === 'board_shrink' || e.type === 'frost_lock' || e.type === 'bomb_plant')) anchors.measure();
+
+      // Phoenix Feather's free Blast, when it was the foe's clock that hurt.
+      const blast = tick.fight.foeHp < curFight.foeHp ? curFight.foeHp - tick.fight.foeHp : 0;
+      if (blast > 0) {
+        if (isCoop) coopRef.current?.reportMatchDamage({ amount: blast, combo: 0, isRainbow: false, dominantSourceRef: 'relic:phoenix-feather' });
+        setDisplayHp(tick.fight.foeHp);
       }
 
       if (isCoop && nextRun.hearts !== curRun.hearts) {
@@ -1386,7 +1391,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       }
     }, 250);
     return () => { clearInterval(iv); stopTrack(); };
-  }, [isClockRunning, anchors, triggerBoardShake, triggerLabDefeatFreeze]);
+  }, [isClockRunning, anchors, sayFoeEvents, triggerBoardShake, triggerLabDefeatFreeze]);
 
   const handleOpenDrawer = useCallback(
     (tab: LabDrawerTab) => {
@@ -1483,15 +1488,25 @@ export const LabMode: React.FC<LabModeProps> = ({
       }
     }
 
+    // A spike or a Brain can take the last heart: the board stands still first, as after a wrong pick.
+    if (syncedFight.status === 'lost' && !lesson) {
+      setDisplayHp(syncedFight.foeHp);
+      sayFoeEvents(res.foeEvents ?? []);
+      triggerLabDefeatFreeze({ anchor: 'hearts', tag: 'NO HEARTS!', icon: 'lorc/broken-heart' }, res.run, syncedFight, 'hearts');
+      return;
+    }
+
     setRun(res.run);
     setFight(syncedFight);
     anchors.measure();
     chainNonceRef.current += 1;
+    if (!lesson) sayFoeEvents(res.foeEvents ?? []);
 
+    nextNoticeRef.current = null;
     if (syncedFight.traitShiftBanner) {
-      setTraitShiftNotice(syncedFight.traitShiftBanner);
-      const clearBanner = setTimeout(() => setTraitShiftNotice(null), 3200);
-      chainTimersRef.current.push(clearBanner);
+      const heartGone = !lesson && (res.foeEvents ?? []).some(e => FOE_HURTS.has(e.type) && (e.heartsDelta ?? 0) < 0);
+      if (heartGone) nextNoticeRef.current = syncedFight.traitShiftBanner;
+      else setTraitShiftNotice(syncedFight.traitShiftBanner);
     }
 
     const steps = res.steps;
@@ -1627,7 +1642,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       }, schedule.delaysMs[idx]);
       chainTimersRef.current.push(t);
     });
-  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, winWordsAtMs, sendChest, settleChainImmediately, triggerBoardShake, triggerLabKillCam]);
+  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, winWordsAtMs, sayFoeEvents, sendChest, settleChainImmediately, triggerBoardShake, triggerLabDefeatFreeze, triggerLabKillCam]);
 
   const handleInvalidSelection = useCallback((trio: Card[]) => {
     if (!run || !fight || fight.status !== 'playing' || fight.caged || defeatFreezeRef.current) return;
@@ -1642,15 +1657,17 @@ export const LabMode: React.FC<LabModeProps> = ({
     const res = applyLabMistake(run, fight, { isCoop: coopRef.current?.isCoop });
     if (coopRef.current?.isCoop) {
       coopRef.current.reportHearts(res.run.hearts, res.run.maxHearts, 0);
+      // The clock is shared, so what a Clock Thief takes from one is gone for all.
+      const stolenSec = Math.round((fight.timeLeftMs - res.fight.timeLeftMs) / 1000);
+      if (stolenSec > 0) coopRef.current.reportTimeDelta(-stolenSec);
     }
+    sayFoeEvents((res.events ?? []).filter(e => e.type === 'clock_thief'));
     if (res.shielded) {
       setRun(res.run);
       setFight(res.fight);
       try { band.cue('shield'); } catch { sfx('confirm'); }
       triggerHaptic('medium');
       setShieldNotice(true);
-      const t = setTimeout(() => setShieldNotice(false), 1400);
-      chainTimersRef.current.push(t);
     } else if (res.phoenixSaved) {
       setRun(res.run);
       setFight(res.fight);
@@ -1658,7 +1675,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       try { band.cue('blast', { popDelaysMs: [0], popSlots: [4] }); } catch { sfx('confirm'); }
       triggerHaptic('heavy');
       triggerBoardShake(7);
-      showTransientCoopToast(res.run.relics.includes('nine-lives') && res.fight.nineLivesUsedThisFight && !fight.nineLivesUsedThisFight ? 'Nine Lives: back on your feet!' : 'Phoenix Feather restored 2 Hearts!');
+      showTransientCoopToast(res.run.relics.includes('nine-lives') && res.fight.nineLivesUsedThisFight && !fight.nineLivesUsedThisFight ? 'Nine Lives: back on your feet!' : 'Phoenix Feather: back with 1 heart!');
     } else if (res.caged) {
       setRun(res.run);
       setFight(res.fight);
@@ -1681,7 +1698,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         setFight(res.fight);
       }
     }
-  }, [run, fight, showTransientCoopToast, triggerBoardShake, triggerLabDefeatFreeze]);
+  }, [run, fight, sayFoeEvents, showTransientCoopToast, triggerBoardShake, triggerLabDefeatFreeze]);
 
   // The demo turns its own pages, and lights a card at a time for anyone who is still looking.
   const demoTurning = Boolean(demo?.turning);

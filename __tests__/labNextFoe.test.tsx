@@ -4,7 +4,7 @@ import { LAB_ENEMY_ABILITIES } from '@/lab/catalog';
 import { LAB_DIFFICULTIES, labEnemyFor } from '@/lab/difficulty';
 import { createLabRunForFighter } from '@/lab/engine';
 import { getBoardShrinkIntervalSeconds, getStallStrikeSeconds } from '@/lab/enemyEngine';
-import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeSays } from '@/lab/foeSays';
+import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeAlso, labFoeSays } from '@/lab/foeSays';
 import { allDifferent, LabFoeSets, LabNextFoe } from '@/lab/LabNextFoe';
 import type { AttributeName } from '@/types';
 
@@ -16,6 +16,19 @@ describe('what a foe says', () => {
       const says = labFoeSays(ab.id, { traits, difficulty: d.id });
       expect(says).not.toMatch(/undefined|NaN/);
       expect(`${ab.id}: ${says.split(/\s+/).length <= FOE_MAX_WORDS && says.length <= FOE_MAX_LETTERS}`).toBe(`${ab.id}: true`);
+    }
+  });
+
+  it('stays short with the numbers of every real foe, and its second habit is a few words more', () => {
+    for (const d of LAB_DIFFICULTIES) for (let seed = 1; seed <= 40; seed++) for (let floor = 1; floor <= 8; floor++) {
+      const foe = labEnemyFor(floor, d.id, { seed });
+      for (const coop of [false, true]) {
+        const says = labFoeSays(foe.abilityId!, { traits: foe.startTraits, difficulty: d.id, foe, coop });
+        const also = labFoeAlso(foe, d.id) ?? '';
+        expect(`${says} ${also}`).not.toMatch(/undefined|NaN|null/);
+        expect([says, says.split(/\s+/).length <= FOE_MAX_WORDS && says.length <= FOE_MAX_LETTERS]).toEqual([says, true]);
+        expect([also, also.length <= 30]).toEqual([also, true]);
+      }
     }
   });
 

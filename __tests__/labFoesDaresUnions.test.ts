@@ -28,20 +28,16 @@ import type {
 } from '@/lab/types';
 
 import {
-  applyEnemyDamageFilter,
   applyEnemyOnMistake,
   applyEnemyOnSetResolved,
   applyLabHeartDamage,
-  CHRONO_CYCLE_MS,
-  CHRONO_FAST_MS,
   createEnemyRuntimeState,
   getActiveEnemyAbilities,
   getBoardOccupancyLimits,
   getBossTrapConfig,
-  getChronoArchitectPhase,
   getStallStrikeSeconds,
+  getThawBonus,
   getTrapDensity,
-  ROAR_COOLDOWN_MS,
   tickEnemyAbilities,
   TRAP_ABILITY_IDS,
 } from '@/lab/enemyEngine';
@@ -335,12 +331,12 @@ describe('enemyEngine: Standard 0-Trap Gate & Difficulty Trap Density', () => {
     expect(chalRes.enemyRuntime.activeBombs).toHaveLength(1);
     expect(chalRes.fight.board.filter(c => c.isTrapBomb)).toHaveLength(1);
 
-    // Big Brain plants 2 Bombs AND pairs Frost-Locker on an Elite Bomb Trapper!
+    // Big Brain also has one Bomb (one card to find) AND pairs Frost-Locker on an Elite Bomb Trapper!
     const bbAbilities = getActiveEnemyAbilities(bombFoe, 'big_brain');
     expect(bbAbilities).toEqual(expect.arrayContaining(['bomb_trapper', 'frost_locker']));
     const bbRes = tickEnemyAbilities(makeFight(bombFoe), 1000, 'big_brain', 'Emperor Penguin', rngBB);
-    expect(bbRes.enemyRuntime.activeBombs).toHaveLength(2);
-    expect(bbRes.fight.board.filter(c => c.isTrapBomb)).toHaveLength(2);
+    expect(bbRes.enemyRuntime.activeBombs).toHaveLength(1);
+    expect(bbRes.fight.board.filter(c => c.isTrapBomb)).toHaveLength(1);
 
     // Spike Trapper: 2 spikes Challenging, 3 spikes Big Brain — ALWAYS keeps >= 1 Spike-free valid Set!
     const spikeFoe = enemyWithAbility('spike_trapper');
@@ -361,7 +357,7 @@ describe('enemyEngine: Standard 0-Trap Gate & Difficulty Trap Density', () => {
     const bombFoe = enemyWithAbility('bomb_trapper');
     const f0 = makeFight(bombFoe, { shields: 1, activeAttributes: ['shape', 'color'] });
 
-    // Plant 1 Bomb at t=1000ms (2T Challenging fuse = 14s -> expires at 15000ms)
+    // Plant 1 Bomb at t=1000ms (2T Challenging fuse = 18s -> expires at 19000ms)
     const planted = tickEnemyAbilities(f0, 1000, 'challenging', 'Emperor Penguin', rng, { run });
     expect(planted.enemyRuntime.activeBombs).toHaveLength(1);
 
@@ -382,7 +378,7 @@ describe('enemyEngine: Standard 0-Trap Gate & Difficulty Trap Density', () => {
     expect(defused.enemyRuntime.activeBombs).toHaveLength(0);
 
     // Expiry path: shield absorbs the 1-heart Bomb explosion!
-    const exploded = tickEnemyAbilities(planted.fight, 16000, 'challenging', 'Emperor Penguin', rng, { run });
+    const exploded = tickEnemyAbilities(planted.fight, 20000, 'challenging', 'Emperor Penguin', rng, { run });
     expect(exploded.shieldsBroken).toBe(1);
     expect(exploded.heartsLost).toBe(0);
     expect(exploded.run?.hearts).toBe(8);
@@ -419,28 +415,7 @@ describe('enemyEngine: Stall Timers, Abilities, Mistakes & Unified Heart Damage'
     expect(struck.fight.shields).toBe(0);
   });
 
-  it('handles Board Shrinker safely down to min 6, relocating Orchard cards and moving 50% Spot Power up', () => {
-    const shrinkFoe = enemyWithAbility('board_shrinker', { startTraits: ['shape', 'color'] });
-    const board = makeSolvableBoard(7);
-    board[6] = { ...board[6], goldenEgg: true, orchardKind: 'golden_egg' };
-    const slotPower = Array(18).fill(0);
-    slotPower[6] = 20;
-    const f0 = makeFight(shrinkFoe, { board, slotPower, goldenEggSlot: 6 });
-
-    // Shrink via mistake (7 -> 6)
-    const m1 = applyEnemyOnMistake(f0, 'standard');
-    expect(m1.boardShrunkBy).toBe(1);
-    expect(m1.fight.board).toHaveLength(6);
-    expect(m1.fight.board.some(c => c.goldenEgg)).toBe(true); // Orchard relocated safely!
-    expect(m1.fight.slotPower[3]).toBe(10); // 50% of 20 transferred upward (6 -> 3)!
-
-    // Never shrinks below min 6!
-    const m2 = applyEnemyOnMistake(m1.fight, 'standard');
-    expect(m2.boardShrunkBy).toBe(0);
-    expect(m2.fight.board).toHaveLength(6);
-  });
-
-  it('handles Coin Pickpocket: steals 8c/10s, knocks 12c on Crit/Blast, spills 2x on KO', () => {
+  it('handles Coin Pickpocket: steals 8c/10s and pays double back when it is beaten', () => {
     const run = makeRun({ coins: 50 });
     const foe = enemyWithAbility('coin_pickpocket');
     const f0 = makeFight(foe, { foeHp: 200, foeMaxHp: 200 });
@@ -451,44 +426,25 @@ describe('enemyEngine: Stall Timers, Abilities, Mistakes & Unified Heart Damage'
     expect(t1.fight.stolenCoinsPot).toBe(16);
     expect(t1.run?.coins).toBe(34);
 
-    // Crit knocks 12c loose immediately -> 4c left in pot, player coins 46
-    const s1 = applyEnemyOnSetResolved(
-      t1.fight,
+    const s2 = applyEnemyOnSetResolved(
+      { ...t1.fight, foeHp: 0 },
       {
         matchedSlots: [0, 1, 2],
         matchedCards: [t1.fight.board[0], t1.fight.board[1], t1.fight.board[2]],
         activeAttributes: t1.fight.activeAttributes,
         isRainbow: true,
         isAllUnique: true,
-        isCrit: true,
+        foeDefeated: true,
       },
       () => 0.5,
       { difficulty: 'standard', run: t1.run }
     );
-    expect(s1.pickpocketCoinsReturned).toBe(12);
-    expect(s1.fight.stolenCoinsPot).toBe(4);
-    expect(s1.run?.coins).toBe(46);
-
-    // KO spills 2x remaining 4c = +8c -> total 54c!
-    const s2 = applyEnemyOnSetResolved(
-      { ...s1.fight, foeHp: 0 },
-      {
-        matchedSlots: [0, 1, 2],
-        matchedCards: [s1.fight.board[0], s1.fight.board[1], s1.fight.board[2]],
-        activeAttributes: s1.fight.activeAttributes,
-        isRainbow: true,
-        isAllUnique: true,
-        foeDefeated: true,
-      },
-      () => 0.5,
-      { difficulty: 'standard', run: s1.run }
-    );
-    expect(s2.pickpocketCoinsReturned).toBe(8);
+    expect(s2.pickpocketCoinsReturned).toBe(32);
     expect(s2.fight.stolenCoinsPot).toBe(0);
-    expect(s2.run?.coins).toBe(54);
+    expect(s2.run?.coins).toBe(66);
   });
 
-  it('handles Frost-Locker respecting Class U cap and thawing neighbors for +15 Card Power', () => {
+  it('handles Frost-Locker respecting Class U cap and thawing neighbors for a bonus that grows with the floor', () => {
     const frostFoe = enemyWithAbility('frost_locker');
     // 6-card board has maxU = 1
     expect(getBoardOccupancyLimits(6).maxU).toBe(1);
@@ -516,25 +472,23 @@ describe('enemyEngine: Stall Timers, Abilities, Mistakes & Unified Heart Damage'
     expect(res.cardsThawed).toBeGreaterThanOrEqual(1);
     expect(res.fight.board[targetFrozen].locked).toBe(false);
     expect(res.fight.board[targetFrozen].thawed).toBe(true);
-    expect(res.fight.board[targetFrozen].bonusPoints).toBe(15);
+    expect(res.fight.board[targetFrozen].bonusPoints).toBe(getThawBonus(t12.fight.floor));
   });
 
-  it('handles Heavy Punisher (2♥), Clock Thief (-9s Std / -12s Chal), Tardigrade, Phoenix & Nine Lives revives', () => {
-    // Heavy Punisher = 2♥
+  it('handles Clock Thief (-6s Std / -8s Chal), Tardigrade, Phoenix & Nine Lives revives', () => {
     const run1 = makeRun({ hearts: 5 });
     const hpFoe = enemyWithAbility('clock_thief');
-    const mHeavy = applyEnemyOnMistake(makeFight(hpFoe, { timeLeftMs: 60000 }), 'challenging', {
+    const mChal = applyEnemyOnMistake(makeFight(hpFoe, { timeLeftMs: 60000 }), 'challenging', {
       run: run1,
-      heavyPunisher: true,
     });
-    expect(mHeavy.heartsLost).toBe(2);
-    expect(mHeavy.run?.hearts).toBe(3);
-    expect(mHeavy.timeLostMs).toBe(12000);
-    expect(mHeavy.fight.timeLeftMs).toBe(48000);
+    expect(mChal.heartsLost).toBe(1);
+    expect(mChal.run?.hearts).toBe(4);
+    expect(mChal.timeLostMs).toBe(8000);
+    expect(mChal.fight.timeLeftMs).toBe(52000);
 
-    // Standard Clock Thief = -9s; Shield blocks BOTH heart loss and Clock Thief!
+    // Standard Clock Thief = -6s; Shield blocks BOTH heart loss and Clock Thief!
     const mStd = applyEnemyOnMistake(makeFight(hpFoe, { timeLeftMs: 60000 }), 'standard', { run: makeRun() });
-    expect(mStd.timeLostMs).toBe(9000);
+    expect(mStd.timeLostMs).toBe(6000);
 
     const mShield = applyEnemyOnMistake(
       makeFight(hpFoe, { timeLeftMs: 60000, shields: 1 }),
@@ -566,291 +520,6 @@ describe('enemyEngine: Stall Timers, Abilities, Mistakes & Unified Heart Damage'
     expect(nHit.run?.hearts).toBe(1);
     expect(nHit.bonusDamagePctGranted).toBe(100);
     expect(nHit.fight.nineLivesUsedThisFight).toBe(true);
-  });
-});
-
-describe('enemyEngine: Thick Shell, Color Tax, Mimic, Crystal Quills & 6 Peak Bosses', () => {
-  it('Thick Shell halves steps <30 (Crits smash through!), cracks on >=90 for 2 Sets at +25%', () => {
-    const shellFoe = enemyWithAbility('thick_shell');
-    const f0 = makeFight(shellFoe);
-    const setCtx = {
-      matchedSlots: [0, 1, 2],
-      matchedCards: [f0.board[0], f0.board[1], f0.board[2]],
-      activeAttributes: f0.activeAttributes,
-      isRainbow: true,
-      isAllUnique: true,
-    };
-
-    // Small hit <30 -> halved (20 -> 10)
-    const small = applyEnemyDamageFilter(20, f0, setCtx);
-    expect(small.shellBlocked).toBe(true);
-    expect(small.damage).toBe(10);
-
-    // Crit smashes straight through Thick Shell even when <30
-    const critSmall = applyEnemyDamageFilter(20, f0, { ...setCtx, isCrit: true });
-    expect(critSmall.shellBlocked).toBe(false);
-    expect(critSmall.damage).toBe(20);
-
-    // Hit >=90 cracks shell for 2 Sets at +25%!
-    const crack = applyEnemyDamageFilter(100, f0, setCtx);
-    expect(crack.shellCrackedNow).toBe(true);
-    expect(crack.damage).toBe(100);
-    expect(crack.enemyRuntime.shellCrackedSetsLeft).toBe(2);
-
-    // End cracking Set (stays at 2 for next 2 Sets!)
-    const afterCrack = applyEnemyOnSetResolved(crack.fight, setCtx);
-    expect(afterCrack.enemyRuntime.shellCrackedSetsLeft).toBe(2);
-
-    // Next Set 1: small hit 20 gets +25% (25) instead of halved!
-    const follow1 = applyEnemyDamageFilter(20, afterCrack.fight, setCtx);
-    expect(follow1.shellBonusApplied).toBe(true);
-    expect(follow1.damage).toBe(25);
-    const after1 = applyEnemyOnSetResolved(follow1.fight, setCtx);
-    expect(after1.enemyRuntime.shellCrackedSetsLeft).toBe(1);
-
-    // Next Set 2: still +25%, then shell restores to 0!
-    const follow2 = applyEnemyDamageFilter(20, after1.fight, setCtx);
-    expect(follow2.shellBonusApplied).toBe(true);
-    expect(follow2.damage).toBe(25);
-    const after2 = applyEnemyOnSetResolved(follow2.fight, setCtx);
-    expect(after2.enemyRuntime.shellCrackedSetsLeft).toBe(0);
-  });
-
-  it('Nebula Tri-Hydra cycles 3 heads (Orange/Blue/Purple), taxes mono-color ×0.6, boosts Rainbow +20%, & Prism Barrier shatters on Rainbow/All-Different', () => {
-    const hydra = enemyForLabFloor(6, { slug: 'nebula-tri-hydra', difficulty: 'standard' });
-    const f0 = makeFight(hydra, { foeHp: 60000, foeMaxHp: 60000 });
-    const orangeCards = [
-      makeCard('o1', 'oval', 'red', 1, 'solid'),
-      makeCard('o2', 'oval', 'red', 2, 'solid'),
-      makeCard('o3', 'oval', 'red', 3, 'solid'),
-    ];
-    const rainbowCards = [
-      makeCard('r1', 'oval', 'red', 1, 'solid'),
-      makeCard('r2', 'squiggle', 'green', 2, 'striped'),
-      makeCard('r3', 'diamond', 'purple', 3, 'open'),
-    ];
-
-    // Head 0 = Orange taxed ×0.6
-    const taxed = applyEnemyDamageFilter(100, f0, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: orangeCards,
-      activeAttributes: f0.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-    });
-    expect(taxed.colorTaxApplied).toBe(true);
-    expect(taxed.damage).toBe(60);
-
-    // Rainbow beats Color Tax for +20% (120)
-    const rainbowHit = applyEnemyDamageFilter(100, f0, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: rainbowCards,
-      activeAttributes: f0.activeAttributes,
-      isRainbow: true,
-      isAllUnique: true,
-    });
-    expect(rainbowHit.rainbowBonusApplied).toBe(true);
-    expect(rainbowHit.damage).toBe(120);
-
-    // Drop to 45% HP -> shifts to Blue Head (1) + raises Prism Barrier + unlocks 4 traits!
-    const mid = applyEnemyOnSetResolved(
-      { ...f0, foeHp: 27000 },
-      {
-        matchedSlots: [0, 1, 2],
-        matchedCards: orangeCards,
-        activeAttributes: f0.activeAttributes,
-        isRainbow: false,
-        isAllUnique: false,
-      }
-    );
-    expect(mid.enemyRuntime.hydraHeadIndex).toBe(1);
-    expect(mid.enemyRuntime.hydraPrismBarrierActive).toBe(true);
-    expect(mid.fight.activeAttributes).toHaveLength(4);
-
-    // Non-rainbow/non-unique hit blocked by Prism Barrier (×0.5)
-    const blocked = applyEnemyDamageFilter(100, mid.fight, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: orangeCards,
-      activeAttributes: mid.fight.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-    });
-    expect(blocked.prismBarrierBlocked).toBe(true);
-
-    // Rainbow shatters Prism Barrier permanently!
-    const shattered = applyEnemyDamageFilter(100, mid.fight, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: rainbowCards,
-      activeAttributes: mid.fight.activeAttributes,
-      isRainbow: true,
-      isAllUnique: true,
-    });
-    expect(shattered.prismBarrierShatteredNow).toBe(true);
-    expect(shattered.enemyRuntime.hydraPrismBarrierBroken).toBe(true);
-    expect(shattered.enemyRuntime.hydraPrismBarrierActive).toBe(false);
-
-    // Drop to 25% HP -> shifts to Purple Head (2)
-    const low = applyEnemyOnSetResolved(
-      { ...shattered.fight, foeHp: 15000 },
-      {
-        matchedSlots: [0, 1, 2],
-        matchedCards: rainbowCards,
-        activeAttributes: shattered.fight.activeAttributes,
-        isRainbow: true,
-        isAllUnique: true,
-      }
-    );
-    expect(low.enemyRuntime.hydraHeadIndex).toBe(2);
-    expect(low.enemyRuntime.colorTaxedColor).toBe('purple');
-  });
-
-  it('Viceroy Quill-Star cracks 3-hit Crystal Quills bursting round(0.10 * maxHp / partySize) & enforces Boss Roar 5s cooldown', () => {
-    const quill = enemyForLabFloor(6, { slug: 'viceroy-quill-star', difficulty: 'standard' });
-    const board = makeSolvableBoard(12);
-    board[1] = { ...board[1], isCrystalLocked: true, crystalHitsLeft: 3, locked: true };
-    const f0 = makeFight(quill, { board, foeHp: 60000, foeMaxHp: 60000 });
-
-    // 3 intact Quills reduce damage by -60%
-    const reduced = applyEnemyDamageFilter(100, f0, {
-      matchedSlots: [0, 3, 6],
-      matchedCards: [board[0], board[3], board[6]],
-      activeAttributes: f0.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-    });
-    expect(reduced.crystalReductionPct).toBe(60);
-    expect(reduced.damage).toBe(40);
-
-    // Match adjacent to slot 1 three times -> cracks on 3rd hit for round(0.10 * 60000 / 2) = 3000 in 2P Co-Op!
-    let cur = f0;
-    const hitCtx = {
-      matchedSlots: [0, 3, 6],
-      matchedCards: [board[0], board[3], board[6]],
-      activeAttributes: f0.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-      partySize: 2,
-    };
-    cur = applyEnemyOnSetResolved(cur, hitCtx).fight;
-    expect(cur.board[1].crystalHitsLeft).toBe(2);
-    cur = applyEnemyOnSetResolved(cur, hitCtx).fight;
-    expect(cur.board[1].crystalHitsLeft).toBe(1);
-    const shatter = applyEnemyOnSetResolved(cur, hitCtx);
-    expect(shatter.crystalBurstDamage).toBe(Math.round((0.10 * 60000) / 2));
-    expect(shatter.crystalCoinsEarned).toBe(15);
-    expect(shatter.enemyRuntime.activeCrystalQuills).toBe(2);
-
-    // Boss Phase Roar obeys 5s cooldown & skips caged Co-Op allies!
-    const rt = createEnemyRuntimeState(quill, 'standard');
-    rt.lastRoarAtMs = 10000;
-    const tooSoon = tickEnemyAbilities(
-      makeFight(quill, { foeHp: 25000, foeMaxHp: 60000, enemyRuntime: rt }),
-      10000 + ROAR_COOLDOWN_MS - 1000,
-      'standard'
-    );
-    expect(tooSoon.events.some(e => e.type === 'boss_roar')).toBe(false);
-
-    const cagedTick = tickEnemyAbilities(
-      makeFight(quill, { foeHp: 25000, foeMaxHp: 60000, caged: true, enemyRuntime: { ...rt, lastRoarAtMs: 0 } }),
-      10000,
-      'standard',
-      null,
-      () => 0.5,
-      { run: makeRun({ hearts: 5 }), coopMode: true }
-    );
-    expect(cagedTick.heartsLost).toBe(0);
-  });
-
-  it('Chrono-Architect Zero derives deterministic 22s Fast/Freeze cycle cleanly from elapsed/epoch', () => {
-    expect(CHRONO_CYCLE_MS).toBe(22000);
-    expect(CHRONO_FAST_MS).toBe(14000);
-    expect(getChronoArchitectPhase(0).phase).toBe('fast');
-    expect(getChronoArchitectPhase(0).damageMult).toBe(1.4);
-    expect(getChronoArchitectPhase(13999).phase).toBe('fast');
-    expect(getChronoArchitectPhase(14000).phase).toBe('freeze');
-    expect(getChronoArchitectPhase(14000).clockSpeedMult).toBe(0);
-    expect(getChronoArchitectPhase(22000).phase).toBe('fast');
-    expect(getChronoArchitectPhase(36000).phase).toBe('freeze'); // 36000 % 22000 = 14000
-  });
-
-  it('handles All the Brains (No-Repeat Mimic ×0.6 & Brain zap), Void-Maw staggers & Draconis shifts', () => {
-    const brains = enemyForLabFloor(6, { slug: 'all-the-brains', difficulty: 'standard' });
-    const fBrains = makeFight(brains);
-    const orange = [
-      makeCard('b1', 'oval', 'red', 1, 'solid'),
-      makeCard('b2', 'oval', 'red', 2, 'solid'),
-      makeCard('b3', 'oval', 'red', 3, 'solid'),
-    ];
-    const s1 = applyEnemyOnSetResolved(fBrains, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: orange,
-      activeAttributes: fBrains.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-    });
-    const repeat = applyEnemyDamageFilter(100, s1.fight, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: orange,
-      activeAttributes: fBrains.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-    });
-    expect(repeat.mimicPenaltyApplied).toBe(true);
-    expect(repeat.damage).toBe(60);
-
-    // 3 Sets without matching a Brain card zaps for 1 heart!
-    const runB = makeRun({ hearts: 8 });
-    const s2 = applyEnemyOnSetResolved(s1.fight, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: orange,
-      activeAttributes: fBrains.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-    }, () => 0.5, { run: runB });
-    const s3 = applyEnemyOnSetResolved(s2.fight, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: orange,
-      activeAttributes: fBrains.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-    }, () => 0.5, { run: s2.run });
-    expect(s3.heartsLost).toBe(1);
-    expect(s3.run?.hearts).toBe(7);
-
-    // Void-Maw Omega staggers at 75% / 50% / 25% and requests +2 board regrow
-    const voidMaw = enemyForLabFloor(6, { slug: 'void-maw-omega', difficulty: 'standard' });
-    const vm = applyEnemyOnSetResolved(makeFight(voidMaw, { foeHp: 44000, foeMaxHp: 60000 }), {
-      matchedSlots: [0, 1, 2],
-      matchedCards: orange,
-      activeAttributes: voidMaw.startTraits,
-      isRainbow: false,
-      isAllUnique: false,
-    });
-    expect(vm.enemyRuntime.voidMawStaggersCrossed).toContain(75);
-    expect(vm.boardRegrowRequested).toBe(2);
-
-    // Arch-Psychic Draconis shifts 3-trait triplet every 3 Sets, then triggers 4T Surge at <=50%
-    const draconis = enemyForLabFloor(6, { slug: 'arch-psychic-draconis', difficulty: 'standard' });
-    let fDrac = makeFight(draconis, { foeHp: 50000, foeMaxHp: 60000 });
-    const startTriplet = [...fDrac.activeAttributes].sort().join('+');
-    for (let i = 0; i < 3; i++) {
-      fDrac = applyEnemyOnSetResolved(fDrac, {
-        matchedSlots: [0, 1, 2],
-        matchedCards: orange,
-        activeAttributes: fDrac.activeAttributes,
-        isRainbow: false,
-        isAllUnique: false,
-      }, createMulberry32(55)).fight;
-    }
-    expect([...fDrac.activeAttributes].sort().join('+')).not.toBe(startTriplet);
-    const dracSurge = applyEnemyOnSetResolved({ ...fDrac, foeHp: 28000 }, {
-      matchedSlots: [0, 1, 2],
-      matchedCards: orange,
-      activeAttributes: fDrac.activeAttributes,
-      isRainbow: false,
-      isAllUnique: false,
-    });
-    expect(dracSurge.fight.activeAttributes).toHaveLength(4);
   });
 });
 

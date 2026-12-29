@@ -269,7 +269,7 @@ describe('Summit Peak Engine', () => {
     const f2Res = resolveLabMatch(f2Start.run, { ...f2Start.fight, foeHp: 155, foeMaxHp: 300 }, f2Sets[0]);
     expect(f2Res.fight.traitShifted).toBe(true);
     expect(f2Res.fight.activeAttributes).toEqual(expectedF2Shift);
-    expect(f2Res.fight.traitShiftBanner).toContain('TRAIT SHIFT');
+    expect(f2Res.fight.traitShiftBanner).toContain('New traits');
     expect(allSets(f2Res.fight.board, f2Res.fight.activeAttributes).length).toBeGreaterThan(0);
 
     // Floor 6 Boss: starts 3-trait -> shifts at <= 50% HP to All 4 Traits (×8 Manual Surge!)
@@ -793,7 +793,7 @@ describe('Summit Peak Engine', () => {
     expect(shifted.traitShifted).toBe(true);
     expect(shifted.fight.traitShifted).toBe(true);
     expect(shifted.fight.activeAttributes).toEqual(f2Coop.fight.enemy.shiftTraits);
-    expect(shifted.fight.traitShiftBanner).toContain('TRAIT SHIFT');
+    expect(shifted.fight.traitShiftBanner).toContain('New traits');
     expect(allSets(shifted.fight.board, shifted.fight.activeAttributes).length).toBeGreaterThan(0);
 
     // 3. applyLabMistake({ isCoop: true }) cages player at 0 ♥ instead of instant defeat

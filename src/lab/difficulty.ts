@@ -178,7 +178,9 @@ export const generateRunTraitPlan = (
   seed: number,
   difficulty?: LabDifficultyId | null,
   requiredTraits?: readonly LabRequiredTrait[],
-  isFirstRun = false
+  isFirstRun = false,
+  /** What the boss's own rule is about: Tri-Hydra asks for Rainbows, so Color has to count from the start. */
+  bossTrait?: LabRequiredTrait
 ): Record<number, LabFloorTraitPlanEntry> => {
   const d = labDifficulty(difficulty);
   const anchors = [...new Set((requiredTraits ?? []).map(normalizeRequiredTrait))].slice(0, 2);
@@ -192,8 +194,8 @@ export const generateRunTraitPlan = (
     const f3Start = pickPool(ALL_TRIPLETS, anchors, traitKey(f2Shift), seed, 303);
 
     plan[1] = { start: f1 };
-    plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'TRAIT SHIFT! Fresh 3-trait mix!' };
-    plan[3] = { start: f3Start, shift: ALL_FOUR, shiftAtPct: 0.8, banner: 'ALL 4 TRAITS! Honest Sets hit ×8!' };
+    plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'New traits!' };
+    plan[3] = { start: f3Start, shift: ALL_FOUR, shiftAtPct: 0.8, banner: 'All 4 traits! Sets hit ×8!' };
     plan[4] = { start: ALL_FOUR };
     plan[5] = { start: ALL_FOUR };
     plan[6] = { start: ALL_FOUR };
@@ -222,14 +224,15 @@ export const generateRunTraitPlan = (
   const f3Shift = pickPool(f3ShiftOptions, anchors, null, seed, 353);
   const f4 = pickPool(ALL_TRIPLETS, anchors, traitKey(f3Shift), seed, 404);
   const f5 = pickPool(ALL_TRIPLETS, anchors, traitKey(f4), seed, 505);
-  const f6Start = pickPool(ALL_TRIPLETS, anchors, traitKey(f5), seed, 606);
+  const f6Anchors = bossTrait ? [...new Set([...anchors, normalizeRequiredTrait(bossTrait)])] : anchors;
+  const f6Start = pickPool(ALL_TRIPLETS, f6Anchors, traitKey(f5), seed, 606);
 
   plan[1] = { start: f1 };
-  plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'TRAIT SHIFT! Fresh 2-trait mix!' };
-  plan[3] = { start: f3Start, shift: f3Shift, shiftAtPct: 0.8, banner: '3RD TRAIT UNLOCKED! Honest Sets hit ×2!' };
+  plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'New traits!' };
+  plan[3] = { start: f3Start, shift: f3Shift, shiftAtPct: 0.8, banner: 'A third trait! Sets hit ×2!' };
   plan[4] = { start: f4 };
   plan[5] = { start: f5 };
-  plan[6] = { start: f6Start, shift: ALL_FOUR, shiftAtPct: 0.85, banner: 'ALL 4 TRAITS! Honest Sets hit ×8!' };
+  plan[6] = { start: f6Start, shift: ALL_FOUR, shiftAtPct: 0.85, banner: 'All 4 traits! Sets hit ×8!' };
   return plan;
 };
 
@@ -279,7 +282,7 @@ export const labEnemyFor = (
       startTraits: planEntry.start,
       shiftAtHpPct: planEntry.shift ? (planEntry.shiftAtPct ?? 0.5) : undefined,
       shiftTraits: planEntry.shift,
-      shiftBanner: planEntry.shift ? (planEntry.banner ?? (planEntry.shift.length >= 4 ? 'ALL 4 TRAITS! Honest Sets hit ×8!' : 'The traits shifted!')) : undefined,
+      shiftBanner: planEntry.shift ? (planEntry.banner ?? (planEntry.shift.length >= 4 ? 'All 4 traits! Sets hit ×8!' : 'The traits changed!')) : undefined,
     };
   }
 
@@ -297,7 +300,7 @@ export const labEnemyFor = (
     shiftAtHpPct: shifts ? foe.shiftAtHpPct : undefined,
     shiftTraits: shifts ? shiftTraits : undefined,
     shiftBanner: shifts
-      ? (shiftTraits!.length >= 4 ? 'ALL 4 TRAITS! Honest Sets hit ×8!' : 'The traits shifted!')
+      ? (shiftTraits!.length >= 4 ? 'All 4 traits! Sets hit ×8!' : 'The traits changed!')
       : undefined,
   };
 };

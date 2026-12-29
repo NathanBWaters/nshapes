@@ -21,8 +21,7 @@ import { allSets } from '@/utils/setMath';
 import { LAB_BIG_BRAIN_CHALLENGES, LAB_CRIMSON_DARES, LAB_RELIC_MAP } from './catalog';
 import { labDifficulty } from './difficulty';
 import { HERO, LAB_MAX_HINTS } from './heroRules';
-import { applyLabHeartDamage, getColorPatternFromCards } from './enemyEngine';
-import type { ColorPatternKey } from './enemyEngine';
+import { applyLabHeartDamage } from './enemyEngine';
 import type {
   BigBrainChallengeDef,
   BigBrainChallengeId,
@@ -33,6 +32,22 @@ import type {
   LabFightState,
   LabRunState,
 } from './types';
+
+export type ColorPatternKey = 'orange' | 'blue' | 'purple' | 'rainbow' | 'mixed';
+
+const getColorPatternFromCards = (cards: readonly LabCard[]): ColorPatternKey => {
+  if (cards.length !== 3) return 'mixed';
+  const [a, b, c] = cards;
+  if (a.color === b.color && b.color === c.color) {
+    if (a.color === 'red') return 'orange';
+    if (a.color === 'green') return 'blue';
+    return 'purple';
+  }
+  if (a.color !== b.color && b.color !== c.color && a.color !== c.color) {
+    return 'rainbow';
+  }
+  return 'mixed';
+};
 
 // ─── Constants & Types ───────────────────────────────────────────────────────
 

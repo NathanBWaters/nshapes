@@ -434,7 +434,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           </>
         }
       >
-        <LabNextFoe run={run} foe={nextEnemy} short={short} narrow={winW < 360} />
+        <LabNextFoe run={run} foe={nextEnemy} short={short} narrow={winW < 360} coop={Boolean(coopBanner)} />
       </LabPlace>
 
       <ScrollView ref={scrollRef} style={st.scroll} contentContainerStyle={[st.content, wide && st.contentWide]} showsVerticalScrollIndicator={false}>

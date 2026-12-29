@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable, type ViewStyle } from 'react-native'
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Pattern, Polygon, Rect, Stop } from 'react-native-svg';
 import type { Card as CardType } from '@/types';
+import { GLEAM_WARMUP_COINS } from '@/lab/gleam';
 import type { CardMaterial, CardStamp, LabOrchardKind, WildTraitMask } from '@/lab/types';
 import { COLORS, PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { CoinIcon, formatCoins } from '@/utils/currency';
@@ -43,6 +44,7 @@ export type VisualCard = CardType & {
   isTrapBomb?: boolean;
   isTrapSpike?: boolean;
   isBrainCard?: boolean;
+  isGleam?: boolean;
   isCrystalLocked?: boolean;
   crystalHitsLeft?: number;
   isCursedChest?: boolean;
@@ -846,11 +848,27 @@ const buildTopRightCandidates = (
       key: 'brain-card',
       priority: BADGE_PRIORITY.brainCard,
       summary: 'Brain Card',
-      width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE - 1, pad: 4 }),
+      width: badgeWidth('Brain', { textScale, pad: 4 }),
       node: (
         <View key="brain-card" testID={withTestIds ? 'card-brain-badge' : undefined} pointerEvents="none"
           style={[styles.stateIndicator, styles.brainChip, chipH]}>
-          <Icon name="lorc/brain" size={CARD_HAZARD_ICON_SIZE - 1} color="#6D28D9" noShadow />
+          <Text style={[styles.brainText, { fontSize: scaled11 }]} numberOfLines={1}>Brain</Text>
+        </View>
+      ),
+    });
+  }
+  if (card.isGleam && !hasLockedCover) {
+    const label = `+${GLEAM_WARMUP_COINS}`;
+    out.push({
+      key: 'gleam',
+      priority: BADGE_PRIORITY.gleam,
+      summary: `Shiny card (${label} coins)`,
+      width: badgeWidth(label, { textScale, icon: iconSz, pad: compact ? 3.5 : 4.5 }),
+      node: (
+        <View key="gleam" testID={withTestIds ? 'card-gleam-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.gleamChip, chipH]}>
+          <Icon name="delapouite/two-coins" size={iconSz} color="#854D0E" noShadow />
+          <Text style={[styles.gleamText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
         </View>
       ),
     });
@@ -884,7 +902,7 @@ const buildTopRightCandidates = (
       ),
     });
   }
-  return out;
+  return out.sort((a, b) => a.priority - b.priority);
 };
 
 // ─── Main Interactive Card Component ────────────────────────────────────────
@@ -1010,7 +1028,7 @@ const Card: React.FC<CardProps> = ({
   const cell = useCardCell();
   const hasTopRight = Boolean(
     card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike ||
-    (!hasLockedCover && (retriggerCountOf(card) > 0 || card.isBrainCard || card.isWild || isGlass)),
+    (!hasLockedCover && (retriggerCountOf(card) > 0 || card.isBrainCard || card.isGleam || card.isWild || isGlass)),
   );
   const hasBottomSpecial = Boolean(
     (card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || isSticky ||
@@ -1027,21 +1045,22 @@ const Card: React.FC<CardProps> = ({
 
   const cbW = cbColorCode ? badgeWidth(cbColorCode, { textScale, pad: 3 }) : 0;
   const wildNumW = isWildNumber ? badgeWidth('1·2·3', { textScale, pad: 4 }) : 0;
-  const goldFoilW = isGoldFoil ? badgeWidth('2×¢', { textScale, icon: 10, pad: 4 }) : 0;
+  const hasCriticalHazard = Boolean(
+    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike || frozenTurns > 0 || card.isCrystalLocked || card.isBrainCard || card.isGleam,
+  );
+  const showFoilTag = isGoldFoil && !hasCriticalHazard;
+  const goldFoilW = showFoilTag ? badgeWidth('2×¢', { textScale, icon: 10, pad: 4 }) : 0;
   const coinW = hasCoinBadge ? badgeWidth(`+${formatCoins(card.bonusMoney ?? 0)}`, { textScale, icon: 10, pad: 5 }) : 0;
   const leftParts = [cbW, wildNumW, goldFoilW, coinW].filter(w => w > 0);
   const topLeftW = leftParts.reduce((s, w) => s + w, 0) + BADGE_GAP * Math.max(0, leftParts.length - 1);
   const powerW = (card.bonusPoints ?? 0) > 0 ? badgeWidth(`+${card.bonusPoints}`, { textScale, pad: 7 }) : 0;
 
-  const hasCriticalHazard = Boolean(
-    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike || frozenTurns > 0 || card.isCrystalLocked,
-  );
-  // On compact 375px cards with an active hazard (Frozen/Bomb/Spike), prioritize the hazard badge over bonus coins.
+  // What the foe put on a card is always seen: the gold card's tag goes first (the card is gold anyway), then the coins.
   const deferCoinToTray = badges.compact && hasCriticalHazard && hasCoinBadge;
   const leadCoinW = deferCoinToTray ? 0 : coinW;
   const leadParts = [cbW, wildNumW, goldFoilW, leadCoinW].filter(w => w > 0);
   const leadTopLeftW = leadParts.reduce((s, w) => s + w, 0) + BADGE_GAP * Math.max(0, leadParts.length - 1);
-  const hasLeadTopLeft = Boolean(cbColorCode || isWildNumber || isGoldFoil || (hasCoinBadge && !deferCoinToTray));
+  const hasLeadTopLeft = Boolean(cbColorCode || isWildNumber || showFoilTag || (hasCoinBadge && !deferCoinToTray));
 
   // Build Top-Right corner candidates (first claims Top-Right on non-compact cards; extras enter Bottom-Left tray)
   const topRightCandidates = buildTopRightCandidates(card, effectiveBombSec, chipH, scaled11, textScale, true, badges.compact, hasLockedCover);
@@ -1206,7 +1225,7 @@ const Card: React.FC<CardProps> = ({
 
   const topLeftBadges = (coinIcon: boolean, includeCoin = true) => (includeCoin ? hasTopLeftBadges : hasLeadTopLeft) ? (
     <CardTopLeftBadges
-      cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} isWildNumber={isWildNumber} isGoldFoil={isGoldFoil}
+      cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} isWildNumber={isWildNumber} isGoldFoil={showFoilTag}
       layout={badges} coinIcon={coinIcon} bonusMoney={card.bonusMoney} hasCoinBadge={includeCoin && hasCoinBadge} withTestIds textScale={textScale}
     />
   ) : null;
@@ -1225,14 +1244,17 @@ const Card: React.FC<CardProps> = ({
     if (badges.compact) {
       const fixedLeadCodes = cbW + (cbW && wildNumW ? BADGE_GAP : 0) + wildNumW;
       const allCoinsW = goldFoilW + (goldFoilW && leadCoinW ? BADGE_GAP : 0) + leadCoinW;
-      const coinIconShrink = (isGoldFoil ? 12 : 0) + (leadCoinW > 0 ? 12 : 0);
+      const coinIconShrink = (showFoilTag ? 12 : 0) + (leadCoinW > 0 ? 12 : 0);
       const holoW = isHolo ? badges.railH : 0;
-      const chipsW = leftChips.length === 0 ? 0 : leftChips.length === 1 ? Math.min(leftChips[0].width, PILL_W) : PILL_W;
+      const chipsW = leftChips.length === 0 ? 0 : hasCriticalHazard ? leftChips[0].width : leftChips.length === 1 ? Math.min(leftChips[0].width, PILL_W) : PILL_W;
       fold = foldRail({ railW: badges.railW, coinW: allCoinsW, codesW: fixedLeadCodes, holoW, powerW, chipsW, coinIconW: coinIconShrink || 12 });
       const leadW = leadTopLeftW - (allCoinsW && !fold.coinIcon ? coinIconShrink : 0);
       room -= (leadW ? leadW + BADGE_GAP : 0) + (holoW && fold.holo ? holoW + BADGE_GAP : 0);
     }
-    const shownCount = fitBadges(leftChips.map(c => c.width), Math.max(0, room), MAX_VISIBLE_STATE_CHIPS);
+    let shownCount = fitBadges(leftChips.map(c => c.width), Math.max(0, room), MAX_VISIBLE_STATE_CHIPS);
+    // No room for both the foe's mark and the "+2" pill: the mark stays.
+    const markOnly = shownCount === 0 && hasCriticalHazard && leftChips.length > 0 && leftChips[0].width <= room;
+    if (markOnly) shownCount = 1;
     const shown = leftChips.slice(0, shownCount);
     const hidden = leftChips.slice(shownCount);
     const overflow = hidden.length;
@@ -1249,7 +1271,7 @@ const Card: React.FC<CardProps> = ({
         {badges.compact && topLeftBadges(fold.coinIcon, !deferCoinToTray)}
         {badges.compact && fold.holo && holoBadge}
         {shown.map(c => c.node)}
-        {overflow > 0 && fold.pill && (
+        {overflow > 0 && fold.pill && !markOnly && (
           <Pressable
             testID="card-state-overflow"
             accessibilityRole="button"
@@ -1324,7 +1346,9 @@ const Card: React.FC<CardProps> = ({
             isHolo && 'holo card, plus 4 base damage and 1.2x multiplier',
             retriggerCountOf(card) > 0 && `retriggers ${retriggerCountOf(card)} times`,
             effectiveBombSec !== null && `bomb trap ${Math.ceil(effectiveBombSec)} seconds`,
-            card.isTrapSpike && 'spike trap',
+            card.isTrapSpike && 'spike trap, costs a heart',
+            card.isBrainCard && 'Brain card',
+            card.isGleam && `shiny card, plus ${GLEAM_WARMUP_COINS} coins`,
             (card.goldenEgg || card.orchardKind === 'golden_egg') && 'fragile golden egg, avoid matching',
             card.orchardKind === 'bonsai' && `bonsai sapling ${card.orchardStacks ?? 0} of 3`,
             card.isGoldenBall && 'golden ball',
@@ -1662,7 +1686,10 @@ const styles = StyleSheet.create({
   trapBombText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', ...TABULAR },
   trapSpikeChip: { backgroundColor: '#FEE2E2', borderColor: '#DC2626', borderBottomColor: '#991B1B', paddingHorizontal: 4 },
   trapSpikeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#991B1B', ...TABULAR },
-  brainChip: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED', borderBottomColor: '#5B21B6', paddingHorizontal: 4 },
+  brainChip: { backgroundColor: '#6D28D9', borderColor: '#C4B5FD', borderBottomColor: '#4C1D95', paddingHorizontal: 4 },
+  brainText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
+  gleamChip: { backgroundColor: '#FEF3C7', borderColor: '#F59E0B', borderBottomColor: '#B45309', paddingHorizontal: 4 },
+  gleamText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#78350F', ...TABULAR },
   wildHalfChip: { backgroundColor: '#EDE9FE', borderColor: '#6D28D9', borderBottomColor: '#4C1D95', paddingHorizontal: 5 },
   wildHalfText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#4C1D95' },
   glassChip: { backgroundColor: '#0F766E', borderColor: '#99F6E4', borderBottomColor: '#115E59', paddingHorizontal: 4.5 },
