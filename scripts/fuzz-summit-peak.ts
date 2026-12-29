@@ -385,7 +385,9 @@ const runCategory2MicroBoardSolvencyAndImmunity = (): CategorySummary => {
         continue;
       }
       const dormantOuter = boardSlots[startSize - 1];
-      if (!dormantOuter?.dormant || dormantOuter.stamp !== 'echo_well' || dormantOuter.power !== (startSize - 1) * 5) {
+      const origPower = (startSize - 1) * 5;
+      const expectedDormantPower = origPower - Math.floor(origPower * 0.5);
+      if (!dormantOuter?.dormant || dormantOuter.stamp !== 'echo_well' || dormantOuter.power !== expectedDormantPower) {
         recordFailure(cat, `Case ${i}: dormant slot ${startSize - 1} lost stamp/power during shrink!`);
         continue;
       }
@@ -654,8 +656,8 @@ const runCategory4TraitAnchorAndHintPurity = (): CategorySummary => {
       activeTraitMultiplier(3, { hinted: true }) !== 1 ||
       activeTraitMultiplier(4, { hinted: true }) !== 2 ||
       activeTraitMultiplier(2, { usedFullWild: true }) !== 0.5 ||
-      activeTraitMultiplier(3, { usedFullWild: true }) !== 0.5 ||
-      activeTraitMultiplier(4, { usedFullWild: true }) !== 1
+      activeTraitMultiplier(3, { usedFullWild: true }) !== 1 ||
+      activeTraitMultiplier(4, { usedFullWild: true }) !== 4
     ) {
       recordFailure(cat, `Case ${i}: activeTraitMultiplier table drifted!`);
       continue;

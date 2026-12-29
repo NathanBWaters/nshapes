@@ -95,28 +95,25 @@ export const labDifficultyFromRank = (rank: number | undefined | null): LabDiffi
  * Whole-chain Active-Trait Multiplier (Master Plan v3 §2.1):
  *  - Honest Manual: 1T/2T = ×1, 3T = ×2, 4T = ×8, 5T = ×24
  *  - Hinted Match: steps down 1 full tier (4T ×8→×2, 3T ×2→×1, 2T ×1→×0.5)
- *  - Full Wildcard: applies ×0.5 Half Damage AND steps down 1 tier on 3T/4T (2T→×0.5, 3T→×0.5, 4T→×1.0)
+ *  - Full Wildcard: strictly half damage (`0.5×`) of manual multiplier (1T/2T→×0.5, 3T→×1, 4T→×4, 5T→×12)
  */
 export const activeTraitMultiplier = (
   activeTraitCount: number,
   opts?: { hinted?: boolean; usedFullWild?: boolean }
 ): number => {
   const tier = Math.max(1, Math.min(5, Math.floor(activeTraitCount)));
+  const manual = tier >= 5 ? 24 : tier === 4 ? 8 : tier === 3 ? 2 : 1;
+  const hintedVal = tier >= 5 ? 8 : tier === 4 ? 2 : tier === 3 ? 1 : 0.5;
+  if (opts?.hinted && opts?.usedFullWild) {
+    return hintedVal * 0.5;
+  }
   if (opts?.usedFullWild) {
-    if (tier >= 5) return 4;
-    if (tier === 4) return 1;
-    return 0.5;
+    return manual * 0.5;
   }
   if (opts?.hinted) {
-    if (tier >= 5) return 8;
-    if (tier === 4) return 2;
-    if (tier === 3) return 1;
-    return 0.5;
+    return hintedVal;
   }
-  if (tier >= 5) return 24;
-  if (tier === 4) return 8;
-  if (tier === 3) return 2;
-  return 1;
+  return manual;
 };
 
 // ─── Seeded Randomized Active Traits Per Floor (Master Plan v3 §2.4) ─────────
@@ -203,22 +200,24 @@ export const generateRunTraitPlan = (
   }
 
   // Standard & Challenging: F1 2T · F2 2T->diff 2T · F3 2T->3T · F4 3T · F5 diff 3T · F6 3T->4T
-  const gentleFirstClimb = isFirstRun && anchors.every(a => a === 'shape' || a === 'color');
+  const gentleFirstClimb =
+    isFirstRun && anchors.length <= 1 && anchors.every(a => a === 'shape' || a === 'color');
   const f1 = gentleFirstClimb
     ? (['shape', 'color'] as const)
     : pickPool(ALL_PAIRS, anchors, null, seed, 101);
   const f2Start = gentleFirstClimb
-    ? (anchors.includes('color') && !anchors.includes('shape')
+    ? (anchors.includes('color')
         ? (['color', 'number'] as const)
         : (['shape', 'number'] as const))
     : pickPool(ALL_PAIRS, anchors, traitKey(f1), seed, 202);
   const f2Shift = gentleFirstClimb
-    ? (f2Start.includes('shape') && !anchors.includes('shape')
-        ? (['color', 'number'] as const)
-        : f2Start.includes('color') && !anchors.includes('color')
-          ? (['shape', 'number'] as const)
+    ? (anchors.includes('shape')
+        ? (['shape', 'shading'] as const)
+        : anchors.includes('color')
+          ? (['color', 'shading'] as const)
           : (['color', 'number'] as const))
     : pickPool(ALL_PAIRS, anchors, traitKey(f2Start), seed, 252);
+  const f2ActuallyShifts = traitKey(f2Shift) !== traitKey(f2Start);
   const f3Start = pickPool(ALL_PAIRS, anchors, traitKey(f2Shift), seed, 303);
   const f3ShiftOptions = ALL_TRIPLETS.filter(t => f3Start.every(x => t.includes(x)));
   const f3Shift = pickPool(f3ShiftOptions, anchors, null, seed, 353);
@@ -228,7 +227,9 @@ export const generateRunTraitPlan = (
   const f6Start = pickPool(ALL_TRIPLETS, f6Anchors, traitKey(f5), seed, 606);
 
   plan[1] = { start: f1 };
-  plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'New traits!' };
+  plan[2] = f2ActuallyShifts
+    ? { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'New traits!' }
+    : { start: f2Start };
   plan[3] = { start: f3Start, shift: f3Shift, shiftAtPct: 0.8, banner: 'A third trait! Sets hit ×2!' };
   plan[4] = { start: f4 };
   plan[5] = { start: f5 };

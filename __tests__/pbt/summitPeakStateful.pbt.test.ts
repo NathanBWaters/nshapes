@@ -17,45 +17,59 @@ import * as fc from 'fast-check';
 import type { Command } from 'fast-check';
 import type { CharacterName } from '@/types';
 import {
-advanceAfterLabFloorWin,
-applyLabMistake,
-buyLabShopOffer,
-claimLabTreasureChoice,
-continueLabEndless,
-createLabRunForFighter,
-evolveLabWeapon,
-forgeLabBoardSlot,
-forgeLabStartingLink,
-healLabRun,
-isLabWeaponMastered,
-LAB_FINAL_FLOOR,
-LAB_HEAL_COST,
-LAB_LINK_FORGE_COST,
-LAB_MAX_ACTIVE_LINKS,
-LAB_SLOT_FORGE_COST,
-maxLabWeaponsFor,
-rerollLabShop,
-resolveLabMatch,
-skipLabTreasureChest,
-startLabFloor,
-targetLabBoardSize,
-toggleLabShopLock,
+  acceptLabCrimsonDare,
+  advanceAfterLabFloorWin,
+  applyLabBoardShrink,
+  applyLabMistake,
+  buyAndFuseLabShopOffer,
+  buyLabShopOffer,
+  claimLabTreasureChoice,
+  continueLabEndless,
+  createLabRunForFighter,
+  evolveLabWeapon,
+  evolveLabWeaponBranch,
+  findValidLabSets,
+  forgeLabBoardSlot,
+  forgeLabStartingLink,
+  fuseLabWeapons,
+  generateLabShop,
+  healLabRun,
+  isLabWeaponMastered,
+  LAB_FINAL_FLOOR,
+  LAB_HEAL_COST,
+  LAB_LINK_FORGE_COST,
+  LAB_MAX_ACTIVE_LINKS,
+  LAB_MIN_BOARD,
+  LAB_SLOT_FORGE_COST,
+  maxLabWeaponsFor,
+  rerollLabShop,
+  resolveLabMatch,
+  retryLabFloor,
+  skipLabTreasureChest,
+  startLabFloor,
+  targetLabBoardSize,
+  tickLabFightEnemy,
+  toggleLabShopLock,
 } from '@/lab/engine';
-import { LAB_SHOP_CRAFT_MAP } from '@/lab/catalog';
-import type { LabFightState, LabRunState, LabShopOfferKind } from '@/lab/types';
+import { LAB_CRIMSON_DARE_MAP, LAB_SHOP_CRAFT_MAP } from '@/lab/catalog';
+import { HERO } from '@/lab/heroRules';
+import { canBuyAndFuse, canFuseWeaponSlots } from '@/lab/unions';
+import type { CrimsonDareId, LabDifficultyId, LabFightState, LabRunState, LabShopOfferKind } from '@/lab/types';
 import {
-arbLabFighter,
-arbLabRelicLoadout,
-arbLabSeed,
-arbLabSmartGoal,
-arbLabWeaponBelt,
-assertSummitPeakInvariants,
-deepFreeze,
-LAB_RELIC_MAP,
-pbtParams,
-selectLabSmartSet,
-SummitPeakCoverageTracker,
-type LabSmartSetGoal,
+  arbLabDifficulty,
+  arbLabEvoBranch,
+  arbLabFighter,
+  arbLabRelicLoadout,
+  arbLabSeed,
+  arbLabSmartGoal,
+  arbLabWeaponBelt,
+  assertSummitPeakInvariants,
+  deepFreeze,
+  LAB_RELIC_MAP,
+  pbtParams,
+  selectLabSmartSet,
+  SummitPeakCoverageTracker,
+  type LabSmartSetGoal,
 } from './summitPeakHarness';
 
 // ─── Shadow Model & Real System Wrapper ──────────────────────────────────────
@@ -83,6 +97,11 @@ interface LabShadowModel {
   totalMatches: number;
   floorsCleared: number;
   shopActionsThisFloor: number;
+  fighter: CharacterName;
+  difficulty: LabDifficultyId;
+  hints: number;
+  retriesLeft: number;
+  canBloodShop: boolean;
 }
 
 interface LabRealSystem {
@@ -122,6 +141,11 @@ const syncShadowFromReal = (m: LabShadowModel, r: LabRealSystem): void => {
   m.totalDamage = run.stats.totalDamage;
   m.totalMatches = run.stats.totalMatches;
   m.floorsCleared = run.stats.floorsCleared;
+  m.fighter = run.fighter;
+  m.difficulty = run.difficulty ?? 'standard';
+  m.hints = run.hints;
+  m.retriesLeft = run.retriesLeft;
+  m.canBloodShop = Boolean(run.bloodShopHearts && run.maxHearts > HERO.tabbyMinMaxHearts);
 };
 
 const createShadowModel = (r: LabRealSystem): LabShadowModel => {
@@ -148,6 +172,11 @@ const createShadowModel = (r: LabRealSystem): LabShadowModel => {
     totalMatches: 0,
     floorsCleared: 0,
     shopActionsThisFloor: 0,
+    fighter: r.run.fighter,
+    difficulty: r.run.difficulty ?? 'standard',
+    hints: r.run.hints,
+    retriesLeft: r.run.retriesLeft,
+    canBloodShop: Boolean(r.run.bloodShopHearts && r.run.maxHearts > HERO.tabbyMinMaxHearts),
   };
   syncShadowFromReal(m, r);
   return m;
@@ -158,6 +187,12 @@ const canAffordBuyOffer = (m: Readonly<LabShadowModel>, offerIdx: number): boole
   if (!offer || offer.sold || m.coins < offer.price) return false;
   if (offer.kind === 'weapon') {
     return m.weapons.length < m.maxWeapons;
+  }
+  if (offer.kind === 'craft') {
+    return LAB_SHOP_CRAFT_MAP.has(offer.itemId);
+  }
+  if (offer.kind === 'dare') {
+    return LAB_CRIMSON_DARE_MAP.has(offer.itemId);
   }
   const def = LAB_RELIC_MAP.get(offer.itemId);
   if (!def) return false;
@@ -454,10 +489,14 @@ class HealCommand implements Command<LabShadowModel, LabRealSystem> {
 
   run(m: LabShadowModel, r: LabRealSystem): void {
     const prevRun = deepFreeze(r.run);
+    expect(LAB_HEAL_COST).toBe(10);
+    // Zero-arbitrage check: healing with fewer than LAB_HEAL_COST coins is rejected
+    const brokeRun = deepFreeze({ ...r.run, coins: LAB_HEAL_COST - 1 });
+    expect(healLabRun(brokeRun).hearts).toBe(brokeRun.hearts);
     const nextRun = healLabRun(prevRun);
 
     assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
-    expect(nextRun.coins).toBe(prevRun.coins - LAB_HEAL_COST);
+    expect(nextRun.coins).toBe(prevRun.coins - 10);
     expect(nextRun.hearts).toBeGreaterThan(prevRun.hearts);
     expect(nextRun.hearts).toBeLessThanOrEqual(nextRun.maxHearts);
     expect(nextRun.shop?.healed).toBe(true);
@@ -562,6 +601,248 @@ class ContinueEndlessCommand implements Command<LabShadowModel, LabRealSystem> {
   }
 }
 
+class TickEnemyCommand implements Command<LabShadowModel, LabRealSystem> {
+  constructor(readonly dtMs: number) {}
+
+  check(m: Readonly<LabShadowModel>): boolean {
+    return m.phase === 'fight' && m.fightStatus === 'playing';
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    if (!r.fight) return;
+    const prevRun = deepFreeze(r.run);
+    const prevFight = deepFreeze(r.fight);
+    const ticked = tickLabFightEnemy(prevFight, prevRun, this.dtMs);
+    assertSummitPeakInvariants(ticked.run, ticked.fight, prevRun, prevFight, this.toString());
+    r.run = ticked.run;
+    r.fight = ticked.fight;
+    syncShadowFromReal(m, r);
+  }
+
+  toString(): string {
+    return `TickEnemy(${this.dtMs})`;
+  }
+}
+
+class BoardShrinkCommand implements Command<LabShadowModel, LabRealSystem> {
+  check(m: Readonly<LabShadowModel>): boolean {
+    return m.phase === 'fight' && m.fightStatus === 'playing' && m.boardSize > LAB_MIN_BOARD;
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    if (!r.fight || r.fight.board.length <= LAB_MIN_BOARD) return;
+    const prevRun = deepFreeze(r.run);
+    const prevFight = deepFreeze(r.fight);
+    const shrunk = applyLabBoardShrink(prevFight, prevFight.board.length - 1);
+    assertSummitPeakInvariants(prevRun, shrunk.fight, prevRun, prevFight, this.toString());
+    r.fight = shrunk.fight;
+    syncShadowFromReal(m, r);
+  }
+
+  toString(): string {
+    return 'BoardShrink()';
+  }
+}
+
+class UseHintCommand implements Command<LabShadowModel, LabRealSystem> {
+  check(m: Readonly<LabShadowModel>): boolean {
+    return m.phase === 'fight' && m.fightStatus === 'playing' && m.hints > 0;
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    if (!r.fight || r.run.hints <= 0) return;
+    const prevRun = deepFreeze({ ...r.run, hints: r.run.hints - 1 });
+    const prevFight = deepFreeze({ ...r.fight, hintsUsed: r.fight.hintsUsed + 1 });
+    const sets = findValidLabSets(prevFight.board, prevFight.activeAttributes);
+    expect(sets.length).toBeGreaterThanOrEqual(1);
+    const res = resolveLabMatch(prevRun, prevFight, deepFreeze(sets[0]), { hinted: true });
+    expect(res.valid).toBe(true);
+    assertSummitPeakInvariants(res.run, res.fight, prevRun, prevFight, this.toString());
+    r.run = res.run;
+    r.fight = res.fight;
+    syncShadowFromReal(m, r);
+  }
+
+  toString(): string {
+    return 'UseHint()';
+  }
+}
+
+class EvolveBranchCommand implements Command<LabShadowModel, LabRealSystem> {
+  constructor(readonly weaponPickIdx: number, readonly branch: 'A' | 'B') {}
+
+  check(m: Readonly<LabShadowModel>): boolean {
+    if (m.phase !== 'shop') return false;
+    const unevolved = m.weapons.filter(w => !m.evolvedWeapons.includes(w));
+    return unevolved.length > 0 && (m.freeEvoTokens > 0 || m.masteredWeapons.length > 0);
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    const prevRun = deepFreeze(r.run);
+    const eligible = prevRun.freeEvoTokens > 0
+      ? prevRun.weapons.filter(w => !prevRun.evolvedWeapons.includes(w))
+      : prevRun.weapons.filter(w => !prevRun.evolvedWeapons.includes(w) && isLabWeaponMastered(prevRun, w));
+    if (eligible.length === 0) return;
+    const wid = eligible[this.weaponPickIdx % eligible.length];
+    const nextRun = evolveLabWeaponBranch(prevRun, wid, this.branch);
+    assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
+    expect(nextRun.evolvedWeapons).toContain(wid);
+    r.coverage?.observeShopTransition(prevRun, nextRun, 'evo');
+    r.run = nextRun;
+    m.shopActionsThisFloor += 1;
+    syncShadowFromReal(m, r);
+  }
+
+  toString(): string {
+    return `EvolveBranch(${this.weaponPickIdx}, ${this.branch})`;
+  }
+}
+
+class FuseWeaponsCommand implements Command<LabShadowModel, LabRealSystem> {
+  check(m: Readonly<LabShadowModel>): boolean {
+    return m.phase === 'shop' && m.weapons.length >= 2 && m.coins >= 40;
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    const prevRun = deepFreeze(r.run);
+    const slots = prevRun.weaponSlots ?? prevRun.weapons.map((id, i) => ({ uid: `s-${i}`, id }));
+    for (let a = 0; a < slots.length; a++) {
+      for (let b = a + 1; b < slots.length; b++) {
+        if (canFuseWeaponSlots(slots[a], slots[b], prevRun).ok) {
+          const fused = fuseLabWeapons(prevRun, a, b);
+          if (fused !== prevRun) {
+            assertSummitPeakInvariants(fused, null, prevRun, null, this.toString());
+            r.run = fused;
+            m.shopActionsThisFloor += 1;
+            syncShadowFromReal(m, r);
+          }
+          return;
+        }
+      }
+    }
+  }
+
+  toString(): string {
+    return 'FuseWeapons()';
+  }
+}
+
+class BuyAndFuseCommand implements Command<LabShadowModel, LabRealSystem> {
+  constructor(readonly offerIndex: number) {}
+
+  check(m: Readonly<LabShadowModel>): boolean {
+    const o = m.shopOffers[this.offerIndex];
+    return m.phase === 'shop' && Boolean(o) && !o.sold && o.kind === 'weapon' && m.coins >= o.price + 40;
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    const prevRun = deepFreeze(r.run);
+    const offer = prevRun.shop?.offers[this.offerIndex];
+    if (!offer || offer.sold || offer.kind !== 'weapon') return;
+    const check = canBuyAndFuse(prevRun, offer.itemId, offer.price);
+    const affordable = check.matches.find(x => x.canAfford);
+    if (!affordable) return;
+    const nextRun = buyAndFuseLabShopOffer(prevRun, this.offerIndex, affordable.partnerSlot.uid);
+    if (nextRun !== prevRun) {
+      assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
+      r.run = nextRun;
+      m.shopActionsThisFloor += 1;
+      syncShadowFromReal(m, r);
+    }
+  }
+
+  toString(): string {
+    return `BuyAndFuse(${this.offerIndex})`;
+  }
+}
+
+class BloodShopBuyCommand implements Command<LabShadowModel, LabRealSystem> {
+  constructor(readonly offerIndex: number) {}
+
+  check(m: Readonly<LabShadowModel>): boolean {
+    const o = m.shopOffers[this.offerIndex];
+    return m.phase === 'shop' && m.canBloodShop && Boolean(o) && !o.sold && o.kind !== 'dare';
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    const prevRun = deepFreeze(r.run);
+    const offer = prevRun.shop?.offers[this.offerIndex];
+    if (!offer || offer.sold) return;
+    const craftDef = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
+    const nextRun = buyLabShopOffer(prevRun, this.offerIndex, {
+      payWithHeart: true,
+      ...(craftDef?.boardTileStamp ? { targetSlot: 0 } : {}),
+    });
+    assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
+    r.run = nextRun;
+    m.shopActionsThisFloor += 1;
+    syncShadowFromReal(m, r);
+  }
+
+  toString(): string {
+    return `BloodShopBuy(${this.offerIndex})`;
+  }
+}
+
+class AcceptDareCommand implements Command<LabShadowModel, LabRealSystem> {
+  constructor(readonly dareId: CrimsonDareId) {}
+
+  check(m: Readonly<LabShadowModel>): boolean {
+    return m.phase === 'shop' && m.floor >= 2 && m.floor <= 5 && m.coins >= 30;
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    const prevRun = deepFreeze(r.run);
+    const res = acceptLabCrimsonDare(prevRun, this.dareId);
+    assertSummitPeakInvariants(res.run, null, prevRun, null, this.toString());
+    r.run = res.run;
+    syncShadowFromReal(m, r);
+  }
+
+  toString(): string {
+    return `AcceptDare(${this.dareId})`;
+  }
+}
+
+class RetryFloorCommand implements Command<LabShadowModel, LabRealSystem> {
+  check(m: Readonly<LabShadowModel>): boolean {
+    return (m.phase === 'defeat' || m.fightStatus === 'lost') && m.retriesLeft > 0;
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    const prevRun = deepFreeze(r.run);
+    const retried = retryLabFloor(prevRun);
+    if (!retried) return;
+    assertSummitPeakInvariants(retried.run, retried.fight, undefined, undefined, this.toString());
+    r.run = retried.run;
+    r.fight = retried.fight;
+    syncShadowFromReal(m, r);
+  }
+
+  toString(): string {
+    return 'RetryFloor()';
+  }
+}
+
+class SaveLoadRoundTripCommand implements Command<LabShadowModel, LabRealSystem> {
+  check(m: Readonly<LabShadowModel>): boolean {
+    return m.phase === 'fight' || m.phase === 'shop';
+  }
+
+  run(m: LabShadowModel, r: LabRealSystem): void {
+    const runCopy = JSON.parse(JSON.stringify(r.run)) as LabRunState;
+    const fightCopy = r.fight ? (JSON.parse(JSON.stringify(r.fight)) as LabFightState) : null;
+    assertSummitPeakInvariants(runCopy, fightCopy, undefined, undefined, this.toString());
+    r.run = runCopy;
+    r.fight = fightCopy;
+    syncShadowFromReal(m, r);
+  }
+
+  toString(): string {
+    return 'SaveLoadRoundTrip()';
+  }
+}
+
 // ─── Command Pool & Scenario Builder ─────────────────────────────────────────
 
 const buildSummitPeakCommandsArb = (opts?: {
@@ -581,13 +862,26 @@ const buildSummitPeakCommandsArb = (opts?: {
   const lockArb = fc.integer({ min: 0, max: 3 }).map(i => new ToggleLockCommand(i));
   const rerollArb = fc.constant(new RerollShopCommand());
   const evoArb = fc.integer({ min: 0, max: 5 }).map(i => new EvolveWeaponCommand(i));
+  const evoBranchArb = fc.tuple(fc.integer({ min: 0, max: 5 }), arbLabEvoBranch).map(([i, b]) => new EvolveBranchCommand(i, b));
   const healArb = fc.constant(new HealCommand());
+  const tickArb = fc.constantFrom(800, 2000, 4500).map(dt => new TickEnemyCommand(dt));
+  const shrinkArb = fc.constant(new BoardShrinkCommand());
+  const hintArb = fc.constant(new UseHintCommand());
+  const fuseArb = fc.constant(new FuseWeaponsCommand());
+  const buyFuseArb = fc.integer({ min: 0, max: 3 }).map(i => new BuyAndFuseCommand(i));
+  const bloodBuyArb = fc.integer({ min: 0, max: 3 }).map(i => new BloodShopBuyCommand(i));
+  const dareArb = fc.constantFrom<CrimsonDareId>('tight_box_vow', 'hourglass_hoard', 'glass_vow').map(d => new AcceptDareCommand(d));
+  const retryArb = fc.constant(new RetryFloorCommand());
+  const saveLoadArb = fc.constant(new SaveLoadRoundTripCommand());
 
   const arbs: fc.Arbitrary<Command<LabShadowModel, LabRealSystem>>[] = [
     matchArb,
     matchArb,
     matchArb,
     fc.constant(new MistakeCommand()),
+    tickArb,
+    shrinkArb,
+    hintArb,
     advanceArb,
     advanceArb,
     buyArb,
@@ -597,6 +891,13 @@ const buildSummitPeakCommandsArb = (opts?: {
     fc.constant(new ForgeLinkCommand()),
     healArb,
     evoArb,
+    evoBranchArb,
+    fuseArb,
+    buyFuseArb,
+    bloodBuyArb,
+    dareArb,
+    retryArb,
+    saveLoadArb,
     startNextArb,
     endlessArb,
   ];
@@ -619,6 +920,7 @@ const arbSummitPeakCommands = buildSummitPeakCommandsArb({ maxCommands: 60, size
 
 interface StatefulScenario {
   fighter: CharacterName;
+  difficulty?: LabDifficultyId;
   floor: number;
   seed: number;
   weapons: string[];
@@ -634,11 +936,12 @@ interface StatefulScenario {
 
 /** Mix of arbitrary randomized loadouts and rich multi-mechanic archetypes so deep state space is explored. */
 const arbStatefulScenario: fc.Arbitrary<StatefulScenario> = fc.oneof(
-  // Generic fully-randomized climb
+  // Generic fully-randomized climb across all 3 difficulties
   {
     weight: 2,
     arbitrary: fc.record({
       fighter: arbLabFighter,
+      difficulty: arbLabDifficulty,
       floor: fc.constantFrom(1, 2, 3, 4, 5),
       seed: arbLabSeed,
       weapons: arbLabWeaponBelt(2, 5),
@@ -678,7 +981,9 @@ const buildSystemFromScenario = (
   scenario: StatefulScenario,
   coverage?: SummitPeakCoverageTracker
 ): LabRealSystem => {
-  const base = createLabRunForFighter(scenario.fighter, scenario.seed);
+  const base = createLabRunForFighter(scenario.fighter, scenario.seed, {
+    difficulty: scenario.difficulty ?? 'standard',
+  });
   const heroCap = maxLabWeaponsFor(base);
   const prepared: LabRunState = {
     ...base,
@@ -847,5 +1152,67 @@ describe('Summit Peak Stateful Model-Based PBT', () => {
       }),
       pbtParams({ numRuns: 20 })
     );
+  });
+
+  it('enforces Metamorphic Laws: card-order commutativity (off-Monkey/Clone-Mirror) & strict Date.now / Math.random purity', () => {
+    // 1. Card-order commutativity for non-order-sensitive fighters & weapons
+    const commutativeFighters: CharacterName[] = ['Corgi', 'Panda', 'Cairn Turtle', 'Plump Pig', 'Emperor Penguin'];
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...commutativeFighters),
+        arbLabSeed,
+        (fighter, seed) => {
+          const base = createLabRunForFighter(fighter, seed);
+          const cleanRun: LabRunState = {
+            ...base,
+            weapons: ['snowball', 'aegis-ward'],
+            weaponSlots: [
+              { uid: 'w0', id: 'snowball' },
+              { uid: 'w1', id: 'aegis-ward' },
+            ],
+            relics: ['lucky-clover', 'sharp-whetstone'],
+          };
+          const started = startLabFloor(deepFreeze(cleanRun), { foeMaxHpOverride: 50_000 });
+          const sets = findValidLabSets(started.fight.board, started.fight.activeAttributes);
+          expect(sets.length).toBeGreaterThanOrEqual(1);
+          const [a, b, c] = sets[0];
+          const resABC = resolveLabMatch(deepFreeze(started.run), deepFreeze(started.fight), [a, b, c]);
+          const resCBA = resolveLabMatch(deepFreeze(started.run), deepFreeze(started.fight), [c, b, a]);
+          const resBAC = resolveLabMatch(deepFreeze(started.run), deepFreeze(started.fight), [b, a, c]);
+          expect(resCBA.totalDamage).toBe(resABC.totalDamage);
+          expect(resBAC.totalDamage).toBe(resABC.totalDamage);
+          expect(resCBA.totalCoins).toBe(resABC.totalCoins);
+          expect(resCBA.fight.foeHp).toBe(resABC.fight.foeHp);
+        }
+      ),
+      pbtParams({ numRuns: 20 })
+    );
+
+    // 2. Date.now & Math.random purity: core Summit Peak simulation NEVER calls Math.random() or depends on wall-clock Date.now()!
+    const origRandom = Math.random;
+    const origNow = Date.now;
+    const runDeterministicSequence = (nowValue: number) => {
+      Date.now = () => nowValue;
+      Math.random = () => {
+        throw new Error('[PurityViolation] Summit Peak engine illegally called Math.random()!');
+      };
+      try {
+        const run0 = createLabRunForFighter('Cairn Turtle', 424242);
+        const st = startLabFloor(deepFreeze(run0), { foeMaxHpOverride: 50_000 });
+        const ticked = tickLabFightEnemy(deepFreeze(st.fight), deepFreeze(st.run), 1500);
+        const sets = findValidLabSets(ticked.fight.board, ticked.fight.activeAttributes);
+        const matched = resolveLabMatch(deepFreeze(ticked.run), deepFreeze(ticked.fight), deepFreeze(sets[0]));
+        const shop = generateLabShop(deepFreeze(matched.run), 0);
+        const rerolled = rerollLabShop(deepFreeze({ ...shop.run, coins: 100 }));
+        return JSON.stringify({ fight: matched.fight, shop: rerolled.shop });
+      } finally {
+        Math.random = origRandom;
+        Date.now = origNow;
+      }
+    };
+
+    const snapT1 = runDeterministicSequence(1_700_000_000_000);
+    const snapT2 = runDeterministicSequence(1_999_999_999_999);
+    expect(snapT2).toBe(snapT1);
   });
 });

@@ -214,7 +214,7 @@ describe('bosses', () => {
   });
 
   it('All the Brains: 3 Sets without one cost a heart, and it is said', () => {
-    const m = meet('boss_all_brains', 2, { run: { hearts: 8, maxHearts: 8 } });
+    const m = meet('boss_all_brains', 2, { run: { hearts: 8, maxHearts: 8, weapons: [] } });
     const zaps: number[] = [];
     let without = 0;
     play({ ...m, fight: { ...m.fight, shields: 0 } }, 9, {

@@ -21,7 +21,15 @@ function assertCoopRoomInvariants(snap: CoopRoomSnapshot, prevSeq: number, ctx: 
   expect(new Set(snap.players.map(p => p.playerId)).size, `${ctx}: unique playerIds`).toBe(snap.players.length);
 
   const activeFight = snap.phase === 'fight' && snap.fight !== null && snap.fight.outcome === 'active';
-  if (NON_FIGHT_CLEAR_PHASES.has(snap.phase)) expect(snap.fight, `${ctx}: no stale fight on '${snap.phase}'`).toBeNull();
+  if (NON_FIGHT_CLEAR_PHASES.has(snap.phase)) {
+    if (snap.mode === 'lab' && snap.phase === 'shop' && snap.fight !== null) {
+      // In Summit Peak (`mode: 'lab'`), winning a floor advances directly to 'shop' while retaining the completed victory fight summary for recap.
+      expect(snap.fight.outcome, `${ctx}: lab shop fight recap must be completed victory`).toBe('victory');
+      expect(snap.fight.bossHp, `${ctx}: lab shop fight recap bossHp === 0`).toBe(0);
+    } else {
+      expect(snap.fight, `${ctx}: no stale fight on '${snap.phase}'`).toBeNull();
+    }
+  }
   if (snap.fight) {
     expect(snap.fight.bossHp, `${ctx}: bossHp >= 0`).toBeGreaterThanOrEqual(0);
     expect(snap.fight.bossHp, `${ctx}: bossHp <= bossMaxHp`).toBeLessThanOrEqual(snap.fight.bossMaxHp);
@@ -307,4 +315,161 @@ describe('PBT 4.0 L2 — Real Miniflare SQLite CoopRoom Durable Object Soundness
     expect((await stub.initRoom(code)).initialized).toBe(true);
     expectFreshLobbySnap(await getSnap(stub));
   }, 10_000);
+
+  it('maintains every Summit Peak (mode: "lab") 2P–8P invariant: direct fight start, multi-floor Shop Ready-Up, weaponSlots sync, cages, stale-fight damage rejection & Peak Boss victory/Endless', async () => {
+    const arbLabOp = fc.oneof(
+      { weight: 5, arbitrary: fc.record({ kind: fc.constant('dealDamage' as const), actorIdx, amount: fc.integer({ min: 40, max: 500 }), staleFight: fc.boolean() }) },
+      { weight: 3, arbitrary: fc.record({ kind: fc.constant('heartUpdate' as const), actorIdx, hearts: fc.integer({ min: 0, max: 8 }), maxHearts: fc.integer({ min: 2, max: 10 }) }) },
+      { weight: 3, arbitrary: fc.record({ kind: fc.constant('timeDelta' as const), actorIdx, deltaSec: fc.constantFrom(-12, -9, 5, 15) }) },
+      { weight: 3, arbitrary: fc.record({ kind: fc.constant('syncLabBuild' as const), actorIdx, hearts: fc.integer({ min: 0, max: 8 }), maxHearts: fc.integer({ min: 2, max: 10 }) }) },
+      { weight: 5, arbitrary: fc.record({ kind: fc.constant('shopReadyAll' as const), actorIdx }) },
+      { weight: 4, arbitrary: fc.record({ kind: fc.constant('startLabFloorFight' as const), bossMaxHp: fc.integer({ min: 200, max: 900 }), timerSec: fc.constantFrom(90, 120, 180) }) },
+      { weight: 2, arbitrary: fc.record({ kind: fc.constant('disconnectReconnect' as const), actorIdx }) },
+    );
+
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom(2, 3, 4, 8),
+        fc.integer({ min: 1, max: 99_999 }),
+        fc.array(arbLabOp, { minLength: 10, maxLength: 16 }),
+        async (partySize, seed, ops) => {
+          const { code, stub } = await createRoom({ mode: 'lab' });
+          const clients: JoinedWsClient[] = [];
+          try {
+            for (let i = 0; i < partySize; i++) {
+              clients.push(
+                await joinClient(code, `lp${i}`, `LabClimber${i}`, {
+                  fighter: COOP_FIGHTER_NAMES[(seed + i) % COOP_FIGHTER_NAMES.length],
+                }),
+              );
+            }
+            for (let i = 0; i < partySize; i++) {
+              await clients[i].syncSend({
+                type: 'UPDATE_LOBBY',
+                ready: true,
+                ...(i === 0 ? { seed, ascension: seed % 3 } : {}),
+              });
+            }
+            await clients[0].syncSend({ type: 'START_CLIMB', seed });
+
+            let prevSnap = (await getSnap(stub))!;
+            // Summit Peak (mode: 'lab') launches straight into Floor 1 fight (no Spire map!)
+            expect(prevSnap.mode).toBe('lab');
+            expect(prevSnap.phase).toBe('fight');
+            expect(prevSnap.floor).toBe(1);
+            expect(prevSnap.currentNodeId).toBe('lab-f1');
+            assertCoopRoomInvariants(prevSnap, 0, `lab-init(${partySize}P)`);
+
+            // Host starts Floor 1 fight
+            await clients[0].syncSend({
+              type: 'START_FIGHT',
+              fightId: `lab-f1-${seed}`,
+              nodeId: 'lab-f1',
+              foeName: 'Snooze Jar',
+              bossMaxHp: 400,
+              timerSec: 120,
+            });
+            prevSnap = (await getSnap(stub))!;
+            expect(prevSnap.fight?.bossHp).toBe(400);
+
+            for (let step = 0; step < ops.length; step++) {
+              const op = ops[step];
+              const idx = op.actorIdx !== undefined ? op.actorIdx % partySize : 0;
+              const actor = clients[idx];
+              if (!actor.connected) continue;
+              const actorInfo = playerOf(prevSnap, actor.playerId)!;
+              const ctx = `lab(p=${partySize} step=${step} op=${op.kind} f=${prevSnap.floor} ph=${prevSnap.phase})`;
+              const activeBefore = prevSnap.phase === 'fight' && prevSnap.fight?.outcome === 'active';
+
+              switch (op.kind) {
+                case 'dealDamage': {
+                  const hpBefore = prevSnap.fight?.bossHp ?? 0;
+                  const waveIndex = op.staleFight ? 99 : prevSnap.fight?.waveIndex;
+                  await actor.syncSend({ type: 'DEAL_DAMAGE', amount: op.amount, combo: 1, ...(waveIndex !== undefined ? { waveIndex } : {}) });
+                  const after = (await getSnap(stub))!;
+                  if (activeBefore && actorInfo.caged) {
+                    expect(after.fight?.bossHp, `${ctx}: caged dealDamage ignored`).toBe(hpBefore);
+                  }
+                  if (activeBefore && op.staleFight && prevSnap.fight) {
+                    expect(after.fight?.bossHp, `${ctx}: stale waveIndex damage ignored`).toBe(hpBefore);
+                  }
+                  break;
+                }
+                case 'heartUpdate':
+                  await actor.syncSend({ type: 'PLAYER_HEART_UPDATE', hearts: op.hearts, maxHearts: op.maxHearts });
+                  break;
+                case 'timeDelta':
+                  await actor.syncSend({ type: 'TIME_DELTA', deltaSec: op.deltaSec });
+                  break;
+                case 'syncLabBuild':
+                  await actor.syncSend({
+                    type: 'SYNC_PLAYER_STATE',
+                    build: makePlayerBuild({
+                      fighter: actorInfo.fighter,
+                      act: 1,
+                      floor: prevSnap.floor,
+                      hearts: op.hearts,
+                      maxHearts: op.maxHearts,
+                      weapons: ['blast-powder', 'snowball'],
+                    }),
+                  });
+                  break;
+                case 'shopReadyAll': {
+                  if (prevSnap.phase === 'shop') {
+                    for (const c of clients) {
+                      if (c.connected) {
+                        await c.syncSend({ type: 'PHASE_READY', ready: true, nextPhase: 'fight' });
+                      }
+                    }
+                    const afterShop = (await getSnap(stub))!;
+                    if (clients.every(c => c.connected)) {
+                      expect(afterShop.phase, `${ctx}: lab shop barrier transitions straight to fight`).toBe('fight');
+                    }
+                  }
+                  break;
+                }
+                case 'startLabFloorFight': {
+                  if (prevSnap.phase === 'fight' && !prevSnap.fight) {
+                    const leader = clients.find(c => c.connected && playerOf(prevSnap, c.playerId)?.role === 'host') ?? clients.find(c => c.connected)!;
+                    const nodeId = prevSnap.currentNodeId ?? `lab-f${prevSnap.floor}`;
+                    await leader.syncSend({
+                      type: 'START_FIGHT',
+                      fightId: `lab-f${prevSnap.floor}-s${step}`,
+                      nodeId,
+                      foeName: prevSnap.floor === 6 ? 'Peak Boss' : `Floor ${prevSnap.floor} Foe`,
+                      bossMaxHp: op.bossMaxHp,
+                      timerSec: op.timerSec,
+                    });
+                  }
+                  break;
+                }
+                case 'disconnectReconnect': {
+                  const other = clients.find(c => c !== actor && c.connected);
+                  if (other) {
+                    const afterIdx = other.messages.length;
+                    actor.close();
+                    await other.waitType('PLAYER_PRESENCE', m => m.player.playerId === actor.playerId && m.event === 'disconnected', { afterIdx });
+                    const duringDisc = (await getSnap(stub))!;
+                    assertCoopRoomInvariants(duringDisc, prevSnap.seq, `${ctx}:disc`);
+                    prevSnap = duringDisc;
+                    const rejoined = await joinClient(code, `lab_re_${actor.playerId}_${step}`, `LabClimber${idx}`, { sessionToken: actor.sessionToken });
+                    expect(rejoined.playerId).toBe(actor.playerId);
+                    clients[idx] = rejoined;
+                  }
+                  break;
+                }
+              }
+
+              const nextSnap = (await getSnap(stub))!;
+              assertCoopRoomInvariants(nextSnap, prevSnap.seq, ctx);
+              prevSnap = nextSnap;
+            }
+          } finally {
+            closeAll(...clients);
+          }
+        },
+      ),
+      { seed: 20260429, numRuns: 16 },
+    );
+  }, 15_000);
 });

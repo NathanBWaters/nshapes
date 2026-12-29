@@ -27,7 +27,6 @@ import BattleDamageStory from '@/components/damageStory/BattleDamageStory';
 import CoopAllyHud from '@/coop/components/CoopAllyHud';
 import CoopCageOverlay from '@/coop/components/CoopCageOverlay';
 import DefeatFreezeOverlay, { type FatalSourceInfo } from '@/fx/DefeatFreezeOverlay';
-import { allSets } from '@/utils/setMath';
 import { AnchorsProvider, useAnchors } from '@/fx/anchors';
 import { fxMs, setBulletTime } from '@/fx/clock';
 import { buildCoopAllyStagePayload } from '@/fx/coopAllyVolley';
@@ -66,7 +65,7 @@ import type { Rect } from '@/fx/types';
 import { BIG_NUMBER, CHEST_FLY, EASE, MS, exitMs } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import type { AttributeName, Card, CharacterName } from '@/types';
-import { commitLabFight, rateLabFight, stageLabFight } from './analytics';
+import { commitLabFight, getLastLabFightId, rateLabFight, stageLabFight } from './analytics';
 import { buildLabClimbDamageStory } from './damageStory';
 import { labDifficultyFromRank, labDifficultyRank, labEnemyFor } from './difficulty';
 import { labSourceCopy } from './LabBullets';
@@ -84,10 +83,10 @@ import {
   continueLabEndless,
   createLabRunForFighter,
   createLabTreasurePreview,
+  enterLabShop,
   evolveLabWeaponBranch,
   findValidLabSets,
   fuseLabWeapons,
-  generateLabShop,
   getVisibleLabAttributes,
   healLabRun,
   isLabCardMarked,
@@ -106,6 +105,13 @@ import {
   type LabRunRuntimeState,
   type ResolveLabMatchResult,
 } from './engine';
+import {
+  createLabFightRecorder,
+  finalizeLabRecording,
+  recordLabAction,
+  type LabFightRecorder,
+  type LabReplayStartOpts,
+} from './replay';
 import { HERO_CAIRN_SLOT } from './heroRules';
 import { LabBuildDrawer, type LabDrawerTab } from './LabBuildDrawer';
 import { LabChestFlight } from './LabChestFlight';
@@ -137,8 +143,8 @@ import { LabTreasureChestModal } from './LabTreasureChestModal';
 import { countClimb, countPractice, forgetLessons, getSummitOnboardingStage, isPracticing, loadSummitProgress, markDemoDone, markTaught, rememberPick, traitsToTeach, winSummit } from './progress';
 import type { SetTrait } from './setCheck';
 import { clearLabRun, loadLabRun, saveLabRun } from './runSave';
-import { useCoopLab } from './useCoopLab';
-import type { ChainStep, LabDifficultyId, LabFightState, LabRunState } from './types';
+import { computeCoopRequiredTraits, useCoopLab } from './useCoopLab';
+import type { ChainStep, LabDifficultyId, LabFightState, LabRequiredTrait, LabRunState } from './types';
 
 const resolveStageBiomeId = (biome: LabFightState['enemy']['biome']): BiomeId =>
   biome === 'meadow' || biome === 'woods' || biome === 'canyon' || biome === 'peaks' || biome === 'summit'
@@ -335,10 +341,27 @@ const DEMO_HELP_MS = [7000, 11000, 15000] as const;
 const DEMO_TURN_MS = 1700, DEMO_PRIZE_MS = 3600;
 
 /** What a new climb is made with: the difficulty, and the signature items you have won. */
-const climbRules = (difficulty: LabDifficultyId) => {
+const climbRules = (difficulty: LabDifficultyId, extraRequiredTraits?: readonly LabRequiredTrait[]) => {
   const progress = loadSummitProgress();
-  return { difficulty, unlockedItems: progress.items, isFirstRun: progress.climbs === 0 };
+  return {
+    difficulty,
+    unlockedItems: progress.items,
+    isFirstRun: progress.climbs === 0,
+    ...(extraRequiredTraits && extraRequiredTraits.length > 0 ? { extraRequiredTraits } : null),
+  };
 };
+
+/** Consistent Co-Op alien picker matching `createLabRunForFighter` (`usedSlugs` accumulated across F1..targetFloor-1). */
+const pickCoopEnemyForFloor = (targetFloor: number, difficulty: LabDifficultyId, seed: number) => {
+  const usedSlugs = new Set<string>();
+  for (let f = 1; f < targetFloor && f <= 5; f++) {
+    usedSlugs.add(labEnemyFor(f, difficulty, { seed, usedSlugs }).enemy.alienSlug);
+  }
+  return labEnemyFor(targetFloor, difficulty, { seed, usedSlugs });
+};
+
+/** Enters Shop with Plump Pig shop interest + Pending Chest handling via exported `enterLabShop`. */
+const enterCoopShop = (run: LabRunState): LabRunState => enterLabShop(run);
 
 /** What a foe does that hurts (or that a Shield stops), and what else is worth a word. */
 const FOE_HURTS: ReadonlySet<string> = new Set(['stall_strike', 'bomb_explode', 'brain_zap', 'spike_hit']);
@@ -440,6 +463,28 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [manualHintIds, setManualHintIds] = useState<string[]>([]);
   /** Tracks card IDs explicitly revealed by pressing the Hint button so submitting them applies 1-tier Hint step-down. */
   const hintedCardIdsRef = useRef<string[]>([]);
+  /** Pure-data deterministic fight recorder (ref-only: zero extra renders on hot paths). */
+  const recorderRef = useRef<LabFightRecorder | null>(
+    devBootState?.run && devBootState?.fight && !devBootState.demo
+      ? createLabFightRecorder(devBootState.run, devBootState.fight)
+      : null
+  );
+  const startFloorRecorder = useCallback((preStartRun: LabRunState, startOpts?: LabReplayStartOpts) => {
+    recorderRef.current = createLabFightRecorder(preStartRun, startOpts);
+  }, []);
+  const startFightRecorder = useCallback((r: LabRunState, f: LabFightState) => {
+    recorderRef.current = createLabFightRecorder(r, f);
+  }, []);
+  const takeFinalizedRecording = useCallback((r: LabRunState, f: LabFightState) => {
+    const rec = recorderRef.current;
+    recorderRef.current = null;
+    if (!rec) return null;
+    try {
+      return finalizeLabRecording(rec, r, f);
+    } catch {
+      return null;
+    }
+  }, []);
   const [hitNonce, setHitNonce] = useState(0);
   const [lastHitDmg, setLastHitDmg] = useState<number | null>(null);
   const [shieldNotice, setShieldNotice] = useState(false);
@@ -655,11 +700,13 @@ export const LabMode: React.FC<LabModeProps> = ({
       clearKillCamTimer();
       setDrawerTab(null);
 
+      const recording = takeFinalizedRecording(res.run, res.fight);
       const fid = stageLabFight(res.run, res.fight, {
         outcome: 'won',
         endReason: 'ko',
         isCoop: coopRef.current?.isCoop,
         coopPartySize: coopRef.current?.partySize,
+        recording,
       });
       setLastFightId(fid);
       setFunRating(null);
@@ -694,7 +741,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         : fxMs(finisherNormalLeadMs + holdDur + SLOWMO_RELEASE_MS + SLOWMO_SETTLE_PAD_MS);
       killCamTimerRef.current = setTimeout(completeKillCam, totalWaitMs);
     },
-    [clearKillCamTimer, completeKillCam, finisherHoldMs, finisherNormalLeadMs, reducedMotion, winWordsAtMs]
+    [clearKillCamTimer, completeKillCam, finisherHoldMs, finisherNormalLeadMs, reducedMotion, takeFinalizedRecording, winWordsAtMs]
   );
 
   // ── Shared 2–8P Co-Op Session Hook (`useCoopLab`) ────────────────────────
@@ -761,6 +808,20 @@ export const LabMode: React.FC<LabModeProps> = ({
         syncedRun = applied.run;
         nextFight = applied.fight;
       }
+      const hasLiveMidFightSync = Boolean(
+        liveSync?.rejoining ||
+          liveSync?.localCaged ||
+          typeof liveSync?.liveBossHp === 'number' ||
+          typeof liveSync?.liveTimerMs === 'number'
+      );
+      if (hasLiveMidFightSync) {
+        startFightRecorder(syncedRun, nextFight);
+      } else {
+        startFloorRecorder(alignedRun, {
+          foeMaxHpOverride,
+          coopPartySize: partySizeOverride,
+        });
+      }
       setRun(syncedRun);
       setFight(nextFight);
       setDisplayHp(nextFight.foeHp);
@@ -775,7 +836,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setTraitShiftNotice(null);
       return { nextRun: syncedRun, nextFight };
     },
-    [clearChainTimers, clearKillCamTimer]
+    [clearChainTimers, clearKillCamTimer, startFightRecorder, startFloorRecorder]
   );
 
   const coop = useCoopLab({
@@ -807,7 +868,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (snap.phase === 'fight') {
         const targetFloor = Math.max(1, snap.floor || 1);
         const partySz = Math.max(1, snap.players.length);
-        const enemy = labEnemyFor(targetFloor, labDifficultyFromRank(snap.ascension), { seed: snap.seed });
+        const enemy = pickCoopEnemyForFloor(targetFloor, labDifficultyFromRank(snap.ascension), snap.seed);
         // Only the effective party host kicks off START_FIGHT when the DO enters 'fight' without an active fight.
         // Local floor launch happens exactly once inside onFightStarted when the server broadcasts FIGHT_STARTED.
         if (!snap.fight && coopRef.current?.isHost) {
@@ -823,6 +884,7 @@ export const LabMode: React.FC<LabModeProps> = ({
 
       if (snap.phase === 'shop') {
         const curRun = runRef.current;
+        const coopReqTraits = computeCoopRequiredTraits(snap.players.map(p => p.fighter));
         if (curRun?.phase === 'victory') {
           const endlessRun = continueLabEndless(curRun);
           setRun(endlessRun);
@@ -835,12 +897,19 @@ export const LabMode: React.FC<LabModeProps> = ({
           if (restored && restored.phase === 'shop' && (restored.shop || restored.pendingTreasure) && restored.floor === targetFloor) {
             setRun(restored);
           } else {
-            const base = restored ?? createLabRunForFighter(authFighter, snap.seed || 4242, climbRules(labDifficultyFromRank(snap.ascension)));
-            const alignedShop = generateLabShop(
-              { ...base, floor: targetFloor, phase: 'shop', hearts: Math.max(1, base.hearts) },
-              0,
-              base.lockedShopOffers,
-            ).run;
+            const base =
+              restored ??
+              createLabRunForFighter(
+                authFighter,
+                snap.seed || 4242,
+                climbRules(labDifficultyFromRank(snap.ascension), coopReqTraits)
+              );
+            const alignedShop = enterCoopShop({
+              ...base,
+              floor: targetFloor,
+              phase: 'shop',
+              hearts: Math.max(1, base.hearts),
+            });
             setRun(alignedShop);
             coopRef.current?.saveLocalRun(alignedShop);
           }
@@ -849,7 +918,11 @@ export const LabMode: React.FC<LabModeProps> = ({
           const curFight = fightRef.current;
           const nextAfterWin = curFight
             ? advanceAfterLabFloorWin(curRun, { ...curFight, foeHp: 0, status: 'won' })
-            : generateLabShop({ ...curRun, floor: Math.max(curRun.floor, snap.floor || curRun.floor + 1), phase: 'shop' }, 0, curRun.lockedShopOffers).run;
+            : enterCoopShop({
+                ...curRun,
+                floor: Math.max(curRun.floor, snap.floor || curRun.floor + 1),
+                phase: 'shop',
+              });
           setRun(nextAfterWin);
           setFight(null);
           coopRef.current?.saveLocalRun(nextAfterWin);
@@ -858,7 +931,14 @@ export const LabMode: React.FC<LabModeProps> = ({
       }
 
       if ((snap.phase === 'victory' || snap.phase === 'defeat') && !runRef.current) {
-        const restored = coopRef.current?.loadLocalRun(snap.code) ?? createLabRunForFighter(authFighter, snap.seed || 4242, climbRules(labDifficultyFromRank(snap.ascension)));
+        const coopReqTraits = computeCoopRequiredTraits(snap.players.map(p => p.fighter));
+        const restored =
+          coopRef.current?.loadLocalRun(snap.code) ??
+          createLabRunForFighter(
+            authFighter,
+            snap.seed || 4242,
+            climbRules(labDifficultyFromRank(snap.ascension), coopReqTraits)
+          );
         setRun({ ...restored, floor: Math.max(1, snap.floor || restored.floor), phase: snap.phase });
         setFight(null);
       }
@@ -870,12 +950,17 @@ export const LabMode: React.FC<LabModeProps> = ({
       const localPid = coopRef.current?.localPlayerId ?? '';
       const localPlayer = snap.players.find(p => p.playerId === localPid);
       const authFighter = localPlayer?.fighter ?? selectedFighterRef.current;
+      const coopReqTraits = computeCoopRequiredTraits(snap.players.map(p => p.fighter));
       const pendingWinRun = killCamRef.current?.nextRunAfterWin;
       const restored = pendingWinRun ?? runRef.current ?? coopRef.current?.loadLocalRun(snap.code);
       const baseRun =
         restored && restored.fighter === authFighter
           ? restored
-          : createLabRunForFighter(authFighter, snap.seed || 4242, climbRules(labDifficultyFromRank(snap.ascension)));
+          : createLabRunForFighter(
+              authFighter,
+              snap.seed || 4242,
+              climbRules(labDifficultyFromRank(snap.ascension), coopReqTraits)
+            );
       const isReconnectMidFight =
         coopFight.bossHp < coopFight.bossMaxHp || Boolean(localPlayer?.caged);
       // The page was closed on this very floor: its saved climb has already been paid for getting here.
@@ -1027,7 +1112,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     if (!coop.isCoop || !coop.isHost || !coop.snapshot) return;
     if (coop.snapshot.phase === 'fight' && !coop.snapshot.fight) {
       const targetFloor = Math.max(1, coop.snapshot.floor || 1);
-      const enemy = labEnemyFor(targetFloor, labDifficultyFromRank(coop.snapshot.ascension), { seed: coop.snapshot.seed });
+      const enemy = pickCoopEnemyForFloor(targetFloor, labDifficultyFromRank(coop.snapshot.ascension), coop.snapshot.seed);
       coop.startFloorFight({
         floor: targetFloor,
         foeName: enemy.name,
@@ -1043,11 +1128,13 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (defeatFreezeRef.current) return;
       clearChainTimers();
       setDrawerTab(null);
+      const recording = takeFinalizedRecording(lostRun, lostFight);
       const fid = stageLabFight(lostRun, lostFight, {
         outcome: 'lost',
         endReason,
         isCoop: coopRef.current?.isCoop,
         coopPartySize: coopRef.current?.partySize,
+        recording,
       });
       if (keepsRef.current && !coopRef.current?.isCoop) saveLabRun(lostRun, lostFight);
       setLastFightId(fid);
@@ -1056,7 +1143,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setFight(lostFight);
       setDefeatFreeze({ fatal, nextRun: lostRun, nextFight: lostFight });
     },
-    [clearChainTimers]
+    [clearChainTimers, takeFinalizedRecording]
   );
 
   const completeDefeatFreeze = useCallback(() => {
@@ -1124,13 +1211,16 @@ export const LabMode: React.FC<LabModeProps> = ({
     const curFight = fightRef.current;
     launchedFightIdRef.current = null;
     if (curRun && curFight && curFight.status === 'playing' && curFight.matches > 0) {
-      stageLabFight(curRun, curFight, { outcome: 'left', endReason: 'left' });
+      const recording = takeFinalizedRecording(curRun, curFight);
+      stageLabFight(curRun, curFight, { outcome: 'left', endReason: 'left', recording });
+    } else {
+      recorderRef.current = null;
     }
     commitLabFight('lab_exit');
     // A won climb is over once you leave the summit. Anything else waits for you.
     if (keepsRef.current && curRun?.phase === 'victory' && !coopRef.current?.isCoop) clearLabRun();
     onExit();
-  }, [clearChainTimers, clearKillCamTimer, onExit, victoryZoom]);
+  }, [clearChainTimers, clearKillCamTimer, onExit, takeFinalizedRecording, victoryZoom]);
 
   const startFighterRun = useCallback((fighter: CharacterName, seedOverride?: number) => {
     commitLabFight('lab_new_run');
@@ -1148,7 +1238,9 @@ export const LabMode: React.FC<LabModeProps> = ({
     settleActionRef.current = null;
     const seed = seedOverride ?? (Math.floor(Date.now() % 100000) || 4242);
     const fresh = createLabRunForFighter(fighter, seed, climbRules(difficultyRef.current));
-    const { run: nextRun, fight: nextFight } = startLabFloor(fresh, { forceHiddenChestSlot: devForceHiddenChestSlot });
+    const startOpts: LabReplayStartOpts = { forceHiddenChestSlot: devForceHiddenChestSlot };
+    const { run: nextRun, fight: nextFight } = startLabFloor(fresh, startOpts);
+    startFloorRecorder(fresh, startOpts);
     try { band.fighterCall(nextRun.fighter, 'signature'); } catch { /* audio optional */ }
     if (keepsRef.current) { countClimb(fighter, difficultyRef.current); saveLabRun(nextRun, nextFight); }
     setRun(nextRun);
@@ -1166,7 +1258,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDopamineBursts([]);
     setImpactStamps([]);
     setTraitShiftNotice(null);
-  }, [clearChainTimers, clearKillCamTimer, devForceHiddenChestSlot, victoryZoom]);
+  }, [clearChainTimers, clearKillCamTimer, devForceHiddenChestSlot, startFloorRecorder, victoryZoom]);
 
   const handleClaimTreasureChoice = useCallback((choiceIndex: number) => {
     const curRun = runRef.current;
@@ -1200,11 +1292,16 @@ export const LabMode: React.FC<LabModeProps> = ({
   const resumeWaiting = useCallback(() => {
     if (!waiting) return;
     sfx('confirm');
+    if (waiting.fight) {
+      startFightRecorder(waiting.run, waiting.fight);
+    } else {
+      recorderRef.current = null;
+    }
     setSelectedFighter(waiting.run.fighter);
     setRun(waiting.run);
     setFight(waiting.fight);
     setDisplayHp(waiting.fight?.foeHp ?? 0);
-  }, [waiting]);
+  }, [waiting, startFightRecorder]);
 
   const settleChainImmediately = useCallback(() => {
     if (settleActionRef.current) {
@@ -1240,7 +1337,10 @@ export const LabMode: React.FC<LabModeProps> = ({
     const timers = [setTimeout(() => setStuck(true), STUCK_MS)];
     if (newcomer) FIRST_HELP_MS.forEach((ms, i) => timers.push(setTimeout(() => {
       const cur = fightRef.current;
-      const set = cur?.status === 'playing' ? allSets(cur.board, cur.activeAttributes)[0] : null;
+      if (!cur || cur.status !== 'playing') return;
+      const orchardFree = findValidLabSets(cur.board, cur.activeAttributes, { avoidOrchard: true });
+      const pool = orchardFree.length > 0 ? orchardFree : findValidLabSets(cur.board, cur.activeAttributes);
+      const set = pool.find(s => !s.some(c => c.isTrapSpike)) ?? pool[0] ?? null;
       if (set) setManualHintIds(prev => (prev.length > i ? prev : set.slice(0, i + 1).map(c => c.id)));
     }, ms)));
     return () => timers.forEach(clearTimeout);
@@ -1302,6 +1402,15 @@ export const LabMode: React.FC<LabModeProps> = ({
         partySize,
         coopMode: isCoop,
       });
+      if (recorderRef.current) {
+        recorderRef.current = recordLabAction(recorderRef.current, {
+          type: 'TICK',
+          ms: 250,
+          isChainPlaying: chainActive,
+          partySize,
+          coopMode: isCoop,
+        });
+      }
 
       let nextFight: LabFightState = tick.fight;
       const nextRun: LabRunState = tick.run;
@@ -1341,6 +1450,10 @@ export const LabMode: React.FC<LabModeProps> = ({
         try { band.cue('hurt'); } catch { sfx('hurt'); }
         triggerHaptic('error');
         triggerBoardShake(6);
+        // Report 0 hearts to Co-Op server so server cages this player in lockstep (prevents Lethal Trap uncage desync!)
+        if (isCoop) {
+          coopRef.current?.reportHearts(0, nextRun.maxHearts, 0);
+        }
         fightRef.current = nextFight;
         runRef.current = nextRun;
         setRun(nextRun);
@@ -1452,12 +1565,26 @@ export const LabMode: React.FC<LabModeProps> = ({
       trio.every(c => hintedCardIdsRef.current.includes(c.id));
     hintedCardIdsRef.current = [];
     const played = lesson ? playDemoSet(lesson, run, fight, trio) : null;
+    const matchPartySize = isCoopMatch ? Math.max(1, coopRef.current?.partySize ?? 1) : 1;
     const res = played?.result ?? resolveLabMatch(run, fight, trio, {
       hinted: usedHint,
       coopMode: isCoopMatch,
-      partySize: isCoopMatch ? Math.max(1, coopRef.current?.partySize ?? 1) : 1,
+      partySize: matchPartySize,
     });
     if (!res.valid) return;
+    if (!lesson && recorderRef.current) {
+      recorderRef.current = recordLabAction(
+        recorderRef.current,
+        {
+          type: 'MATCH',
+          cards: trio,
+          hinted: usedHint,
+          ...(isCoopMatch ? { coopMode: true, partySize: matchPartySize } : {}),
+          atMs: fight.elapsedMs,
+        },
+        { fight }
+      );
+    }
     livePick.judge(trio, true);
     if (played) { demoSetAtRef.current = Date.now(); setDemo(played.demo); }
     else if (keepsRef.current) countPractice(fight.activeAttributes);
@@ -1483,15 +1610,20 @@ export const LabMode: React.FC<LabModeProps> = ({
       }
       const gainedSec = Math.round((syncedFight.timeLeftMs - timeBefore) / 1000);
       if (gainedSec > 0) coopRef.current.reportTimeDelta(gainedSec);
-      if (res.run.hearts !== heartsBefore) {
+      if (syncedFight.caged && !fight.caged) {
+        coopRef.current.reportHearts(0, res.run.maxHearts, 0);
+      } else if (res.run.hearts !== heartsBefore) {
         coopRef.current.reportHearts(res.run.hearts, res.run.maxHearts, syncedFight.streak);
       }
     }
 
     // A spike or a Brain can take the last heart: the board stands still first, as after a wrong pick.
-    if (syncedFight.status === 'lost' && !lesson) {
+    if (!isCoopMatch && !effectiveFoeDefeated && syncedFight.status === 'lost' && !lesson) {
       setDisplayHp(syncedFight.foeHp);
       sayFoeEvents(res.foeEvents ?? []);
+      try { band.cue('hurt'); } catch { sfx('hurt'); }
+      triggerHaptic('error');
+      triggerBoardShake(7);
       triggerLabDefeatFreeze({ anchor: 'hearts', tag: 'NO HEARTS!', icon: 'lorc/broken-heart' }, res.run, syncedFight, 'hearts');
       return;
     }
@@ -1654,8 +1786,20 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (again) setManualHintIds((demoAnswer(demoRef.current, fight.board) ?? []).map(c => c.id));
       return;
     }
-    const res = applyLabMistake(run, fight, { isCoop: coopRef.current?.isCoop });
-    if (coopRef.current?.isCoop) {
+    const isCoopMistake = Boolean(coopRef.current?.isCoop);
+    const mistakePartySize = isCoopMistake ? Math.max(1, coopRef.current?.partySize ?? 1) : 1;
+    const res = applyLabMistake(run, fight, {
+      isCoop: isCoopMistake,
+      partySize: mistakePartySize,
+    });
+    if (recorderRef.current) {
+      recorderRef.current = recordLabAction(
+        recorderRef.current,
+        { type: 'MISTAKE', isCoop: isCoopMistake, partySize: mistakePartySize, atMs: fight.elapsedMs },
+        { fight }
+      );
+    }
+    if (isCoopMistake && coopRef.current) {
       coopRef.current.reportHearts(res.run.hearts, res.run.maxHearts, 0);
       // The clock is shared, so what a Clock Thief takes from one is gone for all.
       const stolenSec = Math.round((fight.timeLeftMs - res.fight.timeLeftMs) / 1000);
@@ -1756,10 +1900,26 @@ export const LabMode: React.FC<LabModeProps> = ({
         return;
       }
     }
-    const sets = findValidLabSets(fight.board, fight.activeAttributes);
-    if (sets.length === 0) return;
+    const orchardFreeSets = findValidLabSets(fight.board, fight.activeAttributes, { avoidOrchard: true });
+    const sets = orchardFreeSets.length > 0 ? orchardFreeSets : findValidLabSets(fight.board, fight.activeAttributes);
+    const chosenSet = sets.find(s => !s.some(c => c.isTrapSpike)) ?? sets[0];
+    if (!chosenSet) return;
     try { band.cue('hint'); } catch { sfx('hint'); }
-    const ids = sets[0].map(c => c.id);
+    const ids = chosenSet.map(c => c.id);
+    if (recorderRef.current) {
+      const hintSlots = chosenSet.map(c => fight.board.findIndex(bc => bc.id === c.id));
+      recorderRef.current = recordLabAction(
+        recorderRef.current,
+        {
+          type: 'HINT',
+          ...(hintSlots.length === 3 && hintSlots.every(i => i >= 0)
+            ? { slots: [hintSlots[0], hintSlots[1], hintSlots[2]] as [number, number, number] }
+            : {}),
+          atMs: fight.elapsedMs,
+        },
+        { fight }
+      );
+    }
     hintedCardIdsRef.current = ids;
     setManualHintIds(ids);
     setRun(prev => (prev ? { ...prev, hints: Math.max(0, prev.hints - 1) } : prev));
@@ -1787,9 +1947,11 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDrawerTab(null);
     setManualEvoOpen(false);
     setDismissedFreeEvoFloor(null);
-    const { run: nextRun, fight: nextFight } = startLabFloor(run, {
+    const startOpts: LabReplayStartOpts = {
       forceHiddenChestSlot: devForceHiddenChestSlot,
-    });
+    };
+    const { run: nextRun, fight: nextFight } = startLabFloor(run, startOpts);
+    startFloorRecorder(run, startOpts);
     if (keepsRef.current) saveLabRun(nextRun, nextFight);
     setRun(nextRun);
     setFight(nextFight);
@@ -1808,7 +1970,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDopamineBursts([]);
     setImpactStamps([]);
     setTraitShiftNotice(null);
-  }, [run, clearChainTimers, clearKillCamTimer, devForceHiddenChestSlot, victoryZoom]);
+  }, [run, clearChainTimers, clearKillCamTimer, devForceHiddenChestSlot, startFloorRecorder, victoryZoom]);
 
   const handleStartNextFloor = useCallback(() => {
     if (!run) return;
@@ -1821,6 +1983,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     if (!run || coopRef.current?.isCoop) return;
     const retried = retryLabFloor(run);
     if (!retried) return;
+    startFightRecorder(retried.run, retried.fight);
     commitLabFight('lab_retry_floor');
     sfx('confirm');
     spotlight?.dismissTransient();
@@ -1852,7 +2015,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDopamineBursts([]);
     setImpactStamps([]);
     setTraitShiftNotice(null);
-  }, [run, spotlight, clearChainTimers, clearKillCamTimer, victoryZoom]);
+  }, [run, spotlight, clearChainTimers, clearKillCamTimer, startFightRecorder, victoryZoom]);
 
   /** Who climbed and what they did, for the end screen. Your own numbers include the floor you fell on. */
   const endCrew = useMemo<readonly CrewClimber[]>(() => {
@@ -2079,8 +2242,20 @@ export const LabMode: React.FC<LabModeProps> = ({
       const t = setTimeout(() => {
         if (!triggerSpotlightTour('lab_shop_intro', { speaker: runFighter, bodyOverride: `You have ${runCoins} coins. Spend them here to get stronger!` })) return;
         setFirstShopFloor(runFloor);
-        // The Roll it asks for is on the house.
-        setRun(prev => (prev?.shop && prev.shop.freeRerollsLeft < 1 ? { ...prev, shop: { ...prev.shop, freeRerollsLeft: 1 } } : prev));
+        // The Roll it asks for is on the house (and bumps `baseFreeRerolls` so the first paid Roll stays 5¢!).
+        setRun(prev =>
+          prev?.shop && prev.shop.freeRerollsLeft < 1
+            ? {
+                ...prev,
+                shop: {
+                  ...prev.shop,
+                  freeRerollsLeft: 1,
+                  baseFreeRerolls: (prev.shop.baseFreeRerolls ?? 0) + 1,
+                  rerollCost: 0,
+                },
+              }
+            : prev
+        );
       }, 260);
       return () => clearTimeout(t);
     }
@@ -2411,6 +2586,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         <LabEndScreen
           run={run}
           foeHpLeft={fight?.foeHp ?? 0}
+          fightId={lastFightId ?? getLastLabFightId()}
           coop={{ on: coop.isCoop, host: coop.isHost }}
           crew={endCrew}
           topInset={insets.top}
@@ -2629,6 +2805,10 @@ export const LabMode: React.FC<LabModeProps> = ({
                 cairnSlot={fight.cairnSlot ?? (run.fighter === 'Cairn Turtle' ? (run.cairnSlot ?? HERO_CAIRN_SLOT) : null)}
                 oiledSlots={fight.oiledSlots}
                 bombCountdowns={bombCountdowns}
+                gleamSlot={(() => {
+                  const idx = fight.board.findIndex(c => Boolean(c.isGleam || c.isGleamCard));
+                  return idx >= 0 ? idx : null;
+                })()}
                 mirrorSeamActive={run.fighter === 'Monkey' || Boolean(run.mirrorBoard)}
               />
               <LabBoardOverlay

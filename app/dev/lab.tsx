@@ -17,15 +17,23 @@
  *   - `?view=fight&states=true` -> Master Plan v3 card showcase: Glass, Steel, Gold, Sticky, all 4 Single-Trait Wilds,
  *     Full Wildcard (½), Oil Slick, Pop-Off Stamps, Retriggers (↻1/↻2), Bomb/Spike Traps, Orchard, Frost, & Top Mat Tabs
  *   - `?view=fight&fighter=Monkey` -> Monkey's Left <-> Right Mirror seam on a live board
+ *   - `&debug=true` -> auto-open the dev-only `LabDebugDrawer` QA harness
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { bootLabCrew, bootLabState, type LabBootState, type LabBootView } from '@/dev/labBoot';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
 import { createEnemyRuntimeState } from '@/lab/enemyEngine';
-import type { LabFightRuntimeState } from '@/lab/engine';
+import {
+  acceptLabCrimsonDare,
+  applyLabBoardShrink,
+  tickLabFightEnemy,
+  type LabFightRuntimeState,
+} from '@/lab/engine';
+import { LabDebugDrawer, type DebugCardInjectionKind, type LabDebugActions } from '@/lab/LabDebugDrawer';
 import { LabMode } from '@/lab/LabMode';
-import type { BoardSlotStamp, LabCard } from '@/lab/types';
+import type { BoardSlotStamp, CrimsonDareId, LabCard } from '@/lab/types';
 import { SpotlightStorage } from '@/spotlight';
 import type { AttributeName, CharacterName } from '@/types';
 import { FIGHTER_SHORT_NAMES, normalizeCanonicalFighterName } from '@/utils/fighterRoster';
@@ -117,6 +125,35 @@ const applyV3StatesShowcase = (boot: LabBootState): LabBootState => {
   };
 };
 
+const mutateCardForDebug = (card: LabCard, kind: DebugCardInjectionKind): LabCard => {
+  switch (kind) {
+    case 'frost':
+      return { ...card, frozen: 2, locked: true };
+    case 'crystal':
+      return { ...card, isCrystalLocked: true, crystalHitsLeft: 3, locked: true };
+    case 'bomb':
+      return { ...card, isTrapBomb: true };
+    case 'spike':
+      return { ...card, isTrapSpike: true };
+    case 'orchard':
+      return { ...card, goldenEgg: true, orchardKind: 'golden_egg', orchardStacks: 2 };
+    case 'steel':
+      return { ...card, material: 'steel' };
+    case 'glass':
+      return { ...card, material: 'glass' };
+    case 'clear_locks':
+      return {
+        ...card,
+        locked: false,
+        frozen: 0,
+        isCrystalLocked: false,
+        crystalHitsLeft: 0,
+        isTrapBomb: false,
+        isTrapSpike: false,
+      };
+  }
+};
+
 export default function DevLabStudio() {
   const params = useLocalSearchParams<{
     start?: string;
@@ -136,6 +173,7 @@ export default function DevLabStudio() {
     learn?: string;
     lesson?: string;
     against?: string;
+    debug?: string;
   }>();
 
   const handleExit = useCallback(() => router.push('/dev' as Href), []);
@@ -145,6 +183,7 @@ export default function DevLabStudio() {
   const devOpenChestNow = view === 'chest-reveal';
   const bootView = BOOT_VIEWS.find(v => v === view);
   const devAutoStart = devOpenChestNow || startRaw === '1' || startRaw === 'true';
+  const debugParam = firstParam(params.debug) === 'true';
 
   const seedNum = Number(firstParam(params.seed));
   const devSeed = Number.isFinite(seedNum) && seedNum > 0 ? Math.floor(seedNum) : 4242;
@@ -193,8 +232,11 @@ export default function DevLabStudio() {
   ].join(':');
 
   const [devBootEntry, setDevBootEntry] = useState<{ key: string; boot: LabBootState } | undefined>();
+  const [debugOverride, setDebugOverride] = useState<{ key: string; rev: number; boot: LabBootState } | null>(null);
+
   // Not while rendering: a climb that was won pays its prizes, and the wardrobe redraws.
   useEffect(() => {
+    setDebugOverride(null);
     if (!bootView) { setDevBootEntry(undefined); return; }
     if (
       bootView === 'shop' &&
@@ -230,18 +272,169 @@ export default function DevLabStudio() {
     setDevBootEntry({ key: bootKey, boot: finalBoot });
   }, [bootKey, bootView, devLearn, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew, lesson, against]);
 
+  const activeBoot =
+    debugOverride && debugOverride.key === bootKey
+      ? debugOverride.boot
+      : devBootEntry && devBootEntry.key === bootKey
+        ? devBootEntry.boot
+        : undefined;
+
+  const ensureMutableBoot = useCallback((): LabBootState => {
+    if (activeBoot) return activeBoot;
+    return bootLabState('fight', {
+      fighter: initialFighter ?? 'Orange Tabby',
+      seed: devSeed,
+      floor: floor ?? 1,
+      difficulty,
+    });
+  }, [activeBoot, initialFighter, devSeed, floor, difficulty]);
+
+  const commitDebugBoot = useCallback(
+    (updater: (cur: LabBootState) => LabBootState) => {
+      setDebugOverride(prev => {
+        const base = prev && prev.key === bootKey ? prev.boot : ensureMutableBoot();
+        return { key: bootKey, rev: (prev?.rev ?? 0) + 1, boot: updater(base) };
+      });
+    },
+    [bootKey, ensureMutableBoot]
+  );
+
+  const debugActions = useMemo<LabDebugActions>(
+    () => ({
+      onShrinkBoard: (newSize: number) => {
+        commitDebugBoot(cur => {
+          if (!cur.fight) return cur;
+          const res = applyLabBoardShrink(cur.fight, newSize);
+          return { ...cur, fight: res.fight };
+        });
+      },
+      onInjectCardState: (slot: number, kind: DebugCardInjectionKind) => {
+        commitDebugBoot(cur => {
+          if (!cur.fight) return cur;
+          const rtFight = cur.fight as LabFightRuntimeState;
+          const nextBoard = cur.fight.board.map((card, i) => {
+            if (kind === 'clear_locks') return mutateCardForDebug(card, kind);
+            return i === slot ? mutateCardForDebug(card, kind) : card;
+          });
+          let enemyRuntime = rtFight.enemyRuntime;
+          if (kind === 'bomb' && nextBoard[slot]) {
+            const baseRt =
+              enemyRuntime ??
+              createEnemyRuntimeState(cur.fight.enemy, cur.run.difficulty ?? 'challenging');
+            enemyRuntime = {
+              ...baseRt,
+              activeBombs: [
+                ...baseRt.activeBombs.filter(b => b.slot !== slot),
+                { slot, cardId: nextBoard[slot].id, armedAtMs: cur.fight.elapsedMs, fuseMs: 14_000 },
+              ],
+            };
+          } else if (kind === 'clear_locks' && enemyRuntime) {
+            enemyRuntime = { ...enemyRuntime, activeBombs: [] };
+          }
+          return {
+            ...cur,
+            fight: {
+              ...rtFight,
+              board: nextBoard,
+              ...(enemyRuntime ? { enemyRuntime } : {}),
+            },
+          };
+        });
+      },
+      onToggleFreezeClock: () => {
+        commitDebugBoot(cur => {
+          const frozen = cur.run.clockSpeedMult === 0;
+          return {
+            ...cur,
+            run: { ...cur.run, clockSpeedMult: frozen ? 1 : 0 },
+          };
+        });
+      },
+      onStepClock: (deltaMs: number) => {
+        commitDebugBoot(cur => {
+          if (!cur.fight) return cur;
+          const ticked = tickLabFightEnemy(cur.fight, cur.run, deltaMs);
+          return { ...cur, run: ticked.run, fight: ticked.fight };
+        });
+      },
+      onSetFoeHp: (hp: number) => {
+        commitDebugBoot(cur => {
+          if (!cur.fight) return cur;
+          const clamped = Math.max(1, Math.min(cur.fight.foeMaxHp, Math.round(hp)));
+          return { ...cur, fight: { ...cur.fight, foeHp: clamped } };
+        });
+      },
+      onSetHearts: (hearts: number) => {
+        commitDebugBoot(cur => ({
+          ...cur,
+          run: { ...cur.run, hearts: Math.max(1, Math.min(cur.run.maxHearts, Math.round(hearts))) },
+        }));
+      },
+      onToggleWeapon: (weaponId: string) => {
+        commitDebugBoot(cur => {
+          const has = cur.run.weapons.includes(weaponId);
+          const nextWeapons = has
+            ? cur.run.weapons.filter(w => w !== weaponId)
+            : [...cur.run.weapons, weaponId];
+          const nextSlots = has
+            ? (cur.run.weaponSlots ?? []).filter(s => s.id !== weaponId)
+            : [...(cur.run.weaponSlots ?? []), { uid: `dbg-${weaponId}-${Date.now()}`, id: weaponId }];
+          return { ...cur, run: { ...cur.run, weapons: nextWeapons, weaponSlots: nextSlots } };
+        });
+      },
+      onToggleRelic: (relicId: string) => {
+        commitDebugBoot(cur => {
+          const has = cur.run.relics.includes(relicId);
+          const nextRelics = has
+            ? cur.run.relics.filter(r => r !== relicId)
+            : [...cur.run.relics, relicId];
+          return { ...cur, run: { ...cur.run, relics: nextRelics } };
+        });
+      },
+      onToggleDare: (dareId: CrimsonDareId) => {
+        commitDebugBoot(cur => {
+          const prevDares = cur.run.activeDares ?? [];
+          if (prevDares.includes(dareId)) {
+            return { ...cur, run: { ...cur.run, activeDares: prevDares.filter(d => d !== dareId) } };
+          }
+          const accepted = acceptLabCrimsonDare({ ...cur.run, coins: Math.max(cur.run.coins, 200) }, dareId);
+          if (accepted.ok) return { ...cur, run: accepted.run };
+          return { ...cur, run: { ...cur.run, activeDares: [...prevDares, dareId] } };
+        });
+      },
+    }),
+    [commitDebugBoot]
+  );
+
   if (bootView && devBootEntry?.key !== bootKey) return null;
+  const effectiveKey = debugOverride && debugOverride.key === bootKey ? `${bootKey}:dbg-${debugOverride.rev}` : bootKey;
+
   return (
-    <LabMode
-      key={bootKey}
-      onExit={handleExit}
-      initialFighter={initialFighter}
-      devAutoStart={devAutoStart}
-      devSeed={devSeed}
-      devForceHiddenChestSlot={devForceHiddenChestSlot}
-      devOpenChestNow={devOpenChestNow}
-      devBoot={bootView ? devBootEntry?.boot : undefined}
-      devLearn={devLearn}
-    />
+    <View style={s.root}>
+      <LabMode
+        key={effectiveKey}
+        onExit={handleExit}
+        initialFighter={initialFighter}
+        devAutoStart={devAutoStart}
+        devSeed={devSeed}
+        devForceHiddenChestSlot={devForceHiddenChestSlot}
+        devOpenChestNow={devOpenChestNow}
+        devBoot={activeBoot}
+        devLearn={devLearn}
+      />
+      {debugParam && (
+        <LabDebugDrawer
+          run={activeBoot?.run ?? null}
+          fight={activeBoot?.fight ?? null}
+          clockFrozen={activeBoot?.run.clockSpeedMult === 0}
+          actions={debugActions}
+          initialOpen
+        />
+      )}
+    </View>
   );
 }
+
+const s = StyleSheet.create({
+  root: { flex: 1 },
+});

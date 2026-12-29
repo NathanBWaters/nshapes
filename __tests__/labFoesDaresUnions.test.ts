@@ -766,7 +766,7 @@ describe('bigBrainEngine: 6 Green + / Red − Crimson Dares & Standard 0-Trap Ga
     const actHour = activateCrimsonDare(makeRun({ coins: 40, floor: 3 }), 'hourglass_hoard', 'standard');
     expect(actHour.ok).toBe(true);
     const fLowTime = makeFight(LAB_ENEMIES[2], { timeLeftMs: 11000 });
-    const cursedCard = makeCard('hc', 'oval', 'red', 1, 'solid', { chest: 10 });
+    const cursedCard = makeCard('hc', 'oval', 'red', 1, 'solid', { isCursedChest: true });
     const mHour = resolveCrimsonDareOnMatch(
       actHour.run,
       fLowTime,

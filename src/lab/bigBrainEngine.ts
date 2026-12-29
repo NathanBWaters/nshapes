@@ -17,8 +17,13 @@
  */
 import type { AttributeName, CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
-import { allSets } from '@/utils/setMath';
 import { LAB_BIG_BRAIN_CHALLENGES, LAB_CRIMSON_DARES, LAB_RELIC_MAP } from './catalog';
+import {
+  allValidSetsWithWilds,
+  applyRetriggerStamp,
+  isCardUnmatchable,
+  type LabDeckState,
+} from './deckEngine';
 import { labDifficulty } from './difficulty';
 import { HERO, LAB_MAX_HINTS } from './heroRules';
 import { applyLabHeartDamage } from './enemyEngine';
@@ -163,16 +168,24 @@ export interface LabCrimsonDareRuntimeState {
   glassVowActiveThisFloor: boolean;
   glassVowSavedMaxHearts: number | null;
   glassVowSavedHearts: number | null;
+  /** Baseline maxHearts right after Glass Vow activated (normally `2`) so post-vow +/-maxHearts deltas survive restore! */
+  glassVowBaselineMaxHearts?: number | null;
+  /** Explicit optional maxHearts delta accumulator during Glass Vow. */
+  glassVowMaxHeartsDelta?: number;
   /** Tight-Box Vow: shrinks this floor's board to 6 cards (Cairn slot 4 stays safe!). */
   tightBoxActiveThisFloor: boolean;
   /** Active Bombed Chest (Challenging & Big Brain ONLY). */
   bombedChest: ActiveBombedChest | null;
   /** Active Lethal Trap (Challenging & Big Brain ONLY; locks Hints while armed!). */
   lethalTrap: ActiveLethalTrap | null;
-  /** Tracks which lethal dares were armed during this floor (for Turn-1 KO 20¢ refund!). */
+  /** Tracks which lethal dares were armed during this floor (for Turn-1 KO exact-price refund!). */
   armedLethalDares: CrimsonDareId[];
   /** Tracks which lethal dares were already defused this floor. */
   defusedLethalDares: CrimsonDareId[];
+  /** Exact coins paid when activating each Lethal Dare (0 if free gift / Blood Shop -> Turn-1 refund pays exact price!). */
+  lethalDarePaidPrices?: Partial<Record<CrimsonDareId, number>>;
+  /** Last tick elapsed ms for pausing Bombed Chest & Lethal Trap fuses during `isChainPlaying`. */
+  lastTickMs?: number;
   /** Pending Retrigger stamps earned from Clockwork Snare. */
   retriggerStampsEarned: number;
   /** Pending Treasure rewards earned from Hourglass Hoard / Bombed Chest. */
@@ -199,6 +212,7 @@ export interface DareMatchResult {
   run: LabRunState;
   fight: LabFightState;
   dareRuntime: LabCrimsonDareRuntimeState;
+  deckState?: LabDeckState;
   timeLostMs: number;
   suddenDeathClamped: boolean;
   heartsLost: number;
@@ -692,11 +706,15 @@ export const createCrimsonDareRuntimeState = (): LabCrimsonDareRuntimeState => (
   glassVowActiveThisFloor: false,
   glassVowSavedMaxHearts: null,
   glassVowSavedHearts: null,
+  glassVowBaselineMaxHearts: null,
+  glassVowMaxHeartsDelta: 0,
   tightBoxActiveThisFloor: false,
   bombedChest: null,
   lethalTrap: null,
   armedLethalDares: [],
   defusedLethalDares: [],
+  lethalDarePaidPrices: {},
+  lastTickMs: 0,
   retriggerStampsEarned: 0,
   treasuresEarned: 0,
 });
@@ -809,23 +827,109 @@ export const activateCrimsonDare = (
     rt.glassVowActiveThisFloor = true;
     rt.glassVowSavedMaxHearts = nextRun.maxHearts;
     rt.glassVowSavedHearts = nextRun.hearts;
+    rt.glassVowBaselineMaxHearts = 2;
+    rt.glassVowMaxHeartsDelta = 0;
     nextRun.maxHearts = 2;
     nextRun.hearts = Math.min(nextRun.hearts, 2);
   } else if (dareId === 'tight_box_vow') {
     rt.tightBoxActiveThisFloor = true;
+  } else if (dareId === 'guillotine_crown' || dareId === 'clockwork_snare') {
+    rt.lethalDarePaidPrices = {
+      ...(rt.lethalDarePaidPrices ?? {}),
+      [dareId]: effectivePrice,
+    };
   }
 
   return {
     ok: true,
     run: nextRun,
     dareRuntime: rt,
-    coinsSpent: dare.price,
+    coinsSpent: effectivePrice,
+  };
+};
+
+/**
+ * Arms a Bombed Chest (`bombed_chest`) onto a guaranteed solvable non-Orchard Class M slot.
+ * Stamps `isBombedChest: true, isTrapBomb: true` (NEVER `chest: 15`, so Orchard / Greedy Chest stays separate!).
+ * Strictly blocked on Standard difficulty.
+ */
+export const armBombedChestDare = (
+  fight: LabFightState,
+  difficulty: LabDifficultyId,
+  rng: () => number = () => 0.5,
+  heroId?: CharacterName | null,
+  existingRuntime?: LabCrimsonDareRuntimeState,
+  elapsedMs?: number
+): DareArmResult => {
+  const diff = labDifficulty(difficulty);
+  const rt: LabCrimsonDareRuntimeState = existingRuntime
+    ? {
+        ...existingRuntime,
+        armedLethalDares: [...existingRuntime.armedLethalDares],
+        defusedLethalDares: [...existingRuntime.defusedLethalDares],
+        lethalDarePaidPrices: existingRuntime.lethalDarePaidPrices
+          ? { ...existingRuntime.lethalDarePaidPrices }
+          : undefined,
+      }
+    : createCrimsonDareRuntimeState();
+
+  if (!diff.trapsEnabled) {
+    return {
+      armed: false,
+      reason: 'Bombed Chest never arms on Standard difficulty.',
+      fight,
+      dareRuntime: rt,
+      trapSlot: null,
+    };
+  }
+
+  const sets = allValidSetsWithWilds(fight.board, fight.activeAttributes, {
+    simplifiedTrait: fight.simplifiedTrait ?? null,
+  });
+  if (sets.length === 0) {
+    return { armed: false, reason: 'No legal Set on board for Bombed Chest.', fight, dareRuntime: rt, trapSlot: null };
+  }
+  const solvableSlots = new Set<number>();
+  for (const s of sets) {
+    solvableSlots.add(s[0]);
+    solvableSlots.add(s[1]);
+    solvableSlots.add(s[2]);
+  }
+  const candidates: number[] = [];
+  for (let i = 0; i < fight.board.length; i++) {
+    const c = fight.board[i];
+    if (isCardUnmatchable(c) || c.goldenEgg || c.orchardKind || c.chest || c.isTrapBomb || c.isTrapSpike) continue;
+    if (solvableSlots.has(i)) candidates.push(i);
+  }
+  if (candidates.length === 0) {
+    return { armed: false, reason: 'No eligible solvable card.', fight, dareRuntime: rt, trapSlot: null };
+  }
+
+  const slot = candidates[Math.floor(rng() * candidates.length) % candidates.length];
+  const board = fight.board.map((c, i) =>
+    i === slot ? { ...c, isBombedChest: true, isTrapBomb: true } : { ...c }
+  );
+  const baseFuse = diff.id === 'big_brain' ? BOMBED_CHEST_FUSE_BB_MS : BOMBED_CHEST_FUSE_CHAL_MS;
+  const slothBonus = heroId === 'Sleepy Sloth' ? HERO.slothStallBufferMs : 0;
+
+  rt.bombedChest = {
+    slot,
+    cardId: board[slot].id,
+    armedAtMs: elapsedMs ?? fight.elapsedMs,
+    fuseMs: baseFuse + slothBonus,
+  };
+  const activeTrapSlots = [...new Set([...(fight.activeTrapSlots ?? []), slot])];
+  return {
+    armed: true,
+    fight: { ...fight, board, activeTrapSlots },
+    dareRuntime: rt,
+    trapSlot: slot,
   };
 };
 
 /**
  * Arms a Lethal Dare Trap (`guillotine_crown` or `clockwork_snare`) onto a card guaranteed
- * to belong to at least 1 legal Set on the live board!
+ * to belong to at least 1 legal Set on the live board (respecting single-trait & full wilds)!
  * Strictly blocked on Standard difficulty (returns `armed: false`).
  */
 export const armLethalDareTrap = (
@@ -843,6 +947,9 @@ export const armLethalDareTrap = (
         ...existingRuntime,
         armedLethalDares: [...existingRuntime.armedLethalDares],
         defusedLethalDares: [...existingRuntime.defusedLethalDares],
+        lethalDarePaidPrices: existingRuntime.lethalDarePaidPrices
+          ? { ...existingRuntime.lethalDarePaidPrices }
+          : undefined,
       }
     : createCrimsonDareRuntimeState();
 
@@ -856,9 +963,10 @@ export const armLethalDareTrap = (
     };
   }
 
-  // Find cards that participate in at least 1 guaranteed legal Set!
-  const playableBoard = fight.board.map(c => (c.material === 'steel' ? { ...c, locked: true } : c));
-  const sets = allSets(playableBoard, fight.activeAttributes);
+  // Find cards that participate in at least 1 guaranteed legal Set (wild- & simplifiedTrait-aware!).
+  const sets = allValidSetsWithWilds(fight.board, fight.activeAttributes, {
+    simplifiedTrait: fight.simplifiedTrait ?? null,
+  });
   if (sets.length === 0) {
     return {
       armed: false,
@@ -869,16 +977,27 @@ export const armLethalDareTrap = (
     };
   }
 
-  const solvableIds = new Set<string>();
+  const solvableSlots = new Set<number>();
   for (const s of sets) {
-    for (const c of s) solvableIds.add(c.id);
+    solvableSlots.add(s[0]);
+    solvableSlots.add(s[1]);
+    solvableSlots.add(s[2]);
   }
 
   const candidates: number[] = [];
   for (let i = 0; i < fight.board.length; i++) {
     const c = fight.board[i];
-    if (c.locked || c.material === 'steel' || c.goldenEgg || c.orchardKind) continue;
-    if (solvableIds.has(c.id)) candidates.push(i);
+    if (
+      isCardUnmatchable(c) ||
+      c.goldenEgg ||
+      c.orchardKind ||
+      c.isTrapBomb ||
+      c.isTrapSpike ||
+      c.isBombedChest
+    ) {
+      continue;
+    }
+    if (solvableSlots.has(i)) candidates.push(i);
   }
   if (candidates.length === 0) {
     return { armed: false, reason: 'No eligible solvable card.', fight, dareRuntime: rt, trapSlot: null };
@@ -911,6 +1030,32 @@ export const armLethalDareTrap = (
   };
 };
 
+/** Helper syncing Clockwork Snare Retrigger stamps onto `deck`, `drawPile`, and `discardPile` cleanly. */
+export const applyClockworkSnareRetriggersToDeckState = (
+  deckState: LabDeckState,
+  count: number
+): LabDeckState => {
+  let remaining = Math.max(0, Math.floor(count));
+  if (remaining === 0 || deckState.deck.length === 0) return deckState;
+  const updatedById = new Map<string, LabDeckState['deck'][number]>();
+  const nextDeck = deckState.deck.map(c => {
+    if (remaining <= 0 || c.material === 'steel' || (c.retriggerCount ?? 0) >= 2) return c;
+    const stamped = applyRetriggerStamp(c, 1);
+    if (stamped.applied > 0) {
+      remaining -= 1;
+      updatedById.set(stamped.card.id, stamped.card);
+    }
+    return stamped.card;
+  });
+  if (updatedById.size === 0) return deckState;
+  return {
+    ...deckState,
+    deck: nextDeck,
+    drawPile: deckState.drawPile.map(c => updatedById.get(c.id) ?? c),
+    discardPile: deckState.discardPile.map(c => updatedById.get(c.id) ?? c),
+  };
+};
+
 /**
  * Resolves Crimson Dare interactions when a player matches a Set:
  *  - Hourglass Hoard: Cursed Chest costs 15s (first match clamps cleanly to 5s Sudden-Death floor!; Co-Op uses personal sandbar).
@@ -931,15 +1076,23 @@ export const resolveCrimsonDareOnMatch = (
   },
   difficulty: LabDifficultyId = 'standard',
   rng: () => number = () => 0.5,
-  opts?: { coopMode?: boolean }
+  opts?: { coopMode?: boolean; deckState?: LabDeckState }
 ): DareMatchResult => {
   const diff = labDifficulty(difficulty);
-  let nextRun: LabRunState = { ...run, attrs: { ...run.attrs } };
+  let nextRun: LabRunState = {
+    ...run,
+    attrs: { ...run.attrs },
+    ...(run.deck ? { deck: run.deck.map(c => ({ ...c })) } : null),
+  };
   let nextFight: LabFightState = { ...fight, board: fight.board.map(c => ({ ...c })) };
+  let nextDeckState: LabDeckState | undefined = opts?.deckState;
   let rt: LabCrimsonDareRuntimeState = {
     ...dareRuntime,
     armedLethalDares: [...dareRuntime.armedLethalDares],
     defusedLethalDares: [...dareRuntime.defusedLethalDares],
+    lethalDarePaidPrices: dareRuntime.lethalDarePaidPrices
+      ? { ...dareRuntime.lethalDarePaidPrices }
+      : undefined,
     lethalTrap: dareRuntime.lethalTrap ? { ...dareRuntime.lethalTrap } : null,
     bombedChest: dareRuntime.bombedChest ? { ...dareRuntime.bombedChest } : null,
   };
@@ -959,6 +1112,7 @@ export const resolveCrimsonDareOnMatch = (
       run: nextRun,
       fight: nextFight,
       dareRuntime: rt,
+      ...(nextDeckState ? { deckState: nextDeckState } : null),
       timeLostMs,
       suddenDeathClamped,
       heartsLost,
@@ -973,15 +1127,45 @@ export const resolveCrimsonDareOnMatch = (
 
   const activeDares = new Set(nextRun.activeDares ?? []);
 
-  // 1. Hourglass Hoard: matched Cursed Chest costs 15s (clamps to 5s on 1st match; personal sandbar in Co-Op!)
+  // 1. Hourglass Hoard: matched Cursed Chest ONLY (`c.isCursedChest`, NEVER `c.chest` / `greedy-chest`!)
+  // Clears `isCursedChest` on match; if `pendingTreasure` is already occupied, awards +25¢ fallback instead of draining 15s for 0 reward!
   if (activeDares.has('hourglass_hoard')) {
-    const chestCount = matchCtx.matchedCards.filter(
-      c => Boolean((c as { isCursedChest?: boolean }).isCursedChest || c.chest)
-    ).length;
-    for (let k = 0; k < chestCount; k++) {
+    const matchedCursedCards = matchCtx.matchedCards.filter(c => Boolean(c.isCursedChest));
+    let treasureSlotAvailable = !nextRun.pendingTreasure;
+    for (const cursedCard of matchedCursedCards) {
+      // Clear `isCursedChest` on live board & canonical deck so each of the 4 Cursed Chests opens once!
+      const liveIdx = nextFight.board.findIndex(c => c.id === cursedCard.id);
+      if (liveIdx >= 0 && nextFight.board[liveIdx].isCursedChest) {
+        nextFight.board[liveIdx] = { ...nextFight.board[liveIdx], isCursedChest: false };
+      }
+      const deckId = cursedCard.deckCardId;
+      if (deckId && nextRun.deck) {
+        const dIdx = nextRun.deck.findIndex(dc => dc.id === deckId);
+        if (dIdx >= 0 && nextRun.deck[dIdx].isCursedChest) {
+          nextRun.deck[dIdx] = { ...nextRun.deck[dIdx], isCursedChest: false };
+        }
+      }
+      if (deckId && nextDeckState) {
+        const clearCursed = <T extends { id: string; isCursedChest?: boolean }>(c: T): T =>
+          c.id === deckId && c.isCursedChest ? { ...c, isCursedChest: false } : c;
+        nextDeckState = {
+          ...nextDeckState,
+          deck: nextDeckState.deck.map(clearCursed),
+          drawPile: nextDeckState.drawPile.map(clearCursed),
+          discardPile: nextDeckState.discardPile.map(clearCursed),
+        };
+      }
+
+      rt.hourglassChestsMatched += 1;
+      if (!treasureSlotAvailable) {
+        // Pending Treasure Chest already waiting: pay +25¢ fallback and do NOT drain 15s for 0 reward!
+        nextRun.coins += 25;
+        continue;
+      }
+
+      treasureSlotAvailable = false;
       treasuresGranted += 1;
       rt.treasuresEarned += 1;
-      rt.hourglassChestsMatched += 1;
       if (opts?.coopMode) {
         const curPersonal = rt.personalSandbarMs ?? nextFight.timeLeftMs;
         const after = curPersonal - HOURGLASS_COST_MS;
@@ -1012,10 +1196,20 @@ export const resolveCrimsonDareOnMatch = (
 
   // 2. Bombed Chest (Challenging/BB ONLY): matching ticking Chest grants Treasure, costs 1 heart (Shield blocks!)
   if (diff.trapsEnabled && rt.bombedChest) {
+    const chestRef = rt.bombedChest;
     const matchedChest =
-      matchCtx.matchedSlots.includes(rt.bombedChest.slot) ||
-      matchCtx.matchedCards.some(c => c.id === rt.bombedChest!.cardId);
+      matchCtx.matchedSlots.includes(chestRef.slot) ||
+      matchCtx.matchedCards.some(c => c.id === chestRef.cardId || Boolean(c.isBombedChest));
     if (matchedChest) {
+      const liveSlot = nextFight.board.findIndex(c => c.id === chestRef.cardId);
+      const clearIdx = liveSlot >= 0 ? liveSlot : chestRef.slot;
+      if (nextFight.board[clearIdx]) {
+        nextFight.board[clearIdx] = {
+          ...nextFight.board[clearIdx],
+          isTrapBomb: false,
+          isBombedChest: false,
+        };
+      }
       rt.bombedChest = null;
       treasuresGranted += 1;
       rt.treasuresEarned += 1;
@@ -1038,8 +1232,10 @@ export const resolveCrimsonDareOnMatch = (
       matchCtx.matchedSlots.includes(trap.slot) ||
       matchCtx.matchedCards.some(c => c.id === trap.cardId);
     if (matchedTrap) {
-      if (nextFight.board[trap.slot]) {
-        nextFight.board[trap.slot] = { ...nextFight.board[trap.slot], isTrapBomb: false };
+      const liveSlot = nextFight.board.findIndex(c => c.id === trap.cardId);
+      const clearIdx = liveSlot >= 0 ? liveSlot : trap.slot;
+      if (nextFight.board[clearIdx]) {
+        nextFight.board[clearIdx] = { ...nextFight.board[clearIdx], isTrapBomb: false };
       }
       trap.defusesCompleted += 1;
       if (trap.defusesCompleted >= trap.defusesRequired) {
@@ -1048,7 +1244,7 @@ export const resolveCrimsonDareOnMatch = (
         rt.defusedLethalDares.push(trap.dareId);
         trapsDefused.push(trap.dareId);
         if (trap.dareId === 'guillotine_crown') {
-          // Big Brain Twin-Snare: 2 sequential defuses grant boosted +45% (Standard/Chal: +30%)
+          // Big Brain Twin-Snare: 2 sequential defuses grant boosted +45% (Challenging: +30%)
           const dmgPct = isBB ? 45 : 30;
           nextRun.attrs.bonusMatchDmgPct += dmgPct;
           bonusDmgPctGranted += dmgPct;
@@ -1056,6 +1252,10 @@ export const resolveCrimsonDareOnMatch = (
           const stamps = isBB ? 4 : 3;
           rt.retriggerStampsEarned += stamps;
           retriggerStampsGranted += stamps;
+          if (nextDeckState) {
+            nextDeckState = applyClockworkSnareRetriggersToDeckState(nextDeckState, stamps);
+            nextRun.deck = nextDeckState.deck;
+          }
         }
       } else {
         // Big Brain Twin-Snare: immediately re-arm 2nd sequential trap on a fresh guaranteed-solvable card!
@@ -1072,6 +1272,7 @@ export const resolveCrimsonDareOnMatch = (
           rearmed.dareRuntime.lethalTrap.defusesCompleted = trap.defusesCompleted;
           nextFight = rearmed.fight;
           rt = rearmed.dareRuntime;
+          armedNow.push(trap.dareId);
         }
       }
     }
@@ -1110,10 +1311,15 @@ export const resolveCrimsonDareOnMatch = (
     }
   }
 
+  nextFight.activeTrapSlots = nextFight.board
+    .map((c, i) => (c.isTrapBomb || c.isTrapSpike || c.isBombedChest ? i : -1))
+    .filter(i => i >= 0);
+
   return {
     run: nextRun,
     fight: nextFight,
     dareRuntime: rt,
+    ...(nextDeckState ? { deckState: nextDeckState } : null),
     timeLostMs,
     suddenDeathClamped,
     heartsLost,
@@ -1127,11 +1333,12 @@ export const resolveCrimsonDareOnMatch = (
 };
 
 /**
- * Ticks active Crimson Dare trap timers (Challenging & Big Brain ONLY).
+ * Ticks active Crimson Dare trap timers (Challenging & Big Brain ONLY) and Co-Op Hourglass Hoard personal sandbar.
+ *  - Shifts `armedAtMs += dtMs` during `isChainPlaying` so chain animations NEVER expire traps!
  *  - Missing a Lethal Trap (`guillotine_crown` / `clockwork_snare`):
  *      * Solo: Instant Defeat (`fight.status = 'lost'`, `instantDefeat: true`)!
  *      * Co-Op: Personal Cage ONLY (`fight.caged = true`, NO party wipe!).
- *  - Missing a Bombed Chest: costs 1 heart (Shield blocks!).
+ *  - Missing a Bombed Chest: clears `isTrapBomb`/`isBombedChest` on the board card and costs 1 heart (Shield blocks!).
  */
 export const tickCrimsonDareTimers = (
   run: LabRunState,
@@ -1139,20 +1346,82 @@ export const tickCrimsonDareTimers = (
   dareRuntime: LabCrimsonDareRuntimeState,
   elapsedMs: number,
   difficulty: LabDifficultyId = 'standard',
-  opts?: { coopMode?: boolean; isChainPlaying?: boolean }
+  opts?: { coopMode?: boolean; isChainPlaying?: boolean; deltaMs?: number }
 ): DareTickResult => {
   const diff = labDifficulty(difficulty);
   let nextRun: LabRunState = { ...run, attrs: { ...run.attrs } };
-  let nextFight: LabFightState = { ...fight };
+  let nextFight: LabFightState = { ...fight, board: fight.board.map(c => ({ ...c })) };
   const rt: LabCrimsonDareRuntimeState = {
     ...dareRuntime,
     armedLethalDares: [...dareRuntime.armedLethalDares],
     defusedLethalDares: [...dareRuntime.defusedLethalDares],
+    lethalDarePaidPrices: dareRuntime.lethalDarePaidPrices
+      ? { ...dareRuntime.lethalDarePaidPrices }
+      : undefined,
     lethalTrap: dareRuntime.lethalTrap ? { ...dareRuntime.lethalTrap } : null,
     bombedChest: dareRuntime.bombedChest ? { ...dareRuntime.bombedChest } : null,
   };
 
-  if (!diff.trapsEnabled || opts?.isChainPlaying || nextFight.status !== 'playing') {
+  const prevTick = rt.lastTickMs ?? 0;
+  const dtMs =
+    opts?.deltaMs !== undefined
+      ? Math.max(0, opts.deltaMs)
+      : Math.max(0, elapsedMs - prevTick);
+  rt.lastTickMs = elapsedMs;
+
+  if (nextFight.status !== 'playing') {
+    return {
+      run: nextRun,
+      fight: nextFight,
+      dareRuntime: rt,
+      heartsLost: 0,
+      shieldsBroken: 0,
+      instantDefeat: false,
+      caged: Boolean(nextFight.caged),
+      expiredDare: null,
+    };
+  }
+
+  // Pause trap fuses & Co-Op sandbar cleanly during chain playback!
+  if (opts?.isChainPlaying) {
+    if (rt.bombedChest) {
+      rt.bombedChest = { ...rt.bombedChest, armedAtMs: rt.bombedChest.armedAtMs + dtMs };
+    }
+    if (rt.lethalTrap) {
+      rt.lethalTrap = { ...rt.lethalTrap, armedAtMs: rt.lethalTrap.armedAtMs + dtMs };
+    }
+    return {
+      run: nextRun,
+      fight: nextFight,
+      dareRuntime: rt,
+      heartsLost: 0,
+      shieldsBroken: 0,
+      instantDefeat: false,
+      caged: Boolean(nextFight.caged),
+      expiredDare: null,
+    };
+  }
+
+  // Co-Op Hourglass Hoard personal sandbar countdown (never drains party clock; personal cage on 0!)
+  if (opts?.coopMode && rt.personalSandbarMs !== null && !nextFight.caged) {
+    rt.personalSandbarMs = Math.max(0, rt.personalSandbarMs - dtMs);
+    if (rt.personalSandbarMs <= 0) {
+      nextFight.caged = true;
+      return {
+        run: nextRun,
+        fight: nextFight,
+        dareRuntime: rt,
+        heartsLost: 0,
+        shieldsBroken: 0,
+        instantDefeat: false,
+        caged: true,
+        expiredDare: 'hourglass_hoard',
+        reason: 'Personal Hourglass Hoard sandbar ran out — caged until rescued or floor clear!',
+      };
+    }
+  }
+
+  if (!diff.trapsEnabled) {
     return {
       run: nextRun,
       fight: nextFight,
@@ -1168,9 +1437,22 @@ export const tickCrimsonDareTimers = (
   let heartsLost = 0;
   let shieldsBroken = 0;
 
-  // 1. Bombed Chest expiration -> 1 heart (Shield blocks!)
+  // 1. Bombed Chest expiration -> clear card flags & cost 1 heart (Shield blocks!)
   if (rt.bombedChest && elapsedMs - rt.bombedChest.armedAtMs >= rt.bombedChest.fuseMs) {
+    const expiredChest = rt.bombedChest;
+    const liveSlot = nextFight.board.findIndex(c => c.id === expiredChest.cardId);
+    const clearIdx = liveSlot >= 0 ? liveSlot : expiredChest.slot;
+    if (nextFight.board[clearIdx]) {
+      nextFight.board[clearIdx] = {
+        ...nextFight.board[clearIdx],
+        isTrapBomb: false,
+        isBombedChest: false,
+      };
+    }
     rt.bombedChest = null;
+    nextFight.activeTrapSlots = nextFight.board
+      .map((c, i) => (c.isTrapBomb || c.isTrapSpike || c.isBombedChest ? i : -1))
+      .filter(i => i >= 0);
     const hit = applyLabHeartDamage(nextFight, 1, {
       run: nextRun,
       coopMode: opts?.coopMode,
@@ -1193,10 +1475,19 @@ export const tickCrimsonDareTimers = (
     };
   }
 
-  // 2. Lethal Trap expiration -> Solo Instant Defeat / Co-Op Personal Cage!
+  // 2. Lethal Trap expiration -> clear card flag, Solo Instant Defeat / Co-Op Personal Cage!
   if (rt.lethalTrap && elapsedMs - rt.lethalTrap.armedAtMs >= rt.lethalTrap.fuseMs) {
-    const expiredId = rt.lethalTrap.dareId;
+    const expiredTrap = rt.lethalTrap;
+    const expiredId = expiredTrap.dareId;
+    const liveSlot = nextFight.board.findIndex(c => c.id === expiredTrap.cardId);
+    const clearIdx = liveSlot >= 0 ? liveSlot : expiredTrap.slot;
+    if (nextFight.board[clearIdx]) {
+      nextFight.board[clearIdx] = { ...nextFight.board[clearIdx], isTrapBomb: false };
+    }
     rt.lethalTrap = null;
+    nextFight.activeTrapSlots = nextFight.board
+      .map((c, i) => (c.isTrapBomb || c.isTrapSpike || c.isBombedChest ? i : -1))
+      .filter(i => i >= 0);
     if (opts?.coopMode) {
       nextFight.caged = true;
       return {
@@ -1240,9 +1531,9 @@ export const tickCrimsonDareTimers = (
 
 /**
  * Completes Crimson Dares cleanly on floor victory:
- *  - Restores Glass Vow Max Hearts & unlocks +50% coins all climb.
- *  - Completes Tight-Box Vow & adds +40% damage all climb.
- *  - Refunds 20¢ for any Lethal Dare (`guillotine_crown` / `clockwork_snare`) that never armed due to Turn-1 KO!
+ *  - Restores Glass Vow Max Hearts preserving any +/- maxHearts deltas gained after activation (e.g. Titans Heart / Glass Furnace)!
+ *  - Completes Tight-Box Vow & adds +25% damage all climb.
+ *  - Refunds exact paid price for any Lethal Dare (`guillotine_crown` / `clockwork_snare`) that never armed due to Turn-1 KO!
  */
 export const completeCrimsonDaresOnFloorClear = (
   run: LabRunState,
@@ -1257,6 +1548,8 @@ export const completeCrimsonDaresOnFloorClear = (
     ...dareRuntime,
     lethalTrap: null,
     bombedChest: null,
+    personalSandbarMs: null,
+    lastTickMs: 0,
   };
 
   let refundedCoins = 0;
@@ -1266,16 +1559,21 @@ export const completeCrimsonDaresOnFloorClear = (
 
   const active = new Set(nextRun.activeDares ?? []);
 
-  // Glass Vow restore + permanent +35% coin climb bonus
+  // Glass Vow restore + permanent +35% coin climb bonus (preserving post-activation +/- maxHearts deltas!)
   if (rt.glassVowActiveThisFloor) {
     rt.glassVowActiveThisFloor = false;
     if (rt.glassVowSavedMaxHearts !== null) {
-      nextRun.maxHearts = rt.glassVowSavedMaxHearts;
-      nextRun.hearts = Math.min(nextRun.maxHearts, Math.max(nextRun.hearts, rt.glassVowSavedHearts ?? nextRun.hearts));
+      const baseline = rt.glassVowBaselineMaxHearts ?? 2;
+      const postActivateDelta = (nextRun.maxHearts - baseline) + (rt.glassVowMaxHeartsDelta ?? 0);
+      nextRun.maxHearts = Math.max(1, rt.glassVowSavedMaxHearts + postActivateDelta);
+      const restoredHeartsBase = (rt.glassVowSavedHearts ?? nextRun.hearts) + Math.max(0, postActivateDelta);
+      nextRun.hearts = Math.min(nextRun.maxHearts, Math.max(nextRun.hearts, restoredHeartsBase));
       restoredMaxHearts = nextRun.maxHearts;
     }
     rt.glassVowSavedMaxHearts = null;
     rt.glassVowSavedHearts = null;
+    rt.glassVowBaselineMaxHearts = null;
+    rt.glassVowMaxHeartsDelta = 0;
     coinBonusPctActive = 35;
   }
 
@@ -1286,15 +1584,18 @@ export const completeCrimsonDaresOnFloorClear = (
     bonusDmgPctGranted += 25;
   }
 
-  // Turn-1 KO Refund (20¢) for Lethal Traps that never had a chance to arm!
+  // Turn-1 KO Refund (exact paid price — 0 if Blood Shop or Black Market gift!) for Lethal Traps that never armed!
   for (const lid of ['guillotine_crown', 'clockwork_snare'] as const) {
     if (active.has(lid) && !rt.armedLethalDares.includes(lid) && !rt.defusedLethalDares.includes(lid)) {
       const dareDef = LAB_CRIMSON_DARES.find(d => d.id === lid);
-      const refund = dareDef?.price ?? 20;
-      nextRun.coins += refund;
-      refundedCoins += refund;
+      const refund = rt.lethalDarePaidPrices?.[lid] ?? dareDef?.price ?? 20;
+      if (refund > 0) {
+        nextRun.coins += refund;
+        refundedCoins += refund;
+      }
     }
   }
+  rt.lethalDarePaidPrices = {};
 
   // Clear one-floor dares after completion (keep hourglass_hoard / glass_vow climb flags if needed)
   nextRun.activeDares = (nextRun.activeDares ?? []).filter(

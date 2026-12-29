@@ -34,7 +34,6 @@ import {
   getUnderstudyTargets,
   LAB_HEAL_COST,
   maxLabWeaponsFor,
-  relicCount,
   targetLabBoardSize,
   understudyStatus,
 } from './engine';
@@ -265,7 +264,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const words = labWordsIn(shop.offers.filter(o => !o.sold).flatMap(o => labItemInfo(o.kind, o.itemId)?.bullets ?? []));
   const isFreeReroll = shop.freeRerollsLeft > 0;
   const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
-  const healAmount = 2 + relicCount(run, 'medic-pouch');
+  const healAmount = 2;
   const heartsFull = shop.healed || run.hearts >= run.maxHearts;
   // Evolutions happen ONLY via earned Free Evolution Sparks (Floor 3 Elite, Floor 5 Elite, Endless Elites, or Master's Anvil at Floor 3+)!
   const hasFreeEvo = run.freeEvoTokens > 0;
@@ -483,6 +482,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             const payFuseWithHeart = Boolean(
               bestFuseMatch &&
               isTabbyBloodShop &&
+              !offer.gift &&
+              offer.price > 0 &&
               run.maxHearts > HERO.tabbyMinMaxHearts &&
               run.coins < bestFuseMatch.totalCost &&
               run.coins >= bestFuseMatch.fuseFee

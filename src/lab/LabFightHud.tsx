@@ -176,7 +176,7 @@ const enemyBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRu
       return left <= 1 ? 'Brain now!' : `Brain in ${inSets(left)}`;
     }
     case 'boss_chrono_zero': {
-      const { phase, phaseRemainingMs } = getChronoArchitectPhase(fight.elapsedMs);
+      const { phase, phaseRemainingMs } = getChronoArchitectPhase(coop ? Date.now() : fight.elapsedMs);
       const sec = Math.max(1, Math.ceil(phaseRemainingMs / 1000));
       return phase === 'fast' ? `+40% · ${sec}s` : `${coop ? 'No bonus' : 'Clock stopped'} · ${sec}s`;
     }
@@ -185,7 +185,7 @@ const enemyBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRu
   }
 };
 
-const describeEnemyBadge = (fight: LabFightState, run: LabRunState, coop: boolean): EnemyBadgeInfo | null => {
+const describeEnemyBadge = (fight: LabFightState, run: LabRunState, coop = false): EnemyBadgeInfo | null => {
   const rt = (fight as LabFightRuntimeState).enemyRuntime;
   const abilityId = fight.enemyAbilityId ?? fight.enemy.abilityId ?? rt?.activeAbilities[0];
   const ability = fight.enemy.ability ?? (abilityId ? LAB_ENEMY_ABILITY_MAP[abilityId] : undefined);

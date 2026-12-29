@@ -4,18 +4,22 @@
  * A win pays at most three things. The first win of a hero at each difficulty brings a new hero. The first win of a
  * hero brings the item made for them. And a win brings that hero's look for the difficulty, with every easier one
  * they did not have yet (`looks.ts`).
+ *
+ * Hardened with total-function, prototype-safe hydration (`sanitizeLabProgress`), unreadable-save quarantine
+ * (`LAB_PROGRESS_UNREADABLE_KEY`), and storage write error surfacing (`reportLabStorageError`).
  */
 import type { AttributeName, CharacterName } from '@/types';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
 import { LAB_DIFFICULTIES, labDifficulty, labDifficultyRank } from './difficulty';
 import { looksUpTo, LAB_LOOKS, type LabLook } from './looks';
-import { LAB_RUN_KEY } from './runSave';
+import { clearLastLabStorageError, LAB_RUN_KEY, reportLabStorageError } from './runSave';
 import { inTeachingOrder, SET_TRAITS, type SetTrait } from './setCheck';
 import { LAB_FRIEND_OF, LAB_LOCKED_HEROES, LAB_SIGNATURE_ITEM, LAB_STARTING_HEROES } from './signatures';
 import type { LabDifficultyId, LabRunState } from './types';
 
 export const SUMMIT_PROGRESS_KEY = 'summit_progress';
+export const LAB_PROGRESS_UNREADABLE_KEY = 'trioevo_lab_progress_v1_unreadable';
 /** Written by the modes this game used to have, and by Summit Peak before it kept progress: not a new player. */
 export const PLAYED_BEFORE_KEYS = ['adventure_v2_save', 'spire_v1_meta', 'spire_v1_run', 'lab_souvenirs', LAB_RUN_KEY] as const;
 
@@ -54,35 +58,135 @@ const fresh = (): SummitProgress => ({
 
 const CAST: ReadonlySet<string> = new Set([...LAB_STARTING_HEROES, ...LAB_LOCKED_HEROES]);
 const SIGNATURES: ReadonlySet<string> = new Set(Object.values(LAB_SIGNATURE_ITEM));
+const DIFF_IDS: ReadonlySet<string> = new Set(LAB_DIFFICULTIES.map(d => d.id));
+const SET_TRAIT_SET: ReadonlySet<string> = new Set(SET_TRAITS);
+const BLOCKED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const clampInt = (v: unknown, fallback: number, min = 0, max = 1_000_000): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.floor(v))) : fallback;
+
+const sanitizeWins = (raw: unknown): SummitProgress['wins'] => {
+  const out: SummitProgress['wins'] = {};
+  if (!isObject(raw)) return out;
+  for (const hero of Object.keys(raw)) {
+    if (BLOCKED_KEYS.has(hero) || !hasOwn(raw, hero) || !CAST.has(hero)) continue;
+    const byDiff = raw[hero];
+    if (!isObject(byDiff)) continue;
+    const cleanDiffs: Partial<Record<LabDifficultyId, number>> = {};
+    let any = false;
+    for (const diff of Object.keys(byDiff)) {
+      if (BLOCKED_KEYS.has(diff) || !hasOwn(byDiff, diff) || !DIFF_IDS.has(diff)) continue;
+      const count = clampInt(byDiff[diff], 0, 0, 1_000_000);
+      if (count > 0) {
+        cleanDiffs[diff as LabDifficultyId] = count;
+        any = true;
+      }
+    }
+    if (any) out[hero as CharacterName] = cleanDiffs;
+  }
+  return out;
+};
+
+const sanitizePractice = (raw: unknown): SummitProgress['practice'] => {
+  const out: SummitProgress['practice'] = {};
+  if (!isObject(raw)) return out;
+  for (const trait of Object.keys(raw)) {
+    if (BLOCKED_KEYS.has(trait) || !hasOwn(raw, trait) || !SET_TRAIT_SET.has(trait)) continue;
+    const count = clampInt(raw[trait], 0, 0, PRACTICED);
+    if (count > 0) out[trait as SetTrait] = count;
+  }
+  return out;
+};
+
+const sanitizeRewards = (raw: unknown): SummitRewards | null => {
+  if (!isObject(raw)) return null;
+  if (typeof raw.runId !== 'string' || raw.runId.length === 0 || !Array.isArray(raw.looks)) return null;
+  const hero = typeof raw.hero === 'string' && CAST.has(raw.hero) ? (raw.hero as CharacterName) : null;
+  const item = typeof raw.item === 'string' && SIGNATURES.has(raw.item) ? raw.item : null;
+  const looks = [...new Set(raw.looks.filter((d): d is LabDifficultyId => typeof d === 'string' && DIFF_IDS.has(d)))];
+  return { runId: raw.runId, hero, item, looks };
+};
+
+/**
+ * Total-function, prototype-safe, idempotent sanitizer for `SummitProgress`.
+ * Never throws on arbitrary hostile/corrupted JSON and strips all `Object.prototype` keys.
+ */
+export function sanitizeLabProgress(raw: unknown): SummitProgress {
+  const base = fresh();
+  if (!isObject(raw)) return base;
+
+  const wins = sanitizeWins(raw.wins);
+  const climbs = clampInt(raw.climbs, 0, 0, 1_000_000);
+  // From before there were lessons: somebody who has reached the top knows every trait, a climb means colors and shapes.
+  const hasTaughtArray = Array.isArray(raw.taught);
+  const won = !hasTaughtArray && Object.keys(wins).length > 0;
+  const old = !hasTaughtArray && climbs > 0;
+
+  const heroes = strings(raw.heroes).filter(h => CAST.has(h)) as CharacterName[];
+  const lastHero = typeof raw.lastHero === 'string' && CAST.has(raw.lastHero) ? (raw.lastHero as CharacterName) : null;
+  const lastDifficulty =
+    typeof raw.lastDifficulty === 'string' && DIFF_IDS.has(raw.lastDifficulty)
+      ? (raw.lastDifficulty as LabDifficultyId)
+      : 'standard';
+
+  return {
+    v: 1,
+    heroes: [...new Set([...LAB_STARTING_HEROES, ...heroes])],
+    items: [...new Set(strings(raw.items).filter(id => SIGNATURES.has(id)))],
+    wins,
+    demoDone: raw.demoDone === true,
+    climbs,
+    lastHero,
+    lastDifficulty,
+    rewards: sanitizeRewards(raw.rewards),
+    taught: won ? [...SET_TRAITS] : inTeachingOrder(strings(raw.taught) as AttributeName[]),
+    practice: won ? allPracticed(SET_TRAITS) : old ? allPracticed(['color', 'shape']) : sanitizePractice(raw.practice),
+  };
+}
+
+const quarantineUnreadableProgress = (rawText: string): void => {
+  try {
+    storage.set(LAB_PROGRESS_UNREADABLE_KEY, rawText);
+  } catch (err) {
+    reportLabStorageError('quarantineLabProgress', err);
+  }
+};
 
 export function loadSummitProgress(): SummitProgress {
-  const base = fresh();
+  let rawText: string | undefined;
   try {
-    const raw = JSON.parse(storage.getString(SUMMIT_PROGRESS_KEY) ?? 'null') as Partial<SummitProgress> | null;
-    if (!raw || typeof raw !== 'object') return base;
-    // From before there were lessons: somebody who has reached the top knows every trait, a climb means colors and shapes.
-    const won = !Array.isArray(raw.taught) && Boolean(raw.wins && typeof raw.wins === 'object' && Object.keys(raw.wins).length);
-    const old = !Array.isArray(raw.taught) && (raw.climbs ?? 0) > 0;
-    const heroes = strings(raw.heroes).filter(h => CAST.has(h)) as CharacterName[];
-    return {
-      ...base,
-      heroes: [...new Set([...LAB_STARTING_HEROES, ...heroes])],
-      items: [...new Set(strings(raw.items).filter(id => SIGNATURES.has(id)))],
-      wins: raw.wins && typeof raw.wins === 'object' ? raw.wins : {},
-      demoDone: raw.demoDone === true,
-      climbs: Number.isFinite(raw.climbs) ? Math.max(0, Math.floor(raw.climbs as number)) : 0,
-      lastHero: raw.lastHero && CAST.has(raw.lastHero) ? raw.lastHero : null,
-      lastDifficulty: LAB_DIFFICULTIES.some(d => d.id === raw.lastDifficulty) ? (raw.lastDifficulty as LabDifficultyId) : 'standard',
-      rewards: raw.rewards && typeof raw.rewards.runId === 'string' && Array.isArray(raw.rewards.looks) ? raw.rewards : null,
-      taught: won ? [...SET_TRAITS] : inTeachingOrder(strings(raw.taught) as AttributeName[]),
-      practice: won ? allPracticed(SET_TRAITS) : old ? allPracticed(['color', 'shape']) : raw.practice && typeof raw.practice === 'object' ? raw.practice : {},
-    };
-  } catch { return base; }
+    rawText = storage.getString(SUMMIT_PROGRESS_KEY);
+  } catch (err) {
+    reportLabStorageError('loadSummitProgress', err);
+    return fresh();
+  }
+  if (!rawText) return fresh();
+  const trimmed = rawText.trim();
+  if (!trimmed || trimmed === 'null') return fresh();
+
+  try {
+    const parsed: unknown = JSON.parse(rawText);
+    if (!isObject(parsed)) {
+      quarantineUnreadableProgress(rawText);
+      return fresh();
+    }
+    return sanitizeLabProgress(parsed);
+  } catch {
+    quarantineUnreadableProgress(rawText);
+    return fresh();
+  }
 }
 
 const save = (p: SummitProgress): SummitProgress => {
-  try { storage.set(SUMMIT_PROGRESS_KEY, JSON.stringify(p)); } catch { /* storage full: play on */ }
+  try {
+    storage.set(SUMMIT_PROGRESS_KEY, JSON.stringify(p));
+    clearLastLabStorageError();
+  } catch (err) {
+    reportLabStorageError('saveSummitProgress', err);
+  }
   return p;
 };
 const change = (patch: Partial<SummitProgress>): SummitProgress => save({ ...loadSummitProgress(), ...patch });

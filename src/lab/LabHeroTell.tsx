@@ -65,7 +65,7 @@ export const getHeroStatusTell = (
   fight: Pick<
     LabFightState,
     'matches' | 'elapsedMs' | 'lastMatchAtMs' | 'activeAttributes' | 'slotPower' | 'cairnSlot' | 'board' | 'oiledSlots' | 'goldenBallSlot'
-  >,
+  > & { baseAttributes?: LabFightState['baseAttributes'] },
   stats?: Pick<LabLiveStats, 'echoPct'> | null
 ): HeroStatusTell => {
   const passive = getLabFighterPassive(run.fighter);
@@ -136,7 +136,7 @@ export const getHeroStatusTell = (
       };
     }
     case 'Sly Fox': {
-      const windowMs = foxFastWindowMs(fight.activeAttributes.length);
+      const windowMs = foxFastWindowMs(fight.baseAttributes?.length ?? fight.activeAttributes.length);
       const windowSec = Math.round(windowMs / 1000);
       const share = fight.matches === 0 ? 1 : Math.max(0, 1 - waitedMs / windowMs);
       const fast = share > 0;

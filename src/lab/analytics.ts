@@ -6,6 +6,8 @@
  *    (`won`, `lost`, or `left` after >= 1 match).
  *  - Merges player `👍`/`👎` enjoyment ratings & tags in-place via `rateFight(..., { source: 'lab' })`
  *    before committing/flushing on Next Floor, Menu, Play Again, or App Background.
+ *  - Optionally attaches a compact serialized `LabFightRecording` (`lab_fight_recording`) on that
+ *    same wide event so any PostHog Game ID can be replayed deterministically via `scripts/fetch-game.ts`.
  *  - Keeps `mode: 'lab'` strictly separated from `adventure` and `spire` PostHog cohorts.
  */
 import { FIGHT_EVENT, rateFight, type FunRating, type FunTag } from '@/analytics/fightEvent';
@@ -14,10 +16,20 @@ import { getLabFighterPassive } from './catalog';
 import { isDemoRun } from './demo';
 import { labDifficulty } from './difficulty';
 import { computeLabLiveStats, LAB_FINAL_FLOOR } from './engine';
+import {
+  MAX_LAB_RECORDING_BYTES,
+  serializeLabRecording,
+  type LabFightRecording,
+} from './replay';
 import type { LabFightState, LabRunState } from './types';
 
 export type LabFightOutcome = 'won' | 'lost' | 'left';
 export type LabEndReason = 'ko' | 'timeout' | 'hearts' | 'left';
+
+let lastStagedLabFightId: string | null = null;
+
+/** Most recent `fight_id` staged by `stageLabFight` (surfaced by Copy Game ID on `LabEndScreen`). */
+export const getLastLabFightId = (): string | null => lastStagedLabFightId;
 
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 const median = (vals: readonly number[]): number => {
@@ -25,6 +37,28 @@ const median = (vals: readonly number[]): number => {
   const s = [...vals].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+};
+
+const utf8ByteLength = (str: string): number => {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str).length;
+  let bytes = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code < 0x80) bytes += 1;
+    else if (code < 0x800) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      bytes += 4;
+      i += 1;
+    } else bytes += 3;
+  }
+  return bytes;
+};
+
+const encodeOptionalRecording = (raw?: LabFightRecording | string | null): string | undefined => {
+  if (!raw) return undefined;
+  const serialized = typeof raw === 'string' ? raw.trim() : serializeLabRecording(raw);
+  if (!serialized || utf8ByteLength(serialized) > MAX_LAB_RECORDING_BYTES) return undefined;
+  return serialized;
 };
 
 export interface LabFightEventExtras {
@@ -35,6 +69,8 @@ export interface LabFightEventExtras {
   funTags?: FunTag[];
   isCoop?: boolean;
   coopPartySize?: number;
+  /** Optional compact deterministic fight recording attached onto the single wide `fight_ended` event. */
+  recording?: LabFightRecording | string | null;
 }
 
 export const buildLabFightEventProps = (
@@ -56,6 +92,7 @@ export const buildLabFightEventProps = (
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8)
     .map(([ref, count]) => `${ref}×${count}`);
+  const encodedRecording = encodeOptionalRecording(extras.recording);
 
   return {
     fight_id: fightId,
@@ -142,6 +179,7 @@ export const buildLabFightEventProps = (
     lab_top_chain_sources: topChainSources,
     lab_shop_buys: run.stats.shopBuys,
     lab_shop_rerolls: run.stats.shopRerolls,
+    ...(encodedRecording ? { lab_fight_recording: encodedRecording } : {}),
   };
 };
 
@@ -151,6 +189,7 @@ export const stageLabFight = (
   extras: LabFightEventExtras
 ): string => {
   const fightId = extras.fightId ?? `${run.runId}-f${fight.floor}-${Date.now()}`;
+  lastStagedLabFightId = fightId;
   const props = buildLabFightEventProps(run, fight, { ...extras, fightId });
   const profileDelta: FightProfileUpdate = {
     mode: 'lab',

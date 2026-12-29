@@ -134,7 +134,7 @@ export interface BoardOccupancyBudget {
   minMatchable: number;
   /** General `floor(boardSize / 3)` cap on Orchard cards. */
   maxOrchard: number;
-  /** General `min(max(0, boardSize - 4), floor(boardSize / 2))` cap on Steel Duds. */
+  /** General `min(maxClassU, max(0, boardSize - 4), floor(boardSize / 2))` cap on Steel Duds. */
   maxSteelDuds: number;
   /** Maximum unmatchable `Class U` slots (Table §8.1). */
   maxClassU: number;
@@ -165,6 +165,8 @@ export interface LabDeckSummary {
   totalPopOffStamps: number;
   cursedChestCount: number;
   bombedChestCount: number;
+  bonusMoneyCardCount: number;
+  totalBonusMoney: number;
   /** Card IDs sorted with stamped / mutated / wild / holo superstars first for the Deck Inspector. */
   superstarIds: string[];
   /** Any trait value with `< 3` copies remaining in the deck (Rainbow / All-Different fragility cue). */
@@ -344,13 +346,47 @@ export const resetSetReshuffles = (deckState: LabDeckState): LabDeckState => ({
   reshufflesThisSet: 0,
 });
 
+/**
+ * Projects a live board card onto the active traits (respecting Clarity Lens `simplifiedTrait`),
+ * clamping every inactive or simplified trait to its canonical neutral display value so inactive
+ * traits NEVER leak visually onto 2-trait or 3-trait boards (e.g. `number=2/3` on `number`-OFF).
+ */
+export const projectCardToActiveTraits = <T extends LabCard | LabBoardCard>(
+  card: T,
+  activeTraits: readonly AttributeName[],
+  simplifiedTrait?: AttributeName | null
+): T => {
+  const isActive = (attr: DeckTraitName): boolean =>
+    activeTraits.includes(attr) && attr !== simplifiedTrait;
+  const nextNumber: CardNumber = isActive('number') ? card.number : 1;
+  const nextShading: Shading = isActive('shading') ? card.shading : 'solid';
+  const nextShape: Shape = isActive('shape') ? card.shape : 'oval';
+  const nextColor: Color = isActive('color') ? card.color : 'red';
+  if (
+    nextNumber === card.number &&
+    nextShading === card.shading &&
+    nextShape === card.shape &&
+    nextColor === card.color
+  ) {
+    return card;
+  }
+  return {
+    ...card,
+    number: nextNumber,
+    shading: nextShading,
+    shape: nextShape,
+    color: nextColor,
+  };
+};
+
 /** Materializes a canonical `LabDeckCard` into a live `LabBoardCard`. */
 export const deckCardToBoardCard = (
   deckCard: LabDeckCard,
-  boardCardId?: string
+  boardCardId?: string,
+  opts?: { activeTraits?: readonly AttributeName[]; simplifiedTrait?: AttributeName | null }
 ): LabBoardCard => {
   const sticky = deckCard.stickyCharges ?? (deckCard.stamps?.includes('sticky') ? 2 : undefined);
-  return {
+  const base: LabBoardCard = {
     id: boardCardId ?? `live-${deckCard.id}`,
     deckCardId: deckCard.id,
     shape: deckCard.shape,
@@ -366,7 +402,12 @@ export const deckCardToBoardCard = (
     ...(deckCard.holo ? { holo: true } : null),
     ...(deckCard.bonusPoints ? { bonusPoints: deckCard.bonusPoints } : null),
     ...(deckCard.bonusMoney ? { bonusMoney: deckCard.bonusMoney } : null),
+    ...(deckCard.isCursedChest ? { isCursedChest: true } : null),
+    ...(deckCard.isBombedChest ? { isBombedChest: true, isTrapBomb: true } : null),
   };
+  return opts?.activeTraits
+    ? projectCardToActiveTraits(base, opts.activeTraits, opts.simplifiedTrait)
+    : base;
 };
 
 const pickBalancedDna = (deck: readonly LabDeckCard[], rng?: () => number): CardDna => {
@@ -425,30 +466,144 @@ export interface DrawDeckCardResult {
   usedEphemeralProxy: boolean;
 }
 
+export interface DrawDeckCardOptions {
+  activeTraits?: readonly AttributeName[];
+  simplifiedTrait?: AttributeName | null;
+  /** Current board cards (enables Adventure-style `variedDeal` variety preference!). */
+  board?: readonly LabBoardCard[];
+  /** Active-trait DNA keys to avoid repeating (e.g. the card just cleared from this slot). */
+  avoidDnaKeys?: ReadonlySet<string>;
+  /** Explicit toggle to enable Adventure-style lookahead variety selection on drawPile. */
+  preferVariety?: boolean;
+  /** Lookahead window size in drawPile for variety selection (default `6`). */
+  varietyWindow?: number;
+}
+
+const getProjectedKey = (
+  card: CardDna,
+  activeTraits?: readonly AttributeName[],
+  simplifiedTrait?: AttributeName | null
+): string => {
+  if (!activeTraits || activeTraits.length === 0) return getCardDnaKey(card);
+  const eff = activeTraits.filter(
+    (t): t is DeckTraitName =>
+      t !== simplifiedTrait && (t === 'shape' || t === 'color' || t === 'number' || t === 'shading')
+  );
+  if (eff.length === 0) return getCardDnaKey(card);
+  return eff.map(t => String(card[t])).join('|');
+};
+
+/**
+ * Adventure-style `variedDeal` lookahead picker: selects a card near the top of `pile` that
+ * avoids repeating the exact card kind just cleared from a slot and maximizes active-trait variety
+ * across the live board (deterministic, zero deck mutation).
+ */
+export const selectVariedDeckCardIndex = (
+  pile: readonly LabDeckCard[],
+  board: readonly LabBoardCard[] = [],
+  activeTraits?: readonly AttributeName[],
+  opts?: {
+    avoidDnaKeys?: ReadonlySet<string>;
+    simplifiedTrait?: AttributeName | null;
+    windowSize?: number;
+  }
+): number => {
+  if (pile.length <= 1) return 0;
+  const windowSize = Math.min(pile.length, Math.max(1, opts?.windowSize ?? 6));
+  const simplifiedTrait = opts?.simplifiedTrait ?? null;
+  const effTraits: DeckTraitName[] = activeTraits && activeTraits.length > 0
+    ? activeTraits.filter(
+        (t): t is DeckTraitName =>
+          t !== simplifiedTrait && (t === 'shape' || t === 'color' || t === 'number' || t === 'shading')
+      )
+    : [...DECK_TRAITS];
+
+  const boardKeyCounts = new Map<string, number>();
+  const traitValCounts: Record<DeckTraitName, Map<string, number>> = {
+    shape: new Map(),
+    color: new Map(),
+    number: new Map(),
+    shading: new Map(),
+  };
+
+  for (const bc of board) {
+    const k = getProjectedKey(bc, activeTraits, simplifiedTrait);
+    boardKeyCounts.set(k, (boardKeyCounts.get(k) ?? 0) + 1);
+    for (const t of effTraits) {
+      const v = String(bc[t]);
+      traitValCounts[t].set(v, (traitValCounts[t].get(v) ?? 0) + 1);
+    }
+  }
+
+  let bestIdx = 0;
+  let bestScore = Number.NEGATIVE_INFINITY;
+
+  for (let i = 0; i < windowSize; i++) {
+    const c = pile[i];
+    const projKey = getProjectedKey(c, activeTraits, simplifiedTrait);
+    const fullKey = getCardDnaKey(c);
+    let score = -i * 0.1; // Gentle preference for natural top-of-deck order on ties
+    if (opts?.avoidDnaKeys?.has(projKey) || opts?.avoidDnaKeys?.has(fullKey)) {
+      score -= 100;
+    }
+    const dupOnBoard = boardKeyCounts.get(projKey) ?? 0;
+    score -= dupOnBoard * 25;
+    // Reward underrepresented trait values so boards stay visually rich and naturally Set-dense!
+    for (const t of effTraits) {
+      const freq = traitValCounts[t].get(String(c[t])) ?? 0;
+      score += Math.max(0, 4 - freq) * 3;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+};
+
 /**
  * Draws the next card from `drawPile`.
  *  - When `drawPile` is empty and `discardPile` has cards (and `reshufflesThisSet < maxReshufflesPerSet`),
  *    cleanly shuffles `discardPile` into `drawPile` and increments `reshufflesThisSet`.
  *  - When `boardSize > totalDeckCards` (both piles empty) or reshuffle limit reached, synthesizes
  *    an ephemeral Paper Proxy (`ephemeral: true`, never saved to `run.deck`).
+ *  - When `opts` supplies `board`/`avoidDnaKeys`/`preferVariety`, applies Adventure-style `variedDeal`
+ *    lookahead; when `opts.activeTraits` is supplied, projects inactive traits cleanly.
  */
 export const drawDeckCard = (
   deckState: LabDeckState,
   rng: () => number,
-  maxReshufflesPerSet = MAX_DECK_RESHUFFLES_PER_SET
+  maxReshufflesPerSet = MAX_DECK_RESHUFFLES_PER_SET,
+  opts?: DrawDeckCardOptions
 ): DrawDeckCardResult => {
   const seq = deckState.nextCardSeq;
+  const useVariety = Boolean(opts?.preferVariety || opts?.board || opts?.avoidDnaKeys);
+  const projOpts = opts?.activeTraits
+    ? { activeTraits: opts.activeTraits, simplifiedTrait: opts.simplifiedTrait }
+    : undefined;
+
+  const pickFromPile = (pile: readonly LabDeckCard[]): { picked: LabDeckCard; rest: LabDeckCard[] } => {
+    const idx = useVariety
+      ? selectVariedDeckCardIndex(pile, opts?.board ?? [], opts?.activeTraits, {
+          avoidDnaKeys: opts?.avoidDnaKeys,
+          simplifiedTrait: opts?.simplifiedTrait,
+          windowSize: opts?.varietyWindow,
+        })
+      : 0;
+    const picked = cloneDeckCardRecord(pile[idx]);
+    const rest = [...pile.slice(0, idx), ...pile.slice(idx + 1)];
+    return { picked, rest };
+  };
 
   if (deckState.drawPile.length > 0) {
-    const [top, ...rest] = deckState.drawPile;
-    const drawn = cloneDeckCardRecord(top);
+    const { picked: drawn, rest } = pickFromPile(deckState.drawPile);
     return {
       deckState: {
         ...deckState,
         drawPile: rest,
         nextCardSeq: seq + 1,
       },
-      card: deckCardToBoardCard(drawn, `live-${drawn.id}-${seq}`),
+      card: deckCardToBoardCard(drawn, `live-${drawn.id}-${seq}`, projOpts),
       deckCard: drawn,
       reshuffled: false,
       usedEphemeralProxy: false,
@@ -457,7 +612,7 @@ export const drawDeckCard = (
 
   if (deckState.discardPile.length > 0 && deckState.reshufflesThisSet < maxReshufflesPerSet) {
     const shuffled = shuffleDeterministic(deckState.discardPile.map(cloneDeckCardRecord), rng);
-    const [top, ...rest] = shuffled;
+    const { picked: top, rest } = pickFromPile(shuffled);
     return {
       deckState: {
         ...deckState,
@@ -466,7 +621,7 @@ export const drawDeckCard = (
         reshufflesThisSet: deckState.reshufflesThisSet + 1,
         nextCardSeq: seq + 1,
       },
-      card: deckCardToBoardCard(top, `live-${top.id}-${seq}`),
+      card: deckCardToBoardCard(top, `live-${top.id}-${seq}`, projOpts),
       deckCard: top,
       reshuffled: true,
       usedEphemeralProxy: false,
@@ -475,7 +630,7 @@ export const drawDeckCard = (
 
   // Board exceeds deck capacity (or reshuffle ceiling reached): deal ephemeral Paper Proxy.
   const proxyDna = pickBalancedDna(deckState.deck, rng);
-  const proxyCard: LabBoardCard = {
+  const rawProxy: LabBoardCard = {
     id: `ephemeral-proxy-${seq}`,
     shape: proxyDna.shape,
     color: proxyDna.color,
@@ -485,6 +640,9 @@ export const drawDeckCard = (
     material: 'paper',
     ephemeral: true,
   };
+  const proxyCard = opts?.activeTraits
+    ? projectCardToActiveTraits(rawProxy, opts.activeTraits, opts.simplifiedTrait)
+    : rawProxy;
 
   return {
     deckState: {
@@ -580,7 +738,9 @@ const cardSuperstarScore = (card: LabDeckCard): number => {
   if (card.material && card.material !== 'paper') score += 30;
   if ((card.retriggerCount ?? 0) > 0) score += 25 * (card.retriggerCount ?? 0);
   if (card.holo) score += 20;
+  if ((card.bonusMoney ?? 0) > 0) score += 18;
   if (card.stamps && card.stamps.length > 0) score += 15 * card.stamps.length;
+  if ((card.bonusPoints ?? 0) > 0) score += 12;
   if ((card.stickyCharges ?? 0) > 1) score += 10;
   if (card.isCursedChest || card.isBombedChest) score += 8;
   return score;
@@ -612,6 +772,8 @@ export const getDeckSummary = (deck: readonly LabDeckCard[]): LabDeckSummary => 
   let totalPopOffStamps = 0;
   let cursedChestCount = 0;
   let bombedChestCount = 0;
+  let bonusMoneyCardCount = 0;
+  let totalBonusMoney = 0;
 
   for (const card of deck) {
     byColor[card.color] += 1;
@@ -627,6 +789,10 @@ export const getDeckSummary = (deck: readonly LabDeckCard[]): LabDeckSummary => 
     if (card.holo) holoCount += 1;
     if (card.isCursedChest) cursedChestCount += 1;
     if (card.isBombedChest) bombedChestCount += 1;
+    if ((card.bonusMoney ?? 0) > 0) {
+      bonusMoneyCardCount += 1;
+      totalBonusMoney += card.bonusMoney ?? 0;
+    }
 
     if (card.wildMask) {
       let hasAnyWild = false;
@@ -695,6 +861,8 @@ export const getDeckSummary = (deck: readonly LabDeckCard[]): LabDeckSummary => 
     totalPopOffStamps,
     cursedChestCount,
     bombedChestCount,
+    bonusMoneyCardCount,
+    totalBonusMoney,
     superstarIds,
     fragileTraits,
   };
@@ -808,6 +976,12 @@ export const isValidLabSetWithWilds = (
   simplifiedTrait?: AttributeName | null
 ): boolean => {
   if (cards.length !== 3) return false;
+  if (
+    cards[0].id &&
+    (cards[0].id === cards[1].id || cards[1].id === cards[2].id || cards[0].id === cards[2].id)
+  ) {
+    return false;
+  }
   if (isCardUnmatchable(cards[0]) || isCardUnmatchable(cards[1]) || isCardUnmatchable(cards[2])) {
     return false;
   }
@@ -1186,12 +1360,11 @@ export const minMatchableSlots = (boardSize: number): number => {
 export const maxUnmatchableAndProtected = (boardSize: number): number =>
   Math.max(0, boardSize - minMatchableSlots(boardSize));
 
-/** Full Master Plan §8.1 Board-Occupancy Budget for any board size `6..18`. */
+/** Full Master Plan §8.1 Board-Occupancy Budget for any board size `3..18`. */
 export const getBoardOccupancyBudget = (boardSize: number): BoardOccupancyBudget => {
   const minMatchable = minMatchableSlots(boardSize);
   const maxUPlusP = Math.max(0, boardSize - minMatchable);
   const maxOrchard = Math.floor(boardSize / 3);
-  const maxSteelDuds = Math.min(Math.max(0, boardSize - 4), Math.floor(boardSize / 2));
   const maxClassU =
     boardSize <= 6
       ? Math.min(1, maxUPlusP)
@@ -1202,6 +1375,7 @@ export const getBoardOccupancyBudget = (boardSize: number): BoardOccupancyBudget
           : boardSize <= 15
             ? Math.min(6, maxUPlusP)
             : Math.min(7, maxUPlusP);
+  const maxSteelDuds = Math.min(maxClassU, Math.max(0, boardSize - 4), Math.floor(boardSize / 2));
   const maxClassP = Math.min(maxOrchard, maxUPlusP);
   const maxHazardChests =
     boardSize <= 6 ? 2 : boardSize <= 12 ? 3 : 4;
@@ -1220,7 +1394,8 @@ export const getBoardOccupancyBudget = (boardSize: number): BoardOccupancyBudget
 
 const drawNonSteelMatchableCard = (
   deckState: LabDeckState,
-  rng: () => number
+  rng: () => number,
+  projOpts?: { activeTraits?: readonly AttributeName[]; simplifiedTrait?: AttributeName | null }
 ): { deckState: LabDeckState; card: LabBoardCard } => {
   // Prefer a non-steel card from drawPile, then discardPile, else ephemeral paper proxy.
   const drawIdx = deckState.drawPile.findIndex(c => c.material !== 'steel');
@@ -1236,7 +1411,7 @@ const drawNonSteelMatchableCard = (
         drawPile: nextDraw,
         nextCardSeq: deckState.nextCardSeq + 1,
       },
-      card: deckCardToBoardCard(picked, `live-${picked.id}-${deckState.nextCardSeq}`),
+      card: deckCardToBoardCard(picked, `live-${picked.id}-${deckState.nextCardSeq}`, projOpts),
     };
   }
 
@@ -1253,26 +1428,29 @@ const drawNonSteelMatchableCard = (
         discardPile: nextDiscard,
         nextCardSeq: deckState.nextCardSeq + 1,
       },
-      card: deckCardToBoardCard(picked, `live-${picked.id}-${deckState.nextCardSeq}`),
+      card: deckCardToBoardCard(picked, `live-${picked.id}-${deckState.nextCardSeq}`, projOpts),
     };
   }
 
   const dna = pickBalancedDna(deckState.deck, rng);
+  const rawProxy: LabBoardCard = {
+    id: `ephemeral-budget-${deckState.nextCardSeq}`,
+    shape: dna.shape,
+    color: dna.color,
+    number: dna.number,
+    shading: dna.shading,
+    selected: false,
+    material: 'paper',
+    ephemeral: true,
+  };
   return {
     deckState: {
       ...deckState,
       nextCardSeq: deckState.nextCardSeq + 1,
     },
-    card: {
-      id: `ephemeral-budget-${deckState.nextCardSeq}`,
-      shape: dna.shape,
-      color: dna.color,
-      number: dna.number,
-      shading: dna.shading,
-      selected: false,
-      material: 'paper',
-      ephemeral: true,
-    },
+    card: projOpts?.activeTraits
+      ? projectCardToActiveTraits(rawProxy, projOpts.activeTraits, projOpts.simplifiedTrait)
+      : rawProxy,
   };
 };
 
@@ -1320,25 +1498,49 @@ export interface EnforceBudgetResult {
  *  (3) Enemy Hazards (Frost / Crystal)
  *  (4) Steel Dud (ejected first, returned intact to `drawPile`!)
  *
- * Guarantees `U + P <= maxUnmatchableAndProtected(N)`, `Class M >= minMatchable`,
- * `steelCount <= maxSteelDuds`, and `orchardCount <= maxOrchard`.
+ * Guarantees `u <= maxClassU`, `U + P <= maxUnmatchableAndProtected(N)`, `Class M >= minMatchable`,
+ * `steelCount <= maxSteelDuds`, `orchardCount <= maxOrchard`, and `|M \ Spikes| >= min(3, N)`.
  */
 export const enforceBoardOccupancyBudget = (
   board: readonly LabBoardCard[],
   deckState: LabDeckState,
-  opts?: { mandatoryTargetSlot?: number | null; rng?: () => number }
+  opts?: {
+    mandatoryTargetSlot?: number | null;
+    mandatoryTargetSlots?: readonly number[];
+    activeTraits?: readonly AttributeName[];
+    simplifiedTrait?: AttributeName | null;
+    rng?: () => number;
+  }
 ): EnforceBudgetResult => {
   const rng = opts?.rng ?? createSeededDeckRng(1337);
   const budget = getBoardOccupancyBudget(board.length);
   const nextBoard = board.map(cloneBoardCardRecord);
   let nextDeck = deckState;
   const ejectedSet = new Set<number>();
+  const projOpts = opts?.activeTraits
+    ? { activeTraits: opts.activeTraits, simplifiedTrait: opts.simplifiedTrait }
+    : undefined;
 
-  const targetSlot = opts?.mandatoryTargetSlot ?? null;
+  const mandatorySet = new Set<number>();
+  if (
+    typeof opts?.mandatoryTargetSlot === 'number' &&
+    Number.isInteger(opts.mandatoryTargetSlot) &&
+    opts.mandatoryTargetSlot >= 0 &&
+    opts.mandatoryTargetSlot < nextBoard.length
+  ) {
+    mandatorySet.add(opts.mandatoryTargetSlot);
+  }
+  if (opts?.mandatoryTargetSlots) {
+    for (const s of opts.mandatoryTargetSlots) {
+      if (typeof s === 'number' && Number.isInteger(s) && s >= 0 && s < nextBoard.length) {
+        mandatorySet.add(s);
+      }
+    }
+  }
 
   const ejectSteelAt = (idx: number) => {
     const displaced = nextBoard[idx];
-    const drawn = drawNonSteelMatchableCard(nextDeck, rng);
+    const drawn = drawNonSteelMatchableCard(nextDeck, rng, projOpts);
     nextDeck = returnCardToPileBottom(drawn.deckState, displaced, false);
     nextBoard[idx] = drawn.card;
     ejectedSet.add(idx);
@@ -1365,8 +1567,8 @@ export const enforceBoardOccupancyBudget = (
     ejectedSet.add(idx);
   };
 
-  // Ensure mandatoryTargetSlot (e.g., armed Lethal Trap) is never Class U.
-  if (targetSlot !== null && targetSlot >= 0 && targetSlot < nextBoard.length) {
+  // Ensure every mandatoryTargetSlot (e.g., armed Lethal Trap / Bomb) is never Class U.
+  for (const targetSlot of mandatorySet) {
     const tc = nextBoard[targetSlot];
     if (tc.material === 'steel') {
       // Preserve trap flags on a matchable card if somehow paired with Steel.
@@ -1375,6 +1577,8 @@ export const enforceBoardOccupancyBudget = (
         ...nextBoard[targetSlot],
         ...(tc.isTrapBomb ? { isTrapBomb: true } : null),
         ...(tc.isTrapSpike ? { isTrapSpike: true } : null),
+        ...(tc.isBombedChest ? { isBombedChest: true } : null),
+        ...(tc.isCursedChest ? { isCursedChest: true } : null),
         ...(tc.isGoldenBall ? { isGoldenBall: true } : null),
         ...(tc.isBrainCard ? { isBrainCard: true } : null),
         ...(tc.isGleam ? { isGleam: true } : null),
@@ -1384,10 +1588,10 @@ export const enforceBoardOccupancyBudget = (
     }
   }
 
-  // 1) Enforce Steel Dud cap (`min(boardSize - 4, floor(boardSize / 2))`)
+  // 1) Enforce Steel Dud cap (`min(maxClassU, max(0, boardSize - 4), floor(boardSize / 2))`)
   const steelIndices = () =>
     nextBoard
-      .map((c, idx) => (c.material === 'steel' && idx !== targetSlot ? idx : -1))
+      .map((c, idx) => (c.material === 'steel' && !mandatorySet.has(idx) ? idx : -1))
       .filter(idx => idx >= 0);
 
   let steels = steelIndices();
@@ -1399,7 +1603,7 @@ export const enforceBoardOccupancyBudget = (
   // 2) Enforce Orchard cap (`floor(boardSize / 3)`)
   const orchardIndices = () =>
     nextBoard
-      .map((c, idx) => (isOrchardCard(c) && idx !== targetSlot ? idx : -1))
+      .map((c, idx) => (isOrchardCard(c) && !mandatorySet.has(idx) ? idx : -1))
       .filter(idx => idx >= 0);
 
   let orchards = orchardIndices();
@@ -1410,7 +1614,6 @@ export const enforceBoardOccupancyBudget = (
     orchards = orchardIndices();
   }
 
-  // 3) Enforce `U + P <= maxUnmatchableAndProtected(boardSize)` (Class M >= 4 on 6-card boards!)
   const countUP = () => {
     let u = 0;
     let p = 0;
@@ -1422,13 +1625,37 @@ export const enforceBoardOccupancyBudget = (
     return { u, p, total: u + p };
   };
 
+  // 2b) Enforce strict `u <= budget.maxClassU` (Steel first, then Frost/Crystal/Locked)
+  let guardU = 0;
+  while (countUP().u > budget.maxClassU && guardU < nextBoard.length * 2) {
+    guardU += 1;
+    const steelIdx = findLastSlotIndex(
+      nextBoard,
+      (c, i) => c.material === 'steel' && !mandatorySet.has(i)
+    );
+    if (steelIdx >= 0) {
+      ejectSteelAt(steelIdx);
+      continue;
+    }
+    const hazardIdx = findLastSlotIndex(
+      nextBoard,
+      (c, i) => isCardUnmatchable(c) && c.material !== 'steel' && !mandatorySet.has(i)
+    );
+    if (hazardIdx >= 0) {
+      thawHazardAt(hazardIdx);
+      continue;
+    }
+    break;
+  }
+
+  // 3) Enforce `U + P <= maxUnmatchableAndProtected(boardSize)` (Class M >= 4 on 6-card boards, >= 3 on N >= 3!)
   let guard = 0;
   while (countUP().total > budget.maxUnmatchableAndProtected && guard < nextBoard.length * 2) {
     guard += 1;
     // Ejection Precedence Tier 4: Steel Dud first!
     const steelIdx = findLastSlotIndex(
       nextBoard,
-      (c, i) => c.material === 'steel' && i !== targetSlot
+      (c, i) => c.material === 'steel' && !mandatorySet.has(i)
     );
     if (steelIdx >= 0) {
       ejectSteelAt(steelIdx);
@@ -1437,7 +1664,7 @@ export const enforceBoardOccupancyBudget = (
     // Ejection Precedence Tier 3: Enemy Hazards (Frost / Crystal / Locked)
     const frostIdx = findLastSlotIndex(
       nextBoard,
-      (c, i) => isCardUnmatchable(c) && c.material !== 'steel' && i !== targetSlot
+      (c, i) => isCardUnmatchable(c) && c.material !== 'steel' && !mandatorySet.has(i)
     );
     if (frostIdx >= 0) {
       thawHazardAt(frostIdx);
@@ -1446,13 +1673,29 @@ export const enforceBoardOccupancyBudget = (
     // Ejection Precedence Tier 2: Protected Orchard
     const protIdx = findLastSlotIndex(
       nextBoard,
-      (c, i) => isProtectedOrchard(c) && i !== targetSlot
+      (c, i) => isProtectedOrchard(c) && !mandatorySet.has(i)
     );
     if (protIdx >= 0) {
       stripOrchardAt(protIdx);
       continue;
     }
     break;
+  }
+
+  // 4) Strip excess `isTrapSpike` flags when `|M \ Spikes| < min(3, boardSize)` so Spikes NEVER force unavoidable heart loss!
+  const minSafeMatchable = Math.min(3, nextBoard.length);
+  const countSafeMatchable = () =>
+    nextBoard.filter(c => classifyBoardSlot(c) === 'M' && !c.isTrapSpike).length;
+  let guardSpike = 0;
+  while (countSafeMatchable() < minSafeMatchable && guardSpike < nextBoard.length) {
+    guardSpike += 1;
+    const spikeIdx = findLastSlotIndex(
+      nextBoard,
+      (c, i) => Boolean(c.isTrapSpike) && !mandatorySet.has(i)
+    );
+    if (spikeIdx < 0) break;
+    nextBoard[spikeIdx] = { ...nextBoard[spikeIdx], isTrapSpike: false };
+    ejectedSet.add(spikeIdx);
   }
 
   return {
@@ -1464,10 +1707,14 @@ export const enforceBoardOccupancyBudget = (
 
 export interface SolvencyOptions {
   simplifiedTrait?: AttributeName | null;
-  /** Slot index that MUST appear in the guaranteed legal Set (e.g., armed Lethal Trap / Bomb / Corgi Ball). */
+  /** Slot index that MUST appear in the guaranteed legal Set (e.g., armed Lethal Trap / Bomb / Corgi Ball). OOB values are safely clamped/ignored. */
   mandatoryTargetSlot?: number | null;
-  /** Additional slots to avoid (e.g., Spike slots) unless they are `mandatoryTargetSlot`. */
+  /** Optional list of critical target slots (all protected from eviction/overwrite; primary target guaranteed in witness Set). */
+  mandatoryTargetSlots?: readonly number[];
+  /** Additional slots to avoid (e.g., Spike slots) unless they are mandatory. */
   avoidSlots?: ReadonlySet<number>;
+  /** Prefer Spike-free witness Sets whenever possible (default `true`). */
+  avoidSpikes?: boolean;
   /** Guarantee an Orchard-free legal Set whenever `>= 3` non-Orchard `Class M` slots exist (default `true`). */
   requireOrchardFree?: boolean;
   /** Deterministic RNG for tie-breaking / budget draws. */
@@ -1485,18 +1732,23 @@ export interface SolvencyResult {
   enforcedBudget: boolean;
 }
 
+const EMPTY_SLOT_SET: ReadonlySet<number> = new Set();
+
 const isCriticalBoardCard = (
   card: LabBoardCard,
   slot: number,
-  mandatoryTargetSlot: number | null
+  mandatoryTargets: ReadonlySet<number>
 ): boolean =>
-  slot === mandatoryTargetSlot ||
+  mandatoryTargets.has(slot) ||
   isOrchardCard(card) ||
   Boolean(card.isTrapBomb) ||
   Boolean(card.isTrapSpike) ||
+  Boolean(card.isBombedChest) ||
+  Boolean(card.isCursedChest) ||
   Boolean(card.isGoldenBall) ||
   Boolean(card.isBrainCard) ||
   Boolean(card.isGleam) ||
+  Boolean(card.isGleamCard) ||
   Boolean(card.chest) ||
   Boolean(card.bounty) ||
   Boolean(card.magnet) ||
@@ -1505,10 +1757,10 @@ const isCriticalBoardCard = (
 const isPlainClassMCard = (
   card: LabBoardCard,
   slot: number,
-  mandatoryTargetSlot: number | null
+  mandatoryTargets: ReadonlySet<number>
 ): boolean => {
   if (classifyBoardSlot(card) !== 'M') return false;
-  if (isCriticalBoardCard(card, slot, mandatoryTargetSlot)) return false;
+  if (isCriticalBoardCard(card, slot, mandatoryTargets)) return false;
   if (card.material && card.material !== 'paper') return false;
   if (card.stamps && card.stamps.length > 0) return false;
   if (card.wildMask && Object.keys(card.wildMask).length > 0) return false;
@@ -1522,11 +1774,11 @@ const isPlainClassMCard = (
 const isNonTargetSpecialClassMCard = (
   card: LabBoardCard,
   slot: number,
-  mandatoryTargetSlot: number | null
+  mandatoryTargets: ReadonlySet<number>
 ): boolean => {
   if (classifyBoardSlot(card) !== 'M') return false;
-  if (isCriticalBoardCard(card, slot, mandatoryTargetSlot)) return false;
-  return !isPlainClassMCard(card, slot, mandatoryTargetSlot);
+  if (isCriticalBoardCard(card, slot, mandatoryTargets)) return false;
+  return !isPlainClassMCard(card, slot, mandatoryTargets);
 };
 
 const computeEligibleSlots = (
@@ -1534,10 +1786,11 @@ const computeEligibleSlots = (
   opts: {
     mandatoryTargetSlot: number | null;
     avoidSlots?: ReadonlySet<number>;
+    avoidSpikes: boolean;
     requireOrchardFree: boolean;
   }
 ): number[] => {
-  const { mandatoryTargetSlot, avoidSlots, requireOrchardFree } = opts;
+  const { mandatoryTargetSlot, avoidSlots, avoidSpikes, requireOrchardFree } = opts;
 
   const collect = (allowHarvestOrchard: boolean, allowSpikes: boolean): number[] => {
     const out: number[] = [];
@@ -1549,7 +1802,7 @@ const computeEligibleSlots = (
         continue;
       }
       if (isProtectedOrchard(c)) continue;
-      if (!allowSpikes && (c.isTrapSpike || avoidSlots?.has(i))) continue;
+      if (!allowSpikes && ((avoidSpikes && c.isTrapSpike) || avoidSlots?.has(i))) continue;
       if (requireOrchardFree && !allowHarvestOrchard && isOrchardCard(c)) continue;
       out.push(i);
     }
@@ -1612,7 +1865,8 @@ interface PoolEntry {
 
 const buildMatchablePool = (
   deckState: LabDeckState,
-  board: readonly LabBoardCard[]
+  board: readonly LabBoardCard[],
+  projOpts?: { activeTraits?: readonly AttributeName[]; simplifiedTrait?: AttributeName | null }
 ): PoolEntry[] => {
   const onBoardIds = new Set<string>();
   for (let i = 0; i < board.length; i++) {
@@ -1623,12 +1877,12 @@ const buildMatchablePool = (
   for (let i = 0; i < deckState.drawPile.length; i++) {
     const c = deckState.drawPile[i];
     if (c.material === 'steel' || onBoardIds.has(c.id)) continue;
-    entries.push({ source: 'draw', index: i, card: c, boardPreview: deckCardToBoardCard(c) });
+    entries.push({ source: 'draw', index: i, card: c, boardPreview: deckCardToBoardCard(c, undefined, projOpts) });
   }
   for (let i = 0; i < deckState.discardPile.length; i++) {
     const c = deckState.discardPile[i];
     if (c.material === 'steel' || onBoardIds.has(c.id)) continue;
-    entries.push({ source: 'discard', index: i, card: c, boardPreview: deckCardToBoardCard(c) });
+    entries.push({ source: 'discard', index: i, card: c, boardPreview: deckCardToBoardCard(c, undefined, projOpts) });
   }
   return entries;
 };
@@ -1666,7 +1920,8 @@ const trySingleSwap = (
   witnessSet: [number, number, number];
 } | null => {
   if (swappableSlots.length === 0) return null;
-  const pool = buildMatchablePool(deckState, board);
+  const projOpts = { activeTraits, simplifiedTrait };
+  const pool = buildMatchablePool(deckState, board, projOpts);
   if (pool.length === 0) return null;
 
   for (const swapSlot of swappableSlots) {
@@ -1702,7 +1957,8 @@ const trySingleSwap = (
           let nextDeck = extractFromPool(deckState, [entry]);
           const incoming = deckCardToBoardCard(
             cloneDeckCardRecord(entry.card),
-            `live-${entry.card.id}-${nextDeck.nextCardSeq}`
+            `live-${entry.card.id}-${nextDeck.nextCardSeq}`,
+            projOpts
           );
           nextDeck = { ...nextDeck, nextCardSeq: nextDeck.nextCardSeq + 1 };
           nextDeck = returnCardToPileBottom(nextDeck, displaced, returnDisplacedToTop);
@@ -1738,7 +1994,8 @@ const tryDoubleSwap = (
   witnessSet: [number, number, number];
 } | null => {
   if (swappableSlots.length < 2) return null;
-  const pool = buildMatchablePool(deckState, board);
+  const projOpts = { activeTraits, simplifiedTrait };
+  const pool = buildMatchablePool(deckState, board, projOpts);
   if (pool.length < 2) return null;
 
   const anchors =
@@ -1856,10 +2113,15 @@ const tryDoubleSwap = (
       const disp2 = nextBoard[s2];
       let nextDeck = extractFromPool(deckState, [e1, e2]);
       const seq = nextDeck.nextCardSeq;
-      nextBoard[s1] = deckCardToBoardCard(cloneDeckCardRecord(e1.card), `live-${e1.card.id}-${seq}`);
+      nextBoard[s1] = deckCardToBoardCard(
+        cloneDeckCardRecord(e1.card),
+        `live-${e1.card.id}-${seq}`,
+        projOpts
+      );
       nextBoard[s2] = deckCardToBoardCard(
         cloneDeckCardRecord(e2.card),
-        `live-${e2.card.id}-${seq + 1}`
+        `live-${e2.card.id}-${seq + 1}`,
+        projOpts
       );
       nextDeck = { ...nextDeck, nextCardSeq: seq + 2 };
       // Return disp2 first, then disp1 so if `returnDisplacedToTop` is true, `disp1` (special slot) lands on TOP!
@@ -1894,22 +2156,44 @@ const solveBoard = (
   opts?: SolvencyOptions
 ): SolvencyResult => {
   const simplifiedTrait = opts?.simplifiedTrait ?? null;
-  const mandatoryTargetSlot = opts?.mandatoryTargetSlot ?? null;
   const requireOrchardFree = opts?.requireOrchardFree ?? true;
+  const avoidSpikes = opts?.avoidSpikes ?? true;
   const rng = opts?.rng ?? createSeededDeckRng(2026);
 
-  // Step 0: Enforce Board-Occupancy Budget if violated
+  // Clamp mandatory target slot(s) strictly into `0 <= s < board.length` (never crash or deadlock on OOB slots!).
+  const rawTargets: number[] = [];
+  if (typeof opts?.mandatoryTargetSlot === 'number' && Number.isInteger(opts.mandatoryTargetSlot)) {
+    rawTargets.push(opts.mandatoryTargetSlot);
+  }
+  if (opts?.mandatoryTargetSlots) {
+    for (const s of opts.mandatoryTargetSlots) {
+      if (typeof s === 'number' && Number.isInteger(s) && !rawTargets.includes(s)) {
+        rawTargets.push(s);
+      }
+    }
+  }
+  const validTargets = rawTargets.filter(s => s >= 0 && s < board.length);
+  const mandatoryTargetSlot = validTargets.length > 0 ? validTargets[0] : null;
+  const mandatorySet = new Set(validTargets);
+
+  // Step 0: Enforce Board-Occupancy Budget if violated & project all live board cards to active traits!
   const budgetRes = enforceBoardOccupancyBudget(board, deckState, {
     mandatoryTargetSlot,
+    mandatoryTargetSlots: validTargets,
+    activeTraits,
+    simplifiedTrait,
     rng,
   });
-  const liveBoard = budgetRes.board;
+  const liveBoard = budgetRes.board.map(c =>
+    projectCardToActiveTraits(c, activeTraits, simplifiedTrait)
+  );
   const liveDeck = budgetRes.deckState;
   const enforcedBudget = budgetRes.ejectedSlots.length > 0;
 
   const eligibleSlots = computeEligibleSlots(liveBoard, {
     mandatoryTargetSlot,
     avoidSlots: opts?.avoidSlots,
+    avoidSpikes,
     requireOrchardFree,
   });
 
@@ -1932,9 +2216,9 @@ const solveBoard = (
     };
   }
 
-  const plainSlots = eligibleSlots.filter(s => isPlainClassMCard(liveBoard[s], s, mandatoryTargetSlot));
+  const plainSlots = eligibleSlots.filter(s => isPlainClassMCard(liveBoard[s], s, mandatorySet));
   const specialSlots = eligibleSlots.filter(s =>
-    isNonTargetSpecialClassMCard(liveBoard[s], s, mandatoryTargetSlot)
+    isNonTargetSpecialClassMCard(liveBoard[s], s, mandatorySet)
   );
 
   // Tier 1: Swap 1 plain Class M card with drawPile/discardPile
@@ -2033,7 +2317,10 @@ const solveBoard = (
     ...plainSlots,
     ...specialSlots,
     ...eligibleSlots.filter(
-      s => s !== mandatoryTargetSlot && !plainSlots.includes(s) && !specialSlots.includes(s)
+      s => !mandatorySet.has(s) && !plainSlots.includes(s) && !specialSlots.includes(s)
+    ),
+    ...eligibleSlots.filter(
+      s => s !== mandatoryTargetSlot && mandatorySet.has(s)
     ),
   ];
   const activeDeckTraits = activeTraits.filter(
@@ -2195,7 +2482,7 @@ export const POP_OFF_STAMPS: Readonly<Record<PopOffStampId, PopOffStampDef>> = {
     slotStamp: null,
     cost: POP_OFF_CARD_STAMP_COST,
     defaultCount: 3,
-    ruleText: 'Matching or slicing this fires a Laser through its row and column.',
+    ruleText: 'Matching or slicing this fires a Laser across its row.',
   },
   mirror_stamp: {
     id: 'mirror_stamp',
@@ -2215,7 +2502,7 @@ export const POP_OFF_STAMPS: Readonly<Record<PopOffStampId, PopOffStampDef>> = {
     slotStamp: null,
     cost: POP_OFF_CARD_STAMP_COST,
     defaultCount: 3,
-    ruleText: 'Matching this adds +8 seconds and freezes the clock for 5 seconds.',
+    ruleText: 'Matching this adds +8 seconds.',
   },
   echo_well: {
     id: 'echo_well',
@@ -2477,6 +2764,8 @@ export type ShopCraftAction =
   | {
       kind: 'wild_stamp';
       trait?: DeckTraitName;
+      /** When `trait` is omitted, restrict random selection strictly to active floor traits. */
+      activeTraits?: readonly AttributeName[];
       count?: number;
       targetCardIds?: readonly string[];
     }
@@ -2653,12 +2942,19 @@ export const applyShopCraftAction = (
           reason: 'DECK_AT_MIN_SIZE',
         };
       }
-      const { trait, value } = pickDefaultTraitAndValue(action.trait, action.value, rng);
-      const matchingIndices = nextDeck
-        .map((c, idx) => (c[trait] === value ? idx : -1))
-        .filter(idx => idx >= 0);
-      // Prefer removing plain unstamped cards first so prized stamped cards are protected!
-      const sorted = shuffleDeterministic(matchingIndices, rng).sort(
+      // When neither `trait` nor `value` is specified (e.g. Shop "Trim 5 Cards"), remove up to 5 plain
+      // unmodified cards across the entire deck rather than failing on a random depleted trait bucket!
+      let candidateIndices: number[];
+      if (action.trait === undefined && action.value === undefined) {
+        candidateIndices = nextDeck.map((_, idx) => idx);
+      } else {
+        const { trait, value } = pickDefaultTraitAndValue(action.trait, action.value, rng);
+        candidateIndices = nextDeck
+          .map((c, idx) => (c[trait] === value ? idx : -1))
+          .filter(idx => idx >= 0);
+      }
+      // Prefer removing plain unstamped cards (`cardSuperstarScore === 0`) first so prized cards stay intact!
+      const sorted = shuffleDeterministic(candidateIndices, rng).sort(
         (a, b) => cardSuperstarScore(nextDeck[a]) - cardSuperstarScore(nextDeck[b])
       );
       const toRemove = new Set(sorted.slice(0, Math.min(requested, maxRemovable)));
@@ -2886,8 +3182,12 @@ export const applyShopCraftAction = (
 
     case 'wild_stamp': {
       const count = action.count ?? 2;
+      const activePool = (action.activeTraits ?? []).filter(
+        (t): t is DeckTraitName => t === 'color' || t === 'shape' || t === 'number' || t === 'shading'
+      );
+      const traitPool = activePool.length > 0 ? activePool : DECK_TRAITS;
       const chosenTrait: DeckTraitName =
-        action.trait ?? DECK_TRAITS[Math.floor(clampRng(rng) * DECK_TRAITS.length)];
+        action.trait ?? traitPool[Math.floor(clampRng(rng) * traitPool.length)];
       const indices = selectCardIndices(
         nextDeck,
         count,
@@ -3065,9 +3365,12 @@ const needsShrinkRescue = (card: LabBoardCard): boolean =>
   isOrchardCard(card) ||
   Boolean(card.isTrapBomb) ||
   Boolean(card.isTrapSpike) ||
+  Boolean(card.isBombedChest) ||
+  Boolean(card.isCursedChest) ||
   Boolean(card.isGoldenBall) ||
   Boolean(card.isBrainCard) ||
   Boolean(card.isGleam) ||
+  Boolean(card.isGleamCard) ||
   Boolean(card.chest) ||
   Boolean(card.bounty);
 
@@ -3124,7 +3427,7 @@ export const applyBoardShrinkRescue = (
           const destCard = workingBoard[d];
           if (needsShrinkRescue(destCard)) continue;
           if (isCardUnmatchable(destCard)) continue;
-          if (!allowSpecial && !isPlainClassMCard(destCard, d, null)) continue;
+          if (!allowSpecial && !isPlainClassMCard(destCard, d, EMPTY_SLOT_SET)) continue;
           return d;
         }
         return -1;
@@ -3159,6 +3462,11 @@ export const applyBoardShrinkRescue = (
           nextSlots[upward] = {
             ...nextSlots[upward],
             power: nextSlots[upward].power + flowAmount,
+          };
+          // Deduct flowed power from the newly dormant slot so grow->shrink cycles never clone power!
+          nextSlots[s] = {
+            ...nextSlots[s],
+            power: Math.max(0, nextSlots[s].power - flowAmount),
           };
           moltenPowerFlows.push({ fromSlot: s, toSlot: upward, amount: flowAmount });
         }

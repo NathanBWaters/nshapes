@@ -34,6 +34,7 @@ import {
   LAB_WEAPON_UNIONS,
 } from '../src/lab/catalog';
 import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
+import { getShopCraftCost, POP_OFF_CARD_STAMP_COST, type ShopCraftAction } from '../src/lab/deckEngine';
 import { LAB_VOICE_MAP } from '../src/lab/engine';
 import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeSays } from '../src/lab/foeSays';
 import {
@@ -68,6 +69,12 @@ for (const m of alienAssetsSrc.matchAll(/'([a-z0-9-]+)':\s*pack\(/g)) {
 }
 
 const engineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/engine.ts'), 'utf8');
+const deckEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/deckEngine.ts'), 'utf8');
+const enemyEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/enemyEngine.ts'), 'utf8');
+const bigBrainEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/bigBrainEngine.ts'), 'utf8');
+const unionsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/unions.ts'), 'utf8');
+const contractsTestPath = path.join(REPO_ROOT, '__tests__/pbt/summitPeakCatalogContracts.pbt.test.ts');
+const contractsTestSrc = fs.existsSync(contractsTestPath) ? fs.readFileSync(contractsTestPath, 'utf8') : '';
 const forbiddenTerm = ['bro', 'tato'].join('');
 
 const bannedCopyRegex =
@@ -204,6 +211,9 @@ for (const u of LAB_WEAPON_UNIONS) {
   }
   checkCopy(`Union ${u.id}`, u.desc, 110);
   checkBullets(`Union ${u.id}`, LAB_UNION_BULLETS[u.id]);
+  if (!engineSrc.includes(`'${u.id}'`) && !unionsSrc.includes(`'${u.id}'`)) {
+    errors.push(`Mechanical honesty failure: iconic union '${u.id}' is never wired in engine.ts/unions.ts`);
+  }
 }
 
 // 5. Validate Pruned Relics (~95–105), 15 Global Signatures (3 T2 / 7 T3 / 5 T4) & 8 Big-Brain Relics
@@ -267,6 +277,9 @@ for (const ab of LAB_ENEMY_ABILITIES) {
   if (ab.isTrap && ab.minDifficulty === 'standard') {
     errors.push(`Trap ability ${ab.id} must be gated to challenging/big_brain (0 traps on Standard!)`);
   }
+  if (!enemyEngineSrc.includes(`'${ab.id}'`)) {
+    errors.push(`Mechanical honesty failure: enemy ability '${ab.id}' is never wired in src/lab/enemyEngine.ts`);
+  }
 }
 
 const stdDiff = LAB_DIFFICULTIES.find(d => d.id === 'standard');
@@ -307,6 +320,9 @@ for (const dare of LAB_CRIMSON_DARES) {
   if (dare.isTrap && dare.minDifficulty === 'standard') {
     errors.push(`Trap Dare ${dare.id} must not appear on Standard difficulty`);
   }
+  if (!bigBrainEngineSrc.includes(`'${dare.id}'`) && !engineSrc.includes(`'${dare.id}'`)) {
+    errors.push(`Mechanical honesty failure: Crimson Dare '${dare.id}' is never wired in bigBrainEngine.ts/engine.ts`);
+  }
 }
 const craftIds = new Set<string>();
 for (const craft of LAB_SHOP_CRAFTS) {
@@ -317,6 +333,64 @@ for (const craft of LAB_SHOP_CRAFTS) {
   checkCopy(`Shop Craft ${craft.id} name`, craft.name, 36);
   checkBullets(`Shop Craft ${craft.id}`, LAB_CRAFT_BULLETS[craft.id]);
   checkCopy(`Shop Craft ${craft.id} summary`, craft.summary, 130);
+  if (craft.craftKind === 'pop_off_stamp' && craft.price !== POP_OFF_CARD_STAMP_COST) {
+    errors.push(`Craft price drift: '${craft.id}' catalog price (${craft.price}) !== deckEngine POP_OFF_CARD_STAMP_COST (${POP_OFF_CARD_STAMP_COST})`);
+  }
+  if (craft.craftKind && !deckEngineSrc.includes(`'${craft.craftKind}'`)) {
+    errors.push(`Mechanical honesty failure: craft '${craft.id}' kind '${craft.craftKind}' not handled in deckEngine.ts`);
+  }
+  if (craft.craftKind && craft.craftKind !== 'pop_off_stamp') {
+    const sampleAction: ShopCraftAction =
+      craft.craftKind === 'remove_5_trait'
+        ? ({ kind: 'remove_5_trait', count: craft.craftCount ?? 5 } as ShopCraftAction)
+        : craft.craftKind === 'repaint_8_trait'
+          ? { kind: 'repaint_8_trait', trait: 'color', value: 'red', count: craft.craftCount ?? 8 }
+          : craft.craftKind === 'retrigger_pack'
+            ? { kind: 'retrigger_pack', usesSoFar: 0 }
+            : craft.craftKind === 'gold_bonus'
+              ? { kind: 'gold_bonus', count: craft.craftCount ?? 1, amount: craft.craftAmount ?? 20 }
+              : ({ kind: craft.craftKind, count: craft.craftCount ?? 2 } as ShopCraftAction);
+    const runtimeCost = getShopCraftCost(sampleAction);
+    if (runtimeCost !== craft.price) {
+      errors.push(`Craft price drift: '${craft.id}' catalog price (${craft.price}) !== deckEngine getShopCraftCost (${runtimeCost})`);
+    }
+  }
+}
+
+// 6b. 100% PBT Contract-Table Coverage Check (fail if ANY catalog ID lacks a contract in summitPeakCatalogContracts!)
+if (!contractsTestSrc) {
+  errors.push('Missing exhaustive contract suite: __tests__/pbt/summitPeakCatalogContracts.pbt.test.ts');
+} else {
+  for (const fp of LAB_FIGHTER_PASSIVES) {
+    if (!contractsTestSrc.includes(`'${fp.fighter}'`)) {
+      errors.push(`Contract coverage gap: hero '${fp.fighter}' missing from summitPeakCatalogContracts.pbt.test.ts`);
+    }
+  }
+  for (const w of LAB_WEAPONS) {
+    if (!contractsTestSrc.includes(`'${w.id}':`) && !contractsTestSrc.includes(`${w.id}:`)) {
+      errors.push(`Contract coverage gap: weapon '${w.id}' missing from WEAPON_CONTRACTS in summitPeakCatalogContracts.pbt.test.ts`);
+    }
+  }
+  for (const r of LAB_RELICS) {
+    if (!contractsTestSrc.includes(`'${r.id}':`) && !contractsTestSrc.includes(`${r.id}:`)) {
+      errors.push(`Contract coverage gap: relic '${r.id}' missing from RELIC_CONTRACTS in summitPeakCatalogContracts.pbt.test.ts`);
+    }
+  }
+  for (const ab of LAB_ENEMY_ABILITIES) {
+    if (!contractsTestSrc.includes(`'${ab.id}'`)) {
+      errors.push(`Contract coverage gap: enemy ability '${ab.id}' missing from ENEMY_ABILITY_CONTRACT_IDS in summitPeakCatalogContracts.pbt.test.ts`);
+    }
+  }
+}
+
+// 6c. Pure-Node Import Guard for core Summit Peak simulation modules
+const forbiddenPureImport = /(?:from\s+['"]|require\(\s*['"])(react-native|react-native-mmkv|react-native-reanimated|@react-native-async-storage|expo-)/;
+for (const rel of ['src/lab/engine.ts', 'src/lab/deckEngine.ts', 'src/lab/enemyEngine.ts', 'src/lab/bigBrainEngine.ts']) {
+  const src = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
+  const hit = src.match(forbiddenPureImport);
+  if (hit) {
+    errors.push(`Pure-Node violation: ${rel} imports forbidden native/UI module '${hit[1]}'`);
+  }
 }
 
 // Guardrail: Zero floating eyebrow/badge tabs ("High Risk", "Fits your build", "Fits your hero") above LabItemCard

@@ -49,6 +49,8 @@ export type VisualCard = CardType & {
   crystalHitsLeft?: number;
   isCursedChest?: boolean;
   isBombedChest?: boolean;
+  isMirrorSplitter?: boolean;
+  isGleamCard?: boolean;
   bombCountdownSec?: number;
   phantomWildOverlay?: boolean;
   phantomWildTrait?: 'color' | 'shape' | 'number' | 'shading';
@@ -114,8 +116,12 @@ const markCountOf = (card: VisualCard): number =>
 
 const resolveEffectiveWildMask = (card: VisualCard, overrideMask?: WildTraitMask): WildTraitMask | undefined => {
   if (overrideMask) return overrideMask;
+  const phantomTrait = card.phantomWildOverlay ? card.phantomWildTrait : undefined;
+  if (card.wildMask && phantomTrait) {
+    return { ...card.wildMask, [phantomTrait]: true };
+  }
   if (card.wildMask) return card.wildMask;
-  if (card.phantomWildOverlay && card.phantomWildTrait) return { [card.phantomWildTrait]: true };
+  if (phantomTrait) return { [phantomTrait]: true };
   return undefined;
 };
 
@@ -922,11 +928,13 @@ export interface CardProps {
   bombCountdownSec?: number | null;
   /** Optional flag indicating this card sits on an oiled board slot. */
   isOiled?: boolean;
+  /** Optional calm steady Gleam Warm-Up highlight cue (never pulses/strobes). */
+  isGleam?: boolean;
 }
 
 const Card: React.FC<CardProps> = ({
   card, onClick, disabled = false, isConnected = false, hideSelectionCheck = false,
-  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, isOiled = false,
+  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, isOiled = false, isGleam = false,
 }) => {
   recordComponentRender('Card', 360);
   const { shape, color, number, shading } = card;
@@ -955,6 +963,7 @@ const Card: React.FC<CardProps> = ({
   const isGoldFoil = material === 'gold' && !hasLockedCover;
   const isHolo = Boolean(card.holo) && !hasLockedCover;
   const isGoldenEggCard = Boolean(card.goldenEgg || card.orchardKind === 'golden_egg') && !hasLockedCover;
+  const isGleamActive = !hasLockedCover && Boolean(isGleam || card.isGleam || card.isGleamCard);
   const effectiveWildMask = hasLockedCover ? undefined : resolveEffectiveWildMask(card, wildMask);
   const isWildColor = Boolean(effectiveWildMask?.color);
   const isWildShape = Boolean(effectiveWildMask?.shape);
@@ -1028,7 +1037,7 @@ const Card: React.FC<CardProps> = ({
   const cell = useCardCell();
   const hasTopRight = Boolean(
     card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike ||
-    (!hasLockedCover && (retriggerCountOf(card) > 0 || card.isBrainCard || card.isGleam || card.isWild || isGlass)),
+    (!hasLockedCover && (retriggerCountOf(card) > 0 || card.isBrainCard || isGleamActive || card.isWild || isGlass)),
   );
   const hasBottomSpecial = Boolean(
     (card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || isSticky ||
@@ -1046,7 +1055,7 @@ const Card: React.FC<CardProps> = ({
   const cbW = cbColorCode ? badgeWidth(cbColorCode, { textScale, pad: 3 }) : 0;
   const wildNumW = isWildNumber ? badgeWidth('1·2·3', { textScale, pad: 4 }) : 0;
   const hasCriticalHazard = Boolean(
-    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike || frozenTurns > 0 || card.isCrystalLocked || card.isBrainCard || card.isGleam,
+    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike || frozenTurns > 0 || card.isCrystalLocked || card.isBrainCard || isGleamActive,
   );
   const showFoilTag = isGoldFoil && !hasCriticalHazard;
   const goldFoilW = showFoilTag ? badgeWidth('2×¢', { textScale, icon: 10, pad: 4 }) : 0;
@@ -1063,7 +1072,8 @@ const Card: React.FC<CardProps> = ({
   const hasLeadTopLeft = Boolean(cbColorCode || isWildNumber || showFoilTag || (hasCoinBadge && !deferCoinToTray));
 
   // Build Top-Right corner candidates (first claims Top-Right on non-compact cards; extras enter Bottom-Left tray)
-  const topRightCandidates = buildTopRightCandidates(card, effectiveBombSec, chipH, scaled11, textScale, true, badges.compact, hasLockedCover);
+  const cardWithGleam = isGleamActive && !card.isGleam ? { ...card, isGleam: true } : card;
+  const topRightCandidates = buildTopRightCandidates(cardWithGleam, effectiveBombSec, chipH, scaled11, textScale, true, badges.compact, hasLockedCover);
   const primaryTopRight = topRightCandidates[0] ?? null;
   const holoWordW = badgeWidth('HOLO', { textScale, icon: 10, pad: 5 });
   const topRail = !badges.compact
@@ -1352,6 +1362,7 @@ const Card: React.FC<CardProps> = ({
             (card.goldenEgg || card.orchardKind === 'golden_egg') && 'fragile golden egg, avoid matching',
             card.orchardKind === 'bonsai' && `bonsai sapling ${card.orchardStacks ?? 0} of 3`,
             card.isGoldenBall && 'golden ball',
+            isGleamActive && 'gleam bonus card, plus 10 coins',
             popOffStamps.length > 0 && popOffStamps.map(s => POP_OFF_STAMP_META[s].summary).join(', '),
             markFlavor && (totalMarkCount > 1 ? `marked, ${totalMarkCount} marks` : 'marked'),
             isSticky && `sticky ${stickyHits} hits`,
@@ -1376,7 +1387,9 @@ const Card: React.FC<CardProps> = ({
                 ? styles.goldenEggWashBg
                 : (card.isWild || card.phantomWildOverlay) && !isHint
                   ? styles.wildWashBg
-                  : undefined;
+                  : isGleamActive && !isHint
+                    ? styles.gleamWashBg
+                    : undefined;
 
   const hasBottomRightCluster = Boolean((card.bonusPoints ?? 0) > 0 || anchorInBottomRight);
 
@@ -1640,6 +1653,7 @@ const styles = StyleSheet.create({
   frostWashBg: { backgroundColor: '#A8DEF9' },
   crystalLockWashBg: { backgroundColor: '#DDD2FB' },
   wildWashBg: { backgroundColor: '#E8E1FE' },
+  gleamWashBg: { backgroundColor: '#FEF9C3' },
   holoBadge: { flexDirection: 'row', gap: 2, minHeight: 19, minWidth: 0, paddingHorizontal: 4.5, backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
   holoBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
   card: {

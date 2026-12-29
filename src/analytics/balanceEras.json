@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E100",
-  "currentAppVersion": "0.1.488",
+  "currentEraId": "E101",
+  "currentAppVersion": "0.1.489",
   "eras": [
     {
       "id": "E0",
@@ -1964,11 +1964,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E101",
+      "minVersion": "0.1.489",
+      "date": "2026-12-29",
+      "commit": "53434d12",
+      "summary": "Fix Summit Peak solvency, 6-card trait projection, hero/weapon/union/relic/boss bugs, and wire entropy pity bag",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "3f62ec7167343b80",
+      "src/lab/engine.ts": "486683123ce5fd15",
       "src/lab/signatures.ts": "fd3ca101c507d2f6"
     },
     "items": {
@@ -1981,7 +1994,7 @@
         "chaos-shard": "8f57af0fa367051d",
         "clone-mirror": "038be31563b81c7a",
         "crossbow-sight": "d6b5283a8a5644f6",
-        "echo-stone": "2deadc4fae8ce6e9",
+        "echo-stone": "d376edd5a719d60f",
         "falling-tiles": "bca44002616d4c8f",
         "field-stone": "97b37d7eb120b950",
         "flint-spark": "5e05866633f1e7c1",
@@ -2101,7 +2114,7 @@
         "lightning-tail": "d8b9dff3097f163c",
         "link-mender": "2c6140da154a5da6",
         "living-mountain": "82f4450cae24072c",
-        "loaded-dice": "70273abfbbe738d6",
+        "loaded-dice": "fc864a6436bd4bde",
         "lucky-bunny": "5af485818aa66406",
         "lucky-clover": "b4739889a76962a0",
         "master-anvil": "7a44ce8bec4e648f",
@@ -2153,7 +2166,7 @@
         "volt-purist": "7684e8dbe699cb07"
       },
       "fighters": {
-        "Axolotl": "1bdccb79301a667e",
+        "Axolotl": "53278ebe0dfba157",
         "Bandit Raccoon": "f85b5244f8e4ef24",
         "Cairn Turtle": "65a2a5e798fa8cbd",
         "Chill Capybara": "e91d1854bbc6e13a",

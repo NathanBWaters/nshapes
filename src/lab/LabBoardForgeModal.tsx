@@ -22,7 +22,7 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getLabFighterPassive } from './catalog';
-import { deckCardToBoardCard, ECHO_WELL_STAMP_COST, INNER_SANCTUARY_SLOTS, MAX_BOARD_SLOTS, MIN_BOARD_SLOTS } from './deckEngine';
+import { deckCardToBoardCard, ECHO_WELL_STAMP_COST, INNER_SANCTUARY_SLOTS, MAX_BOARD_SLOTS, MIN_BOARD_SLOTS, projectCardToActiveTraits } from './deckEngine';
 import { labEnemyFor } from './difficulty';
 import { LAB_GRID_COLS, LAB_SLOT_FORGE_COST, relicCount } from './engine';
 import { HERO_CAIRN_SLOT } from './heroRules';
@@ -61,7 +61,7 @@ interface StampDisplayMeta {
 const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDisplayMeta => {
   const couponCount = relicCount(run, 'coupon-clip');
   const heroMult = getLabFighterPassive(run.fighter).shopPriceMult ?? 1;
-  const discounted = (base: number) => Math.max(1, Math.round(base * heroMult * Math.pow(0.85, couponCount)));
+  const discounted = (base: number) => Math.max(1, Math.round(base * heroMult * Math.pow(0.9, couponCount)));
 
   if (stamp === 'echo_well') {
     return {
@@ -134,25 +134,32 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
 
   const previewCards: VisualCard[] = useMemo(() => {
     const deck = run.deck ?? [];
+    const activeTraits = nextEnemy.startTraits;
     return Array.from({ length: clampedSize }, (_, idx) => {
       const src = deck[idx];
       if (src) {
-        return deckCardToBoardCard(src, `forge-slot-${idx}`);
+        return deckCardToBoardCard(src, `forge-slot-${idx}`, { activeTraits });
       }
-      return {
-        id: `forge-slot-${idx}`,
-        shape: FALLBACK_SHAPES[idx % 3],
-        color: FALLBACK_COLORS[Math.floor(idx / 3) % 3],
-        number: FALLBACK_NUMBERS[Math.floor(idx / 6) % 3],
-        shading: FALLBACK_SHADINGS[idx % 3],
-        selected: false,
-      };
+      return projectCardToActiveTraits(
+        {
+          id: `forge-slot-${idx}`,
+          shape: FALLBACK_SHAPES[idx % 3],
+          color: FALLBACK_COLORS[Math.floor(idx / 3) % 3],
+          number: FALLBACK_NUMBERS[Math.floor(idx / 6) % 3],
+          shading: FALLBACK_SHADINGS[idx % 3],
+          selected: false,
+        },
+        activeTraits
+      );
     });
-  }, [run.deck, clampedSize]);
+  }, [run.deck, clampedSize, nextEnemy.startTraits]);
 
   const selectableSlots = useMemo(
-    () => Array.from({ length: clampedSize }, (_, idx) => idx),
-    [clampedSize]
+    () =>
+      Array.from({ length: clampedSize }, (_, idx) => idx).filter(
+        idx => !(pendingStamp === 'echo_well' && run.boardSlotStamps?.[idx] === 'echo_well')
+      ),
+    [clampedSize, pendingStamp, run.boardSlotStamps]
   );
 
   const dormantSlots = useMemo(() => {

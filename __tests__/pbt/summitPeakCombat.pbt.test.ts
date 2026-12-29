@@ -338,7 +338,10 @@ describe('Summit Peak Combat PBT', () => {
 
           const res1 = applyLabMistake(frozenRun, bareFight);
           const expectedRescueDmg = Math.round(
-            48 * computeLabLiveStats(frozenRun, bareFight).procDamageMult * activeTraitMultiplier(bareFight.baseAttributes.length)
+            48 *
+              computeLabLiveStats(frozenRun, bareFight).procDamageMult *
+              activeTraitMultiplier(bareFight.baseAttributes.length) *
+              (fighter === 'Crafty Platypus' ? 3 : 1)
           );
           expect(res1.phoenixSaved).toBe(true);
           expect(res1.defeated).toBe(false);
@@ -421,5 +424,13 @@ describe('Summit Peak Combat PBT', () => {
       ),
       pbtParams({ numRuns: 25 })
     );
+
+    // Exact activeTraitMultiplier truth table, chain cap & empty DamageStory totalDamage conservation
+    expect(LAB_MAX_CHAIN_STEPS).toBe(250);
+    expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n))).toEqual([1, 1, 2, 8, 24]);
+    expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n, { usedFullWild: true }))).toEqual([0.5, 0.5, 1, 4, 12]);
+    const emptyStory = buildLabFloorDamageStory(createLabRunForFighter('Corgi', 77), [], 1, 'Empty Check');
+    expect(emptyStory.totalDamage).toBe(0);
+    expect(emptyStory.sources).toEqual([]);
   });
 });

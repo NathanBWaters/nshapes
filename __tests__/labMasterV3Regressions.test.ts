@@ -373,9 +373,9 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     const singleWildBoard = fight.board.map((c, i) => (i === 0 ? { ...c, wildMask: { color: true as const } } : c));
     const singleWildRes = resolveLabMatch(run, { ...fight, board: singleWildBoard }, singleWildBoard.slice(0, 3));
 
-    // Manual 4T = ×8, Single-Trait Wild 4T = ×8 (FULL!), Full Wild 4T = ×1 (×2 step-down × 0.5 Half Damage!)
+    // Manual 4T = ×8, Single-Trait Wild 4T = ×8 (FULL!), Full Wild 4T = ×4 (strictly 0.5× Half Damage!)
     expect(singleWildRes.steps[0].damageDelta).toBe(manualRes.steps[0].damageDelta);
-    expect(fullWildRes.steps[0].damageDelta).toBe(Math.round(manualRes.steps[0].damageDelta / 8));
+    expect(fullWildRes.steps[0].damageDelta).toBe(Math.round(manualRes.steps[0].damageDelta / 2));
   });
 
   it('B10: Escalating Reroll Ladder (5→10→15→25→40→60→90¢) and DELETED clearedAll free reroll exploit', () => {
@@ -513,7 +513,7 @@ describe('Master Plan v3 — Base 12, ×1/×2/×8 Active-Trait Multipliers & 1-T
   it('computes exact activeTraitMultiplier truth table for manual, hinted, and full-wild matches', () => {
     expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n))).toEqual([1, 1, 2, 8, 24]);
     expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n, { hinted: true }))).toEqual([0.5, 0.5, 1, 2, 8]);
-    expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n, { usedFullWild: true }))).toEqual([0.5, 0.5, 0.5, 1, 4]);
+    expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n, { usedFullWild: true }))).toEqual([0.5, 0.5, 1, 4, 12]);
   });
 
   it('applies exact Base 12 ×1/×2/×8 manual, 1-tier Hint step-down, and Echo Hint inheritance in resolveLabMatch', () => {
@@ -787,7 +787,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(hareEcho.fight.matches).toBe(2); // Echo did NOT consume beat 3!
     const hareBeat3 = resolveLabMatch(hare.run, hare.fight, hare.fight.board.slice(0, 3));
     expect(hareBeat3.steps[0].isCrit).toBe(true);
-    expect(hareBeat3.steps.filter(s => s.sourceRef === 'board')).toHaveLength(3);
+    expect(hareBeat3.steps.filter(s => s.sourceRef === 'board' && s.kind !== 'echo')).toHaveLength(3);
 
     // 7. Emperor Penguin: every 10 Rainbows adds +1 permanent free Laser all climb!
     const peng = setupClean('Emperor Penguin', { penguinRainbows: HERO.penguinRainbowsPerLaser - 1, penguinLaserBonus: 0 });

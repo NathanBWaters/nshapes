@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.488",
+  "version": "0.1.489",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -18,6 +18,10 @@
     "test:fast": "jest --watchAll=false",
     "test:fuzz:summit-peak": "npx tsx scripts/fuzz-summit-peak.ts",
     "test:pbt": "jest --watchAll=false __tests__/pbt",
+    "test:pbt:mutate": "npx tsx scripts/pbt-mutation-check.ts",
+    "test:pbt:deep": "npx tsx scripts/pbt-mutation-check.ts --deep-fuzz",
+    "verify:invariants": "npx tsx scripts/verify-summit-peak-invariants.ts --strict",
+    "game:inspect": "npx tsx scripts/fetch-game.ts",
     "test:e2e:battery": "playwright test e2e/battery-budget.spec.ts --project=chromium --reporter=list",
     "test:e2e:layout": "playwright test e2e/layout-text-visibility.spec.ts e2e/orientation-rotation.spec.ts --project=chromium --reporter=list",
     "test:e2e:orientation": "playwright test e2e/orientation-rotation.spec.ts --project=chromium --reporter=list",
@@ -26,7 +30,7 @@
     "test:coop:worker": "npm --prefix workers/coop-room test",
     "test:e2e:perf": "playwright test e2e/interaction-snappiness.spec.ts --project=chromium --reporter=list",
     "test:e2e:ci": "playwright test e2e/battery-budget.spec.ts e2e/interaction-snappiness.spec.ts e2e/layout-text-visibility.spec.ts e2e/orientation-rotation.spec.ts e2e/card-badges.spec.ts e2e/summit.spec.ts --project=chromium",
-    "verify:guardrails": "npm run typecheck && npm run lint && npm run validate:icons && npm run validate:assets && npm run validate:summit-peak && npm run validate:balance-eras && npm run validate:store && npm run test:perf",
+    "verify:guardrails": "npm run typecheck && npm run lint && npm run validate:icons && npm run validate:assets && npm run validate:summit-peak && npm run test:fuzz:summit-peak && npm run verify:invariants && npm run validate:balance-eras && npm run validate:store && npm run test:perf",
     "clip-renderer:mac": "CLIP_RENDER_MODE=mac CLIP_ALLOW_LOCAL_APP=true node workers/clip-renderer/container/server.mjs",
     "director:bundle": "npm --prefix remotion run bundle",
     "director:studio": "npm --prefix remotion run studio",

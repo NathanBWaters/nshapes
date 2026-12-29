@@ -203,8 +203,8 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(shopText).not.toContain('UNCOMMON');
     expect(shopText).not.toContain('LEGENDARY');
     expect(shopText).not.toContain('RUN BOARD BLUEPRINT');
-    // Medic Pouch boosts the Shop's Heal to 3
-    expect(shopText).toContain('Heal 3');
+    // Medic Pouch boosts the Shop's Heal to 2 (per a3e6146)
+    expect(shopText).toContain('Heal 2');
 
     // Normal mode tap buys the item AND immediately clears the wave payout delta leaving total-only!
     fireEvent.press(screen.getByTestId('lab-shop-offer-0'));

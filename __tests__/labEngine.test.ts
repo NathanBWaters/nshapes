@@ -322,7 +322,7 @@ describe('Summit Peak Engine', () => {
     const matchedSlot0 = tMatch.fight.matchHistory[0].matchedSlots[0];
     expect(tMatch.fight.slotPower[matchedSlot0]).toBeGreaterThanOrEqual(31);
 
-    // Hardening keeps 40% of newly forged Slot Power on every slot with no 15-total or 25-per-slot cap
+    // Hardening keeps 100% of newly forged Spot Power on every slot ("It stays all climb")
     const richShop = advanceAfterLabFloorWin(run, {
       ...fight,
       openingSlotPower: fight.slotPower.map(() => 0),
@@ -330,8 +330,8 @@ describe('Summit Peak Engine', () => {
       foeHp: 0,
       status: 'won',
     });
-    expect(richShop.lastVictory?.hardenedSlotPower).toBe(fight.board.length * 20);
-    expect(richShop.slotPower[0]).toBeGreaterThanOrEqual(20);
+    expect(richShop.lastVictory?.hardenedSlotPower).toBe(fight.board.length * 50);
+    expect(richShop.slotPower[0]).toBeGreaterThanOrEqual(50);
     expect(richShop.lastVictory?.gainedStartingLinks).toBe(0);
 
     // Shop Blueprint forging works cleanly past +25, +30, and +100 (+8 Spot Power per v3 forge)!
@@ -1200,7 +1200,7 @@ describe('Summit Peak Engine', () => {
       ...base,
       weapons: ['clone-mirror', 'world-brush'],
       evolvedWeapons: ['clone-mirror', 'world-brush'],
-      relics: ['solar-wash', 'circle-lathe', 'carbon-paper', 'trait-sculptor', 'doppel-sigil', 'singularity-crown'],
+      relics: ['trait-sculptor', 'holo-mint', 'copper-coil', 'kintsugi-gold', 'lucky-clover', 'prism-shard'],
     };
     const started = startLabFloor(morphRun);
     let curRun = started.run;

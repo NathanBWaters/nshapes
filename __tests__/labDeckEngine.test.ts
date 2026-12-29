@@ -495,7 +495,7 @@ describe('Board-Occupancy Budget & 4-Tier Deck-Safe Solvency Solver', () => {
     for (const size of [6, 9, 12, 15, 18]) {
       const b = getBoardOccupancyBudget(size);
       expect(b.maxOrchard).toBe(Math.floor(size / 3));
-      expect(b.maxSteelDuds).toBe(Math.min(size - 4, Math.floor(size / 2)));
+      expect(b.maxSteelDuds).toBe(Math.min(b.maxClassU, Math.max(0, size - 4), Math.floor(size / 2)));
       expect(b.minMatchable).toBeGreaterThanOrEqual(4);
       expect(b.maxUnmatchableAndProtected + b.minMatchable).toBe(size);
     }
@@ -1002,14 +1002,14 @@ describe('Card mutations, 6 Pop-Off Stamps, 6 Shop Craft Actions & Board Shrink 
     // Protected Orchard avoided Cairn slot 4!
     expect(res.board[DEFAULT_CAIRN_SLOT].goldenEgg).toBeUndefined();
 
-    // 2. Outer slots 6..11 went dormant WITHOUT deleting power or Echo Well stamp!
+    // 2. Outer slots 6..11 went dormant conserving total Spot Power (50% flowed upward, 50% stays dormant) & keeping Echo Well stamp!
     for (let s = 0; s < 6; s++) expect(res.boardSlots[s].dormant).toBe(false);
     for (let s = 6; s < 12; s++) expect(res.boardSlots[s].dormant).toBe(true);
-    expect(res.boardSlots[6].power).toBe(12);
-    expect(res.boardSlots[7].power).toBe(20);
+    expect(res.boardSlots[6].power).toBe(6);
+    expect(res.boardSlots[7].power).toBe(10);
     expect(res.boardSlots[7].stamp).toBe('echo_well');
-    expect(res.boardSlots[9].power).toBe(14);
-    expect(res.boardSlots[11].power).toBe(10);
+    expect(res.boardSlots[9].power).toBe(7);
+    expect(res.boardSlots[11].power).toBe(5);
 
     // 3. 50% Molten Spot Power flowed upward into active column partners!
     expect(res.boardSlots[3].power).toBe(6 + 7); // from slots 6 (+6) and 9 (+7)
@@ -1024,7 +1024,7 @@ describe('Card mutations, 6 Pop-Off Stamps, 6 Shop Craft Actions & Board Shrink 
     const woken = applyBoardGrowWake(res.boardSlots, res.boardLinks, 12);
     expect(woken.boardSlots[7].dormant).toBe(false);
     expect(woken.boardSlots[7].stamp).toBe('echo_well');
-    expect(woken.boardSlots[7].power).toBe(20);
+    expect(woken.boardSlots[7].power).toBe(10);
     expect(woken.activeLinks).toHaveLength(3);
     expect(woken.dormantLinks).toHaveLength(0);
 
@@ -1032,6 +1032,6 @@ describe('Card mutations, 6 Pop-Off Stamps, 6 Shop Craft Actions & Board Shrink 
     const arrays = boardSlotsToArrays(woken.boardSlots);
     const rebuilt = boardSlotsFromArrays(arrays.slotPower, arrays.boardSlotStamps, 12);
     expect(rebuilt[7].stamp).toBe('echo_well');
-    expect(rebuilt[7].power).toBe(20);
+    expect(rebuilt[7].power).toBe(10);
   });
 });

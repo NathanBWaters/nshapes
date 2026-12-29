@@ -181,6 +181,10 @@ export type LabCard = Card & {
   isGleam?: boolean;
   isCrystalLocked?: boolean;
   crystalHitsLeft?: number;
+  isCursedChest?: boolean;
+  isBombedChest?: boolean;
+  isMirrorSplitter?: boolean;
+  isGleamCard?: boolean;
 };
 
 // ─── 15 Rule-Breaking Hero Contracts ─────────────────────────────────────────
@@ -568,6 +572,10 @@ export interface LabFloorEntrySnapshot {
   cairnSlot?: number;
   deck?: LabDeckCard[];
   challengeProgress?: Partial<Record<BigBrainChallengeId, number>>;
+  lastChameleonPattern?: string | null;
+  activeDares?: CrimsonDareId[];
+  dareRuntime?: unknown;
+  freeEvoTokens?: number;
   penguinLaserBonus?: number;
   penguinRainbows?: number;
   axolotlEchoBonus?: number;
@@ -767,6 +775,8 @@ export interface LabShopState {
   rerollCost: number;
   rerolls: number;
   freeRerollsLeft: number;
+  /** Base free rerolls granted on entering this Shop (including first-shop spotlight gift), keeping the paid ladder at 5¢! */
+  baseFreeRerolls?: number;
   slotForgeCount: number;
   linkForgeCount: number;
   healed: boolean;
@@ -844,7 +854,7 @@ export interface LabMatchOptions {
   isEcho?: boolean;
   /** True when the player used a Hint on this Set (steps down 1 full active-trait tier!). */
   hinted?: boolean;
-  /** True when a Full Wildcard completed this Set (applies half damage + 1-tier step-down!). */
+  /** True when a Full Wildcard completed this Set (deals half damage `0.5×`!). */
   usedFullWild?: boolean;
   /** True for Monkey's mirrored opposite-wing volley (prevents mirror-of-mirror loops). */
   isMirrorWave?: boolean;
@@ -1064,6 +1074,8 @@ export interface LabFightState {
   tempCritBonusPct: number;
   /** Unique card sequence counter so replaced cards always get fresh IDs. */
   cardSeq: number;
+  /** Damped-entropy proc accumulators keyed by proc channel (`blast`, `fire`, `laser`, `ricochet`, `echo`, `crit`, `link`). */
+  procAccum?: Record<string, number>;
   /** Board slot index hiding a secret Treasure Chest glowing behind its card (null if none / claimed). */
   hiddenChestSlot?: number | null;
   /** True once this floor's Hidden Treasure Chest was uncovered and triggered. */

@@ -96,7 +96,7 @@ export const HERO = {
   // 14. Ember Tiger (Color anchor, All-Orange free Fire & Oil Slick Orange refills, non-Orange 0.45x)
   tigerOther: 0.45,
 
-  // 15. Chill Capybara (Shape anchor, All-Bolt zaps Bolts & converts 1 deck card, non-Bolt 0.75x)
+  // 15. Chill Capybara (Shape anchor, All-Bolt zaps Bolts & converts 1 deck card, non-Bolt 0.9x)
   capybaraOther: 0.9,
   capybaraDeckConverts: 1,
 } as const;
@@ -172,7 +172,7 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
         ? times(HERO.slothWaited, 'Rested')
         : times(HERO.slothRushed, 'Too soon');
     case 'Plump Pig':
-      // Pig scales via +1% damage per 2 coins held (computed live from `run.coins`).
+      // Pig scales via +1% damage per 3 coins held (`HERO.pigCoinsPerPct`, computed live from `run.coins`).
       return { mult: 1 };
     case 'Bandit Raccoon':
     case 'Orange Tabby':
@@ -219,11 +219,14 @@ export type HeroTell =
 
 export const heroTell = (
   hero: CharacterName,
-  fight: Pick<LabFightState, 'matches' | 'elapsedMs' | 'lastMatchAtMs'> & { activeAttributes?: readonly unknown[] }
+  fight: Pick<LabFightState, 'matches' | 'elapsedMs' | 'lastMatchAtMs'> & {
+    activeAttributes?: readonly unknown[];
+    baseAttributes?: readonly unknown[];
+  }
 ): HeroTell | null => {
   const waited = Math.max(0, fight.elapsedMs - fight.lastMatchAtMs);
   if (hero === 'Sly Fox') {
-    const windowMs = foxFastWindowMs(fight.activeAttributes?.length);
+    const windowMs = foxFastWindowMs(fight.baseAttributes?.length ?? fight.activeAttributes?.length);
     const share = fight.matches === 0 ? 1 : Math.max(0, 1 - waited / windowMs);
     return {
       kind: 'ring',

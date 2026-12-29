@@ -115,12 +115,12 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
 
   it('Iron Bamboo: your first 3 Weapons on your belt fire TWICE every Set', () => {
     const [mine, plain] = both('Panda', COLUMN, { weapons: ['snowball', 'aegis-ward', 'blast-powder'], attrs: { ...createLabRunForFighter('Panda', 77).attrs, snowballDmg: 10 } });
-    // Snowball grows +3 normally (13 * 1 * Panda 1.75 = 23) vs +6 with Iron Bamboo (16 * 2 * Panda 1.75 = 56)!
+    // Snowball scales linearly with copies: +3 normally (13 * Panda 1.75 = 23) vs +6 with Iron Bamboo (16 * Panda 1.75 = 28; no quadratic copies² double-dip)!
     expect(mine.run.attrs.snowballDmg).toBe(16);
     expect(plain.run.attrs.snowballDmg).toBe(13);
     const snowDmg = (o: typeof mine) => o.steps.find(s => s.sourceRef === 'weapon:snowball')!.damageDelta;
     expect(snowDmg(plain)).toBe(Math.round(13 * HERO.pandaAllDmgMult));
-    expect(snowDmg(mine)).toBe(Math.round(16 * 2 * HERO.pandaAllDmgMult));
+    expect(snowDmg(mine)).toBe(Math.round(16 * HERO.pandaAllDmgMult));
   });
 
   it('Living Mountain (Bug B5 FIXED): using your strongest spot counts its damage 3× (no Echo fire)', () => {

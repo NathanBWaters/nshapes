@@ -2,16 +2,19 @@
  * The end of a climb. Won: your hero at the summit. Lost: your hero in the snow, and how close the foe was.
  * One line of what happened, three numbers, and one gold button for what most people want next.
  */
-import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
+import Icon from '@/components/Icon';
 import { CraftIcon, StitchedButton, type CraftIconName } from '@/components/papercraft';
 import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
 import { INK } from '@/components/ui';
 import { SpotlightTarget } from '@/spotlight';
-import { DISPLAY_FONT } from '@/utils/fonts';
+import { copyToClipboard } from '@/utils/clipboard';
+import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { getLastLabFightId } from './analytics';
 import { LabClimbRidge } from './LabClimbTrail';
 import { LabPlace } from './LabPlace';
 import { LabCrewStory } from './LabCrewStory';
@@ -27,6 +30,8 @@ export interface LabEndScreenProps {
   run: LabRunState;
   /** What the foe had left when you fell. */
   foeHpLeft: number;
+  /** Optional explicit PostHog fight ID for the Copy Game ID pill (defaults to latest staged fight or runId). */
+  fightId?: string | null;
   coop: { on: boolean; host: boolean };
   /** Everyone who climbed, you first. */
   crew: readonly CrewClimber[];
@@ -54,7 +59,7 @@ const Fact: React.FC<{ icon: CraftIconName; value: number; label: string }> = ({
 };
 
 export const LabEndScreen: React.FC<LabEndScreenProps> = ({
-  run, foeHpLeft, coop, crew, children, topInset, bottomInset, onRetry, onEndless, onRematch, onNewClimb, onExit, onBuild,
+  run, foeHpLeft, fightId, coop, crew, children, topInset, bottomInset, onRetry, onEndless, onRematch, onNewClimb, onExit, onBuild,
 }) => {
   const { width, height } = useWindowDimensions();
   const textScale = useTextScale();
@@ -68,9 +73,28 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   const [hops, setHops] = useState(0);
   const heroSize = short ? 104 : 136;
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stories = useMemo(() => crewStories(crew), [crew]);
   const [progress] = useState(loadSummitProgress);
   const rewards = won && progress.rewards?.runId === run.runId ? progress.rewards : null;
+  const gameId = (fightId && fightId.trim()) || getLastLabFightId() || run.runId;
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
+
+  const handleCopyGameId = useCallback(() => {
+    void copyToClipboard(gameId).then(ok => {
+      if (!ok) return;
+      setCopiedId(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        setCopiedId(false);
+        copyTimerRef.current = null;
+      }, 1800);
+    });
+  }, [gameId]);
 
   const primary = canRetry
     ? { id: 'lab-retry-floor', label: `Retry Floor ${run.floor}`, sub: `${retries} ${retries === 1 ? 'try' : 'tries'} left`, go: onRetry }
@@ -109,6 +133,23 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
           {!won && !coop.on && retries <= 0 && <Text testID="lab-no-retries" style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>No tries left on this climb</Text>}
           {coop.on && !coop.host && <Text style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>{won ? 'Your host can keep climbing or go back to the lobby' : 'Your host can start a rematch'}</Text>}
           {children}
+          <View style={s.gameIdRow}>
+            <Pressable
+              testID="lab-copy-game-id"
+              accessibilityRole="button"
+              accessibilityLabel={`Copy Game ID ${gameId}`}
+              onPress={handleCopyGameId}
+              style={({ pressed }) => [s.gameIdBtn, copiedId && s.gameIdBtnCopied, pressed && s.gameIdBtnPressed]}
+            >
+              <Icon name={copiedId ? 'lorc/checked-shield' : 'delapouite/scroll-quill'} size={14} color={copiedId ? '#15803D' : '#6B5744'} />
+              <Text style={[s.gameIdLabel, copiedId && s.gameIdLabelCopied, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>
+                {copiedId ? 'Copied Game ID!' : 'Copy Game ID'}
+              </Text>
+              <Text style={[s.gameIdCode, { fontSize: scaleText(11, textScale) }]} numberOfLines={1} ellipsizeMode="middle">
+                {gameId}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
 
@@ -144,4 +185,39 @@ const s = StyleSheet.create({
   note: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744', textAlign: 'center' },
   more: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   plate: { flex: 1, minWidth: 0, maxWidth: 420 },
+  gameIdRow: { alignItems: 'center', marginTop: 2 },
+  gameIdBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
+    maxWidth: '100%',
+    borderRadius: 12,
+    backgroundColor: 'rgba(246, 235, 210, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(107, 87, 68, 0.28)',
+  },
+  gameIdBtnCopied: {
+    backgroundColor: '#DCFCE7',
+    borderColor: '#16A34A',
+  },
+  gameIdBtnPressed: {
+    opacity: 0.78,
+  },
+  gameIdLabel: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '800',
+    color: '#6B5744',
+  },
+  gameIdLabelCopied: {
+    color: '#15803D',
+  },
+  gameIdCode: {
+    fontFamily: MONO_FONT,
+    color: '#6B5744',
+    opacity: 0.8,
+    maxWidth: 180,
+  },
 });

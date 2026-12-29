@@ -11,8 +11,17 @@
  *  - The blow that wins costs nothing.
  */
 import type { AttributeName, CharacterName } from '@/types';
-import { allSets } from '@/utils/setMath';
 import { LAB_ENEMY_ABILITY_MAP } from './catalog';
+import {
+  allValidSetsWithWilds,
+  applyBoardShrinkRescue,
+  boardSlotsFromArrays,
+  boardSlotsToArrays,
+  discardDeckCard,
+  isCardUnmatchable,
+  type LabDeckState,
+  type ShrinkRelocation,
+} from './deckEngine';
 import { labDifficulty } from './difficulty';
 import { HERO } from './heroRules';
 import type {
@@ -169,6 +178,10 @@ export interface EnemySetContext {
   firesTriggered?: number;
   wipesTriggered?: number;
   aoeHitSlots?: readonly number[];
+  /** Optional card IDs matched / hit by AoE so gravity/sorting never desyncs Bomb, Frost, or Crystal resolution. */
+  matchedCardIds?: readonly string[];
+  aoeHitCardIds?: readonly string[];
+  heroId?: CharacterName | null;
   partySize?: number;
   foeDefeated?: boolean;
   /** A Brain card was matched, by hand or by an Echo. */
@@ -200,13 +213,23 @@ export interface EnemyTickOptions {
   isChainPlaying?: boolean;
   run?: LabRunState;
   partySize?: number;
+  serverEpochMs?: number;
   coopMode?: boolean;
+  /** Optional in-fight deck state so `shrinkBoardByOne` returns evicted cards to `discardPile` with 0 leaks. */
+  deckState?: LabDeckState;
+  /** Optional active Crimson Dare runtime so trap slots stay synced across board shrinks. */
+  dareRuntime?: {
+    lethalTrap?: { slot: number; cardId: string } | null;
+    bombedChest?: { slot: number; cardId: string } | null;
+  };
 }
 
 export interface EnemyTickResult {
   fight: LabFightWithEnemyState;
   run?: LabRunState;
   enemyRuntime: LabEnemyRuntimeState;
+  deckState?: LabDeckState;
+  relocations?: ShrinkRelocation[];
   chronoPhase: ChronoPhaseState | null;
   events: EnemyEvent[];
   heartsLost: number;
@@ -218,12 +241,19 @@ export interface EnemyMistakeOptions {
   run?: LabRunState;
   partySize?: number;
   coopMode?: boolean;
+  deckState?: LabDeckState;
+  dareRuntime?: {
+    lethalTrap?: { slot: number; cardId: string } | null;
+    bombedChest?: { slot: number; cardId: string } | null;
+  };
 }
 
 export interface EnemyMistakeResult {
   fight: LabFightWithEnemyState;
   run?: LabRunState;
   enemyRuntime: LabEnemyRuntimeState;
+  deckState?: LabDeckState;
+  relocations?: ShrinkRelocation[];
   heartsLost: number;
   shieldsBroken: number;
   timeLostMs: number;
@@ -275,8 +305,7 @@ export const getBoardOccupancyLimits = (boardSize: number): BoardOccupancyLimits
   return { maxU: 7, maxP: 5, maxUP: 11, minM: 7 };
 };
 
-export const isClassU = (card: LabCard): boolean =>
-  Boolean(card.material === 'steel' || card.locked || (card.frozen ?? 0) > 0);
+export const isClassU = (card: LabCard): boolean => isCardUnmatchable(card);
 
 export const isClassP = (card: LabCard): boolean =>
   Boolean(card.goldenEgg || card.orchardKind === 'golden_egg' || card.orchardKind === 'piggy_nest');
@@ -303,7 +332,17 @@ const isProtectedTargetSlot = (fight: LabFightState, slot: number): boolean => {
   const card = fight.board[slot];
   if (!card) return true;
   if (isOrchardCard(card)) return true;
-  if (card.isGoldenBall || card.isTrapBomb || card.isTrapSpike || card.isBrainCard || card.isGleam || card.isCrystalLocked) {
+  if (
+    card.isGoldenBall ||
+    card.isTrapBomb ||
+    card.isTrapSpike ||
+    card.isBombedChest ||
+    card.isCursedChest ||
+    card.isBrainCard ||
+    card.isGleam ||
+    card.isGleamCard ||
+    card.isCrystalLocked
+  ) {
     return true;
   }
   if (fight.cairnSlot === slot || fight.goldenBallSlot === slot || fight.hiddenChestSlot === slot) {
@@ -319,12 +358,11 @@ const hasSolvableMatchableSet = (
 ): boolean => {
   const playable = board.map(c => {
     const blocked =
-      Boolean(c.locked) ||
-      c.material === 'steel' ||
+      isClassU(c) ||
       (excludePredicate ? excludePredicate(c) : false);
     return blocked ? { ...c, locked: true } : c;
   });
-  return allSets(playable, activeAttributes).length > 0;
+  return allValidSetsWithWilds(playable, activeAttributes).length > 0;
 };
 
 const areGridNeighbors = (slotA: number, slotB: number, cols = LAB_GRID_COLS): boolean => {
@@ -574,7 +612,7 @@ export const keepFoeCards = (
   const keep = (flag: 'isBrainCard' | 'isGleam', count: number) => {
     let missing = count - out.filter(c => c[flag]).length;
     if (missing <= 0) return;
-    const inSet = new Set(allSets(out.map(c => (isClassU(c) ? { ...c, locked: true } : c)), fight.activeAttributes).flat().map(c => c.id));
+    const inSet = new Set(allValidSetsWithWilds(out.map(c => (isClassU(c) ? { ...c, locked: true } : c)), fight.activeAttributes).flat().map(idx => out[idx].id));
     const free = out.map((_, i) => i).filter(i => !isClassU(out[i]) && !isProtectedTargetSlot({ ...fight, board: out }, i));
     const pool = [free.filter(i => inSet.has(out[i].id)), free.filter(i => !inSet.has(out[i].id))];
     for (const from of pool) while (missing > 0 && from.length > 0) {
@@ -701,76 +739,157 @@ export const applyLabHeartDamage = (
 
 // ─── Safe Board Mutation Helpers (Shrink, Frost, Bomb, Spike) ────────────────
 
-/** Safely shrinks the board by 1 card from the highest index, protecting Orchard, Cairn, Ball & Chests. */
+/**
+ * Safely shrinks the board by 1 card from the highest index via `applyBoardShrinkRescue`:
+ *  - Protects & relocates Orchard, Cairn, Ball, Chests, Bombs, Spikes, Gleam, and Brain cards.
+ *  - Deducts 50% flowed Spot Power from newly dormant slots (0 grow->shrink cloning).
+ *  - Returns evicted cards to `deckState.discardPile` when `deckState` is supplied (0 deck leaks).
+ *  - Keeps `activeBombs` and `dareRuntime` trap slots in lockstep with relocated cards!
+ */
 const shrinkBoardByOne = (
   fight: LabFightWithEnemyState,
-  minCards: number
-): { fight: LabFightWithEnemyState; shrunk: boolean; removedSlot: number | null } => {
+  rt: LabEnemyRuntimeState,
+  minCards: number,
+  opts?: {
+    deckState?: LabDeckState;
+    dareRuntime?: {
+      lethalTrap?: { slot: number; cardId: string } | null;
+      bombedChest?: { slot: number; cardId: string } | null;
+    };
+  }
+): {
+  fight: LabFightWithEnemyState;
+  rt: LabEnemyRuntimeState;
+  deckState?: LabDeckState;
+  relocations: ShrinkRelocation[];
+  shrunk: boolean;
+  removedSlot: number | null;
+} => {
   if (fight.board.length <= minCards) {
-    return { fight, shrunk: false, removedSlot: null };
+    return { fight, rt, deckState: opts?.deckState, relocations: [], shrunk: false, removedSlot: null };
   }
   const removedIdx = fight.board.length - 1;
-  const board = fight.board.map(c => ({ ...c }));
-  const slotPower = [...fight.slotPower];
-  const removedCard = board[removedIdx];
+  const targetSize = Math.max(minCards, removedIdx);
+  const slotsBefore = boardSlotsFromArrays(
+    fight.slotPower,
+    fight.boardSlotStamps,
+    fight.board.length
+  );
+  const rescue = applyBoardShrinkRescue(
+    fight.board,
+    slotsBefore,
+    fight.connections,
+    targetSize,
+    fight.cairnSlot
+  );
+  const board = rescue.board;
+  const { slotPower, boardSlotStamps } = boardSlotsToArrays(rescue.boardSlots);
+  const relocByFrom = new Map<number, number>(
+    rescue.relocations.map(r => [r.fromSlot, r.toSlot])
+  );
+
+  // Sync card-attached fight pointers
   let hiddenChestSlot = fight.hiddenChestSlot;
-  let goldenBallSlot = fight.goldenBallSlot;
-  let goldenEggSlot = fight.goldenEggSlot;
+  if (hiddenChestSlot !== undefined && hiddenChestSlot !== null) {
+    if (relocByFrom.has(hiddenChestSlot)) {
+      hiddenChestSlot = relocByFrom.get(hiddenChestSlot)!;
+    } else if (hiddenChestSlot >= board.length) {
+      hiddenChestSlot = board.length > 0 ? Math.max(0, board.length - 1) : null;
+    }
+  }
+  const liveBallIdx = board.findIndex(
+    c => Boolean(c.isGoldenBall) || (fight.goldenBallCardId ? c.id === fight.goldenBallCardId : false)
+  );
+  const goldenBallSlot =
+    liveBallIdx >= 0
+      ? liveBallIdx
+      : fight.goldenBallSlot !== undefined && fight.goldenBallSlot !== null && fight.goldenBallSlot < board.length
+        ? fight.goldenBallSlot
+        : null;
+  const liveEggIdx = board.findIndex(c => Boolean(c.goldenEgg || c.orchardKind === 'golden_egg'));
+  const goldenEggSlot =
+    liveEggIdx >= 0
+      ? liveEggIdx
+      : fight.goldenEggSlot !== undefined && fight.goldenEggSlot !== null && fight.goldenEggSlot < board.length
+        ? fight.goldenEggSlot
+        : null;
 
-  // Relocate protected special cards/chests from removedIdx to a safe lower slot (< removedIdx)
-  const needsRelocate =
-    isOrchardCard(removedCard) ||
-    removedCard.isGoldenBall ||
-    removedCard.isTrapBomb ||
-    removedCard.isBrainCard ||
-    removedCard.isGleam ||
-    hiddenChestSlot === removedIdx ||
-    goldenBallSlot === removedIdx ||
-    goldenEggSlot === removedIdx;
+  // Sync enemyRuntime `activeBombs` & `activeCrystalQuills`
+  const nextActiveBombs: ActiveBombTrap[] = [];
+  for (const bomb of rt.activeBombs) {
+    const byId = board.findIndex(c => c.id === bomb.cardId);
+    if (byId >= 0) {
+      nextActiveBombs.push({ ...bomb, slot: byId });
+    } else if (relocByFrom.has(bomb.slot)) {
+      const moved = relocByFrom.get(bomb.slot)!;
+      if (moved < board.length) nextActiveBombs.push({ ...bomb, slot: moved });
+    } else if (bomb.slot < board.length && board[bomb.slot]?.isTrapBomb) {
+      nextActiveBombs.push(bomb);
+    }
+  }
 
-  if (needsRelocate) {
-    let targetIdx = -1;
-    for (let i = removedIdx - 1; i >= 0; i--) {
-      if (!isProtectedTargetSlot({ ...fight, board }, i) && !isClassU(board[i])) {
-        targetIdx = i;
-        break;
+  // Sync Crimson Dare trap slots when supplied
+  const dareObj = opts?.dareRuntime;
+  if (dareObj) {
+    if (dareObj.lethalTrap) {
+      const byId = board.findIndex(c => c.id === dareObj.lethalTrap!.cardId);
+      if (byId >= 0) {
+        dareObj.lethalTrap.slot = byId;
+      } else if (relocByFrom.has(dareObj.lethalTrap.slot)) {
+        dareObj.lethalTrap.slot = relocByFrom.get(dareObj.lethalTrap.slot)!;
       }
     }
-    if (targetIdx >= 0) {
-      const swap = board[targetIdx];
-      board[targetIdx] = removedCard;
-      board[removedIdx] = swap;
-      if (hiddenChestSlot === removedIdx) hiddenChestSlot = targetIdx;
-      if (goldenBallSlot === removedIdx) goldenBallSlot = targetIdx;
-      if (goldenEggSlot === removedIdx) goldenEggSlot = targetIdx;
+    if (dareObj.bombedChest) {
+      const byId = board.findIndex(c => c.id === dareObj.bombedChest!.cardId);
+      if (byId >= 0) {
+        dareObj.bombedChest.slot = byId;
+      } else if (relocByFrom.has(dareObj.bombedChest.slot)) {
+        dareObj.bombedChest.slot = relocByFrom.get(dareObj.bombedChest.slot)!;
+      }
     }
   }
 
-  // Transfer 50% Spot Power upward to `removedIdx - 3` (100% if Cairn Sanctuary)
-  const lostPower = slotPower[removedIdx] ?? 0;
-  if (lostPower > 0 && removedIdx >= LAB_GRID_COLS) {
-    const dest = removedIdx - LAB_GRID_COLS;
-    const transfer = fight.cairnSlot === removedIdx ? lostPower : Math.floor(lostPower * 0.5);
-    slotPower[dest] = (slotPower[dest] ?? 0) + transfer;
+  // Return evicted cards cleanly to `deckState.discardPile` so 0 deck cards leak out of circulation!
+  const activeDeckState =
+    opts?.deckState ?? (fight as LabFightWithEnemyState & { deckState?: LabDeckState }).deckState;
+  let nextDeckState = activeDeckState;
+  if (nextDeckState) {
+    for (const evicted of rescue.evictedCards) {
+      nextDeckState = discardDeckCard(nextDeckState, evicted);
+    }
   }
 
-  board.pop();
-  const nextConnections = fight.connections.filter(
-    conn => conn.positionA < board.length && conn.positionB < board.length
-  );
-  const nextActiveTraps = (fight.activeTrapSlots ?? []).filter(s => s < board.length);
+  const nextActiveTraps = board
+    .map((c, i) => (c.isTrapBomb || c.isTrapSpike || c.isBombedChest ? i : -1))
+    .filter(i => i >= 0);
+
+  const nextRt: LabEnemyRuntimeState = {
+    ...rt,
+    activeBombs: nextActiveBombs,
+    ...(rt.activeAbilities.includes('boss_quill_star')
+      ? { activeCrystalQuills: board.filter(c => c.isCrystalLocked).length }
+      : null),
+  };
+
+  const nextFight: LabFightWithEnemyState = {
+    ...fight,
+    board,
+    slotPower,
+    boardSlotStamps,
+    cairnSlot: rescue.cairnSlot,
+    connections: rescue.activeLinks,
+    hiddenChestSlot,
+    goldenBallSlot,
+    goldenEggSlot,
+    activeTrapSlots: nextActiveTraps,
+    ...(nextDeckState && 'deckState' in fight ? { deckState: nextDeckState } : null),
+  };
 
   return {
-    fight: {
-      ...fight,
-      board,
-      slotPower,
-      connections: nextConnections,
-      hiddenChestSlot,
-      goldenBallSlot,
-      goldenEggSlot,
-      activeTrapSlots: nextActiveTraps,
-    },
+    fight: nextFight,
+    rt: nextRt,
+    deckState: nextDeckState,
+    relocations: rescue.relocations,
     shrunk: true,
     removedSlot: removedIdx,
   };
@@ -840,13 +959,13 @@ const plantBombTraps = (
     return { fight, rt: { ...rt, activeBombs }, plantedSlots };
   }
 
-  const sets = allSets(
-    board.map(c => (c.material === 'steel' ? { ...c, locked: true } : c)),
+  const sets = allValidSetsWithWilds(
+    board.map(c => (isClassU(c) ? { ...c, locked: true } : c)),
     fight.activeAttributes
   );
   const solvableCardIds = new Set<string>();
   for (const s of sets) {
-    for (const c of s) solvableCardIds.add(c.id);
+    for (const idx of s) solvableCardIds.add(board[idx].id);
   }
 
   const eligible: number[] = [];
@@ -944,6 +1063,8 @@ export const tickEnemyAbilities = (
   let totalHeartsLost = 0;
   let totalShieldsBroken = 0;
   let totalCoinsStolen = 0;
+  let curDeckState = opts?.deckState;
+  const relocations: ShrinkRelocation[] = [];
 
   const deltaMs = Math.max(0, elapsedMs - rt.lastTickMs);
   rt.lastTickMs = elapsedMs;
@@ -954,15 +1075,18 @@ export const tickEnemyAbilities = (
     rt.lastStallStrikeAtMs += deltaMs;
     rt.lastShrinkAtMs += deltaMs;
     rt.lastPickpocketAtMs += deltaMs;
+    if (rt.lastFrostAtMs > 0) rt.lastFrostAtMs += deltaMs;
     rt.activeBombs = rt.activeBombs.map(b => ({ ...b, armedAtMs: b.armedAtMs + deltaMs }));
     const chronoPhase = rt.activeAbilities.includes('boss_chrono_zero')
-      ? getChronoArchitectPhase(elapsedMs)
+      ? getChronoArchitectPhase(opts?.serverEpochMs ?? elapsedMs)
       : null;
     curFight.enemyRuntime = rt;
     return {
       fight: curFight,
       run: curRun,
       enemyRuntime: rt,
+      deckState: curDeckState,
+      relocations,
       chronoPhase,
       events,
       heartsLost: 0,
@@ -977,6 +1101,8 @@ export const tickEnemyAbilities = (
       fight: curFight,
       run: curRun,
       enemyRuntime: rt,
+      deckState: curDeckState,
+      relocations,
       chronoPhase: null,
       events,
       heartsLost: 0,
@@ -990,7 +1116,7 @@ export const tickEnemyAbilities = (
   // 1. Chrono-Architect Zero: fast, then stopped
   let chronoPhase: ChronoPhaseState | null = null;
   if (abilities.includes('boss_chrono_zero')) {
-    chronoPhase = getChronoArchitectPhase(elapsedMs);
+    chronoPhase = getChronoArchitectPhase(opts?.serverEpochMs ?? elapsedMs);
     if (chronoPhase.phase !== rt.chronoPhase) {
       rt.chronoPhase = chronoPhase.phase;
       events.push({
@@ -1035,8 +1161,14 @@ export const tickEnemyAbilities = (
   if (abilities.includes('board_shrinker') || abilities.includes('boss_void_maw')) {
     const intervalMs = getBoardShrinkIntervalSeconds(curFight.activeAttributes.length, diff.id) * 1000;
     if (elapsedMs - rt.lastShrinkAtMs >= intervalMs && curFight.board.length > LAB_MIN_BOARD_SIZE) {
-      const res = shrinkBoardByOne(curFight, LAB_MIN_BOARD_SIZE);
+      const res = shrinkBoardByOne(curFight, rt, LAB_MIN_BOARD_SIZE, {
+        deckState: curDeckState,
+        dareRuntime: opts?.dareRuntime,
+      });
       curFight = res.fight;
+      rt = res.rt;
+      curDeckState = res.deckState;
+      if (res.relocations.length > 0) relocations.push(...res.relocations);
       rt.lastShrinkAtMs = elapsedMs;
       if (res.shrunk) {
         events.push({
@@ -1165,6 +1297,8 @@ export const tickEnemyAbilities = (
     fight: curFight,
     run: curRun,
     enemyRuntime: rt,
+    deckState: curDeckState,
+    relocations,
     chronoPhase,
     events,
     heartsLost: totalHeartsLost,
@@ -1224,6 +1358,8 @@ export const applyEnemyOnMistake = (
     fight: curFight,
     run: curRun,
     enemyRuntime: rt,
+    deckState: opts?.deckState,
+    relocations: [],
     heartsLost: dmgRes.heartsLost,
     shieldsBroken: dmgRes.shieldsBroken,
     timeLostMs,
@@ -1304,12 +1440,22 @@ export const applyEnemyOnSetResolved = (
   let shieldsBroken = 0;
   let traitsNow: AttributeName[] | null = null;
 
+  // Resolve matched & AoE slots cleanly by card IDs when supplied (gravity-safe)
+  const matchedIdSet = new Set<string>([
+    ...setContext.matchedCards.map(c => c.id),
+    ...(setContext.matchedCardIds ?? []),
+  ]);
+  const resolvedMatchedSlots = new Set<number>(setContext.matchedSlots);
+  for (let i = 0; i < curFight.board.length; i++) {
+    if (matchedIdSet.has(curFight.board[i].id)) resolvedMatchedSlots.add(i);
+  }
+  const resolvedMatchedSlotList = [...resolvedMatchedSlots];
+
   // 2. A bomb that was matched (or cleared away) is gone
   if (diff.trapsEnabled && rt.activeBombs.length > 0) {
-    const matched = new Set(setContext.matchedCards.map(c => c.id));
     const before = rt.activeBombs;
-    rt.activeBombs = followBombs(curFight.board, before).filter(b => !matched.has(b.cardId));
-    for (const b of before) if (matched.has(b.cardId) && curFight.board[b.slot]?.id === b.cardId) {
+    rt.activeBombs = followBombs(curFight.board, before).filter(b => !matchedIdSet.has(b.cardId));
+    for (const b of before) if (matchedIdSet.has(b.cardId) && curFight.board[b.slot]?.id === b.cardId) {
       curFight.board[b.slot] = { ...curFight.board[b.slot], isTrapBomb: false };
     }
     bombsDefused = before.length - rt.activeBombs.length;
@@ -1343,13 +1489,17 @@ export const applyEnemyOnSetResolved = (
 
   // 4. Clear Frost-Lock neighbors, Fire/Blast thaws, and countdown frozen Sets (+15 Power on thaw!)
   const aoeSet = new Set(setContext.aoeHitSlots ?? []);
+  const aoeCardIdSet = new Set(setContext.aoeHitCardIds ?? []);
+  for (let i = 0; i < curFight.board.length; i++) {
+    if (aoeCardIdSet.has(curFight.board[i].id)) aoeSet.add(i);
+  }
   const thawImmediateByElement =
     (setContext.firesTriggered ?? 0) > 0 || (setContext.blastsTriggered ?? 0) > 0;
   for (let i = 0; i < curFight.board.length; i++) {
     const c = curFight.board[i];
     if ((c.frozen ?? 0) <= 0) continue;
-    const neighborMatched = setContext.matchedSlots.some(ms => areGridNeighbors(ms, i));
-    const hitByAoE = aoeSet.has(i) && thawImmediateByElement;
+    const neighborMatched = resolvedMatchedSlotList.some(ms => areGridNeighbors(ms, i));
+    const hitByAoE = (aoeSet.has(i) || aoeCardIdSet.has(c.id)) && thawImmediateByElement;
     const wiped = (setContext.wipesTriggered ?? 0) > 0;
     const nextFrozen = neighborMatched || hitByAoE || wiped ? 0 : (c.frozen ?? 1) - 1;
     if (nextFrozen <= 0) {
@@ -1380,9 +1530,10 @@ export const applyEnemyOnSetResolved = (
       const c = curFight.board[i];
       if (!c.isCrystalLocked) continue;
       const touched =
-        setContext.matchedSlots.includes(i) ||
-        setContext.matchedSlots.some(ms => areGridNeighbors(ms, i)) ||
+        resolvedMatchedSlots.has(i) ||
+        resolvedMatchedSlotList.some(ms => areGridNeighbors(ms, i)) ||
         aoeSet.has(i) ||
+        aoeCardIdSet.has(c.id) ||
         wiped;
       if (!touched) continue;
 

@@ -61,6 +61,8 @@ export interface GameBoardProps {
   oiledSlots?: readonly number[];
   /** Live Bomb / Lethal Trap countdown seconds keyed by board slot index. */
   bombCountdowns?: Readonly<Record<number, number>>;
+  /** Optional Gleam Warm-Up glowing bonus slot index (steady calm cue, never strobing). */
+  gleamSlot?: number | null;
   /** Calm Left ↔ Right mirror seam underlay behind the board for Monkey (`mirrorBoard`). */
   mirrorSeamActive?: boolean;
   /**
@@ -261,7 +263,7 @@ const BoardMirrorSeam: React.FC<{
 const GameBoard: React.FC<GameBoardProps> = ({
   cards, columns: cols, activeAttributes, isPlayerTurn = true, onMatch, onMatchStart, onInvalidSelection, onSelectionChange,
   connections = NO_LINKS, hintCardIds = NO_HINTS, keepMissed = false, slotRef, onSlotLayout,
-  slotPower, slotStamps, cairnSlot = null, oiledSlots, bombCountdowns, mirrorSeamActive = false,
+  slotPower, slotStamps, cairnSlot = null, oiledSlots, bombCountdowns, gleamSlot = null, mirrorSeamActive = false,
   selectableSlots, selectedSlotIndex = null, onSelectSlot,
 }) => {
   recordComponentRender('GameBoard');
@@ -319,12 +321,16 @@ const GameBoard: React.FC<GameBoardProps> = ({
     const liveById = new Map(cards.map(c => [c.id, c]));
     playedIdsRef.current = new Set();
     if (pendingConfirmRef.current) {
-      const refreshed = pendingConfirmRef.current.cards.map(c => liveById.get(c.id)).filter((c): c is VisualCard => c !== undefined);
+      const refreshed = pendingConfirmRef.current.cards
+        .map(c => liveById.get(c.id))
+        .filter((c): c is VisualCard => c !== undefined && !isCardUnmatchable(c));
       if (refreshed.length !== 3) { clearTimeout(pendingConfirmRef.current.timer); pendingConfirmRef.current = null; }
       else pendingConfirmRef.current = { ...pendingConfirmRef.current, cards: refreshed };
     }
     setSelectedCardsSync(prev => {
-      const next = prev.map(c => liveById.get(c.id)).filter((c): c is VisualCard => c !== undefined);
+      const next = prev
+        .map(c => liveById.get(c.id))
+        .filter((c): c is VisualCard => c !== undefined && !isCardUnmatchable(c));
       return next.length === prev.length && next.every((c, i) => c === prev[i]) ? prev : next;
     });
   }, [cards, setSelectedCardsSync]);
@@ -366,7 +372,9 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const commitThreeCards = (picked: VisualCard[]): { valid: boolean; consumedIds: Set<string> } => {
     if (!isPlayerTurnRef.current) return { valid: false, consumedIds: new Set() };
     const board = cardsRef.current;
-    const trio = picked.map(c => board.find(b => b.id === c.id)).filter((c): c is VisualCard => c !== undefined);
+    const trio = picked
+      .map(c => board.find(b => b.id === c.id))
+      .filter((c): c is VisualCard => c !== undefined && !isCardUnmatchable(c));
     if (trio.length !== 3) {
       setSelectedCardsSync(trio);
       return { valid: false, consumedIds: new Set() };
@@ -566,6 +574,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                       spaciousSingle={spaciousSingleBoard}
                       bombCountdownSec={bombSec}
                       isOiled={isSlotOiled && rawStamp !== 'oil'}
+                      isGleam={gleamSlot === boardIndex || Boolean(card.isGleamCard)}
                       isSlotPickerMode={isSlotPickerMode}
                       isSlotSelectable={isSlotSelectable}
                       onClick={stableHandleCardClick}
@@ -598,6 +607,7 @@ interface BoardSlotContentProps {
   spaciousSingle: boolean;
   bombCountdownSec?: number;
   isOiled: boolean;
+  isGleam: boolean;
   isSlotPickerMode: boolean;
   isSlotSelectable: boolean;
   onClick: (card: CardType) => void;
@@ -606,7 +616,7 @@ interface BoardSlotContentProps {
 
 const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlotContent({
   boardIndex, card, isSelected, isHint, isMissed, isConnected, dealDelayMs, isPlayerTurn, keepMissed,
-  spaciousSingle, bombCountdownSec, isOiled, isSlotPickerMode, isSlotSelectable, onClick, onSelectSlot,
+  spaciousSingle, bombCountdownSec, isOiled, isGleam, isSlotPickerMode, isSlotSelectable, onClick, onSelectSlot,
 }) {
   const handlePress = useCallback((c: CardType) => {
     if (isSlotPickerMode) onSelectSlot(boardIndex);
@@ -628,6 +638,7 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
         spaciousSingle={spaciousSingle}
         bombCountdownSec={bombCountdownSec}
         isOiled={isOiled}
+        isGleam={isGleam}
       />
     </CardMotion>
   );

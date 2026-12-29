@@ -13,6 +13,7 @@
  */
 import type { IconName } from '@/components/Icon';
 import { getLabFighterPassive, LAB_WEAPONS, LAB_WEAPON_MAP, LAB_WEAPON_UNIONS } from './catalog';
+import { HERO } from './heroRules';
 import { LAB_SELF_UNION_BULLETS, LAB_UNION_BULLETS, LAB_WEAPON_BULLETS, labBulletsText } from './itemBullets';
 import type { LabBullets, LabRunState, LabWeaponDef, LabWeaponSlot, LabWeaponUnionDef } from './types';
 
@@ -832,7 +833,7 @@ export const canBuyAndFuse = (
     const totalCost = price + check.fee;
     const canAfford =
       run.coins >= totalCost ||
-      Boolean(run.bloodShopHearts && run.maxHearts > 1 && run.coins >= check.fee);
+      Boolean(run.bloodShopHearts && price > 0 && run.maxHearts > HERO.tabbyMinMaxHearts && run.coins >= check.fee);
     matches.push({
       partnerSlot: partner,
       union: check.union,

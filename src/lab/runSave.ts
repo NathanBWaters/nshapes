@@ -3,58 +3,540 @@
  *
  * A fight is saved once, as it was when the floor began: coming back puts you at the start of that floor, with the same
  * board and a full clock. A shop is saved on every change. One climb at a time, solo only (a co-op room keeps its own).
+ *
+ * Hardened with total-function hydration (`sanitizeLabRun`), prototype-safe record cloning, unreadable-save quarantine
+ * (`LAB_RUN_UNREADABLE_KEY`), and storage error surfacing (`subscribeLabStorageError`).
  */
+import type { AttributeName, BoardConnection, Color, Shading, Shape } from '@/types';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
-import { LAB_FIGHTER_PASSIVES, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
-import type { LabFightState, LabRunState } from './types';
+import {
+  LAB_BIG_BRAIN_CHALLENGES,
+  LAB_CRIMSON_DARE_MAP,
+  LAB_FIGHTER_PASSIVES,
+  LAB_RELIC_MAP,
+  LAB_SHOP_CRAFT_MAP,
+  LAB_WEAPON_MAP,
+} from './catalog';
+import type {
+  BigBrainChallengeId,
+  BoardSlotStamp,
+  CardMaterial,
+  CardStamp,
+  CrimsonDareId,
+  LabCard,
+  LabDeckCard,
+  LabDifficultyId,
+  LabFightState,
+  LabRunAttributes,
+  LabRunState,
+  LabShopOffer,
+  LabShopOfferKind,
+  LabWeaponSlot,
+  WildTraitMask,
+} from './types';
 
 export const LAB_RUN_KEY = 'lab_run';
+export const LAB_RUN_UNREADABLE_KEY = 'trioevo_lab_run_v1_unreadable';
 const VERSION = 1;
 
 export interface SavedLabRun { run: LabRunState; fight: LabFightState | null; }
 
+// ─── Storage Error Bus (ported from Adventure save.ts) ───────────────────────
+
+let lastLabStorageError: string | null = null;
+const storageErrorListeners = new Set<(error: string | null) => void>();
+
+/** Record a storage quota / write failure and notify any subscribed UI banners. */
+export const reportLabStorageError = (context: string, err: unknown): void => {
+  const detail = err instanceof Error ? err.message : String(err ?? 'storage error');
+  lastLabStorageError = `${context}: ${detail}`;
+  storageErrorListeners.forEach(fn => {
+    try { fn(lastLabStorageError); } catch { /* isolate listener */ }
+  });
+};
+
+/** Latest storage write / quota failure recorded during Summit Peak persistence (`null` when healthy). */
+export const getLastLabStorageError = (): string | null => lastLabStorageError;
+
+/** Clear the latest storage error banner once acknowledged or after a healthy write. */
+export const clearLastLabStorageError = (): void => {
+  if (lastLabStorageError === null) return;
+  lastLabStorageError = null;
+  storageErrorListeners.forEach(fn => {
+    try { fn(null); } catch { /* isolate listener */ }
+  });
+};
+
+/** Subscribe to storage quota / write failures so Settings or HUD can surface a warning banner. */
+export const subscribeLabStorageError = (listener: (error: string | null) => void): (() => void) => {
+  storageErrorListeners.add(listener);
+  return () => { storageErrorListeners.delete(listener); };
+};
+
+// ─── Prototype-Safe Total-Function Sanitization Helpers ──────────────────────
+
+const BLOCKED_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+const hasOwn = (obj: object, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Only a climb this build can really play: every item in it still exists, and a fight comes with its board. */
-function readable(v: unknown): SavedLabRun | null {
-  if (!isObject(v) || v.v !== VERSION || !isObject(v.run)) return null;
-  const run = v.run as unknown as LabRunState, fight = (v.fight ?? null) as LabFightState | null;
-  if (typeof run.runId !== 'string' || !Number.isFinite(run.floor) || !Array.isArray(run.weapons) || !Array.isArray(run.relics)) return null;
-  if (!LAB_FIGHTER_PASSIVES.some(f => f.fighter === run.fighter)) return null;
-  if (!run.weapons.every(id => LAB_WEAPON_MAP.has(id)) || !run.relics.every(id => LAB_RELIC_MAP.has(id))) return null;
-  if (run.weaponSlots !== undefined) {
-    if (!Array.isArray(run.weaponSlots) || !run.weaponSlots.every(s => isObject(s) && typeof s.uid === 'string' && typeof s.id === 'string' && LAB_WEAPON_MAP.has(s.id))) {
-      return null;
+const VALID_FIGHTERS: ReadonlySet<string> = new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter));
+const VALID_PHASES: ReadonlySet<LabRunState['phase']> = new Set(['setup', 'fight', 'shop', 'victory', 'defeat']);
+const VALID_DIFFICULTIES: ReadonlySet<LabDifficultyId> = new Set(['standard', 'challenging', 'big_brain']);
+const VALID_SHAPES: ReadonlySet<Shape> = new Set(['oval', 'diamond', 'squiggle']);
+const VALID_COLORS: ReadonlySet<Color> = new Set(['red', 'green', 'purple']);
+const VALID_SHADINGS: ReadonlySet<Shading> = new Set(['solid', 'striped', 'open']);
+const VALID_ATTRS: ReadonlySet<AttributeName> = new Set(['shape', 'color', 'number', 'shading', 'background']);
+const VALID_MATERIALS: ReadonlySet<CardMaterial> = new Set(['paper', 'glass', 'gold', 'steel']);
+const VALID_STAMPS: ReadonlySet<CardStamp> = new Set(['oil', 'powder', 'prism', 'mirror', 'time_crystal', 'sticky', 'retrigger']);
+const VALID_SLOT_STAMPS: ReadonlySet<BoardSlotStamp> = new Set(['none', 'echo_well', 'cairn']);
+const VALID_OFFER_KINDS: ReadonlySet<LabShopOfferKind> = new Set(['weapon', 'relic', 'craft', 'dare']);
+const VALID_FIGHT_STATUSES: ReadonlySet<LabFightState['status']> = new Set(['playing', 'won', 'lost']);
+const VALID_CHALLENGES: ReadonlySet<string> = new Set(LAB_BIG_BRAIN_CHALLENGES.map(c => c.id));
+const VALID_WILD_TRAITS: ReadonlySet<string> = new Set(['color', 'shape', 'number', 'shading']);
+
+const clampInt = (v: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, Math.floor(v))) : fallback;
+
+const clampFinite = (v: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+
+/** Deeply strips prototype-polluting keys (`__proto__`, `constructor`, `prototype`) from plain JSON trees. */
+const stripProtoKeys = <T>(val: T, depth = 0): T => {
+  if (depth > 16 || val === null || typeof val !== 'object') return val;
+  if (Array.isArray(val)) return val.map(item => stripProtoKeys(item, depth + 1)) as unknown as T;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(val as Record<string, unknown>)) {
+    if (BLOCKED_KEYS.has(key) || !hasOwn(val as object, key)) continue;
+    out[key] = stripProtoKeys((val as Record<string, unknown>)[key], depth + 1);
+  }
+  return out as T;
+};
+
+const sanitizeNumberRecord = (
+  raw: unknown,
+  opts?: { allowKey?: (k: string) => boolean; integer?: boolean; min?: number; max?: number }
+): Record<string, number> => {
+  const out: Record<string, number> = {};
+  if (!isObject(raw)) return out;
+  const min = opts?.min ?? 0;
+  const max = opts?.max ?? Number.MAX_SAFE_INTEGER;
+  for (const key of Object.keys(raw)) {
+    if (BLOCKED_KEYS.has(key) || !hasOwn(raw, key)) continue;
+    if (opts?.allowKey && !opts.allowKey(key)) continue;
+    const v = raw[key];
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    const clamped = opts?.integer ? clampInt(v, min, min, max) : clampFinite(v, min, min, max);
+    out[key] = clamped === 0 ? 0 : clamped;
+  }
+  return out;
+};
+
+const sanitizeWildMask = (raw: unknown): WildTraitMask | undefined => {
+  if (!isObject(raw)) return undefined;
+  const out: WildTraitMask = {};
+  let hasAny = false;
+  for (const key of Object.keys(raw)) {
+    if (BLOCKED_KEYS.has(key) || !hasOwn(raw, key)) continue;
+    if (VALID_WILD_TRAITS.has(key) && raw[key] === true) {
+      out[key as keyof WildTraitMask] = true;
+      hasAny = true;
     }
   }
-  if (run.deck !== undefined && !Array.isArray(run.deck)) return null;
-  if (run.cairnSlot !== undefined && (!Number.isFinite(run.cairnSlot) || run.cairnSlot < 0 || run.cairnSlot >= 18)) return null;
-  const runExtra = run as unknown as Record<string, unknown>;
-  if (runExtra.dareRuntime !== undefined && !isObject(runExtra.dareRuntime)) return null;
-  if (fight) {
-    const fightExtra = fight as unknown as Record<string, unknown>;
-    if (fightExtra.deckState !== undefined && !isObject(fightExtra.deckState)) return null;
-    if (fightExtra.enemyRuntime !== undefined && !isObject(fightExtra.enemyRuntime)) return null;
-    if (fightExtra.dareRuntime !== undefined && !isObject(fightExtra.dareRuntime)) return null;
+  return hasAny ? out : undefined;
+};
+
+const sanitizeDeckCard = (raw: unknown): LabDeckCard | null => {
+  if (!isObject(raw)) return null;
+  if (typeof raw.id !== 'string' || raw.id.length === 0) return null;
+  if (!VALID_SHAPES.has(raw.shape as Shape)) return null;
+  if (!VALID_COLORS.has(raw.color as Color)) return null;
+  if (raw.number !== 1 && raw.number !== 2 && raw.number !== 3) return null;
+  if (!VALID_SHADINGS.has(raw.shading as Shading)) return null;
+
+  const clean = stripProtoKeys(raw) as unknown as LabDeckCard;
+  if (raw.material !== undefined && !VALID_MATERIALS.has(raw.material as CardMaterial)) {
+    delete clean.material;
   }
-  if (run.phase === 'fight') return fight && Array.isArray(fight.board) && fight.board.length > 0 && fight.status === 'playing' ? { run, fight } : null;
+  if (raw.stamps !== undefined) {
+    if (!Array.isArray(raw.stamps)) return null;
+    clean.stamps = raw.stamps.filter((s): s is CardStamp => typeof s === 'string' && VALID_STAMPS.has(s as CardStamp));
+  }
+  if (raw.wildMask !== undefined) {
+    const mask = sanitizeWildMask(raw.wildMask);
+    if (mask) clean.wildMask = mask;
+    else delete clean.wildMask;
+  }
+  if (raw.retriggerCount !== undefined) clean.retriggerCount = clampInt(raw.retriggerCount, 0, 0, 10);
+  if (raw.stickyCharges !== undefined) clean.stickyCharges = clampInt(raw.stickyCharges, 0, 0, 10);
+  if (raw.bonusPoints !== undefined) clean.bonusPoints = clampFinite(raw.bonusPoints, 0, 0, 1_000_000);
+  if (raw.bonusMoney !== undefined) clean.bonusMoney = clampFinite(raw.bonusMoney, 0, 0, 1_000_000);
+  return clean;
+};
+
+const sanitizeBoardCard = (raw: unknown): LabCard | null => {
+  if (!isObject(raw)) return null;
+  if (typeof raw.id !== 'string' || raw.id.length === 0) return null;
+  if (!VALID_SHAPES.has(raw.shape as Shape)) return null;
+  if (!VALID_COLORS.has(raw.color as Color)) return null;
+  if (raw.number !== 1 && raw.number !== 2 && raw.number !== 3) return null;
+  if (!VALID_SHADINGS.has(raw.shading as Shading)) return null;
+
+  const clean = stripProtoKeys(raw) as unknown as LabCard;
+  clean.selected = Boolean(raw.selected);
+  if (raw.material !== undefined && !VALID_MATERIALS.has(raw.material as CardMaterial)) {
+    delete clean.material;
+  }
+  if (raw.stamps !== undefined) {
+    if (!Array.isArray(raw.stamps)) return null;
+    clean.stamps = raw.stamps.filter((s): s is CardStamp => typeof s === 'string' && VALID_STAMPS.has(s as CardStamp));
+  }
+  if (raw.wildMask !== undefined) {
+    const mask = sanitizeWildMask(raw.wildMask);
+    if (mask) clean.wildMask = mask;
+    else delete clean.wildMask;
+  }
+  if (raw.retriggerCount !== undefined) clean.retriggerCount = clampInt(raw.retriggerCount, 0, 0, 10);
+  if (raw.stickyCharges !== undefined) clean.stickyCharges = clampInt(raw.stickyCharges, 0, 0, 10);
+  if (raw.bonusPoints !== undefined) clean.bonusPoints = clampFinite(raw.bonusPoints, 0, 0, 1_000_000);
+  if (raw.bonusMoney !== undefined) clean.bonusMoney = clampFinite(raw.bonusMoney, 0, 0, 1_000_000);
+  return clean;
+};
+
+const sanitizeWeaponSlot = (raw: unknown): LabWeaponSlot | null => {
+  if (!isObject(raw)) return null;
+  if (typeof raw.uid !== 'string' || raw.uid.length === 0) return null;
+  if (typeof raw.id !== 'string' || !LAB_WEAPON_MAP.has(raw.id)) return null;
+  if (raw.evolvedBranch !== undefined && raw.evolvedBranch !== 'A' && raw.evolvedBranch !== 'B') return null;
+  if (raw.unionPartnerId !== undefined && (typeof raw.unionPartnerId !== 'string' || !LAB_WEAPON_MAP.has(raw.unionPartnerId))) {
+    return null;
+  }
+  return stripProtoKeys(raw) as unknown as LabWeaponSlot;
+};
+
+const sanitizeShopOffer = (raw: unknown): LabShopOffer | null => {
+  if (!isObject(raw)) return null;
+  if (typeof raw.id !== 'string' || raw.id.length === 0) return null;
+  if (typeof raw.kind !== 'string' || !VALID_OFFER_KINDS.has(raw.kind as LabShopOfferKind)) return null;
+  if (typeof raw.itemId !== 'string') return null;
+  if (raw.kind === 'weapon' && !LAB_WEAPON_MAP.has(raw.itemId)) return null;
+  if (raw.kind === 'relic' && !LAB_RELIC_MAP.has(raw.itemId)) return null;
+  if (raw.kind === 'craft' && !LAB_SHOP_CRAFT_MAP.has(raw.itemId)) return null;
+  if (raw.kind === 'dare' && !LAB_CRIMSON_DARE_MAP.has(raw.itemId)) return null;
+  if (typeof raw.price !== 'number' || !Number.isFinite(raw.price) || raw.price < 0) return null;
+
+  const clean = stripProtoKeys(raw) as unknown as LabShopOffer;
+  clean.price = clampInt(raw.price, 0, 0, 100_000);
+  clean.sold = Boolean(raw.sold);
+  if (raw.rarity !== 1 && raw.rarity !== 2 && raw.rarity !== 3 && raw.rarity !== 4) {
+    clean.rarity = 1;
+  }
+  return clean;
+};
+
+const sanitizeRunAttrs = (raw: Record<string, unknown>): LabRunAttributes => {
+  const clean = stripProtoKeys(raw) as Record<string, unknown>;
+  for (const key of Object.keys(clean)) {
+    const v = clean[key];
+    if (typeof v === 'number') {
+      if (key === 'boardSizeDelta') {
+        clean[key] = clampInt(v, 0, -12, 12);
+      } else {
+        clean[key] = clampFinite(v, 0, 0, 1_000_000_000);
+      }
+    }
+  }
+  return clean as unknown as LabRunAttributes;
+};
+
+const sanitizeRunStats = (raw: Record<string, unknown>): LabRunState['stats'] => {
+  const clean = stripProtoKeys(raw) as Record<string, unknown>;
+  for (const key of Object.keys(clean)) {
+    const v = clean[key];
+    if (typeof v === 'number') {
+      clean[key] = clampFinite(v, 0, 0, 1_000_000_000_000);
+    }
+  }
+  return clean as unknown as LabRunState['stats'];
+};
+
+const sanitizeFight = (raw: unknown): LabFightState | null => {
+  if (!isObject(raw)) return null;
+  if (!Array.isArray(raw.board) || raw.board.length === 0 || raw.board.length > 18) return null;
+  if (!VALID_FIGHT_STATUSES.has(raw.status as LabFightState['status'])) return null;
+  if (typeof raw.foeMaxHp !== 'number' || !Number.isFinite(raw.foeMaxHp) || raw.foeMaxHp < 1) return null;
+  if (typeof raw.foeHp !== 'number' || !Number.isFinite(raw.foeHp)) return null;
+  if (typeof raw.floor !== 'number' || !Number.isFinite(raw.floor) || raw.floor < 1) return null;
+  if (!Array.isArray(raw.activeAttributes) || raw.activeAttributes.length === 0) return null;
+  if (!Array.isArray(raw.slotPower)) return null;
+
+  if (raw.deckState !== undefined && !isObject(raw.deckState)) return null;
+  if (raw.enemyRuntime !== undefined && !isObject(raw.enemyRuntime)) return null;
+  if (raw.dareRuntime !== undefined && !isObject(raw.dareRuntime)) return null;
+
+  const board: LabCard[] = [];
+  const seenIds = new Set<string>();
+  for (const item of raw.board) {
+    const card = sanitizeBoardCard(item);
+    if (!card || seenIds.has(card.id)) return null;
+    seenIds.add(card.id);
+    board.push(card);
+  }
+
+  const activeAttrs = raw.activeAttributes.filter((a): a is AttributeName => typeof a === 'string' && VALID_ATTRS.has(a as AttributeName));
+  if (activeAttrs.length === 0) return null;
+
+  const clean = stripProtoKeys(raw) as unknown as LabFightState;
+  clean.board = board;
+  clean.activeAttributes = activeAttrs;
+  if (Array.isArray(raw.baseAttributes)) {
+    const baseAttrs = raw.baseAttributes.filter((a): a is AttributeName => typeof a === 'string' && VALID_ATTRS.has(a as AttributeName));
+    if (baseAttrs.length > 0) clean.baseAttributes = baseAttrs;
+  }
+  clean.floor = clampInt(raw.floor, 1, 1, 9999);
+  clean.foeMaxHp = clampFinite(raw.foeMaxHp, 1, 1, 1_000_000_000_000);
+  clean.foeHp = clampFinite(raw.foeHp, clean.foeMaxHp, 0, clean.foeMaxHp);
+  clean.timerTotalMs = clampFinite(raw.timerTotalMs, 60_000, 0, 3_600_000);
+  clean.timeLeftMs = clampFinite(raw.timeLeftMs, clean.timerTotalMs, 0, Math.max(clean.timerTotalMs, 3_600_000));
+  clean.shields = clampInt(raw.shields, 0, 0, 5);
+  clean.streak = clampInt(raw.streak, 0, 0, 10_000);
+  clean.matches = clampInt(raw.matches, 0, 0, 100_000);
+  clean.mistakes = clampInt(raw.mistakes, 0, 0, 100_000);
+  clean.hintsUsed = clampInt(raw.hintsUsed, 0, 0, 100_000);
+  clean.elapsedMs = clampFinite(raw.elapsedMs, 0, 0, 86_400_000);
+  clean.damageDealt = clampFinite(raw.damageDealt, 0, 0, 1_000_000_000_000);
+  clean.biggestChainDamage = clampFinite(raw.biggestChainDamage, 0, 0, 1_000_000_000_000);
+  clean.longestChainSteps = clampInt(raw.longestChainSteps, 0, 0, 10_000);
+  clean.coinsEarnedThisFight = clampFinite(raw.coinsEarnedThisFight, 0, 0, 1_000_000_000);
+  clean.cardSeq = clampInt(raw.cardSeq, board.length, 0, 1_000_000_000);
+  clean.slotPower = raw.slotPower.map(v => clampFinite(v, 0, 0, 1_000_000));
+  if (Array.isArray(raw.openingSlotPower)) {
+    clean.openingSlotPower = raw.openingSlotPower.map(v => clampFinite(v, 0, 0, 1_000_000));
+  }
+  if (Array.isArray(raw.boardSlotStamps)) {
+    clean.boardSlotStamps = raw.boardSlotStamps.map(s => (VALID_SLOT_STAMPS.has(s as BoardSlotStamp) ? (s as BoardSlotStamp) : 'none'));
+  }
+  if (Array.isArray(raw.connections)) {
+    clean.connections = raw.connections.filter((c): c is BoardConnection =>
+      isObject(c) &&
+      typeof c.id === 'string' &&
+      Number.isInteger(c.positionA) &&
+      Number.isInteger(c.positionB) &&
+      (c.positionA as number) >= 0 &&
+      (c.positionA as number) < board.length &&
+      (c.positionB as number) >= 0 &&
+      (c.positionB as number) < board.length &&
+      c.positionA !== c.positionB
+    );
+  } else {
+    clean.connections = [];
+  }
+  clean.sourceDamage = sanitizeNumberRecord(raw.sourceDamage);
+  clean.sourceCoins = sanitizeNumberRecord(raw.sourceCoins);
+  clean.sourceTriggers = sanitizeNumberRecord(raw.sourceTriggers, { integer: true });
+  return clean;
+};
+
+/**
+ * Total-function validator & sanitizer for a saved Summit Peak run envelope (`{ v: 1, run, fight }`).
+ *
+ * Rejects structurally broken/unplayable saves with `null` (never throws), strips all
+ * `Object.prototype` pollution keys (`__proto__`, `constructor`, `prototype`), validates every
+ * weapon/relic/weaponSlot/unionPartnerId/deck card against live catalogs, and clamps numeric
+ * ranges (`hearts <= maxHearts`, `foeHp <= foeMaxHp`, finite non-negative counters).
+ */
+export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
+  if (!isObject(raw) || raw.v !== VERSION || !isObject(raw.run)) return null;
+  const r = raw.run;
+
+  if (typeof r.runId !== 'string' || r.runId.length === 0) return null;
+  if (typeof r.fighter !== 'string' || !VALID_FIGHTERS.has(r.fighter)) return null;
+  if (typeof r.phase !== 'string' || !VALID_PHASES.has(r.phase as LabRunState['phase'])) return null;
+  if (typeof r.floor !== 'number' || !Number.isFinite(r.floor) || r.floor < 1) return null;
+  if (typeof r.seed !== 'number' || !Number.isFinite(r.seed)) return null;
+  if (typeof r.rngState !== 'number' || !Number.isFinite(r.rngState)) return null;
+  if (typeof r.maxHearts !== 'number' || !Number.isFinite(r.maxHearts) || r.maxHearts < 1) return null;
+  if (typeof r.hearts !== 'number' || !Number.isFinite(r.hearts)) return null;
+  if (typeof r.coins !== 'number' || !Number.isFinite(r.coins)) return null;
+  if (typeof r.hints !== 'number' || !Number.isFinite(r.hints)) return null;
+  if (!Array.isArray(r.weapons) || !r.weapons.every(id => typeof id === 'string' && LAB_WEAPON_MAP.has(id))) return null;
+  if (!Array.isArray(r.relics) || !r.relics.every(id => typeof id === 'string' && LAB_RELIC_MAP.has(id))) return null;
+  if (!Array.isArray(r.slotPower) || !isObject(r.attrs) || !isObject(r.stats)) return null;
+
+  let cleanWeaponSlots: LabWeaponSlot[] | undefined;
+  if (r.weaponSlots !== undefined) {
+    if (!Array.isArray(r.weaponSlots)) return null;
+    cleanWeaponSlots = [];
+    for (const s of r.weaponSlots) {
+      const slot = sanitizeWeaponSlot(s);
+      if (!slot) return null;
+      cleanWeaponSlots.push(slot);
+    }
+  }
+
+  let cleanDeck: LabDeckCard[] | undefined;
+  if (r.deck !== undefined) {
+    if (!Array.isArray(r.deck)) return null;
+    cleanDeck = [];
+    for (const c of r.deck) {
+      const card = sanitizeDeckCard(c);
+      if (!card) return null;
+      cleanDeck.push(card);
+    }
+  }
+
+  if (r.cairnSlot !== undefined && (typeof r.cairnSlot !== 'number' || !Number.isFinite(r.cairnSlot) || r.cairnSlot < 0 || r.cairnSlot >= 18)) {
+    return null;
+  }
+  if (r.dareRuntime !== undefined && !isObject(r.dareRuntime)) return null;
+
+  const cleanRun = stripProtoKeys(r) as unknown as LabRunState;
+  cleanRun.floor = clampInt(r.floor, 1, 1, 9999);
+  cleanRun.maxHearts = clampInt(r.maxHearts, 8, 1, 99);
+  cleanRun.hearts = clampInt(r.hearts, 0, 0, cleanRun.maxHearts);
+  cleanRun.coins = clampInt(r.coins, 0, 0, 1_000_000_000);
+  cleanRun.hints = clampInt(r.hints, 0, 0, 99);
+  cleanRun.retriesLeft = clampInt(r.retriesLeft, 0, 0, 20);
+  cleanRun.freeEvoTokens = clampInt(r.freeEvoTokens, 0, 0, 99);
+  if (r.difficulty !== undefined && !VALID_DIFFICULTIES.has(r.difficulty as LabDifficultyId)) {
+    cleanRun.difficulty = 'standard';
+  }
+  cleanRun.slotPower = r.slotPower.map(v => clampFinite(v, 0, 0, 1_000_000));
+  if (Array.isArray(r.boardSlotStamps)) {
+    cleanRun.boardSlotStamps = r.boardSlotStamps.map(s => (VALID_SLOT_STAMPS.has(s as BoardSlotStamp) ? (s as BoardSlotStamp) : 'none'));
+  }
+  if (r.cairnSlot !== undefined) {
+    cleanRun.cairnSlot = clampInt(r.cairnSlot, 4, 0, 17);
+  }
+  if (cleanWeaponSlots !== undefined) cleanRun.weaponSlots = cleanWeaponSlots;
+  if (cleanDeck !== undefined) cleanRun.deck = cleanDeck;
+
+  const heldWeaponSet = new Set<string>(cleanRun.weapons);
+  if (cleanWeaponSlots) {
+    for (const s of cleanWeaponSlots) {
+      heldWeaponSet.add(s.id);
+      if (s.unionPartnerId) heldWeaponSet.add(s.unionPartnerId);
+    }
+  }
+  if (Array.isArray(r.evolvedWeapons)) {
+    cleanRun.evolvedWeapons = [...new Set(r.evolvedWeapons.filter((id): id is string => typeof id === 'string' && heldWeaponSet.has(id)))];
+  } else {
+    cleanRun.evolvedWeapons = [];
+  }
+  if (isObject(r.evolvedBranches)) {
+    const branches: Record<string, 'A' | 'B'> = {};
+    for (const k of Object.keys(r.evolvedBranches)) {
+      if (BLOCKED_KEYS.has(k) || !hasOwn(r.evolvedBranches, k)) continue;
+      const b = r.evolvedBranches[k];
+      if (LAB_WEAPON_MAP.has(k) && (b === 'A' || b === 'B')) branches[k] = b;
+    }
+    cleanRun.evolvedBranches = branches;
+  }
+  if (isObject(r.weaponMastery)) {
+    cleanRun.weaponMastery = sanitizeNumberRecord(r.weaponMastery, { allowKey: k => LAB_WEAPON_MAP.has(k), integer: true });
+  }
+  if (Array.isArray(r.activeDares)) {
+    cleanRun.activeDares = [...new Set(r.activeDares.filter((id): id is CrimsonDareId => typeof id === 'string' && LAB_CRIMSON_DARE_MAP.has(id)))];
+  }
+  if (isObject(r.challengeProgress)) {
+    cleanRun.challengeProgress = sanitizeNumberRecord(r.challengeProgress, {
+      allowKey: k => VALID_CHALLENGES.has(k),
+      integer: true,
+    }) as Partial<Record<BigBrainChallengeId, number>>;
+  }
+
+  cleanRun.attrs = sanitizeRunAttrs(r.attrs);
+  cleanRun.stats = sanitizeRunStats(r.stats);
+  if (isObject(r.lastFloorSourceDamage)) cleanRun.lastFloorSourceDamage = sanitizeNumberRecord(r.lastFloorSourceDamage);
+  if (isObject(r.lastFloorSourceCoins)) cleanRun.lastFloorSourceCoins = sanitizeNumberRecord(r.lastFloorSourceCoins);
+  if (isObject(r.lastFloorSourceTriggers)) cleanRun.lastFloorSourceTriggers = sanitizeNumberRecord(r.lastFloorSourceTriggers, { integer: true });
+
+  if (r.shop !== null && r.shop !== undefined) {
+    if (!isObject(r.shop) || !Array.isArray(r.shop.offers)) {
+      cleanRun.shop = null;
+    } else {
+      const offers: LabShopOffer[] = [];
+      for (const o of r.shop.offers) {
+        const cleanOffer = sanitizeShopOffer(o);
+        if (cleanOffer) offers.push(cleanOffer);
+      }
+      cleanRun.shop = {
+        ...stripProtoKeys(r.shop),
+        offers,
+        rerollCost: clampInt(r.shop.rerollCost, 5, 0, 10_000),
+        rerolls: clampInt(r.shop.rerolls, 0, 0, 10_000),
+        freeRerollsLeft: clampInt(r.shop.freeRerollsLeft, 0, 0, 99),
+        slotForgeCount: clampInt(r.shop.slotForgeCount, 0, 0, 10_000),
+        linkForgeCount: clampInt(r.shop.linkForgeCount, 0, 0, 10_000),
+        healed: Boolean(r.shop.healed),
+      } as LabRunState['shop'];
+    }
+  }
+  if (Array.isArray(r.lockedShopOffers)) {
+    cleanRun.lockedShopOffers = r.lockedShopOffers.map(sanitizeShopOffer).filter((o): o is LabShopOffer => o !== null);
+  } else {
+    cleanRun.lockedShopOffers = [];
+  }
+
+  const cleanFight = raw.fight !== undefined && raw.fight !== null ? sanitizeFight(raw.fight) : null;
+  if (raw.fight !== undefined && raw.fight !== null && cleanFight === null) return null;
+
+  if (cleanRun.phase === 'fight') {
+    return cleanFight && cleanFight.status === 'playing' ? { run: cleanRun, fight: cleanFight } : null;
+  }
   // With a chest to open, the Shop is not stocked yet.
-  if (run.phase === 'shop') return run.shop || run.pendingTreasure ? { run, fight: null } : null;
-  return run.phase === 'victory' || run.phase === 'defeat' ? { run, fight } : null;
+  if (cleanRun.phase === 'shop') {
+    return cleanRun.shop || cleanRun.pendingTreasure ? { run: cleanRun, fight: null } : null;
+  }
+  return cleanRun.phase === 'victory' || cleanRun.phase === 'defeat' ? { run: cleanRun, fight: cleanFight } : null;
 }
 
 /** Can this climb go on? A lost one with no tries left cannot. */
 export const labRunGoesOn = (run: LabRunState): boolean =>
   run.phase === 'fight' || run.phase === 'shop' || run.phase === 'victory' || (run.phase === 'defeat' && (run.retriesLeft ?? 0) > 0);
 
+const quarantineUnreadableRun = (rawText: string): void => {
+  try {
+    storage.set(LAB_RUN_UNREADABLE_KEY, rawText);
+  } catch (err) {
+    reportLabStorageError('quarantineLabRun', err);
+  }
+};
+
 export function saveLabRun(run: LabRunState, fight: LabFightState | null): void {
   if (!labRunGoesOn(run)) { clearLabRun(); return; }
-  try { storage.set(LAB_RUN_KEY, JSON.stringify({ v: VERSION, run, fight: run.phase === 'shop' ? null : fight })); } catch { /* a full disk must not stop the climb */ }
+  try {
+    storage.set(LAB_RUN_KEY, JSON.stringify({ v: VERSION, run, fight: run.phase === 'shop' ? null : fight }));
+    clearLastLabStorageError();
+  } catch (err) {
+    reportLabStorageError('saveLabRun', err);
+  }
 }
 
 export function loadLabRun(): SavedLabRun | null {
-  try { return readable(JSON.parse(storage.getString(LAB_RUN_KEY) ?? 'null')); } catch { return null; }
+  let rawText: string | undefined;
+  try {
+    rawText = storage.getString(LAB_RUN_KEY);
+  } catch (err) {
+    reportLabStorageError('loadLabRun', err);
+    return null;
+  }
+  if (!rawText) return null;
+  const trimmed = rawText.trim();
+  if (!trimmed || trimmed === 'null') return null;
+
+  try {
+    const parsed: unknown = JSON.parse(rawText);
+    const sanitized = sanitizeLabRun(parsed);
+    if (!sanitized) {
+      quarantineUnreadableRun(rawText);
+      return null;
+    }
+    return sanitized;
+  } catch {
+    quarantineUnreadableRun(rawText);
+    return null;
+  }
 }
 
 export function clearLabRun(): void { safeStorageRemove(storage, LAB_RUN_KEY); }
