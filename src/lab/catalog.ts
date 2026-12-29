@@ -2048,7 +2048,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     scope: 'run',
     from: ['board'],
     to: ['board', 'clones', 'holo'],
-    maxStacks: 2,
+    maxStacks: 1,
   },
   // Folded retired weapon (T3)
   {
@@ -2661,8 +2661,8 @@ export const LAB_BIG_BRAIN_CHALLENGES: readonly BigBrainChallengeDef[] = [
   { id: 'shape_carousel', relicId: 'shape-carousel', name: 'Shape Carousel', targetSteps: 3, earnsHint: false, ruleStamp: 'Match circles. Then triangles. Then bolts.' },
   { id: 'five_star_genius', relicId: 'five-star-genius', name: 'Five-Star Genius', targetSteps: 5, earnsHint: true, ruleStamp: 'Make 5 all-different Sets in a row.' },
   { id: 'clean_floor', relicId: 'clean-floor', name: 'Clean Floor', targetSteps: 1, earnsHint: true, ruleStamp: 'Win a floor with no mistake and no Hint.' },
-  { id: 'chameleon_crown', relicId: 'chameleon-crown', name: 'Chameleon Crown', targetSteps: 4, earnsHint: true, ruleStamp: 'Make 4 Rainbow Sets in a row.' },
-  { id: 'shading_sage', relicId: 'shading-sage', name: 'Shading Sage', targetSteps: 7, earnsHint: true, ruleStamp: '7 all-different Sets add +1 Hint; 7 others in a row lose 1 Hint.' },
+  { id: 'chameleon_crown', relicId: 'chameleon-crown', name: 'Chameleon Crown', targetSteps: 4, earnsHint: true, ruleStamp: 'Make 4 Rainbow Sets in a row. −20% damage on same-color Sets.' },
+  { id: 'shading_sage', relicId: 'shading-sage', name: 'Shading Sage', targetSteps: 7, earnsHint: true, ruleStamp: '7 all-different Sets add +1 Hint. −40% Blast damage.' },
 ];
 
 const DARES: readonly Omit<CrimsonDareDef, 'summary'>[] = [

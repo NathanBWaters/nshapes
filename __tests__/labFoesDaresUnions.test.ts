@@ -591,7 +591,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(r3.completions.map(c => c.challengeId)).toEqual(
       expect.arrayContaining(['color_waltz', 'count_cadence', 'shape_carousel'])
     );
-    expect(r3.replaysGranted).toBe(4); // Count Cadence plays 5 times (Wave 0 + 4 replays)!
+    expect(r3.replaysGranted).toBe(2); // Count Cadence plays 3 times (Wave 0 + 2 replays)!
     expect(r3.run.attrs.bonusMatchDmgPct).toBe(40); // +20% Waltz + +20% Carousel
     expect(r3.run.attrs.bonusCritPct).toBe(0);
   });
@@ -674,19 +674,10 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(rSage7.completions.map(c => c.challengeId)).toContain('shading_sage');
     expect(rSage7.run.challengeProgress?.shading_sage).toBe(0);
 
-    // Non-unique Set keeps Shading Sage progress (4/7), and 7 non-unique Sets in a row lose 1 Hint!
+    // Non-unique Set keeps Shading Sage progress (4/7) without losing any Hints!
     const rKeep = advanceBigBrainChallenges(run, fight, { matchedCards: nonUnique, activeAttributes: attrs4 });
     expect(rKeep.run.challengeProgress?.shading_sage).toBe(4);
-    expect(rKeep.run.attrs.shadingSageDryStreak).toBe(1);
-    let dryRun = rKeep.run;
-    let dryFight = rKeep.fight;
-    for (let i = 1; i < 7; i++) {
-      const dr = advanceBigBrainChallenges(dryRun, dryFight, { matchedCards: nonUnique, activeAttributes: attrs4 });
-      dryRun = dr.run;
-      dryFight = dr.fight;
-    }
-    expect(dryRun.hints).toBe(LAB_MAX_HINTS - 1);
-    expect(dryRun.attrs.shadingSageDryStreak).toBe(0);
+    expect(rKeep.run.hints).toBe(LAB_MAX_HINTS);
 
     // Direct helper test: 4 -> 5 grants 1 Hint; 5 -> 5 overflows +25c & +10% dmg
     const g1 = grantLabHintWithOverflow(makeRun({ hints: 4, coins: 0 }), 2);

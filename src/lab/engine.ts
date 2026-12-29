@@ -1092,9 +1092,11 @@ export const computeLabLiveStats = (
   // ── BLAST % (Uncapped! Turned OFF if Pure Optics Rig is held!) ────────────
   const blastPowderBonus = effectivePassiveWeaponCount(run, 'blast-powder') * 55;
   const compactorBlast = effectivePassiveWeaponCount(run, 'trash-compactor') * 35;
-  const blastDamageMult = 1 + copperCoilCount * 0.3;
+  const shadingSageCount = relicCount(run, 'shading-sage');
+  const blastDamageMult = (1 + copperCoilCount * 0.3) * Math.pow(0.6, shadingSageCount);
   const blastParts: StoryPart[] = [
-    { ref: 'relic:copper-coil', mult: blastDamageMult },
+    { ref: 'relic:copper-coil', mult: 1 + copperCoilCount * 0.3 },
+    ...(shadingSageCount > 0 ? [{ ref: 'relic:shading-sage', mult: Math.pow(0.6, shadingSageCount) }] : []),
   ];
   const blastPct = pureOpticsLocked
     ? 0
@@ -4133,10 +4135,12 @@ export const resolveLabMatch = (
       : 1;
 
     // Lane Specialist multipliers (applied across ALL damage channels!)
+    const chameleonCount = relicCount(run, 'chameleon-crown');
     const laneMult =
       (isRainbow ? statsBefore.rainbowDmgMult : statsBefore.nonRainbowDmgMult) *
       (allBolts ? statsBefore.boltDmgMult : statsBefore.nonBoltDmgMult) *
-      (isAllUnique ? statsBefore.uniqueDmgMult : statsBefore.nonUniqueDmgMult);
+      (isAllUnique ? statsBefore.uniqueDmgMult : statsBefore.nonUniqueDmgMult) *
+      (t.allSameColor && chameleonCount > 0 ? Math.pow(0.8, chameleonCount) : 1);
 
     // Polar Opposites (folded relic): zero shared colors or zero shared shapes with previous Set -> ×1.6!
     const polarCount = ownedGearCount(run, 'polar-opposites');
@@ -4232,6 +4236,7 @@ export const resolveLabMatch = (
           : [{ ref: 'relic:rainbow-focus', mult: Math.pow(0.5, relicCount(run, 'rainbow-focus')) }, { ref: 'relic:chroma-supernova', mult: Math.pow(0.7, relicCount(run, 'chroma-supernova')) }]),
         { ref: 'relic:volt-purist', mult: allBolts ? statsBefore.boltDmgMult : statsBefore.nonBoltDmgMult },
         { ref: 'relic:unique-purist', mult: isAllUnique ? statsBefore.uniqueDmgMult : statsBefore.nonUniqueDmgMult },
+        ...(t.allSameColor && chameleonCount > 0 ? [{ ref: 'relic:chameleon-crown', mult: Math.pow(0.8, chameleonCount) }] : []),
         ...statsBefore.damageParts,
         { ref: 'relic:polar-opposites', mult: polarDmgMult },
         { ref: 'card:glass', mult: glassManualMult },
@@ -4535,7 +4540,7 @@ export const resolveLabMatch = (
     // ── Helper: Micro-Refill Cleared Slots via `deckEngine.ts` (`drawDeckCard` / `discardDeckCard`) ─
     // Reads `boltRefillCount` LIVE on each refill (fixes stale snapshot bug that broke ALL Bolt refills!)
     const sculptorCount = relicCount(run, 'trait-sculptor');
-    const sculptorChance = sculptorCount >= 2 ? 1.0 : sculptorCount === 1 ? 0.65 : 0;
+    const sculptorChance = sculptorCount > 0 ? 1.0 : 0;
     const twinRefillCopies = effectivePassiveWeaponCount(run, 'twin-seed');
     const twinRefillChance = twinRefillCopies > 0
       ? Math.min(0.75, (getLabWeaponEvoBranch(run, 'twin-seed') === 'A' ? 0.45 : 0.3) * twinRefillCopies)
@@ -5191,25 +5196,6 @@ export const resolveLabMatch = (
         extraRetriggersThisSet += bbRes.replaysGranted;
       }
 
-      if ((bbRes.shadingSageHintsLost ?? 0) > 0) {
-        const meta = BIG_BRAIN_RELIC_STEP_META['shading-sage'];
-        pushStep({
-          kind: meta.kind,
-          sourceRef: 'relic:shading-sage',
-          sourceName: 'Shading Sage',
-          icon: meta.icon,
-          accent: '#B42318',
-          causeText: '7 Sets without an all-different Set! Lost 1 Hint.',
-          badge: '−1 HINT',
-          damageDelta: 0,
-          coinsDelta: 0,
-          affectedSlots: matchedSlots,
-          vfx: 'sparkle',
-          highlightAttr: meta.attr,
-          sound: 'clarity',
-        });
-      }
-
       for (const comp of bbRes.completions) {
         const meta = BIG_BRAIN_RELIC_STEP_META[comp.relicId] ?? {
           kind: 'prism' as const,
@@ -5224,7 +5210,7 @@ export const resolveLabMatch = (
           rewardBits.push(`+${comp.bonusDmgPct + comp.overflowDmgPct}% CLIMB`);
         }
         if (comp.bonusCritPct > 0) rewardBits.push(`+${comp.bonusCritPct}% CR!`);
-        if (comp.replayTriggered) rewardBits.push('REPLAY ×5!');
+        if (comp.replayTriggered) rewardBits.push('REPLAY ×3!');
 
         pushStep({
           kind: meta.kind,
@@ -5234,7 +5220,7 @@ export const resolveLabMatch = (
           accent: meta.accent,
           causeText: `${comp.name} complete! ${rewardBits.join(' · ')}!`,
           badge: rewardBits.join(' · ') || 'Done!',
-          ...(comp.replayTriggered ? { say: 'Replay ×5!' } : {}),
+          ...(comp.replayTriggered ? { say: 'Replay ×3!' } : {}),
           damageDelta: 0,
           coinsDelta: comp.overflowCoins,
           affectedSlots: matchedSlots,

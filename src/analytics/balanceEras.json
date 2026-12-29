@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E107",
-  "currentAppVersion": "0.1.496",
+  "currentEraId": "E108",
+  "currentAppVersion": "0.1.497",
   "eras": [
     {
       "id": "E0",
@@ -2055,11 +2055,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E108",
+      "minVersion": "0.1.497",
+      "date": "2026-12-29",
+      "commit": "629aa1d4",
+      "summary": "Address 4 TrioEvo Card Studio follow-ups: Shading Sage con changed to -40% Blast damage, Trait Sculptor deterministic trait sharing (maxStacks 1), Chameleon Crown adds -20% on same-color Sets, Count Cadence plays 3 times",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "20ceccc52edd9624",
+      "src/lab/engine.ts": "dcb405d791f77d4f",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "53e09f26622f03d0",
       "src/lab/difficulty.ts": "1b46cdaad78c25ad",
@@ -2160,7 +2173,7 @@
         "candy-cannon": "b6600fbfcde26eec",
         "chain-bounty": "40ac6bb9090e42e5",
         "chain-reaction": "87df76c2b9bc75b4",
-        "chameleon-crown": "0610c51d64bbf6c7",
+        "chameleon-crown": "22110cfda68627b0",
         "chroma-supernova": "3f24049def7b8059",
         "clarity-lens": "f949ea93a004c331",
         "clean-floor": "ed8253f91800e3e1",
@@ -2264,7 +2277,7 @@
         "thunderhead": "02c774395e37b09f",
         "titans-heart": "dba2a40b5f7b2953",
         "top-banana": "79da7fb38cf23abd",
-        "trait-sculptor": "401c1ca33fae0c3e",
+        "trait-sculptor": "93ed3d57bf1bd2de",
         "treasure-map": "904ce00622fafac6",
         "twin-mint": "1936173e5e14da76",
         "unique-purist": "49ff4c597901dbf5",

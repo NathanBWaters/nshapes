@@ -122,7 +122,6 @@ export interface BigBrainAdvanceResult {
   breathersTriggered: BigBrainChallengeId[];
   replaysGranted: number;
   lastChameleonPattern: ColorPatternKey | null;
-  shadingSageHintsLost?: number;
 }
 
 export interface BigBrainHudPip {
@@ -406,7 +405,6 @@ export const advanceBigBrainChallenges = (
       breathersTriggered,
       replaysGranted,
       lastChameleonPattern: prevChameleon,
-      shadingSageHintsLost: 0,
     };
   }
 
@@ -506,7 +504,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 3. Count Cadence: All-1s -> All-2s -> All-3s (1-2-3 is Safe Breather!) => the last Set plays 5 times (+4 replays)!
+  // 3. Count Cadence: All-1s -> All-2s -> All-3s (1-2-3 is Safe Breather!) => the last Set plays 3 times (+2 replays)!
   if (owned.has('count-cadence') && !blockedFromAdvancing) {
     const step = getProg('count_cadence');
     if (traits.isAllDiffNumbers) {
@@ -520,7 +518,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('count_cadence', 0);
-          awardCompletion('count_cadence', { replays: 4 });
+          awardCompletion('count_cadence', { replays: 2 });
         } else {
           setProg('count_cadence', next);
         }
@@ -599,29 +597,14 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 8. Shading Sage (Hint-Earner #4): every 7 all-different Sets add +1 Hint; 7 others in a row lose 1 Hint!
-  let shadingSageHintsLost = 0;
-  if (owned.has('shading-sage')) {
-    if (!blockedFromAdvancing && traits.isAllUnique) {
-      nextRun.attrs.shadingSageDryStreak = 0;
-      const next = getProg('shading_sage') + 1;
-      if (next >= 7) {
-        setProg('shading_sage', 0);
-        awardCompletion('shading_sage', { hints: 1 });
-      } else {
-        setProg('shading_sage', next);
-      }
-    } else if (!traits.isAllUnique) {
-      const dry = (nextRun.attrs.shadingSageDryStreak ?? 0) + 1;
-      if (dry >= 7) {
-        nextRun.attrs.shadingSageDryStreak = 0;
-        if (nextRun.hints > 0) {
-          nextRun.hints -= 1;
-          shadingSageHintsLost = 1;
-        }
-      } else {
-        nextRun.attrs.shadingSageDryStreak = dry;
-      }
+  // 8. Shading Sage (Hint-Earner #4): every 7 all-different Sets add +1 Hint (−40% Blast damage con in engine.ts!)
+  if (owned.has('shading-sage') && !blockedFromAdvancing && traits.isAllUnique) {
+    const next = getProg('shading_sage') + 1;
+    if (next >= 7) {
+      setProg('shading_sage', 0);
+      awardCompletion('shading_sage', { hints: 1 });
+    } else {
+      setProg('shading_sage', next);
     }
   }
 
@@ -635,7 +618,6 @@ export const advanceBigBrainChallenges = (
     breathersTriggered,
     replaysGranted,
     lastChameleonPattern: nextChameleonPattern,
-    shadingSageHintsLost,
   };
 };
 
