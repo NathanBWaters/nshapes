@@ -242,10 +242,10 @@ describe('Summit Peak Combat PBT', () => {
           expect(zeroRes.fight.critsThisFight).toBe(0);
           expect(zeroRes.fight.superCritsThisFight).toBe(0);
 
-          // 100%+ Crit build: sniper-lens (30%) + executioners-crown (20%, ×2 Crit damage -> 4×) + sharp-whetstone (25%) + glass-lance (15%) + heart-siphon (15%) + extraCritPct
+          // 100%+ Crit build: sniper-lens + keen-dagger + executioners-crown (×2 Crit damage -> 4×) + sharp-whetstone + glass-lance + heart-siphon + extraCritPct
           const critRun: LabRunState = {
             ...startedZero.run,
-            weapons: ['sniper-lens'],
+            weapons: ['sniper-lens', 'keen-dagger'],
             relics: ['executioners-crown', 'sharp-whetstone', 'glass-lance', 'heart-siphon'],
             attrs: { ...startedZero.run.attrs, bonusCritPct: extraCritPct },
           };

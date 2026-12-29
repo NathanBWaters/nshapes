@@ -13,6 +13,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Icon from '@/components/Icon';
 import { CraftIcon } from '@/components/papercraft';
 import { RollingNumber } from '@/components/RollingNumber';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
@@ -29,6 +30,7 @@ import { BTN_PRESS, EASE, MS, SCALE, SPRING, exitMs } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
 import { labEnemyFor } from './difficulty';
+import { BRAIN_EVERY_SETS, DRACONIS_EVERY_SETS, HYDRA_RAINBOW_MULT } from './enemyEngine';
 import {
   computeLabHealCost,
   computeLabLiveStats,
@@ -175,6 +177,34 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       }),
     [run.floor, run.difficulty, run.seed, run.floorEnemySlugs, run.selectedBossSlug, run.floorTraitPlan]
   );
+  const peakBossPreview = useMemo(() => {
+    if (first || run.floor >= 6) return null;
+    const boss = labEnemyFor(6, run.difficulty, {
+      seed: run.seed,
+      slug: run.selectedBossSlug,
+      traitPlan: run.floorTraitPlan,
+    });
+    const rule =
+      boss.abilityId === 'boss_tri_hydra'
+        ? `Rainbows +${Math.round((HYDRA_RAINBOW_MULT - 1) * 100)}%`
+        : boss.abilityId === 'boss_all_brains'
+          ? `Brain every ${BRAIN_EVERY_SETS} Sets`
+          : boss.abilityId === 'boss_chrono_zero'
+            ? 'Fast clock +40% / Freeze'
+            : boss.abilityId === 'boss_void_maw'
+              ? 'Eats cards · Stall −2♥'
+              : boss.abilityId === 'boss_quill_star'
+                ? '3 crystals block hits'
+                : boss.abilityId === 'boss_draconis'
+                  ? `Shifts traits every ${DRACONIS_EVERY_SETS} Sets`
+                  : boss.ability?.name ?? '';
+    return {
+      name: boss.name,
+      rule,
+      icon: boss.ability?.icon ?? 'lorc/crown',
+      accent: boss.ability?.accent ?? '#5B21B6',
+    };
+  }, [first, run.floor, run.difficulty, run.seed, run.selectedBossSlug, run.floorTraitPlan]);
 
   const weaponSlots: LabWeaponSlot[] = useMemo(() => normalizeWeaponSlots(run), [run]);
   const unevolvedWeapons = useMemo(() => {
@@ -447,6 +477,22 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         {coopComparisonCard}
 
         {!!lastVic?.grew?.length && <LabGrowthStrip grew={lastVic.grew} play={paying && !IS_TEST && !reducedMotion} />}
+
+        {peakBossPreview && (
+          <View
+            style={st.peakBossBar}
+            testID="lab-shop-peak-boss-preview"
+            accessible
+            accessibilityLabel={`Floor 6 Peak Boss: ${peakBossPreview.name}. ${peakBossPreview.rule}`}
+          >
+            <Icon name={peakBossPreview.icon} size={14} color={peakBossPreview.accent} noShadow />
+            <Text style={[st.peakBossText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>
+              <Text style={st.peakBossLead}>Floor 6 Boss: </Text>
+              {peakBossPreview.name}
+              {peakBossPreview.rule ? ` · ${peakBossPreview.rule}` : ''}
+            </Text>
+          </View>
+        )}
 
         {lockMode && (
           <View style={st.lockNote} testID="lab-lock-mode-banner">
@@ -964,6 +1010,20 @@ const st = StyleSheet.create({
     marginBottom: 4,
   },
   lockNoteText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5F320A', flexShrink: 1 },
+  peakBossBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#F3EEFF',
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#C4B5FD',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+  },
+  peakBossLead: { color: '#5B21B6' },
+  peakBossText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
 
   offers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 12 },
   offerCol: { flexDirection: 'column', gap: 6, minWidth: 0 },

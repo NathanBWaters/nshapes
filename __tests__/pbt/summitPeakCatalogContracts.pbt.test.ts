@@ -988,7 +988,7 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
       expect(newBolts).toBeGreaterThanOrEqual(boltWeapon === 'overvolt-coil' ? 3 : 1);
     }
 
-    // 2. P1: Snowball linear duplicate scaling (2 Snowballs = +6 growth & 6 dmg, NOT 4x = 12!)
+    // 2. P1: Snowball linear duplicate scaling (2 Snowballs = +16 growth & 16 dmg, NOT quadratic 4x = 32!)
     {
       const r2 = makeFreshRun('Corgi', 405, {
         weapons: ['snowball', 'snowball'],
@@ -1001,7 +1001,7 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
       const res = resolveLabMatch(deepFreeze(run), deepFreeze(fight), deepFreeze(trio));
       const sbSteps = res.steps.filter(s => s.sourceRef === 'weapon:snowball');
       const sbDmg = sbSteps.reduce((s, x) => s + x.damageDelta, 0);
-      expect(sbDmg).toBeLessThanOrEqual(8); // Linear 2× (+6), NOT quadratic 4× (+12)!
+      expect(sbDmg).toBe(16); // Linear 2× (+16), NOT quadratic 4× (+32)!
     }
 
     // 3. P0-12: Oil Canister Evo B deals exact 2x Fire damage (NOT 4x double-dip!)
@@ -1039,8 +1039,8 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
       const res = resolveLabMatch(deepFreeze(ctrl.run), deepFreeze(ctrl.fight), deepFreeze(ctrl.trio));
       const gooseDmg = res.steps.filter(s => s.sourceRef === 'weapon:golden-goose').reduce((s, x) => s + x.damageDelta, 0);
       expect(gooseDmg).toBeGreaterThan(0);
-      // Evo B stores +80 raw damage per Set left -> on 4T (8x) = 640 linear, NEVER 64x (5120)!
-      expect(gooseDmg).toBeLessThanOrEqual(800);
+      // Evo B stores +135 raw damage per Set left -> on 4T (8x) = 1080 linear, NEVER 64x (8640)!
+      expect(gooseDmg).toBeLessThanOrEqual(1300);
     }
 
     // 5. P0-10: mirror-splitter weapon MUST NOT permanently overwrite `run.deck` cards!
@@ -1540,7 +1540,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   'powder-purse': id => expectLiveStatIncreases(id, s => s.blastPct, { attrs: { ...makeFreshRun().attrs, totalCoinsEarned: 160 } }),
   'coin-beam': id => expectLiveStatIncreases(id, s => s.laserPct, { attrs: { ...makeFreshRun().attrs, totalCoinsEarned: 160 } }),
   'gilded-ember': id => expectLiveStatIncreases(id, s => s.firePct, { attrs: { ...makeFreshRun().attrs, totalCoinsEarned: 160 } }),
-  'golden-catalyst': id => expectLiveStatIncreases(id, s => s.echoPct, { attrs: { ...makeFreshRun().attrs, totalCoinsEarned: 160 } }),
+  'golden-catalyst': id => expectLiveStatIncreases(id, s => s.echoPct, { attrs: { ...makeFreshRun().attrs, totalCoinsEarned: 240 } }),
   'optic-focus': id =>
     expectMatchDelta(id, {
       trio: TRIO_BOLTS_RAINBOW,
@@ -1812,7 +1812,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     }),
   'money-cannon': id =>
     expectMatchDelta(id, {
-      trio: [mkCard('mc0', 'oval', 'red', 1, 'solid', { bonusMoney: 10 }), mkCard('mc1', 'oval', 'red'), mkCard('mc2', 'oval', 'red')],
+      trio: [mkCard('mc0', 'oval', 'red', 1, 'solid', { bonusMoney: 16 }), mkCard('mc1', 'oval', 'red'), mkCard('mc2', 'oval', 'red')],
       check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
     }),
   thunderhead: id =>

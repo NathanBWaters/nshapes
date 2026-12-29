@@ -115,15 +115,15 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
 
   it('Iron Bamboo: your first 3 Weapons on your belt fire TWICE every Set', () => {
     const [mine, plain] = both('Panda', COLUMN, { weapons: ['snowball', 'aegis-ward', 'blast-powder'], attrs: { ...createLabRunForFighter('Panda', 77).attrs, snowballDmg: 10 } });
-    // Snowball scales linearly with copies: +3 normally (13 * Panda 1.75 = 23) vs +6 with Iron Bamboo (16 * Panda 1.75 = 28; no quadratic copies² double-dip)!
-    expect(mine.run.attrs.snowballDmg).toBe(16);
-    expect(plain.run.attrs.snowballDmg).toBe(13);
+    // Snowball scales linearly with copies: +8 normally (18 * Panda mult) vs +16 with Iron Bamboo (26 * Panda mult; no quadratic copies² double-dip)!
+    expect(mine.run.attrs.snowballDmg).toBe(26);
+    expect(plain.run.attrs.snowballDmg).toBe(18);
     const snowDmg = (o: typeof mine) => o.steps.find(s => s.sourceRef === 'weapon:snowball')!.damageDelta;
-    expect(snowDmg(plain)).toBe(Math.round(13 * HERO.pandaAllDmgMult));
-    expect(snowDmg(mine)).toBe(Math.round(16 * HERO.pandaAllDmgMult));
+    expect(snowDmg(plain)).toBe(Math.round(18 * HERO.pandaAllDmgMult));
+    expect(snowDmg(mine)).toBe(Math.round(26 * HERO.pandaAllDmgMult));
   });
 
-  it('Living Mountain (Bug B5 FIXED): using your strongest spot counts its damage 3× (no Echo fire)', () => {
+  it('Living Mountain (Bug B5 FIXED): using your strongest spot counts its damage 2× (no Echo fire)', () => {
     const withPower = (own: boolean) => {
       const s = setup('Cairn Turtle', own);
       return { ...s, fight: { ...s.fight, slotPower: s.fight.slotPower.map((_, i) => (i === 4 ? 40 : 0)) } };
@@ -131,8 +131,8 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     const mine = play(withPower(true), MIDDLE_ROW);
     const plain = play(withPower(false), MIDDLE_ROW);
     expect(fired('Cairn Turtle', mine)).toBe(true);
-    // Base counts 1× (40), Living Mountain adds +2× (80) so strongest spot counts 3× total!
-    expect(mine.steps.find(s => s.sourceRef === ref('Cairn Turtle'))!.damageDelta).toBe(80);
+    // Base counts 1× (40), Living Mountain adds +1× (40) so strongest spot counts 2× total!
+    expect(mine.steps.find(s => s.sourceRef === ref('Cairn Turtle'))!.damageDelta).toBe(40);
     // And nothing else: the card says one thing
     expect(mine.fight.slotPower[1]).toBe(plain.fight.slotPower[1]);
     // Does NOT fire on Echoes or when strongest spot is not matched
@@ -140,24 +140,24 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(fired('Cairn Turtle', play(withPower(true), ROW))).toBe(false);
   });
 
-  it('Eternal Flame: every 3rd Fire ignites the entire board', () => {
+  it('Eternal Flame: every 4th Fire ignites the entire board', () => {
     // Ember Tiger with no extra Fire weapons fires exactly 1 free Fire per All-Orange COLUMN Set!
     let state = setup('Ember Tiger', true, { weapons: [] });
     const firedBySet: boolean[] = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const out = play(state, COLUMN);
       firedBySet.push(fired('Ember Tiger', out));
       const nextBase = setup('Ember Tiger', true, { weapons: [] });
       state = { run: out.run, fight: { ...out.fight, board: nextBase.fight.board, foeHp: 9e6 } };
     }
-    expect(firedBySet).toEqual([false, false, true]);
+    expect(firedBySet).toEqual([false, false, false, true]);
   });
 
-  it('Money Cannon: every 4 coins earned in a fight deals 1 damage (scaled through whole-chain multiplier)', () => {
-    // Plump Pig at 0 coins -> pigSavingsMult = 1.0, exact floor(coins / 4) damage!
-    const out = play(setup('Plump Pig', true, { coins: 0 }), ROW);
-    expect(out.totalCoins).toBeGreaterThanOrEqual(4);
-    expect(out.steps.find(s => s.sourceRef === ref('Plump Pig'))!.damageDelta).toBe(Math.floor(out.totalCoins / 4));
+  it('Money Cannon: every 15 coins earned in a fight deals 1 damage (scaled through whole-chain multiplier)', () => {
+    // Plump Pig at 0 coins -> pigSavingsMult = 1.0, exact floor(coins / 15) damage!
+    const out = play(setup('Plump Pig', true, { coins: 0, attrs: { ...createLabRunForFighter('Plump Pig', 77).attrs, bonusCoinPerMatch: 14 } }), ROW);
+    expect(out.totalCoins).toBeGreaterThanOrEqual(15);
+    expect(out.steps.find(s => s.sourceRef === ref('Plump Pig'))!.damageDelta).toBe(Math.floor(out.totalCoins / 15));
   });
 
   it('Black Market: 1 random Shop item is free every visit, and a Roll brings prices back', () => {
@@ -223,8 +223,8 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect([1, 2, 3, 4].map(n => fired('March Hare', play(setup('March Hare', true, {}, { matches: n - 1 }), ROW)))).toEqual([false, false, false, true]);
     const [beat4, plain4] = both('March Hare', ROW, { weapons: ['snowball'], attrs: { ...createLabRunForFighter('March Hare', 77).attrs, snowballDmg: 10 } }, { matches: 3 });
     expect(beat4.steps[0].isCrit).toBe(true);
-    expect(beat4.run.attrs.snowballDmg).toBe(16); // +3 * 2 = +6!
-    expect(plain4.run.attrs.snowballDmg).toBe(13);
+    expect(beat4.run.attrs.snowballDmg).toBe(26); // +8 * 2 = +16!
+    expect(plain4.run.attrs.snowballDmg).toBe(18);
   });
 
   it('Top Banana: 3rd tapped Left/Right card mirrors across on other heroes; Monkey Mirrors deal ×1.35 damage', () => {

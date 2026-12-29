@@ -57,13 +57,13 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
     line: 'Bombs and Spikes. Win 2 looks.',
     icon: 'campfire',
     color: '#C2410C',
-    hpMult: 1.3,
-    foeHp: 1.3,
+    hpMult: 1.24,
+    foeHp: 1.24,
     trapsEnabled: true,
     trapDensity: 1,
     extraTrait: false,
     extraTraitCount: 0,
-    clockBonusSec: -5,
+    clockBonusSec: 0,
   },
   {
     id: 'big_brain',
@@ -94,7 +94,7 @@ export const labDifficultyFromRank = (rank: number | undefined | null): LabDiffi
 /**
  * Whole-chain Active-Trait Multiplier (Master Plan v3 §2.1):
  *  - Honest Manual: 1T/2T = ×1, 3T = ×2, 4T = ×8, 5T = ×24
- *  - Hinted Match: steps down 1 full tier (4T ×8→×2, 3T ×2→×1, 2T ×1→×0.5)
+ *  - Hinted Match: strictly half damage (`0.5×`) of manual multiplier (4T ×8→×4, 3T ×2→×1, 2T ×1→×0.5, 5T ×24→×12)
  *  - Full Wildcard: strictly half damage (`0.5×`) of manual multiplier (1T/2T→×0.5, 3T→×1, 4T→×4, 5T→×12)
  */
 export const activeTraitMultiplier = (
@@ -103,7 +103,7 @@ export const activeTraitMultiplier = (
 ): number => {
   const tier = Math.max(1, Math.min(5, Math.floor(activeTraitCount)));
   const manual = tier >= 5 ? 24 : tier === 4 ? 8 : tier === 3 ? 2 : 1;
-  const hintedVal = tier >= 5 ? 8 : tier === 4 ? 2 : tier === 3 ? 1 : 0.5;
+  const hintedVal = tier >= 5 ? 12 : tier === 4 ? 4 : tier === 3 ? 1 : 0.5;
   if (opts?.hinted && opts?.usedFullWild) {
     return hintedVal * 0.5;
   }
@@ -249,10 +249,10 @@ const oneMore = (traits: readonly AttributeName[]): AttributeName[] => {
 const BIG_BRAIN_FLOOR_HP_MULT: Readonly<Record<number, number>> = {
   1: 2.2,
   2: 2.5,
-  3: 2.5,
-  4: 2.8,
-  5: 2.3,
-  6: 1.5,
+  3: 2.35,
+  4: 2.75,
+  5: 2.55,
+  6: 1.9,
 };
 
 /** The foe on a floor, at this difficulty (respecting traps, clocks, health & optional trait plan). */

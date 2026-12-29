@@ -13,7 +13,7 @@ jest.setTimeout(60_000);
 const NOT_ON_A_SET = new Set([
   'fighter:Orange Tabby', 'weapon:field-stone',
   ...['lucky-clover', 'sticky-shrapnel', 'coupon-clip', 'loaded-dice', 'overheal-cannon', 'piggy-bank', 'lucky-bunny', 'bone-dice', 'cursed-hook', 'treasure-map',
-    'tardigrade-shell', 'amber-hammer', 'double-dip-sap', 'smelt-hammer', 'color-waltz', 'clean-floor', 'phoenix-feather', 'dread-banner', 'silver-bullet',
+    'tardigrade-shell', 'amber-hammer', 'double-dip-sap', 'smelt-hammer', 'color-waltz', 'count-cadence', 'clean-floor', 'phoenix-feather', 'dread-banner', 'silver-bullet',
     'duplicator-mirror', 'trait-sculptor', 'miracle-fertilizer', 'harvest-scythe', 'kintsugi-gold', 'slim-deck-blade', 'nine-lives', 'black-market',
     'master-anvil', 'five-star-genius'].map(id => `relic:${id}`),
 ]);

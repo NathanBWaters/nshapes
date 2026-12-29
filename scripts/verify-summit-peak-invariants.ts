@@ -161,6 +161,7 @@ async function main(): Promise<void> {
   const unions = await import('../src/lab/unions');
   const runSave = await import('../src/lab/runSave');
   const progress = await import('../src/lab/progress');
+  const botCalibrator = await import('../src/lab/balance/botCalibrator');
 
   const mkCard = (
     id: string,
@@ -568,7 +569,10 @@ async function main(): Promise<void> {
     const sets2 = engine.findValidLabSets(st2.fight.board, st2.fight.activeAttributes);
     const res2 = engine.resolveLabMatch(st2.run, st2.fight, sets2[0]);
     const sbDmg = res2.steps.filter(s => s.sourceRef === 'weapon:snowball').reduce((s, x) => s + x.damageDelta, 0);
-    if (sbDmg > 8) return { refuted: `2x snowball dealt ${sbDmg} (quadratic 4x bug!)` };
+    // 2x Snowball adds +16 linear growth (+8 × 2), NEVER quadratic 4x (+32)! (Allow 1.25x if Corgi Ball matched.)
+    if (res2.run.attrs.snowballDmg !== 16 || sbDmg > 22) {
+      return { refuted: `2x snowball dealt ${sbDmg} / growth=${res2.run.attrs.snowballDmg} (quadratic 4x bug!)` };
+    }
     return { verdict: 'PROVED (Bounded)', detail: `overvolt-coil refilled ${refilledBolts} bolts; 2x snowball linear dmg=${sbDmg}` };
   });
 
@@ -948,6 +952,219 @@ async function main(): Promise<void> {
       return { refuted: 'Full-belt Panda received 0 fusable weapon offers across 25 shop rolls (Buy & Fuse lockout!)' };
     }
     return { verdict: 'PROVED (Inductive/Structural)', detail: 'Optic Focus/Bowling Ball clean, Mine=Mark unified & full-belt Buy&Fuse reachable' };
+  });
+
+  // ── SUBSYSTEM 7: Honest Balance & Real-Player Trap Invariants ────────────
+
+  check('INV-SP-037', 'HeroSolvency', 'Cairn Turtle s4=0 Prevention (finalizeLabBoardState guarantees >= 1 Slot-4 Set on 3T/4T)', '24 randomized 3T/4T boards × sizes 9..18', 'P0', () => {
+    const traitSets = [
+      ['shape', 'color', 'shading'] as const,
+      ['shape', 'color', 'number'] as const,
+      ['shape', 'color', 'number', 'shading'] as const,
+    ];
+    const sizes = [9, 12, 15, 18];
+    for (let i = 0; i < 24; i++) {
+      const seed = 7100 + i * 29;
+      const sz = sizes[i % sizes.length];
+      const traits = traitSets[i % traitSets.length];
+      const floor = traits.length >= 4 ? 6 : 4;
+      const base = engine.createLabRunForFighter('Cairn Turtle', seed);
+      const run = {
+        ...base,
+        floor,
+        attrs: { ...base.attrs, boardSizeDelta: sz - 12 },
+        floorTraitPlan: { ...base.floorTraitPlan, [floor]: { start: [...traits] } },
+      };
+      const st = engine.startLabFloor(run, { foeMaxHpOverride: 5_000_000 });
+      const s4 = st.fight.board[heroRules.HERO_CAIRN_SLOT];
+      if (s4 && !deckEngine.isCardUnmatchable(s4) && !s4.orchardKind) {
+        const sets = deckEngine.allValidSetsWithWilds(st.fight.board as never, st.fight.activeAttributes);
+        if (!sets.some(t => t.includes(heroRules.HERO_CAIRN_SLOT))) {
+          return { refuted: `Seed ${seed} (N=${sz}, ${traits.length}T): Cairn Turtle opening board had s4=0!` };
+        }
+      }
+      const fin = engine.finalizeLabBoardState(st.fight, st.run, deckEngine.createSeededDeckRng(seed + 1));
+      const s4After = fin.fight.board[heroRules.HERO_CAIRN_SLOT];
+      if (s4After && !deckEngine.isCardUnmatchable(s4After) && !s4After.orchardKind) {
+        const sets = deckEngine.allValidSetsWithWilds(fin.fight.board as never, fin.fight.activeAttributes);
+        if (!sets.some(t => t.includes(heroRules.HERO_CAIRN_SLOT))) {
+          return { refuted: `Seed ${seed} (N=${sz}, ${traits.length}T): finalizeLabBoardState left Cairn Turtle with s4=0!` };
+        }
+      }
+    }
+    return { verdict: 'PROVED (Bounded)', detail: '24 randomized 3T/4T Cairn Turtle boards (N=9..18) all guaranteed >= 1 Slot-4 Set' };
+  });
+
+  check('INV-SP-038', 'HintParity', 'pickLabHintSet Hero/Boss Awareness (Cairn S4, Corgi Ball, Hydra Rainbow, Quill-Star) + LabMode & simBot Parity', 'Targeted priority boards + static source', 'P0', () => {
+    const labModeSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/LabMode.tsx'), 'utf8');
+    const simBotSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/balance/simBot.ts'), 'utf8');
+    if (!labModeSrc.includes('pickLabHintSet(fight, run, sets)')) {
+      return { refuted: 'LabMode.tsx is not wired to canonical pickLabHintSet(fight, run, sets)!' };
+    }
+    if (!simBotSrc.includes('pickLabHintSet(fight, run, liveSets)')) {
+      return { refuted: 'simBot.ts is not wired to canonical pickLabHintSet(fight, run, liveSets)!' };
+    }
+    // Cairn Slot 4 priority over sets[0]
+    const cairnBase = engine.createLabRunForFighter('Cairn Turtle', 19);
+    const cairnSt = engine.startLabFloor(cairnBase, { foeMaxHpOverride: 500_000 });
+    const cairnBoard = [
+      mkCard('h0', 'oval', 'red'), mkCard('h1', 'diamond', 'red'), mkCard('h2', 'squiggle', 'red'),
+      mkCard('h3', 'oval', 'green'), mkCard('h4', 'diamond', 'green'), mkCard('h5', 'squiggle', 'green'),
+      mkCard('h6', 'oval', 'purple'), mkCard('h7', 'oval', 'purple'), mkCard('h8', 'diamond', 'purple'),
+    ];
+    const cairnPick = engine.pickLabHintSet(
+      { ...cairnSt.fight, board: cairnBoard as never, cairnSlot: heroRules.HERO_CAIRN_SLOT, activeAttributes: ['shape', 'color'] },
+      cairnSt.run,
+      [[cairnBoard[0], cairnBoard[1], cairnBoard[2]], [cairnBoard[3], cairnBoard[4], cairnBoard[5]]] as never
+    );
+    if (!cairnPick || !cairnPick.some(c => c.id === 'h4')) {
+      return { refuted: 'pickLabHintSet failed to prioritize Cairn Turtle Slot 4 over sets[0]!' };
+    }
+    // Hydra Rainbow priority over sets[0]
+    const hydraPick = engine.pickLabHintSet(
+      { ...cairnSt.fight, board: [mkCard('r0', 'oval', 'red'), mkCard('r1', 'diamond', 'red'), mkCard('r2', 'squiggle', 'red'), mkCard('r3', 'oval', 'red'), mkCard('r4', 'oval', 'green'), mkCard('r5', 'oval', 'purple')] as never, enemyAbilityId: 'boss_tri_hydra', activeAttributes: ['shape', 'color'] },
+      engine.createLabRunForFighter('Panda', 19),
+      [[mkCard('r0', 'oval', 'red'), mkCard('r1', 'diamond', 'red'), mkCard('r2', 'squiggle', 'red')], [mkCard('r3', 'oval', 'red'), mkCard('r4', 'oval', 'green'), mkCard('r5', 'oval', 'purple')]] as never
+    );
+    if (!hydraPick || new Set(hydraPick.map(c => c.color)).size !== 3) {
+      return { refuted: 'pickLabHintSet failed to prioritize Rainbow Set vs Nebula Tri-Hydra!' };
+    }
+    return { verdict: 'PROVED (Inductive/Structural)', detail: 'pickLabHintSet enforces Cairn S4 + Hydra Rainbow priority & LabMode parity' };
+  });
+
+  check('INV-SP-039', 'ShopHonesty', 'Shop Dead-Payoff Guards (hasStickyBuild payoff loop, holo hard-dep, kintsugi glass=0, archBuys)', 'Payoff-only & dry runs × 30 shop seeds', 'P0', () => {
+    const stickyPayoffs = new Set(['sticky-shrapnel', 'amber-hammer', 'double-dip-sap', 'candy-cannon', 'confetti-nova']);
+    const base = engine.createLabRunForFighter('Panda', 50449);
+    const plainDeck = (base.deck ?? deckEngine.createInitialRunDeck(deckEngine.createSeededDeckRng(50449))).map(c => ({
+      ...c, material: 'paper' as const, holo: false, stickyCharges: undefined, stamps: c.stamps?.filter(s => s !== 'sticky'),
+    }));
+    const dryPayoffRun = {
+      ...base, floor: 4, coins: 200, weapons: ['snowball'], weaponSlots: [{ uid: 'w0', id: 'snowball' }],
+      relics: ['sticky-shrapnel'], deck: plainDeck,
+    };
+    for (let s = 1; s <= 30; s++) {
+      const { shop } = engine.generateLabShop({ ...dryPayoffRun, seed: 9100 + s, rngState: 9100 + s }, 0);
+      for (const o of shop.offers) {
+        if (o.kind !== 'relic') continue;
+        if (stickyPayoffs.has(o.itemId)) return { refuted: `Seed ${9100 + s}: offered dead Sticky payoff "${o.itemId}" with 0 Sticky generators!` };
+        if (o.itemId === 'holo-fuse') return { refuted: `Seed ${9100 + s}: offered dead "holo-fuse" with 0 Holo generators!` };
+        if (o.itemId === 'kintsugi-gold') return { refuted: `Seed ${9100 + s}: offered dead "kintsugi-gold" with 0 Glass cards!` };
+      }
+    }
+    const deadShopRun = {
+      ...dryPayoffRun,
+      shop: {
+        offers: [{ id: 'd0', kind: 'relic' as const, itemId: 'kintsugi-gold', rarity: 2 as const, price: 20, sold: false, locked: false, fitsHero: true }],
+        rarityOdds: [60, 30, 10, 0] as const, rerollCost: 5, rerolls: 0, freeRerollsLeft: 0, slotForgeCount: 0, linkForgeCount: 0, healed: false, dareOffer: null,
+      },
+    };
+    const bought = engine.buyLabShopOffer(deadShopRun, 0);
+    if ((bought.stats.shopFunnel?.archBuys ?? 0) !== 0) {
+      return { refuted: `archBuys counted dead fitsHero kintsugi-gold (archBuys=${bought.stats.shopFunnel?.archBuys})!` };
+    }
+    return { verdict: 'PROVED (Bounded)', detail: '30 shop rolls blocked dead Sticky/Holo/Kintsugi payoffs & archBuys excluded dead fitsHero buy' };
+  });
+
+  check('INV-SP-040', 'CompactSolvency', 'Panda + Tunnel Bore (board_shrinker) Compact-Board Floor (>=8 cards & >=2 valid Sets)', '10 seeds × 9-card Trash Compactor', 'P0', () => {
+    if (enemyEngine.BOARD_SHRINKER_MIN_SIZE !== 8) {
+      return { refuted: `BOARD_SHRINKER_MIN_SIZE=${enemyEngine.BOARD_SHRINKER_MIN_SIZE}, expected 8` };
+    }
+    const slug = catalog.LAB_ALIEN_POOL.find(a => a.abilityId === 'board_shrinker')!.slug;
+    for (let s = 1; s <= 10; s++) {
+      const base = engine.createLabRunForFighter('Panda', 3100 + s);
+      const st = engine.startLabFloor(
+        {
+          ...base, floor: 4, hearts: 30, maxHearts: 30,
+          weapons: ['trash-compactor', 'blast-powder'],
+          weaponSlots: [{ uid: 'tc', id: 'trash-compactor' }, { uid: 'bp', id: 'blast-powder' }],
+          floorEnemySlugs: { ...base.floorEnemySlugs, 4: slug },
+        },
+        { foeMaxHpOverride: 5_000_000 }
+      );
+      let r = st.run;
+      let f = { ...st.fight, timeLeftMs: 200_000 } as import('../src/lab/engine').LabFightRuntimeState;
+      for (let t = 0; t < 25 && f.status === 'playing'; t++) {
+        const prev = f.board.length;
+        const ticked = engine.tickLabFightEnemy(f, r, 2000);
+        r = ticked.run;
+        f = { ...(ticked.fight as import('../src/lab/engine').LabFightRuntimeState), timeLeftMs: 200_000 };
+        if (f.board.length < enemyEngine.BOARD_SHRINKER_MIN_SIZE) {
+          return { refuted: `Seed ${3100 + s}: board_shrinker shrank board to ${f.board.length} (<8)!` };
+        }
+        if (f.board.length < prev && f.board.length <= 9) {
+          const cnt = engine.findValidLabSets(f.board, f.activeAttributes, { limit: 10 }).length;
+          if (cnt < 2) return { refuted: `Seed ${3100 + s}: compact shrink left only ${cnt} valid Set on ${f.board.length}-card board!` };
+        }
+      }
+    }
+    return { verdict: 'PROVED (Bounded)', detail: 'All 10 Panda 9-card Tunnel Bore fights stayed >=8 cards with >=2 valid Sets on compact shrink' };
+  });
+
+  check('INV-SP-041', 'HonestThermometer', 'Zero Fake Hero Speed Cheats (<1.0x), Causal Hints & Multi-Profile Pillar 1 Calibration (<10%)', 'All 15 heroes × 2T/3T/4T + 3 human personas', 'P0', () => {
+    const calProf = botCalibrator.getCalibrationProfile('calibrated_human');
+    for (const traits of [2, 3, 4] as const) {
+      const baseMs = botCalibrator.sampleLognormalFindTimeMs({
+        profile: calProf,
+        activeTraitCount: traits,
+        boardSize: 12,
+        validSetsCount: botCalibrator.REF_VALID_SETS_12C[traits],
+        wildsOnBoard: 0,
+        fighter: '__neutral__' as import('../src/types').CharacterName,
+        weapons: [],
+        habitHunt: 'none',
+        habitDensity: 0.35,
+        rng: deckEngine.createSeededDeckRng(5500 + traits),
+      });
+      for (const { fighter } of catalog.LAB_FIGHTER_PASSIVES) {
+        const heroMs = botCalibrator.sampleLognormalFindTimeMs({
+          profile: calProf,
+          activeTraitCount: traits,
+          boardSize: 12,
+          validSetsCount: botCalibrator.REF_VALID_SETS_12C[traits],
+          wildsOnBoard: 0,
+          fighter,
+          weapons: ['war-drum'],
+          habitHunt: 'none',
+          habitDensity: 0.35,
+          rng: deckEngine.createSeededDeckRng(5500 + traits),
+        });
+        if (heroMs < baseMs) {
+          return { refuted: `Hero "${fighter}" received hidden <1.0x speed cheat on ${traits}T (${heroMs}ms < base ${baseMs}ms)!` };
+        }
+      }
+    }
+    const causal = botCalibrator.decideHumanHint({
+      profile: calProf,
+      activeTraitCount: 4,
+      findMs: 25_000,
+      timeLeftMs: 3000,
+      clockSpeedMult: 1,
+      hintsLeft: 3,
+      hasUrgentBomb: true,
+      lethalTrapArmed: false,
+      rng: deckEngine.createSeededDeckRng(77),
+    });
+    if (causal.useHint || causal.effectiveFindMs !== 25_000) {
+      return { refuted: `decideHumanHint clairvoyantly rewound time on 3s remaining clock: ${JSON.stringify(causal)}` };
+    }
+    const pids = ['calibrated_human', 'zero_reroll_casual', 'slow_accurate'] as const;
+    const acc = {} as Record<(typeof pids)[number], import('../src/lab/balance/botCalibrator').CalibrationSampleSummary>;
+    for (const pid of pids) {
+      const p = botCalibrator.getCalibrationProfile(pid);
+      const r = deckEngine.createSeededDeckRng(pid === 'calibrated_human' ? 11 : pid === 'zero_reroll_casual' ? 22 : 33);
+      const ft: Record<2 | 3 | 4, number[]> = { 2: [], 3: [], 4: [] };
+      for (const t of [2, 3, 4] as const) {
+        for (let i = 0; i < 400; i++) {
+          ft[t].push(botCalibrator.sampleLognormalFindTimeMs({ profile: p, activeTraitCount: t, boardSize: 12, validSetsCount: botCalibrator.REF_VALID_SETS_12C[t], wildsOnBoard: 0, fighter: 'Panda', weapons: [], rng: r }));
+        }
+      }
+      acc[pid] = { findTimesByTraits: ft, totalSets: 1200, totalMistakes: 96, totalHintedMatches: 48 };
+    }
+    const drift = botCalibrator.evaluateMultiProfileCalibrationDrift(acc, 10);
+    if (!drift.passed) {
+      return { refuted: `Multi-profile Pillar 1 calibration drifted (${drift.maxObservedDriftPct.toFixed(1)}% > 10%): ${drift.notes.join('; ')}` };
+    }
+    return { verdict: 'PROVED (Bounded)', detail: `All 15 heroes >= neutral findMs, causal Hints enforced, max Pillar 1 drift ${drift.maxObservedDriftPct.toFixed(1)}% <= 10%` };
   });
 
   // ─── Report Output ─────────────────────────────────────────────────────────

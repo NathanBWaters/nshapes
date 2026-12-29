@@ -193,7 +193,7 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
         {
           weapons: ['prismatic-ray'],
           relics: ['money-cannon'],
-          attrs: { ...createLabRunForFighter(fighter, 777).attrs, bonusLaserPct: 100, bonusCoinPerMatch: 4 },
+          attrs: { ...createLabRunForFighter(fighter, 777).attrs, bonusLaserPct: 100, bonusCoinPerMatch: 16 },
         },
         { activeAttributes, baseAttributes: activeAttributes }
       );
@@ -512,7 +512,7 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
 describe('Master Plan v3 — Base 12, ×1/×2/×8 Active-Trait Multipliers & 1-Tier Hint Step-Down', () => {
   it('computes exact activeTraitMultiplier truth table for manual, hinted, and full-wild matches', () => {
     expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n))).toEqual([1, 1, 2, 8, 24]);
-    expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n, { hinted: true }))).toEqual([0.5, 0.5, 1, 2, 8]);
+    expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n, { hinted: true }))).toEqual([0.5, 0.5, 1, 4, 12]);
     expect([1, 2, 3, 4, 5].map(n => activeTraitMultiplier(n, { usedFullWild: true }))).toEqual([0.5, 0.5, 1, 4, 12]);
   });
 
@@ -532,10 +532,10 @@ describe('Master Plan v3 — Base 12, ×1/×2/×8 Active-Trait Multipliers & 1-T
     expect(runMatch(['shape', 'color', 'number'])).toBe(24);
     expect(runMatch(['shape', 'color', 'number', 'shading'])).toBe(96);
 
-    // 1-tier Hint step-down: 4T ×8->×2 (24), 3T ×2->×1 (12), 2T ×1->×0.5 (6)!
+    // Half-damage Hint step-down: 4T ×8->×4 (48), 3T ×2->×1 (12), 2T ×1->×0.5 (6)!
     expect(runMatch(['shape', 'color'], { hinted: true })).toBe(6);
     expect(runMatch(['shape', 'color', 'number'], { hinted: true })).toBe(12);
-    expect(runMatch(['shape', 'color', 'number', 'shading'], { hinted: true })).toBe(24);
+    expect(runMatch(['shape', 'color', 'number', 'shading'], { hinted: true })).toBe(48);
 
     // Echoes inherit Hinted status (zero Hint-Echo exploit!)
     const sEcho = setupClean(
@@ -547,7 +547,7 @@ describe('Master Plan v3 — Base 12, ×1/×2/×8 Active-Trait Multipliers & 1-T
     const hintedEcho = resolveLabMatch(sEcho.run, sEcho.fight, sEcho.fight.board.slice(0, 3), { hinted: true });
     const manualEchoDmg = manualEcho.steps.find(s => s.kind === 'echo' && s.damageDelta > 0)!.damageDelta;
     const hintedEchoDmg = hintedEcho.steps.find(s => s.kind === 'echo' && s.damageDelta > 0)!.damageDelta;
-    expect(hintedEchoDmg).toBeLessThanOrEqual(Math.ceil(manualEchoDmg / 3));
+    expect(hintedEchoDmg).toBeLessThanOrEqual(Math.ceil(manualEchoDmg / 2));
   });
 });
 
@@ -658,8 +658,8 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(tabby.hearts).toBe(HERO.tabbyMaxHearts);
     expect(tabby.bloodShopHearts).toBe(true);
 
-    // Fight coins scaled by Orange Tabby's 0.82× multiplier
-    expect(computeLabLiveStats(tabby, null).coinMult).toBe(0.82);
+    // Fight coins scaled by Orange Tabby's coin multiplier
+    expect(computeLabLiveStats(tabby, null).coinMult).toBe(HERO.tabbyCoinMult);
 
     const shopBase = generateLabShop({ ...tabby, floor: 2, coins: 0 }, 0).run;
     const bloodShop: LabRunState = {
@@ -773,7 +773,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
       { activeAttributes: ['shape', 'color', 'number', 'shading'], baseAttributes: ['shape', 'color', 'number', 'shading'], matches: 1, elapsedMs: 20_000, lastMatchAtMs: 13_500 } // 6.5s < 7s!
     );
     const fox4tRes = resolveLabMatch(fox4t.run, fox4t.fight, fox4t.fight.board.slice(0, 3));
-    expect(fox4tRes.run.attrs.snowballDmg).toBe(6); // fired 2× under 7s on 4T!
+    expect(fox4tRes.run.attrs.snowballDmg).toBe(16); // fired 2× under 10s on 4T (+8 × 2 = 16)!
 
     // 5. Axolotl: starts +35% Echo, and every Echo heals 1 heart
     const axo = setupClean('Axolotl', { hearts: 6, maxHearts: 8 });
@@ -897,9 +897,9 @@ describe("Master Plan v3 — Nathan's seed=66294 Big Brain Emperor Penguin Scali
     // Must fire >= 8 sequential fresh-refill Lasers (vs live's capped 3) and crush 5,000+ in ONE Set!
     expect(res.fight.lasersThisFight).toBeGreaterThanOrEqual(8);
     expect(res.totalDamage).toBeGreaterThanOrEqual(5_000);
-    // And Hinted 4T on the same build steps down cleanly (manual beats Hinted by ~4×!)
+    // And Hinted 4T on the same build steps down cleanly (manual beats Hinted by ~2×!)
     const hintedRes = resolveLabMatch(started.run, { ...started.fight, board }, rainbowTrio, { hinted: true });
-    expect(res.totalDamage).toBeGreaterThanOrEqual(hintedRes.totalDamage * 3);
+    expect(res.totalDamage).toBeGreaterThanOrEqual(hintedRes.totalDamage * 1.9);
   });
 });
 

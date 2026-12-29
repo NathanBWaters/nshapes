@@ -98,12 +98,12 @@ describe('floor foes', () => {
     }
   });
 
-  it('Shrinker and Void-Maw: cards go with the clock only, down to 6, never for a mistake', () => {
+  it('Shrinker and Void-Maw: cards go with the clock only, down to 8, never for a mistake', () => {
     for (const id of ['board_shrinker', 'boss_void_maw'] as const) {
       const m = meet(id, 2, { run: { hearts: 30, maxHearts: 30 } });
       expect(applyLabMistake(m.run, m.fight).fight.board).toHaveLength(m.fight.board.length);
       const end = play(m, 40, { sec: 6 });
-      expect(end.fight.board).toHaveLength(6);
+      expect(end.fight.board).toHaveLength(8);
       expect(setsOf(end.fight).length).toBeGreaterThan(0);
     }
   });
@@ -234,7 +234,7 @@ describe('bosses', () => {
     const { run, fight } = meet('boss_tri_hydra', 3);
     const withColor = { ...fight, activeAttributes: ['shape', 'color', 'number'] as Fight['activeAttributes'] };
     expect(applyEnemyDamageFilter(1000, withColor, ctx(withColor, { isRainbow: true })).damage).toBe(1300);
-    expect(applyEnemyDamageFilter(1000, withColor, ctx(withColor)).damage).toBe(700);
+    expect(applyEnemyDamageFilter(1000, withColor, ctx(withColor)).damage).toBe(850);
     expect(wait(run, { ...fight, timeLeftMs: 90_000 }, 60).fight.board).toHaveLength(fight.board.length);
     let seen = 0;
     for (let seed = 1; seed < 120; seed++) {

@@ -1088,15 +1088,15 @@ describe('Summit Peak Engine', () => {
     expect(getUnderstudyTargets(slot0)).toEqual([]);
     expect(labWeaponCount(slot0, 'blast-powder')).toBe(1);
     expect(labWeaponCount(slot0, 'understudy')).toBe(1);
-    expect(computeLabLiveStats(slot0, null).blastPct).toBe(55);
+    expect(computeLabLiveStats(slot0, null).blastPct).toBe(65);
 
-    // Reorder Understudy to Slot 1 -> copies Blast Powder (2× Blast % = 110%)!
+    // Reorder Understudy to Slot 1 -> copies Blast Powder (2× Blast % = 130%)!
     const slot1 = reorderLabWeapon(slot0, 0, 1);
     expect(slot1.weapons).toEqual(['blast-powder', 'understudy', 'flint-spark']);
     expect(getUnderstudyTargets(slot1)).toEqual(['blast-powder']);
     expect(labWeaponCount(slot1, 'blast-powder')).toBe(2);
     expect(labWeaponCount(slot1, 'flint-spark')).toBe(1);
-    expect(computeLabLiveStats(slot1, null).blastPct).toBe(110);
+    expect(computeLabLiveStats(slot1, null).blastPct).toBe(130);
     expect(computeLabLiveStats(slot1, null).firePct).toBe(35);
 
     // Evolve Understudy (Twin Stage) in Slot 1 -> copies BOTH Blast Powder AND Flint Spark!
@@ -1104,7 +1104,7 @@ describe('Summit Peak Engine', () => {
     expect(getUnderstudyTargets(twinStage)).toEqual(['blast-powder', 'flint-spark']);
     expect(labWeaponCount(twinStage, 'blast-powder')).toBe(2);
     expect(labWeaponCount(twinStage, 'flint-spark')).toBe(2);
-    expect(computeLabLiveStats(twinStage, null).blastPct).toBe(110);
+    expect(computeLabLiveStats(twinStage, null).blastPct).toBe(130);
     expect(computeLabLiveStats(twinStage, null).firePct).toBe(70);
 
     // Out-of-bounds reorder is a clean no-op
@@ -1228,15 +1228,15 @@ describe('Summit Peak Engine', () => {
   it('executes Adventure weapons & folded relics (Bingo, Bowling, Lasso, Twin Seed, Polar, Goose, Snowball, Wild) & economy/curse relics', () => {
     const base = createLabRunForFighter('Orange Tabby', 7300);
 
-    // 1. Snowball grows every clean match (+3 base) and halves on unshielded mistake
+    // 1. Snowball grows every clean match (+8 base) and halves on unshielded mistake
     const snowRun = { ...base, weapons: ['snowball'], relics: [] };
     const sStart = startLabFloor(snowRun);
     const sRes1 = resolveLabMatch(sStart.run, { ...sStart.fight, foeHp: 999, foeMaxHp: 999 }, allSets(sStart.fight.board, sStart.fight.activeAttributes)[0]);
-    expect(sRes1.run.attrs.snowballDmg).toBe(3);
+    expect(sRes1.run.attrs.snowballDmg).toBe(8);
     const sRes2 = resolveLabMatch(sRes1.run, sRes1.fight, allSets(sRes1.fight.board, sRes1.fight.activeAttributes)[0]);
-    expect(sRes2.run.attrs.snowballDmg).toBe(6);
+    expect(sRes2.run.attrs.snowballDmg).toBe(16);
     const afterMistake = applyLabMistake(sRes2.run, { ...sRes2.fight, shields: 0 });
-    expect(afterMistake.run.attrs.snowballDmg).toBe(3);
+    expect(afterMistake.run.attrs.snowballDmg).toBe(8);
 
     // 1b. Devil's Bargain gives +12 damage for the heart it takes, and +12 more for each lost heart
     const cleanStats = computeLabLiveStats({ ...base, weapons: [], relics: [] });

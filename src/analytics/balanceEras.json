@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E109",
-  "currentAppVersion": "0.1.498",
+  "currentEraId": "E110",
+  "currentAppVersion": "0.1.499",
   "eras": [
     {
       "id": "E0",
@@ -2081,25 +2081,38 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E110",
+      "minVersion": "0.1.499",
+      "date": "2026-12-29",
+      "commit": "e549e22d",
+      "summary": "Fix balance simulator cheats/grading, Cairn Turtle s4=0, Hint awareness, Sly Fox 3T, Orange Tabby curve, dead-payoff shop leaks & re-balance all 15 heroes on honest human physics",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "02a6fa9f5611e68a",
+      "src/lab/engine.ts": "03c6890bb62068fc",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
-      "src/lab/heroRules.ts": "53e09f26622f03d0",
-      "src/lab/difficulty.ts": "1b46cdaad78c25ad",
+      "src/lab/heroRules.ts": "035b5cb461cdbd8a",
+      "src/lab/difficulty.ts": "a32472100dc619c8",
       "src/lab/deckEngine.ts": "6ebcc66d72816d02",
-      "src/lab/enemyEngine.ts": "c83450ed53da21bf",
+      "src/lab/enemyEngine.ts": "a11e18d86e0f37c7",
       "src/lab/balance/archetypeManifest.ts": "7d2c52f2caa28f9f"
     },
     "items": {
       "weapons": {
         "aegis-ward": "5d605fa57dd8bd39",
         "blast-powder": "4e4f8c070e07ac40",
-        "bonsai-sapling": "89a00fa056ac27c0",
+        "bonsai-sapling": "5fe7791d1cd773a4",
         "bowling-ball": "ee3a9c53e88e3498",
-        "card-lasso": "5a66b5fc05851080",
+        "card-lasso": "51fe9f9586fbf98f",
         "chaos-shard": "8f57af0fa367051d",
         "clone-mirror": "fd97320f234d2e69",
         "crossbow-sight": "7d467bd93a45fcde",
@@ -2107,28 +2120,28 @@
         "falling-tiles": "a7ac838b2874367a",
         "field-stone": "c0ae4e7c549a3439",
         "flint-spark": "0482338bcf0c06d9",
-        "golden-goose": "9b047dd8f898a1e8",
+        "golden-goose": "9a20bd3bbd416942",
         "greedy-chest": "c572e2b9a2973cbb",
-        "keen-dagger": "67c4ecbd17b211a8",
-        "link-stone": "1efd7c1a4b15888d",
+        "keen-dagger": "4e14fbcc0187a12a",
+        "link-stone": "8cc073cf3e2e2493",
         "magnet": "59c43a5bc95ced8d",
-        "mirror-shard": "c68db9bc98a37ade",
+        "mirror-shard": "415598f237974bee",
         "mirror-splitter": "428840c8f775d0ef",
-        "neat-freak": "d9b29f6c48b92fce",
+        "neat-freak": "88aa4568ace461de",
         "oil-canister": "4d40bc1974b771b3",
-        "overvolt-coil": "1a093d72999a9a4f",
+        "overvolt-coil": "758b5d1d8223b46a",
         "paint-roller": "66b926fe8e1a7861",
         "pinata": "fe586ddb353fa943",
         "prism-compass": "b570d0421656391b",
         "prismatic-ray": "efc59305f038f48a",
         "proximity-mine": "8099f488247e22fc",
         "rally-horn": "92a18586ac198e7a",
-        "sniper-lens": "aab426e2c38fb302",
-        "snowball": "f3ce4ac2293802ef",
-        "trash-compactor": "1f376eb6a4463d2e",
-        "twin-seed": "cd0eb46716f27391",
+        "sniper-lens": "c6f6530cc68ae789",
+        "snowball": "894fbb71aabc5aab",
+        "trash-compactor": "695c7f7acad32c0f",
+        "twin-seed": "a8203fcc8c301b1f",
         "understudy": "1ea83fd3da799c8b",
-        "war-drum": "f2e0c74a91ec06e3",
+        "war-drum": "3b5c8043a7814e93",
         "wild-card": "7b186ca135d80f7f",
         "world-brush": "a74a66c3704c5b20"
       },
@@ -2300,29 +2313,29 @@
         "web-conductor": "327ea2902469afa6"
       },
       "fighters": {
-        "Axolotl": "f27ec709ed8071c0",
+        "Axolotl": "809960fad1b3be89",
         "Bandit Raccoon": "f85b5244f8e4ef24",
-        "Cairn Turtle": "65a2a5e798fa8cbd",
+        "Cairn Turtle": "d2a36923da4b2a0d",
         "Chill Capybara": "0e5a32136b21ec92",
-        "Corgi": "3fdc147d575bfe9a",
+        "Corgi": "b2d2d6658f98d596",
         "Crafty Platypus": "907c41554986684d",
         "Ember Tiger": "7e662b30bf7eb87c",
         "Emperor Penguin": "86e2310d8fd90666",
         "March Hare": "7048b52ab2688c06",
         "Monkey": "3919ced6343380ad",
-        "Orange Tabby": "4bfdda09f1304995",
+        "Orange Tabby": "8e17a1304efa1dd3",
         "Panda": "15004e95e00c75a1",
-        "Plump Pig": "68b487b1873b3659",
+        "Plump Pig": "37beb7b3bbfd6cff",
         "Sleepy Sloth": "6e2f0e5adde7f826",
-        "Sly Fox": "9d26574459b47a76"
+        "Sly Fox": "f2c1621cd5701f08"
       },
       "levels": {
-        "lab-floor-1": "545d46743a8d2291",
-        "lab-floor-2": "6698392c1184cb56",
-        "lab-floor-3": "41174bee63b2a940",
-        "lab-floor-4": "1c60bf86e6fcd7d4",
-        "lab-floor-5": "5d725920589efa1f",
-        "lab-floor-6": "804ebc03797c0c0a"
+        "lab-floor-1": "d42b5edc9498b00b",
+        "lab-floor-2": "8b4cbe9b1f456ed0",
+        "lab-floor-3": "aec4a3247736f518",
+        "lab-floor-4": "ae9f695765f6e8a1",
+        "lab-floor-5": "42134b9eb565a379",
+        "lab-floor-6": "2b4191871b8435fb"
       }
     }
   }

@@ -702,7 +702,7 @@ const runCategory4TraitAnchorAndHintPurity = (): CategorySummary => {
       activeTraitMultiplier(4) !== 8 ||
       activeTraitMultiplier(2, { hinted: true }) !== 0.5 ||
       activeTraitMultiplier(3, { hinted: true }) !== 1 ||
-      activeTraitMultiplier(4, { hinted: true }) !== 2 ||
+      activeTraitMultiplier(4, { hinted: true }) !== 4 ||
       activeTraitMultiplier(2, { usedFullWild: true }) !== 0.5 ||
       activeTraitMultiplier(3, { usedFullWild: true }) !== 1 ||
       activeTraitMultiplier(4, { usedFullWild: true }) !== 4
@@ -740,7 +740,7 @@ const runCategory4TraitAnchorAndHintPurity = (): CategorySummary => {
       if (sets4.length > 0) {
         const manualRes = resolveLabMatch(f4Started.run, f4Started.fight, sets4[0], { hinted: false });
         const hintedRes = resolveLabMatch(f4Started.run, f4Started.fight, sets4[0], { hinted: true });
-        if (manualRes.traitMult !== 8 || hintedRes.traitMult !== 2) {
+        if (manualRes.traitMult !== 8 || hintedRes.traitMult !== 4) {
           recordFailure(
             cat,
             `Case ${i}: 4T resolveLabMatch step-down mismatch (manual=${manualRes.traitMult}, hinted=${hintedRes.traitMult})`

@@ -128,14 +128,24 @@ console.log(
 );
 console.log(`Health Scorecard: ${report.scorecard.total} / 100`);
 
-// Pillar 1 — Calibration
+// Pillar 1 — Multi-Persona Calibration
 console.log(
-  `  [P1 Calibration] ${report.calibration.passed ? 'PASS' : 'DRIFT'} · maxDrift=${report.calibration.maxObservedDriftPct}% · ` +
+  `  [P1 Calibration] ${report.calibration.passed ? 'PASS' : 'DRIFT'} · maxDrift=${report.calibration.maxObservedDriftPct}% (cap ${report.calibration.maxAllowedDriftPct}%) · ` +
     report.calibration.traitChecks
       .map(c => `${c.traits}T:${c.observedMedianMs}ms/${c.targetMedianMs}ms(${c.driftPct}%)`)
       .join(' | ') +
     ` · mistakes=${(report.calibration.observedMistakeRate * 100).toFixed(1)}% · hints=${(report.calibration.observedHintRate * 100).toFixed(1)}%`
 );
+if (report.calibration.byProfile) {
+  for (const pid of ['calibrated_human', 'zero_reroll_casual', 'slow_accurate'] as const) {
+    const pRep = report.calibration.byProfile[pid];
+    if (!pRep) continue;
+    console.log(
+      `    ${pid.padEnd(20)}: ${pRep.passed ? 'PASS' : 'DRIFT'} (max ${pRep.maxObservedDriftPct}%) · ` +
+        pRep.traitChecks.map(c => `${c.traits}T:${c.observedMedianMs}/${c.targetMedianMs}(${c.driftPct}%)`).join(' | ')
+    );
+  }
+}
 
 // Pillar 2 — Tri-Contribution Share
 console.log(
@@ -159,11 +169,25 @@ for (const diff of ['standard', 'challenging', 'big_brain'] as const) {
   );
 }
 
-// 15 Heroes summary
+// Honest 15-Hero Parity Summary (REAL Clear % + Wilson 95% CI + F1–F6 Death Curves)
+const hp = report.heroParitySummary;
 console.log(
-  `  [15 Heroes]      Top=${report.fighters[0]?.fighter} (${report.fighters[0]?.powerMult.toFixed(2)}×, ${Math.round((report.fighters[0]?.clearRate ?? 0) * 100)}%) .. ` +
-    `Bottom=${report.fighters[report.fighters.length - 1]?.fighter} (${report.fighters[report.fighters.length - 1]?.powerMult.toFixed(2)}×, ${Math.round((report.fighters[report.fighters.length - 1]?.clearRate ?? 0) * 100)}%)`
+  `  [15 Heroes]      ${hp.gatePassed ? 'PASS' : 'FAIL'} · CalHuman Std Spread=${hp.calHumanStdSpreadPp}pp ` +
+    `(${hp.strongestHero} ${Math.round(hp.calHumanStdMaxClear * 100)}% .. ${hp.weakestHero} ${Math.round(hp.calHumanStdMinClear * 100)}%) · ` +
+    `Chal=${hp.calHumanChalSpreadPp}pp · BB=${hp.calHumanBBSpreadPp}pp · ` +
+    `Tabby Sane(<=3H)=${Math.round(hp.tabbySaneStdClear * 100)}% vs Aggr(<=7H)=${Math.round(hp.tabbyAggressiveStdClear * 100)}%`
 );
+for (const f of report.fighters) {
+  const ci = f.clearRateCI;
+  const dStr = `F1:${f.deathFloorCounts[1]} F2:${f.deathFloorCounts[2]} F3:${f.deathFloorCounts[3]} F4:${f.deathFloorCounts[4]} F5:${f.deathFloorCounts[5]} F6:${f.deathFloorCounts[6]}`;
+  console.log(
+    `    [${f.status.padEnd(9)}] ${f.fighter.padEnd(16)} Std=${String(Math.round(ci.rate * 100)).padStart(3)}% [${Math.round(ci.ciLow * 100)}-${Math.round(ci.ciHigh * 100)}%] ` +
+      `Slow=${String(Math.round(f.slowAccurateStdClearRate * 100)).padStart(3)}% ZeroRR=${String(Math.round(f.zeroRerollStdClearRate * 100)).padStart(3)}% ` +
+      `Chal=${String(Math.round(f.challengingClearRate * 100)).padStart(3)}% BB=${String(Math.round(f.bigBrainClearRate * 100)).padStart(3)}% | ` +
+      `${dStr} | ${f.timeoutDeaths}T/${f.heartDeaths}H` +
+      (f.fighter === 'Cairn Turtle' ? ` | s4=0:${(f.s4ZeroBoardRate * 100).toFixed(1)}%` : '')
+  );
+}
 
 // Nathan seed=66294 & seed=99740 probes + Experience Pacing summary
 const stdCurve = report.floorCurve.filter(fl => fl.difficulty === 'standard');
@@ -185,6 +209,9 @@ const axoF6 = report.nathanAxolotlProbe.floors.find(fl => fl.floor === 6);
 console.log(
   `  [Nathan 99740]   ${report.nathanAxolotlProbe.verdict} · Cleared=${report.nathanAxolotlProbe.clearedMainClimb ? 'F6 KO' : `F${report.nathanAxolotlProbe.floorsCleared}`} · F6=${axoF6?.matches ?? 0} Sets (${axoF6?.clockLeftPct ?? 0}% clk) · PeakChain=${report.nathanAxolotlProbe.biggestChainDamage}`
 );
+for (const wp of Object.values(report.wifeRegressionProbes)) {
+  console.log(`  [Probe ${wp.id.padEnd(15)}] ${wp.verdict} · ${wp.notes}`);
+}
 const badEp = report.synergyEpistasis.filter(e => e.status === 'RUNAWAY_PAIR');
 console.log(
   `  [Epistasis]      ${report.synergyEpistasis.length - badEp.length}/${report.synergyEpistasis.length} OK` +

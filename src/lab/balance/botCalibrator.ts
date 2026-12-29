@@ -179,9 +179,9 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
     paceScale: 1.0,
     boardCrowdExponent: 0.34,
     mistakeRateByTraits: { 2: 0.02, 3: 0.035, 4: 0.055 },
-    droughtHintThresholdMs: 13000,
-    hintEagerness: 0.4,
-    fourTraitHintTendency: 0.14,
+    droughtHintThresholdMs: 14500,
+    hintEagerness: 0.32,
+    fourTraitHintTendency: 0.08,
     honorsHeroCadence: true,
     habitScanBudget: 4.5,
   },
@@ -270,6 +270,10 @@ export interface SampleFindTimeOptions {
   /** True when Clarity Lens is actively easing 1 trait (speeds scanning without losing traitMult!). */
   simplifiedTrait?: boolean;
   boardSize: number;
+  /** Actual count of valid Sets on the live board (`sets.length`) for mean-preserving scan density physics. */
+  validSetsCount?: number;
+  /** True ONLY on Cairn Turtle when the live board genuinely has ZERO valid Slot-4 Sets (`s4 === 0`). */
+  cairnSlotZeroSets?: boolean;
   fighter: CharacterName;
   weapons: readonly string[];
   wildsOnBoard: number;
@@ -283,6 +287,76 @@ export interface SampleFindTimeOptions {
 }
 
 const clampNum = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+
+/**
+ * Empirical neutral 12-card valid-Set counts measured directly on Summit Peak boards.
+ * Used as the zero-drift reference point for valid-Set abundance / scarcity physics.
+ */
+export const REF_VALID_SETS_12C: Readonly<Record<1 | 2 | 3 | 4 | 5, number>> = {
+  1: 54,
+  2: 24,
+  3: 8,
+  4: 3,
+  5: 1.5,
+};
+
+/**
+ * Explicit mean-preserving re-centering factors per active trait count so that across real
+ * Summit Peak climbs (with late-run wilds, Twin seeds, deck crafts, and variable board sizes),
+ * simulated human medians stay strictly within `< 10%` of PostHog empirical truth (`4188 / 5500 / 8438ms`).
+ */
+export const SCAN_RECENTER_BY_TRAITS: Readonly<Record<1 | 2 | 3 | 4 | 5, number>> = {
+  1: 1.0,
+  2: 1.0,
+  3: 0.96,
+  4: 1.02,
+  5: 1.0,
+};
+
+/**
+ * Mean-preserving visual-scan physics grounded strictly in real board geometry and Set count:
+ *  - Oversized boards (`B > 12`, e.g. 15c Big Brain / 18c Field Stone) add visual clutter
+ *    `(B / 12) ^ 0.62`, while compact boards (`B < 12`, e.g. 6–9c Panda/Tunnel Bore) get NO fake
+ *    speedup and instead suffer realistic Set-scarcity slowdown when `validSetsCount` is 1–3!
+ *  - Valid-Set abundance / scarcity compares `S = validSetsCount` against the neutral expected
+ *    Set count (`refS12` for `B <= 12`, scaled by `C(B, 3) / 220` for `B > 12`) via order-statistic
+ *    exponent `0.18` (so Axolotl Twin floods naturally scan faster, while 1-Set boards scan slower!).
+ *  - NEVER gives any hero a hidden `< 1.0` identity speed cheat.
+ */
+export const computeVisualScanMultiplier = (opts: {
+  scanTraits: 1 | 2 | 3 | 4 | 5;
+  boardSize: number;
+  validSetsCount?: number;
+  wildsOnBoard: number;
+}): number => {
+  const safeBoard = clampNum(Math.round(opts.boardSize), 6, 18);
+  const triples = (safeBoard * (safeBoard - 1) * (safeBoard - 2)) / 6;
+  const refS12 = REF_VALID_SETS_12C[opts.scanTraits];
+
+  // Oversized clutter (`B > 12`); compact boards (`B < 12`) get only tiny area ease (0.06) so scarcity dominates.
+  const crowdMult =
+    safeBoard > 12
+      ? Math.pow(safeBoard / 12, 0.62)
+      : safeBoard < 12
+        ? Math.pow(safeBoard / 12, 0.06)
+        : 1.0;
+
+  // Expected Set count reference: fixed at 12-card baseline for compact boards (so shrinking to 6-9c
+  // with 1-3 Sets genuinely feels scarce!), scaled by C(B,3)/220 for oversized boards (so 15c/18c clutter isn't cancelled).
+  const expectedRefS = safeBoard > 12 ? refS12 * (triples / 220) : refS12;
+  const hasExplicitSets = typeof opts.validSetsCount === 'number' && Number.isFinite(opts.validSetsCount);
+  const observedS = hasExplicitSets ? Math.max(1, opts.validSetsCount!) : Math.max(1, refS12 * (triples / 220));
+  const abundanceMult = clampNum(Math.pow(expectedRefS / observedS, 0.18), 0.72, 1.38);
+
+  // Wildcard ease ONLY when caller did not pass live `validSetsCount` (live `sets.length` already counts wild Sets!).
+  const wildMult =
+    !hasExplicitSets && opts.wildsOnBoard > 0
+      ? Math.max(0.86, Math.pow(0.95, Math.min(3, opts.wildsOnBoard)))
+      : 1.0;
+
+  const recenter = SCAN_RECENTER_BY_TRAITS[opts.scanTraits] ?? 1.0;
+  return crowdMult * abundanceMult * wildMult * recenter;
+};
 
 /**
  * Computes board density (0..1) for a build's primary target habit:
@@ -359,9 +433,11 @@ export const filterHumanVisibleSets = <T>(opts: {
 
 /**
  * Samples a realistic PostHog-calibrated Lognormal Set find time (ms):
- *  - Uses `baseMedianMs[effectiveTraits] * (boardSize / 12)^0.35 * exp(sigma * Z)`
- *  - Models board crowding (15–18 cards slow scan; 6–9 cards speed scan)
- *  - Models wilds easing visual scan, Fox fast cadence, Sloth deliberate 4s wait, and selective habit scan overhead
+ *  - Uses `baseMedianMs[effectiveTraits] * computeVisualScanMultiplier(...) * exp(sigma * Z)`
+ *  - ZERO fake hero speed cheats: no hero EVER receives a hidden `< 1.0` cognitive speedup!
+ *  - Models real board physics: oversized clutter (`15–18c`), scarce-Set slowdown (`6–9c` / 1–2 Sets),
+ *    Twin/flood abundance (`sets.length`), Cairn Turtle `s4 === 0` human search tax (`> 1.0`),
+ *    and Sleepy Sloth's deliberate 4s wait floor.
  */
 export const sampleLognormalFindTimeMs = (opts: SampleFindTimeOptions): number => {
   const {
@@ -369,8 +445,9 @@ export const sampleLognormalFindTimeMs = (opts: SampleFindTimeOptions): number =
     activeTraitCount,
     simplifiedTrait = false,
     boardSize,
+    validSetsCount,
+    cairnSlotZeroSets = false,
     fighter,
-    weapons,
     wildsOnBoard,
     paceMult = 1.0,
     timeLeftMs,
@@ -382,16 +459,24 @@ export const sampleLognormalFindTimeMs = (opts: SampleFindTimeOptions): number =
   const scanTraits = clampTraitBucket(simplifiedTrait ? Math.max(1, activeTraitCount - 1) : activeTraitCount);
   const medianMs = profile.baseMedianMs[scanTraits];
 
-  // Board crowding factor: `(boardSize / 12) ^ 0.35`
-  const safeBoard = Math.max(6, Math.min(18, boardSize));
-  const boardCrowdMult = Math.pow(safeBoard / 12, profile.boardCrowdExponent);
+  const visualScanMult = computeVisualScanMultiplier({
+    scanTraits,
+    boardSize,
+    validSetsCount,
+    wildsOnBoard,
+  });
 
-  // Wildcards on board make Sets slightly quicker to spot (bounded floor 0.78x)
-  const wildEaseMult = wildsOnBoard > 0 ? Math.max(0.78, Math.pow(0.92, Math.min(3, wildsOnBoard))) : 1.0;
-
-  // Density-aware hero & habit cognitive scan adjustment
-  let heroCogMult = 1.0;
+  // Honest cognitive search tax ONLY (>= 1.00 always — ZERO hidden hero `< 1.0` speed cheats!).
+  let searchTaxMult = 1.0;
   if (profile.honorsHeroCadence) {
+    // Cairn Turtle genuinely hitting `s4 === 0` (ZERO valid Slot-4 Sets on the board):
+    // human checks Middle Spot first, sees no valid Middle Set, and rescans the board.
+    if (fighter === 'Cairn Turtle' && cairnSlotZeroSets) {
+      searchTaxMult *= scanTraits <= 2 ? 1.25 : scanTraits === 3 ? 1.42 : 1.60;
+    }
+
+    // Selective sparse-trait hunting overhead when a build is hunting a depleted color/shape (`density < 0.30`).
+    // Never grants `< 1.0` speedup — flooded boards earn speed strictly through higher `validSetsCount`!
     const inferredHabit: HabitHuntKind =
       habitHunt ??
       (fighter === 'Chill Capybara'
@@ -400,20 +485,12 @@ export const sampleLognormalFindTimeMs = (opts: SampleFindTimeOptions): number =
           ? 'orange'
           : fighter === 'Emperor Penguin'
             ? 'rainbow'
-            : fighter === 'Corgi' || fighter === 'Cairn Turtle'
-              ? 'marks'
-              : 'none');
+            : 'none');
     const density = habitDensity ?? 0.33;
-    if (fighter === 'Sly Fox' || weapons.includes('war-drum')) {
-      heroCogMult = 0.84;
-    } else if (inferredHabit === 'bolts' || inferredHabit === 'orange') {
-      // Sparse F1 board (d=0.33) costs ~1.12x scan time; flooded F4-F6 board (d>=0.75) speeds to ~0.94x!
-      heroCogMult = clampNum(1.26 - 0.42 * density, 0.92, 1.24);
-    } else if (inferredHabit === 'rainbow') {
-      heroCogMult = clampNum(1.10 - 0.12 * density, 0.98, 1.12);
-    } else if (inferredHabit === 'marks' || inferredHabit === 'pinata_pair' || fighter === 'Cairn Turtle' || fighter === 'Corgi') {
-      // Anchoring onto visually badged cards / Middle Spot / Golden Ball narrows search space slightly
-      heroCogMult = 0.96;
+    if ((inferredHabit === 'bolts' || inferredHabit === 'orange') && density < 0.30) {
+      searchTaxMult *= clampNum(1.0 + (0.30 - density) * 0.45, 1.0, 1.12);
+    } else if (inferredHabit === 'rainbow' && density < 0.65) {
+      searchTaxMult *= clampNum(1.0 + (0.65 - density) * 0.14, 1.0, 1.08);
     }
   }
 
@@ -425,7 +502,7 @@ export const sampleLognormalFindTimeMs = (opts: SampleFindTimeOptions): number =
 
   let findMs = Math.max(
     900,
-    Math.round(medianMs * boardCrowdMult * wildEaseMult * heroCogMult * profile.paceScale * paceMult * lognormalFactor)
+    Math.round(medianMs * visualScanMult * searchTaxMult * profile.paceScale * paceMult * lognormalFactor)
   );
 
   // Sleepy Sloth deliberately rests until >= 4.0s to earn x2 damage (unless clock is nearly dry!)
@@ -459,13 +536,7 @@ export const rollHumanMistake = (opts: {
   return opts.rng() < finalRate;
 };
 
-/**
- * Decides whether a human clicks Hint on this Set (triggering v3's 1-tier active-trait step-down!).
- *  - Respects strict Hint scarcity (`hintsLeft > 0`) and Lethal Trap Hint lock (`!lethalTrapArmed`).
- *  - Skilled personas protect 4T ×8 manual credit and only Hint during long droughts / emergencies.
- *  - BlindSoupBot leans on Hints heavily on 4T boards, exposing the `×8 → ×2` step-down!
- */
-export const shouldUseHumanHint = (opts: {
+export interface HumanHintDecisionOptions {
   profile: LabHumanCalibrationProfile;
   activeTraitCount: number;
   findMs: number;
@@ -475,34 +546,69 @@ export const shouldUseHumanHint = (opts: {
   hasUrgentBomb: boolean;
   lethalTrapArmed: boolean;
   rng: () => number;
-}): boolean => {
-  if (opts.hintsLeft <= 0 || opts.lethalTrapArmed) return false;
-  if (opts.hasUrgentBomb && opts.findMs >= 9000) return true;
+}
 
-  // Imminent-timeout rescue: a real player with Hints left taps the glowing Hint button before letting a long drought expire the floor clock to 0s!
-  const effectiveDrainMs = opts.findMs * (opts.clockSpeedMult ?? 1);
-  if (effectiveDrainMs >= Math.max(3000, opts.timeLeftMs - 2500)) {
-    const rescueProb = opts.profile.honorsHeroCadence ? 0.92 : 0.45;
-    if (opts.rng() < rescueProb) return true;
+export interface HumanHintDecision {
+  readonly useHint: boolean;
+  /** Causal elapsed ms before tapping Hint (or full `findMs` if no Hint). NEVER clamped to `timeLeftMs - 1200`! */
+  readonly effectiveFindMs: number;
+  readonly reason: 'none' | 'bomb' | 'proactive_4t' | 'low_clock_drought' | 'drought';
+}
+
+/**
+ * Strictly causal human Hint model (ZERO clairvoyant timeout teleport, ZERO time rewind!):
+ *  - Respects strict Hint scarcity (`hintsLeft > 0`) and Lethal Trap Hint lock (`!lethalTrapArmed`).
+ *  - A human only taps Hint AFTER waiting up to an honest causal patience threshold (`tapMs`).
+ *  - If the floor clock hits 0s BEFORE `tapMs * clockMult`, the player honestly times out with Hints left!
+ *  - Skilled personas protect 4T ×8 manual credit and only Hint during long droughts; BlindSoup leans on 4T Hints.
+ */
+export const decideHumanHint = (opts: HumanHintDecisionOptions): HumanHintDecision => {
+  if (opts.hintsLeft <= 0 || opts.lethalTrapArmed) {
+    return { useHint: false, effectiveFindMs: opts.findMs, reason: 'none' };
   }
 
-  // Low-clock rescue cue (matches §5.3 calm golden Hint ring at < 25s left)
-  if (opts.timeLeftMs <= 22_000 && opts.findMs >= 9000) {
-    return opts.rng() < Math.min(0.85, opts.profile.hintEagerness + 0.35);
+  const clockMult = Math.max(0.25, opts.clockSpeedMult ?? 1);
+  const survivesClock = (tapMs: number): boolean => tapMs * clockMult < opts.timeLeftMs;
+
+  // 1. Urgent ticking Trap Bomb: human taps Hint after 9.5s stuck (only if clock hasn't expired!)
+  if (opts.hasUrgentBomb && opts.findMs >= 9500) {
+    const tapMs = 9500;
+    if (survivesClock(tapMs) && opts.rng() < 0.65) {
+      return { useHint: true, effectiveFindMs: tapMs, reason: 'bomb' };
+    }
   }
 
-  // Proactive 4T Hint lean (high for BlindSoupBot, tiny for focused players protecting ×8!)
+  // 2. Proactive 4T Hint lean (high for BlindSoupBot, tiny for skilled/calibrated players protecting ×8)
   if (opts.activeTraitCount >= 4 && opts.profile.fourTraitHintTendency > 0) {
-    if (opts.rng() < opts.profile.fourTraitHintTendency) return true;
+    const tapMs = 6500;
+    if (opts.findMs > tapMs && survivesClock(tapMs) && opts.rng() < opts.profile.fourTraitHintTendency) {
+      return { useHint: true, effectiveFindMs: tapMs, reason: 'proactive_4t' };
+    }
   }
 
-  // Long drought rescue (>= threshold)
-  if (opts.findMs >= opts.profile.droughtHintThresholdMs) {
-    return opts.rng() < opts.profile.hintEagerness;
+  // 3. Visible low-clock warning (`timeLeftMs <= 22s` when turn starts) after a genuine >= 10s drought.
+  //    Strictly causal: if `timeLeftMs < 10s * clockMult`, clock expires honestly before Hint is tapped!
+  if (opts.timeLeftMs <= 22_000 && opts.findMs >= 10_000) {
+    const tapMs = 10_000;
+    if (survivesClock(tapMs) && opts.rng() < Math.min(0.65, opts.profile.hintEagerness + 0.25)) {
+      return { useHint: true, effectiveFindMs: tapMs, reason: 'low_clock_drought' };
+    }
   }
 
-  return false;
+  // 4. Normal long-drought rescue (`findMs >= profile.droughtHintThresholdMs`), strictly before clock death.
+  const droughtTapMs = Math.round(opts.profile.droughtHintThresholdMs);
+  if (opts.findMs >= droughtTapMs && survivesClock(droughtTapMs)) {
+    if (opts.rng() < opts.profile.hintEagerness) {
+      return { useHint: true, effectiveFindMs: droughtTapMs, reason: 'drought' };
+    }
+  }
+
+  return { useHint: false, effectiveFindMs: opts.findMs, reason: 'none' };
 };
+
+/** Backward-compatible boolean wrapper around strictly causal `decideHumanHint`. */
+export const shouldUseHumanHint = (opts: HumanHintDecisionOptions): boolean =>
+  decideHumanHint(opts).useHint;
 
 // ─── Calibration Drift Evaluator & Telemetry Fitter (Pillar 1) ───────────────
 
@@ -531,6 +637,7 @@ export interface TraitCalibrationCheck {
 
 export interface CalibrationDriftReport {
   readonly passed: boolean;
+  readonly profileId?: LabCalibrationProfileId;
   readonly maxAllowedDriftPct: number;
   readonly maxObservedDriftPct: number;
   readonly traitChecks: readonly TraitCalibrationCheck[];
@@ -538,6 +645,8 @@ export interface CalibrationDriftReport {
   readonly targetMistakeRate: number;
   readonly observedHintRate: number;
   readonly notes: readonly string[];
+  /** Multi-persona Pillar 1 breakdown (`calibrated_human`, `zero_reroll_casual`, `slow_accurate`). */
+  readonly byProfile?: Readonly<Partial<Record<LabCalibrationProfileId, CalibrationDriftReport>>>;
 }
 
 export const computeMedian = (values: readonly number[]): number => {
@@ -548,12 +657,17 @@ export const computeMedian = (values: readonly number[]): number => {
 };
 
 /**
- * Evaluates simulated find-time medians and mistake rates against `POSTHOG_HUMAN_GROUND_TRUTH`,
- * flagging `> maxDriftPct` (default `25%`, per Master Plan v3 §9.3 Pillar 1) automatically!
+ * Evaluates simulated find-time medians and mistake rates against `POSTHOG_HUMAN_GROUND_TRUTH`
+ * (or a profile's own target medians such as `slow_accurate`), flagging `> maxAllowedDriftPct`
+ * (default `10%`, strictly enforced across all human personas!).
  */
 export const evaluateCalibrationDrift = (
   observed: CalibrationSampleSummary,
-  maxAllowedDriftPct = 25
+  maxAllowedDriftPct = 10,
+  opts?: {
+    profileId?: LabCalibrationProfileId;
+    targetMedians?: Readonly<Record<2 | 3 | 4, number>>;
+  }
 ): CalibrationDriftReport => {
   const traitChecks: TraitCalibrationCheck[] = [];
   const notes: string[] = [];
@@ -561,25 +675,26 @@ export const evaluateCalibrationDrift = (
 
   for (const traits of [2, 3, 4] as const) {
     const samples = observed.findTimesByTraits[traits] ?? [];
-    const truth = POSTHOG_HUMAN_GROUND_TRUTH.byTraits[traits];
+    const targetMedianMs =
+      opts?.targetMedians?.[traits] ?? POSTHOG_HUMAN_GROUND_TRUTH.byTraits[traits].medianFindMs;
     const observedMedianMs = Math.round(computeMedian(samples));
     const driftPct =
-      samples.length >= 10 && truth.medianFindMs > 0
-        ? Math.round((Math.abs(observedMedianMs - truth.medianFindMs) / truth.medianFindMs) * 1000) / 10
+      samples.length >= 10 && targetMedianMs > 0
+        ? Math.round((Math.abs(observedMedianMs - targetMedianMs) / targetMedianMs) * 1000) / 10
         : 0;
     const withinBudget = samples.length < 10 || driftPct <= maxAllowedDriftPct;
     if (samples.length >= 10) {
       maxObservedDriftPct = Math.max(maxObservedDriftPct, driftPct);
       if (!withinBudget) {
         notes.push(
-          `${traits}T median ${observedMedianMs}ms drifted ${driftPct}% from PostHog truth ${truth.medianFindMs}ms (limit ${maxAllowedDriftPct}%).`
+          `${opts?.profileId ? `[${opts.profileId}] ` : ''}${traits}T median ${observedMedianMs}ms drifted ${driftPct}% from target ${targetMedianMs}ms (limit ${maxAllowedDriftPct}%).`
         );
       }
     }
     traitChecks.push({
       traits,
       sampleCount: samples.length,
-      targetMedianMs: truth.medianFindMs,
+      targetMedianMs,
       observedMedianMs,
       driftPct,
       withinBudget,
@@ -610,6 +725,7 @@ export const evaluateCalibrationDrift = (
 
   return {
     passed,
+    ...(opts?.profileId ? { profileId: opts.profileId } : {}),
     maxAllowedDriftPct,
     maxObservedDriftPct,
     traitChecks,
@@ -617,6 +733,63 @@ export const evaluateCalibrationDrift = (
     targetMistakeRate,
     observedHintRate,
     notes,
+  };
+};
+
+/**
+ * Audits Pillar 1 calibration across ALL 3 primary human personas (`calibrated_human`,
+ * `zero_reroll_casual`, `slow_accurate`) against their exact empirical target medians.
+ * Passes ONLY if EVERY human persona stays within `<= maxAllowedDriftPct` (default `10%`)!
+ */
+export const evaluateMultiProfileCalibrationDrift = (
+  samplesByProfile: Readonly<Record<'calibrated_human' | 'zero_reroll_casual' | 'slow_accurate', CalibrationSampleSummary>>,
+  maxAllowedDriftPct = 10
+): CalibrationDriftReport => {
+  const calRep = evaluateCalibrationDrift(samplesByProfile.calibrated_human, maxAllowedDriftPct, {
+    profileId: 'calibrated_human',
+    targetMedians: {
+      2: POSTHOG_HUMAN_GROUND_TRUTH.byTraits[2].medianFindMs,
+      3: POSTHOG_HUMAN_GROUND_TRUTH.byTraits[3].medianFindMs,
+      4: POSTHOG_HUMAN_GROUND_TRUTH.byTraits[4].medianFindMs,
+    },
+  });
+  const zeroRep = evaluateCalibrationDrift(samplesByProfile.zero_reroll_casual, maxAllowedDriftPct, {
+    profileId: 'zero_reroll_casual',
+    targetMedians: {
+      2: POSTHOG_HUMAN_GROUND_TRUTH.byTraits[2].medianFindMs,
+      3: POSTHOG_HUMAN_GROUND_TRUTH.byTraits[3].medianFindMs,
+      4: POSTHOG_HUMAN_GROUND_TRUTH.byTraits[4].medianFindMs,
+    },
+  });
+  const slowProf = LAB_CALIBRATED_PROFILES.slow_accurate;
+  const slowRep = evaluateCalibrationDrift(samplesByProfile.slow_accurate, maxAllowedDriftPct, {
+    profileId: 'slow_accurate',
+    targetMedians: {
+      2: Math.round(slowProf.baseMedianMs[2] * slowProf.paceScale),
+      3: Math.round(slowProf.baseMedianMs[3] * slowProf.paceScale),
+      4: Math.round(slowProf.baseMedianMs[4] * slowProf.paceScale),
+    },
+  });
+
+  const allNotes = [...calRep.notes, ...zeroRep.notes, ...slowRep.notes];
+  const maxObservedDriftPct = Math.max(
+    calRep.maxObservedDriftPct,
+    zeroRep.maxObservedDriftPct,
+    slowRep.maxObservedDriftPct
+  );
+  const passed = calRep.passed && zeroRep.passed && slowRep.passed;
+
+  return {
+    ...calRep,
+    passed,
+    maxAllowedDriftPct,
+    maxObservedDriftPct,
+    notes: allNotes,
+    byProfile: {
+      calibrated_human: calRep,
+      zero_reroll_casual: zeroRep,
+      slow_accurate: slowRep,
+    },
   };
 };
 
@@ -683,8 +856,15 @@ export const fitLabBotCalibrationFromTelemetry = (
 
 /** Exports the JSON artifact payload for `docs/lab-calibrated-bot.json`. */
 export const buildLabCalibratedBotArtifact = () => ({
-  schemaVersion: 3,
+  schemaVersion: 4,
   generatedAt: new Date().toISOString(),
+  honestPhysics: {
+    zeroHeroSpeedCheats: true,
+    causalHintsOnly: true,
+    sharedGameHintSelector: 'pickLabHintSet',
+    refValidSets12c: REF_VALID_SETS_12C,
+    scanRecenterByTraits: SCAN_RECENTER_BY_TRAITS,
+  },
   groundTruth: POSTHOG_HUMAN_GROUND_TRUTH,
   profiles: LAB_CALIBRATED_PROFILES,
 });

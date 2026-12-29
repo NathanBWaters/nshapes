@@ -22,7 +22,7 @@ import { DISPLAY_FONT } from '@/utils/fonts';
 import { EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getLabFighterPassive } from './catalog';
-import { maxLabWeaponsFor, type LabLiveStats } from './engine';
+import { findValidLabSets, maxLabWeaponsFor, type LabLiveStats } from './engine';
 import { foxFastWindowMs, HERO, HERO_CAIRN_SLOT, type HeroTell } from './heroRules';
 import type { LabFightState, LabRunState } from './types';
 
@@ -137,7 +137,7 @@ export const getHeroStatusTell = (
     }
     case 'Sly Fox': {
       const windowMs = foxFastWindowMs(fight.baseAttributes?.length ?? fight.activeAttributes.length);
-      const windowSec = Math.round(windowMs / 1000);
+      const windowSec = Math.round((windowMs / 1000) * 10) / 10;
       const share = fight.matches === 0 ? 1 : Math.max(0, 1 - waitedMs / windowMs);
       const fast = share > 0;
       return {
@@ -153,6 +153,23 @@ export const getHeroStatusTell = (
     case 'Cairn Turtle': {
       const slot = fight.cairnSlot ?? run.cairnSlot ?? HERO_CAIRN_SLOT;
       const power = Math.round(fight.slotPower[slot] ?? HERO.turtleStart);
+      const middleCard = slot >= 0 && slot < fight.board.length ? fight.board[slot] : undefined;
+      const hasMiddleSet = Boolean(
+        middleCard &&
+          findValidLabSets(fight.board, fight.activeAttributes).some(trio =>
+            trio.some(c => c.id === middleCard.id)
+          )
+      );
+      if (!hasMiddleSet) {
+        return {
+          kind: 'pill',
+          label: 'Clear any Set',
+          says: 'No middle Set — clear any Set',
+          icon: 'lorc/anvil',
+          accent: '#9A6B2F',
+          good: false,
+        };
+      }
       return {
         kind: 'pill',
         label: `Middle +${power}`,

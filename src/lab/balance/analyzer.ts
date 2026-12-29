@@ -31,7 +31,9 @@ import {
 } from './archetypeManifest';
 import {
   evaluateCalibrationDrift,
+  evaluateMultiProfileCalibrationDrift,
   type CalibrationDriftReport,
+  type CalibrationSampleSummary,
   type LabCalibrationProfileId,
 } from './botCalibrator';
 import {
@@ -41,8 +43,11 @@ import {
 } from './shopReachability';
 import {
   ALL_SIM_PERSONAS,
+  simulateCairnTurtleF6Probe,
   simulateNathanAxolotl99740Probe,
   simulateNathanSeed66294Probe,
+  simulateOrangeTabby2HeartProbe,
+  simulateSlyFox3TProbe,
   simulateSummitPeakRun,
   type SimBotPersona,
   type SimRunResult,
@@ -125,12 +130,41 @@ export const SUMMIT_EXPERIENCE_TARGETS = {
   maxBaselineBlowoutRate: 0.22,
 } as const;
 
+export interface ClearRateCI {
+  wins: number;
+  runs: number;
+  rate: number;
+  ciLow: number;
+  ciHigh: number;
+}
+
 export interface FighterBalanceRow {
   fighter: CharacterName;
   badge: string;
+  /** REAL Standard clear rate on `calibrated_human` independent seeds (NO `scoreRun()` compression!). */
   clearRate: number;
+  clearRateCI: ClearRateCI;
   challengingClearRate: number;
+  challengingClearRateCI: ClearRateCI;
   bigBrainClearRate: number;
+  bigBrainClearRateCI: ClearRateCI;
+  zeroRerollStdClearRate: number;
+  zeroRerollChalClearRate: number;
+  zeroRerollBBClearRate: number;
+  slowAccurateStdClearRate: number;
+  slowAccurateChalClearRate: number;
+  slowAccurateBBClearRate: number;
+  /** Weighted honest human clear rate across personas & difficulties (used for truthful ranking!). */
+  humanCompositeClearRate: number;
+  /** Per-hero F1–F6 death counts on `calibrated_human` Standard runs. */
+  deathFloorCounts: Record<1 | 2 | 3 | 4 | 5 | 6, number>;
+  /** Per-hero F1–F6 death rate share (0..1) on `calibrated_human` Standard runs. */
+  deathFloorRates: Record<1 | 2 | 3 | 4 | 5 | 6, number>;
+  timeoutDeaths: number;
+  heartDeaths: number;
+  timeoutDeathShare: number;
+  avgHintsUnusedOnLoss: number;
+  s4ZeroBoardRate: number;
   avgFloorsCleared: number;
   avgDpm: number;
   avgMatchesFloor6: number;
@@ -139,6 +173,44 @@ export interface FighterBalanceRow {
   compositePower: number;
   powerMult: number;
   status: 'OK' | 'STRONG_OP' | 'WEAK';
+}
+
+export interface HeroParitySummary {
+  mode: BalanceMode;
+  seedsPerHeroStd: number;
+  seedsPerHeroChal: number;
+  seedsPerHeroBB: number;
+  calHumanStdMinClear: number;
+  calHumanStdMaxClear: number;
+  calHumanStdSpreadPp: number;
+  calHumanChalSpreadPp: number;
+  calHumanBBSpreadPp: number;
+  slowAccurateStdMinClear: number;
+  zeroRerollStdMinClear: number;
+  weakestHero: CharacterName;
+  strongestHero: CharacterName;
+  tabbySaneStdClear: number;
+  tabbyAggressiveStdClear: number;
+  gatePassed: boolean;
+  gateFailures: string[];
+}
+
+export interface CohortRegressionProbeReport {
+  id: 'cairn_turtle_f6' | 'sly_fox_3t' | 'orange_tabby_2h';
+  label: string;
+  fighter: CharacterName;
+  difficulty: LabDifficultyId;
+  seeds: number[];
+  runs: number;
+  clears: number;
+  clearRate: number;
+  keyFloorSurvivalLabel: string;
+  keyFloorSurvivalRate: number;
+  s4ZeroBoardRate?: number;
+  timeoutDeaths: number;
+  heartDeaths: number;
+  verdict: 'PASS' | 'REGRESSION';
+  notes: string;
 }
 
 export interface PersonaDifficultyRow {
@@ -381,6 +453,7 @@ export interface SummitPeakBalanceReport {
   personaMatrix: PersonaDifficultyRow[];
   multiPathParity: MultiPathParitySummary;
   fighters: FighterBalanceRow[];
+  heroParitySummary: HeroParitySummary;
   weapons: WeaponBalanceRow[];
   unions: UnionBalanceRow[];
   relics: RelicBalanceRow[];
@@ -396,6 +469,11 @@ export interface SummitPeakBalanceReport {
   };
   nathanProbe: NathanSeed66294ProbeReport;
   nathanAxolotlProbe: NathanSeed66294ProbeReport;
+  wifeRegressionProbes: {
+    cairnTurtleF6: CohortRegressionProbeReport;
+    slyFox3T: CohortRegressionProbeReport;
+    orangeTabby2Heart: CohortRegressionProbeReport;
+  };
   scorecard: SummitPeakHealthScorecard;
 }
 
@@ -411,8 +489,27 @@ const percentile = (xs: readonly number[], p: number): number => {
 
 const median = (xs: readonly number[]): number => percentile(xs, 0.5);
 
+const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const round1 = (n: number): number => Math.round(n * 10) / 10;
+
+/** Wilson score 95% confidence interval for binomial clear rates (z = 1.96). */
+export const wilsonCI95 = (wins: number, runs: number): ClearRateCI => {
+  if (runs <= 0) return { wins: 0, runs: 0, rate: 0, ciLow: 0, ciHigh: 0 };
+  const z = 1.96;
+  const p = wins / runs;
+  const z2 = z * z;
+  const denom = 1 + z2 / runs;
+  const center = (p + z2 / (2 * runs)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p) + z2 / (4 * runs)) / runs)) / denom;
+  return {
+    wins,
+    runs,
+    rate: round3(p),
+    ciLow: round3(Math.max(0, center - half)),
+    ciHigh: round3(Math.min(1, center + half)),
+  };
+};
 
 /** Choose the best matching archetype host fighter + enabler weapon for testing a relic or weapon! */
 const hostShellForRelic = (
@@ -732,12 +829,12 @@ const EPISTASIS_PAIRS: readonly { relicA: string; relicB: string; fighter: Chara
 const PERSONA_CLEAR_BANDS: Readonly<
   Record<SimBotPersona, Readonly<Record<LabDifficultyId, readonly [number, number]>>>
 > = {
-  Pure1Bot: { standard: [0.80, 0.95], challenging: [0.58, 0.76], big_brain: [0.45, 0.65] },
-  Dual2Bot: { standard: [0.80, 0.95], challenging: [0.58, 0.76], big_brain: [0.45, 0.65] },
-  LooperBot: { standard: [0.80, 0.95], challenging: [0.58, 0.76], big_brain: [0.45, 0.65] },
-  VeteranEconBot: { standard: [0.90, 1.0], challenging: [0.75, 0.92], big_brain: [0.60, 0.82] },
-  ZeroRerollHumanBot: { standard: [0.65, 0.85], challenging: [0.35, 0.55], big_brain: [0.20, 0.40] },
-  BlindSoupBot: { standard: [0.0, 0.24], challenging: [0.0, 0.10], big_brain: [0.0, 0.05] },
+  Pure1Bot: { standard: [0.75, 0.94], challenging: [0.55, 0.74], big_brain: [0.40, 0.62] },
+  Dual2Bot: { standard: [0.75, 0.94], challenging: [0.55, 0.74], big_brain: [0.40, 0.62] },
+  LooperBot: { standard: [0.75, 0.94], challenging: [0.55, 0.74], big_brain: [0.40, 0.62] },
+  VeteranEconBot: { standard: [0.88, 1.0], challenging: [0.70, 0.92], big_brain: [0.55, 0.82] },
+  ZeroRerollHumanBot: { standard: [0.60, 0.85], challenging: [0.35, 0.60], big_brain: [0.20, 0.45] },
+  BlindSoupBot: { standard: [0.0, 0.18], challenging: [0.0, 0.08], big_brain: [0.0, 0.04] },
 };
 
 /**
@@ -1284,12 +1381,6 @@ export const runSummitPeakBalanceAudit = (
     }
   >();
 
-  // Calibration samples gathered from `ZeroRerollHumanBot` (our PostHog-median human profile!)
-  const calibFinds: Record<2 | 3 | 4, number[]> = { 2: [], 3: [], 4: [] };
-  let calibSets = 0;
-  let calibMistakes = 0;
-  let calibHinted = 0;
-
   // Direct source damage tracker across focused runs (for Single-Relic Dominance check)
   const focusedSourceDamage: Record<string, number> = {};
   let focusedTotalSourceDamage = 0;
@@ -1314,15 +1405,6 @@ export const runSummitPeakBalanceAudit = (
           });
           totalSimulatedClimbs += 1;
           allGauntletRuns.push(r);
-
-          if (persona === 'ZeroRerollHumanBot') {
-            calibFinds[2].push(...r.findTimesByTraits[2]);
-            calibFinds[3].push(...r.findTimesByTraits[3]);
-            calibFinds[4].push(...r.findTimesByTraits[4]);
-            calibSets += r.totalMatches;
-            calibMistakes += r.totalMistakes;
-            calibHinted += r.totalHintedMatches;
-          }
 
           if (persona === 'Pure1Bot' || persona === 'Dual2Bot' || persona === 'LooperBot') {
             for (const [k, dmg] of Object.entries(r.sourceDamage)) {
@@ -1368,16 +1450,131 @@ export const runSummitPeakBalanceAudit = (
     }
   }
 
-  // Pillar 1 Calibration Drift Report
-  const calibration = evaluateCalibrationDrift(
-    {
-      findTimesByTraits: calibFinds,
-      totalSets: calibSets,
-      totalMistakes: calibMistakes,
-      totalHintedMatches: calibHinted,
-    },
-    25
+  // ── HONEST PILLAR 4 + PILLAR 1: Independent-Seed Multi-Persona Human Parity Gauntlet ──
+  // Truly independent seeds across ALL 15 heroes × ALL 3 difficulties × ALL 3 human personas
+  // (`calibrated_human`, `zero_reroll_casual`, `slow_accurate`) + Sane-vs-Aggressive Tabby!
+  const calHumanSeedsByDiff: Record<LabDifficultyId, number> =
+    mode === 'quick'
+      ? { standard: 8, challenging: 4, big_brain: 4 }
+      : mode === 'marathon'
+        ? { standard: 80, challenging: 32, big_brain: 32 }
+        : mode === 'deep'
+          ? { standard: 64, challenging: 24, big_brain: 24 }
+          : { standard: 24, challenging: 12, big_brain: 12 };
+
+  const secondaryHumanSeedsByDiff: Record<LabDifficultyId, number> =
+    mode === 'quick'
+      ? { standard: 4, challenging: 2, big_brain: 2 }
+      : mode === 'marathon'
+        ? { standard: 32, challenging: 16, big_brain: 16 }
+        : mode === 'deep'
+          ? { standard: 24, challenging: 12, big_brain: 12 }
+          : { standard: 12, challenging: 6, big_brain: 6 };
+
+  type HumanCalProfileId = 'calibrated_human' | 'zero_reroll_casual' | 'slow_accurate';
+  const humanParityRuns: Record<HumanCalProfileId, SimRunResult[]> = {
+    calibrated_human: [],
+    zero_reroll_casual: [],
+    slow_accurate: [],
+  };
+
+  const makeCalSampleAcc = () => ({
+    findTimesByTraits: { 2: [] as number[], 3: [] as number[], 4: [] as number[] },
+    totalSets: 0,
+    totalMistakes: 0,
+    totalHintedMatches: 0,
+  });
+  const calAccByProfile: Record<HumanCalProfileId, ReturnType<typeof makeCalSampleAcc>> = {
+    calibrated_human: makeCalSampleAcc(),
+    zero_reroll_casual: makeCalSampleAcc(),
+    slow_accurate: makeCalSampleAcc(),
+  };
+  const pushCalSample = (pid: HumanCalProfileId, r: SimRunResult) => {
+    const acc = calAccByProfile[pid];
+    acc.findTimesByTraits[2].push(...r.findTimesByTraits[2]);
+    acc.findTimesByTraits[3].push(...r.findTimesByTraits[3]);
+    acc.findTimesByTraits[4].push(...r.findTimesByTraits[4]);
+    acc.totalSets += r.totalMatches;
+    acc.totalMistakes += r.totalMistakes;
+    acc.totalHintedMatches += r.totalHintedMatches;
+  };
+
+  const diffSeedStride = (d: LabDifficultyId): number =>
+    d === 'standard' ? 0 : d === 'challenging' ? 30_000 : 60_000;
+
+  for (const diffDef of LAB_DIFFICULTIES) {
+    const diff = diffDef.id;
+    const dOff = diffSeedStride(diff);
+    const nCal = calHumanSeedsByDiff[diff];
+    const nSec = secondaryHumanSeedsByDiff[diff];
+
+    for (let fIdx = 0; fIdx < LAB_FIGHTER_PASSIVES.length; fIdx++) {
+      const fp = LAB_FIGHTER_PASSIVES[fIdx];
+      // 1. Calibrated Human (strictly independent seeds, alternating Dual2/Pure1; Sane-Heart Tabby <= 3H default!)
+      for (let s = 0; s < nCal; s++) {
+        const seed = 100_000 + seedOffset + dOff + fIdx * 1009 + s * 37;
+        const r = simulateSummitPeakRun(fp.fighter, seed, {
+          maxFloor: LAB_FINAL_FLOOR,
+          persona: s % 2 === 0 ? 'Dual2Bot' : 'Pure1Bot',
+          calibrationProfileId: 'calibrated_human',
+          difficulty: diff,
+        });
+        totalSimulatedClimbs += 1;
+        humanParityRuns.calibrated_human.push(r);
+        pushCalSample('calibrated_human', r);
+      }
+      // 2. Zero-Reroll Casual (strictly independent seeds!)
+      for (let s = 0; s < nSec; s++) {
+        const seed = 200_000 + seedOffset + dOff + fIdx * 1009 + s * 41;
+        const r = simulateSummitPeakRun(fp.fighter, seed, {
+          maxFloor: LAB_FINAL_FLOOR,
+          persona: 'ZeroRerollHumanBot',
+          calibrationProfileId: 'zero_reroll_casual',
+          difficulty: diff,
+        });
+        totalSimulatedClimbs += 1;
+        humanParityRuns.zero_reroll_casual.push(r);
+        pushCalSample('zero_reroll_casual', r);
+      }
+      // 3. Slow & Accurate (strictly independent seeds!)
+      for (let s = 0; s < nSec; s++) {
+        const seed = 300_000 + seedOffset + dOff + fIdx * 1009 + s * 43;
+        const r = simulateSummitPeakRun(fp.fighter, seed, {
+          maxFloor: LAB_FINAL_FLOOR,
+          persona: 'Dual2Bot',
+          calibrationProfileId: 'slow_accurate',
+          difficulty: diff,
+        });
+        totalSimulatedClimbs += 1;
+        humanParityRuns.slow_accurate.push(r);
+        pushCalSample('slow_accurate', r);
+      }
+    }
+  }
+
+  // Aggressive Orange Tabby (`<= 7` Hearts) comparison cohort alongside default Sane-Heart Tabby (`<= 3` Hearts)!
+  const tabbyAggressiveRuns: SimRunResult[] = [];
+  for (let s = 0; s < calHumanSeedsByDiff.standard; s++) {
+    const seed = 400_000 + seedOffset + s * 53;
+    tabbyAggressiveRuns.push(
+      simulateSummitPeakRun('Orange Tabby', seed, {
+        maxFloor: LAB_FINAL_FLOOR,
+        persona: s % 2 === 0 ? 'Dual2Bot' : 'Pure1Bot',
+        calibrationProfileId: 'calibrated_human',
+        maxBloodHeartsSpent: 7,
+        difficulty: 'standard',
+      })
+    );
+    totalSimulatedClimbs += 1;
+  }
+
+  // Pillar 1 Calibration Drift Report across ALL 3 human personas (`<= 10%` in std/deep, `<= 12%` in quick)!
+  const calibrationDriftCap = mode === 'quick' ? 12 : 10;
+  const calibration = evaluateMultiProfileCalibrationDrift(
+    calAccByProfile as Record<HumanCalProfileId, CalibrationSampleSummary>,
+    calibrationDriftCap
   );
+  void evaluateCalibrationDrift;
 
   // Build 6-Persona × 3-Difficulty Matrix (including experience clock-left, blowout & nail-biter metrics!)
   const personaMatrix: PersonaDifficultyRow[] = [];
@@ -1448,38 +1645,106 @@ export const runSummitPeakBalanceAudit = (
     zeroRerollUnspentCoinPct: zeroStd.avgUnspentCoinPct,
   };
 
-  // 15-Fighter Power Rankings (aggregated across the 3 focused paths A/B/C on Standard + Chal/BB clear rates!)
+  // ── HONEST 15-HERO PARITY GRADING (REAL Clear % + Wilson 95% CI + F1–F6 Death Curves!) ──
   const rawFighters = LAB_FIGHTER_PASSIVES.map(fp => {
-    const stdFocused = allGauntletRuns.filter(
-      r =>
-        r.fighter === fp.fighter &&
-        r.difficulty === 'standard' &&
-        (r.persona === 'Pure1Bot' || r.persona === 'Dual2Bot' || r.persona === 'LooperBot')
-    );
-    const chalFocused = allGauntletRuns.filter(
-      r =>
-        r.fighter === fp.fighter &&
-        r.difficulty === 'challenging' &&
-        (r.persona === 'Pure1Bot' || r.persona === 'Dual2Bot' || r.persona === 'LooperBot')
-    );
-    const bbFocused = allGauntletRuns.filter(
-      r =>
-        r.fighter === fp.fighter &&
-        r.difficulty === 'big_brain' &&
-        (r.persona === 'Pure1Bot' || r.persona === 'Dual2Bot' || r.persona === 'LooperBot')
-    );
-    const f6Floors = stdFocused.flatMap(r => r.floors.filter(f => f.floor === LAB_FINAL_FLOOR));
+    const pick = (pid: HumanCalProfileId, diff: LabDifficultyId) =>
+      humanParityRuns[pid].filter(r => r.fighter === fp.fighter && r.difficulty === diff);
+
+    const calStd = pick('calibrated_human', 'standard');
+    const calChal = pick('calibrated_human', 'challenging');
+    const calBB = pick('calibrated_human', 'big_brain');
+    const zeroStd = pick('zero_reroll_casual', 'standard');
+    const zeroChal = pick('zero_reroll_casual', 'challenging');
+    const zeroBB = pick('zero_reroll_casual', 'big_brain');
+    const slowStd = pick('slow_accurate', 'standard');
+    const slowChal = pick('slow_accurate', 'challenging');
+    const slowBB = pick('slow_accurate', 'big_brain');
+
+    const ciOf = (runs: readonly SimRunResult[]) =>
+      wilsonCI95(runs.filter(r => r.clearedMainClimb).length, runs.length);
+
+    const clearRateCI = ciOf(calStd);
+    const challengingClearRateCI = ciOf(calChal);
+    const bigBrainClearRateCI = ciOf(calBB);
+
+    const zeroRerollStdClearRate = round2(avg(zeroStd.map(r => (r.clearedMainClimb ? 1 : 0))));
+    const zeroRerollChalClearRate = round2(avg(zeroChal.map(r => (r.clearedMainClimb ? 1 : 0))));
+    const zeroRerollBBClearRate = round2(avg(zeroBB.map(r => (r.clearedMainClimb ? 1 : 0))));
+    const slowAccurateStdClearRate = round2(avg(slowStd.map(r => (r.clearedMainClimb ? 1 : 0))));
+    const slowAccurateChalClearRate = round2(avg(slowChal.map(r => (r.clearedMainClimb ? 1 : 0))));
+    const slowAccurateBBClearRate = round2(avg(slowBB.map(r => (r.clearedMainClimb ? 1 : 0))));
+
+    // Per-hero F1–F6 death curve & timeout vs heart-loss split on `calibrated_human` Standard!
+    const deathFloorCounts: Record<1 | 2 | 3 | 4 | 5 | 6, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+    let timeoutDeaths = 0;
+    let heartDeaths = 0;
+    const hintsUnusedOnLoss: number[] = [];
+    let s4ZeroSum = 0;
+    let boardSum = 0;
+
+    for (const r of calStd) {
+      s4ZeroSum += r.s4ZeroBoards;
+      boardSum += r.totalBoards;
+      if (!r.clearedMainClimb) {
+        const lf = Math.max(1, Math.min(6, r.lossFloor ?? r.maxFloorReached)) as 1 | 2 | 3 | 4 | 5 | 6;
+        deathFloorCounts[lf] += 1;
+        if (r.lossReason === 'heart_loss') heartDeaths += 1;
+        else timeoutDeaths += 1;
+        hintsUnusedOnLoss.push(r.hintsLeftAtEnd);
+      }
+    }
+    const nCalStd = Math.max(1, calStd.length);
+    const deathFloorRates: Record<1 | 2 | 3 | 4 | 5 | 6, number> = {
+      1: round2(deathFloorCounts[1] / nCalStd),
+      2: round2(deathFloorCounts[2] / nCalStd),
+      3: round2(deathFloorCounts[3] / nCalStd),
+      4: round2(deathFloorCounts[4] / nCalStd),
+      5: round2(deathFloorCounts[5] / nCalStd),
+      6: round2(deathFloorCounts[6] / nCalStd),
+    };
+    const totalDeaths = timeoutDeaths + heartDeaths;
+
+    const f6Floors = calStd.flatMap(r => r.floors.filter(f => f.floor === LAB_FINAL_FLOOR));
     const f6WonMatches = f6Floors.filter(f => f.won).map(f => f.matches);
-    const allFloors = stdFocused.flatMap(r => r.floors);
-    const compositePower = avg(stdFocused.map(scoreRun));
+    const allFloors = calStd.flatMap(r => r.floors);
+
+    const clearRate = round2(clearRateCI.rate);
+    const challengingClearRate = round2(challengingClearRateCI.rate);
+    const bigBrainClearRate = round2(bigBrainClearRateCI.rate);
+    const humanCompositeClearRate = round3(
+      0.40 * clearRateCI.rate +
+        0.15 * slowAccurateStdClearRate +
+        0.15 * zeroRerollStdClearRate +
+        0.18 * challengingClearRateCI.rate +
+        0.12 * bigBrainClearRateCI.rate
+    );
+    const compositePower = avg(calStd.map(scoreRun));
+
     return {
       fighter: fp.fighter,
       badge: fp.badge,
-      clearRate: round2(avg(stdFocused.map(r => (r.clearedMainClimb ? 1 : 0)))),
-      challengingClearRate: round2(avg(chalFocused.map(r => (r.clearedMainClimb ? 1 : 0)))),
-      bigBrainClearRate: round2(avg(bbFocused.map(r => (r.clearedMainClimb ? 1 : 0)))),
-      avgFloorsCleared: round2(avg(stdFocused.map(r => r.floorsCleared))),
-      avgDpm: Math.round(avg(stdFocused.map(r => r.avgDpm))),
+      clearRate,
+      clearRateCI,
+      challengingClearRate,
+      challengingClearRateCI,
+      bigBrainClearRate,
+      bigBrainClearRateCI,
+      zeroRerollStdClearRate,
+      zeroRerollChalClearRate,
+      zeroRerollBBClearRate,
+      slowAccurateStdClearRate,
+      slowAccurateChalClearRate,
+      slowAccurateBBClearRate,
+      humanCompositeClearRate,
+      deathFloorCounts,
+      deathFloorRates,
+      timeoutDeaths,
+      heartDeaths,
+      timeoutDeathShare: totalDeaths > 0 ? round2(timeoutDeaths / totalDeaths) : 0,
+      avgHintsUnusedOnLoss: hintsUnusedOnLoss.length > 0 ? round2(avg(hintsUnusedOnLoss)) : 0,
+      s4ZeroBoardRate: boardSum > 0 ? round3(s4ZeroSum / boardSum) : 0,
+      avgFloorsCleared: round2(avg(calStd.map(r => r.floorsCleared))),
+      avgDpm: Math.round(avg(calStd.map(r => r.avgDpm))),
       avgMatchesFloor6: round2(avg(f6WonMatches)),
       avgF6DmgPerSet: Math.round(avg(f6Floors.map(f => f.avgDamagePerSet))),
       avgFightDurationSec: round1(avg(allFloors.map(f => f.durationMs / 1000))),
@@ -1487,15 +1752,107 @@ export const runSummitPeakBalanceAudit = (
     };
   });
 
-  const minFighterPower = Math.max(0.05, Math.min(...rawFighters.map(f => f.compositePower)));
+  const minHumanClear = Math.max(0.05, Math.min(...rawFighters.map(f => f.humanCompositeClearRate)));
   const fighters: FighterBalanceRow[] = rawFighters
     .map(f => {
-      const powerMult = round2(f.compositePower / minFighterPower);
-      const status: FighterBalanceRow['status'] =
-        powerMult > 1.45 ? 'STRONG_OP' : f.clearRate < 0.45 ? 'WEAK' : 'OK';
+      const powerMult = round2(f.humanCompositeClearRate / minHumanClear);
+      const isWeak =
+        f.clearRate < 0.55 ||
+        f.slowAccurateStdClearRate < 0.40 ||
+        f.zeroRerollStdClearRate < 0.40 ||
+        f.challengingClearRate < 0.30;
+      const isStrongOp =
+        f.clearRate >= 0.96 && f.challengingClearRate >= 0.85 && f.bigBrainClearRate >= 0.72;
+      const status: FighterBalanceRow['status'] = isWeak ? 'WEAK' : isStrongOp ? 'STRONG_OP' : 'OK';
       return { ...f, compositePower: round2(f.compositePower), powerMult, status };
     })
-    .sort((a, b) => b.powerMult - a.powerMult);
+    .sort((a, b) => b.humanCompositeClearRate - a.humanCompositeClearRate);
+
+  // Compute Honest Hero Parity Summary & Hard CI Gate
+  const sortedByCalStd = [...fighters].sort((a, b) => b.clearRateCI.rate - a.clearRateCI.rate);
+  const strongestStdHero = sortedByCalStd[0];
+  const weakestStdHero = sortedByCalStd[sortedByCalStd.length - 1];
+  const calHumanStdMaxClear = round3(strongestStdHero?.clearRateCI.rate ?? 0);
+  const calHumanStdMinClear = round3(weakestStdHero?.clearRateCI.rate ?? 0);
+  const calHumanStdSpreadPp = round1((calHumanStdMaxClear - calHumanStdMinClear) * 100);
+  const calHumanChalSpreadPp = round1(
+    (Math.max(...fighters.map(f => f.challengingClearRateCI.rate)) -
+      Math.min(...fighters.map(f => f.challengingClearRateCI.rate))) *
+      100
+  );
+  const calHumanBBSpreadPp = round1(
+    (Math.max(...fighters.map(f => f.bigBrainClearRateCI.rate)) -
+      Math.min(...fighters.map(f => f.bigBrainClearRateCI.rate))) *
+      100
+  );
+  const slowAccurateStdMinClear = round2(Math.min(...fighters.map(f => f.slowAccurateStdClearRate)));
+  const zeroRerollStdMinClear = round2(Math.min(...fighters.map(f => f.zeroRerollStdClearRate)));
+  const tabbyRow = fighters.find(f => f.fighter === 'Orange Tabby');
+  const tabbySaneStdClear = round3(tabbyRow?.clearRateCI.rate ?? 0);
+  const tabbyAggressiveStdClear = round3(
+    avg(tabbyAggressiveRuns.map(r => (r.clearedMainClimb ? 1 : 0)))
+  );
+
+  const heroGateFailures: string[] = [];
+  if (mode === 'quick') {
+    // Statistically non-flaky Wilson 95% CI gate for fast `--mode quick --check` (`N = 8/hero`):
+    for (const f of fighters) {
+      if (f.clearRateCI.ciHigh < 0.55) {
+        heroGateFailures.push(
+          `Hero Parity (quick Wilson 95% CI): ${f.fighter} Std clear ${Math.round(f.clearRateCI.rate * 100)}% [CI ${Math.round(f.clearRateCI.ciLow * 100)}–${Math.round(f.clearRateCI.ciHigh * 100)}%] proven < 55%.`
+        );
+      }
+    }
+    if (strongestStdHero && weakestStdHero) {
+      const ciProvenGapPp = round1(
+        (strongestStdHero.clearRateCI.ciLow - weakestStdHero.clearRateCI.ciHigh) * 100
+      );
+      if (ciProvenGapPp > 22) {
+        heroGateFailures.push(
+          `Hero Parity (quick Wilson 95% CI): proven spread ${ciProvenGapPp}pp > 22pp (${strongestStdHero.fighter} vs ${weakestStdHero.fighter}).`
+        );
+      }
+    }
+  } else {
+    // Strict Honest Hero Parity Gate in `standard` / `deep` / `marathon` (`N >= 20–64` independent seeds/hero):
+    if (calHumanStdSpreadPp > 22) {
+      heroGateFailures.push(
+        `Hero Parity (calibrated_human Std): spread ${calHumanStdSpreadPp}pp > 22pp (${strongestStdHero.fighter} ${Math.round(calHumanStdMaxClear * 100)}% vs ${weakestStdHero.fighter} ${Math.round(calHumanStdMinClear * 100)}%).`
+      );
+    }
+    for (const f of fighters) {
+      if (f.clearRateCI.rate < 0.55) {
+        heroGateFailures.push(
+          `Hero Parity (calibrated_human Std): ${f.fighter} clear ${Math.round(f.clearRateCI.rate * 100)}% [CI ${Math.round(f.clearRateCI.ciLow * 100)}–${Math.round(f.clearRateCI.ciHigh * 100)}%] < 55% floor.`
+        );
+      }
+    }
+    if (tabbySaneStdClear < 0.55) {
+      heroGateFailures.push(
+        `Hero Parity (Sane-Heart Tabby <=3H): Std clear ${Math.round(tabbySaneStdClear * 100)}% < 55% (Aggressive <=7H = ${Math.round(tabbyAggressiveStdClear * 100)}%).`
+      );
+    }
+  }
+
+  const heroParitySummary: HeroParitySummary = {
+    mode,
+    seedsPerHeroStd: calHumanSeedsByDiff.standard,
+    seedsPerHeroChal: calHumanSeedsByDiff.challenging,
+    seedsPerHeroBB: calHumanSeedsByDiff.big_brain,
+    calHumanStdMinClear,
+    calHumanStdMaxClear,
+    calHumanStdSpreadPp,
+    calHumanChalSpreadPp,
+    calHumanBBSpreadPp,
+    slowAccurateStdMinClear,
+    zeroRerollStdMinClear,
+    weakestHero: weakestStdHero?.fighter ?? 'Corgi',
+    strongestHero: strongestStdHero?.fighter ?? 'Axolotl',
+    tabbySaneStdClear,
+    tabbyAggressiveStdClear,
+    gatePassed: heroGateFailures.length === 0,
+    gateFailures: heroGateFailures,
+  };
 
   const floorCurve: FloorCurveRow[] = [...floorBuckets.values()]
     .sort((a, b) =>
@@ -1525,7 +1882,7 @@ export const runSummitPeakBalanceAudit = (
       };
     });
 
-  // ── PILLAR 5 (Restored from Adventure `marathon.ts` M3): Orthogonal Player Skill Archetypes ──
+  // ── PILLAR 5: Orthogonal Player Skill Archetypes (reusing exact humanParityRuns for zero duplication!) ──
   const ARCHETYPE_SPECS: readonly { profileId: LabCalibrationProfileId; label: string; persona: SimBotPersona }[] = [
     { profileId: 'calibrated_human', label: 'Calibrated Human (Median)', persona: 'Dual2Bot' },
     { profileId: 'veteran_expert', label: 'Veteran Expert (Nathan Pace)', persona: 'VeteranEconBot' },
@@ -1534,26 +1891,34 @@ export const runSummitPeakBalanceAudit = (
     { profileId: 'zero_reroll_casual', label: 'Zero-Reroll Casual', persona: 'ZeroRerollHumanBot' },
   ];
   const playerArchetypes: PlayerArchetypeRow[] = [];
-  const archetypeDiffs: readonly LabDifficultyId[] =
-    mode === 'quick' ? ['standard', 'challenging'] : ['standard', 'challenging', 'big_brain'];
+  const archetypeDiffs: readonly LabDifficultyId[] = ['standard', 'challenging', 'big_brain'];
   for (const diff of archetypeDiffs) {
     for (const spec of ARCHETYPE_SPECS) {
-      const runs: SimRunResult[] = [];
-      for (let fIdx = 0; fIdx < LAB_FIGHTER_PASSIVES.length; fIdx++) {
-        for (let s = 0; s < archetypeSeedsPerHero; s++) {
-          runs.push(
-            simulateSummitPeakRun(
-              LAB_FIGHTER_PASSIVES[fIdx].fighter,
-              51000 + seedOffset + fIdx * 83 + s * 29 + (diff === 'challenging' ? 997 : diff === 'big_brain' ? 1993 : 0),
-              {
-                maxFloor: LAB_FINAL_FLOOR,
-                persona: spec.persona,
-                calibrationProfileId: spec.profileId,
-                difficulty: diff,
-              }
-            )
-          );
-          totalSimulatedClimbs += 1;
+      let runs: SimRunResult[];
+      if (
+        spec.profileId === 'calibrated_human' ||
+        spec.profileId === 'zero_reroll_casual' ||
+        spec.profileId === 'slow_accurate'
+      ) {
+        runs = humanParityRuns[spec.profileId].filter(r => r.difficulty === diff);
+      } else {
+        runs = [];
+        for (let fIdx = 0; fIdx < LAB_FIGHTER_PASSIVES.length; fIdx++) {
+          for (let s = 0; s < archetypeSeedsPerHero; s++) {
+            runs.push(
+              simulateSummitPeakRun(
+                LAB_FIGHTER_PASSIVES[fIdx].fighter,
+                51000 + seedOffset + fIdx * 83 + s * 29 + (diff === 'challenging' ? 997 : diff === 'big_brain' ? 1993 : 0),
+                {
+                  maxFloor: LAB_FINAL_FLOOR,
+                  persona: spec.persona,
+                  calibrationProfileId: spec.profileId,
+                  difficulty: diff,
+                }
+              )
+            );
+            totalSimulatedClimbs += 1;
+          }
         }
       }
       const allFloors = runs.flatMap(r => r.floors);
@@ -1972,6 +2337,15 @@ export const runSummitPeakBalanceAudit = (
     const isPassiveOrEco = PASSIVE_OR_ECONOMY_RELIC_IDS.has(r.id);
     const hasMeasurableDelta = Math.abs(compositeLift - 1) >= 0.02 || Math.abs(dmgLift - 1) >= 0.02;
 
+    const isPureDefenseOrRevive =
+      harness.kind === 'survival_mistake' &&
+      (r.id === 'phoenix-feather' ||
+        r.id === 'nine-lives' ||
+        r.id === 'heart-siphon' ||
+        r.id === 'medic-pouch' ||
+        r.id === 'link-mender' ||
+        r.id === 'tardigrade-shell');
+
     const status: RelicBalanceRow['status'] =
       triggerCount === 0 && !isPassiveOrEco && !hasMeasurableDelta
         ? 'NEVER_TRIGGERED'
@@ -1981,6 +2355,7 @@ export const runSummitPeakBalanceAudit = (
               neutralDmgLift > 1.45 &&
               !r.signatureOf &&
               harness.kind !== 'shop_economy' &&
+              !isPureDefenseOrRevive &&
               (harness.kind !== 'survival_mistake' || neutralDmgLift > 1.55)
             ? 'UNIVERSAL_SOUP_OP'
             : compositeLift < 0.78 && synMatchedDmgLift < 0.92 && !(isPassiveOrEco && !r.tradeoffLabel)
@@ -2165,10 +2540,110 @@ export const runSummitPeakBalanceAudit = (
     }
   }
 
-  // ── REGRESSION PROBES: Nathan's `seed=66294` Penguin BB & `seed=99740` Axolotl Standard ─
+  // ── REGRESSION PROBES: Nathan (#66294 & #99740) + Wife PostHog (#68371/#91333, #49104/#34904, #43864) ─
   const nathanSim = simulateNathanSeed66294Probe();
   const nathanAxoSim = simulateNathanAxolotl99740Probe();
-  totalSimulatedClimbs += 2;
+  const cairnProbeRuns = simulateCairnTurtleF6Probe();
+  const foxProbeRuns = simulateSlyFox3TProbe();
+  const tabby2HProbeRuns = simulateOrangeTabby2HeartProbe();
+  totalSimulatedClimbs += 2 + cairnProbeRuns.length + foxProbeRuns.length + tabby2HProbeRuns.length;
+
+  const summarizeCohortProbe = (opts: {
+    id: CohortRegressionProbeReport['id'];
+    label: string;
+    fighter: CharacterName;
+    runs: readonly SimRunResult[];
+    keyFloorSurvivalLabel: string;
+    keyFloorPredicate: (r: SimRunResult) => boolean;
+    minClears: number;
+    minKeySurvivalRate: number;
+    includeS4Zero?: boolean;
+    maxS4ZeroRate?: number;
+  }): CohortRegressionProbeReport => {
+    const clears = opts.runs.filter(r => r.clearedMainClimb).length;
+    const clearRate = round2(clears / Math.max(1, opts.runs.length));
+    const keyFloorSurvivalRate = round2(
+      opts.runs.filter(opts.keyFloorPredicate).length / Math.max(1, opts.runs.length)
+    );
+    const timeoutDeaths = opts.runs.filter(r => !r.clearedMainClimb && r.lossReason !== 'heart_loss').length;
+    const heartDeaths = opts.runs.filter(r => !r.clearedMainClimb && r.lossReason === 'heart_loss').length;
+    const s4ZeroSum = opts.runs.reduce((s, r) => s + r.s4ZeroBoards, 0);
+    const totalBoardsSum = opts.runs.reduce((s, r) => s + r.totalBoards, 0);
+    const s4ZeroBoardRate = opts.includeS4Zero
+      ? round3(totalBoardsSum > 0 ? s4ZeroSum / totalBoardsSum : 0)
+      : undefined;
+    const s4Ok =
+      opts.maxS4ZeroRate === undefined ||
+      s4ZeroBoardRate === undefined ||
+      s4ZeroBoardRate <= opts.maxS4ZeroRate;
+    const verdict =
+      clears >= opts.minClears && keyFloorSurvivalRate >= opts.minKeySurvivalRate && s4Ok
+        ? 'PASS'
+        : 'REGRESSION';
+    const notesParts: string[] = [
+      `${clears}/${opts.runs.length} clears (${Math.round(clearRate * 100)}%)`,
+      `${opts.keyFloorSurvivalLabel}=${Math.round(keyFloorSurvivalRate * 100)}%`,
+    ];
+    if (s4ZeroBoardRate !== undefined) {
+      notesParts.push(`s4=0 rate=${round1(s4ZeroBoardRate * 100)}%`);
+    }
+    if (timeoutDeaths + heartDeaths > 0) {
+      notesParts.push(`losses=${timeoutDeaths} timeout / ${heartDeaths} heart`);
+    }
+    return {
+      id: opts.id,
+      label: opts.label,
+      fighter: opts.fighter,
+      difficulty: 'standard',
+      seeds: opts.runs.map(r => r.seed),
+      runs: opts.runs.length,
+      clears,
+      clearRate,
+      keyFloorSurvivalLabel: opts.keyFloorSurvivalLabel,
+      keyFloorSurvivalRate,
+      ...(s4ZeroBoardRate !== undefined ? { s4ZeroBoardRate } : {}),
+      timeoutDeaths,
+      heartDeaths,
+      verdict,
+      notes: notesParts.join(' · '),
+    };
+  };
+
+  const wifeRegressionProbes = {
+    cairnTurtleF6: summarizeCohortProbe({
+      id: 'cairn_turtle_f6',
+      label: 'Cairn Turtle F6 (#68371/#91333 class · calibrated_human)',
+      fighter: 'Cairn Turtle',
+      runs: cairnProbeRuns,
+      keyFloorSurvivalLabel: 'F5+ reach',
+      keyFloorPredicate: r => r.maxFloorReached >= 5,
+      minClears: 3,
+      minKeySurvivalRate: 0.67,
+      includeS4Zero: true,
+      maxS4ZeroRate: 0.10,
+    }),
+    slyFox3T: summarizeCohortProbe({
+      id: 'sly_fox_3t',
+      label: 'Sly Fox 3T (#49104/#34904 class · calibrated_human)',
+      fighter: 'Sly Fox',
+      runs: foxProbeRuns,
+      keyFloorSurvivalLabel: 'F1–F4 3T survival',
+      keyFloorPredicate: r => r.floorsCleared >= 4,
+      minClears: 3,
+      minKeySurvivalRate: 0.67,
+    }),
+    orangeTabby2Heart: summarizeCohortProbe({
+      id: 'orange_tabby_2h',
+      label: 'Orange Tabby 2-Heart (#43864 class · <=2H Blood Shop)',
+      fighter: 'Orange Tabby',
+      runs: tabby2HProbeRuns,
+      keyFloorSurvivalLabel: 'F3 survival',
+      keyFloorPredicate: r => r.floorsCleared >= 3,
+      minClears: 3,
+      minKeySurvivalRate: 0.67,
+    }),
+  };
+
   const nathanTotalSec = Math.round(nathanSim.totalDurationMs / 1000);
   const nathanProbe: NathanSeed66294ProbeReport = {
     seed: 66294,
@@ -2232,13 +2707,13 @@ export const runSummitPeakBalanceAudit = (
   const vetStdRow = getRow('VeteranEconBot', 'standard');
   const epistasisRunaways = synergyEpistasis.filter(e => e.status === 'RUNAWAY_PAIR');
   const steamrollerHeroes = fighters.filter(
-    f => f.clearRate >= 0.95 && f.challengingClearRate >= 0.95 && f.avgFightDurationSec < 28
+    f => f.clearRate >= 0.95 && f.challengingClearRate >= 0.90 && f.avgFightDurationSec < 28
   );
 
-  // Pillar 1: Calibration & Habit Realism (10 pts)
+  // Pillar 1: Multi-Persona PostHog Calibration & Habit Realism (10 pts; strict <=10% drift cap!)
   const calibrationAccuracy = calibration.passed
     ? 10
-    : Math.max(0, Math.round(10 - Math.max(0, calibration.maxObservedDriftPct - 25) * 0.3));
+    : Math.max(0, Math.round(10 - Math.max(0, calibration.maxObservedDriftPct - calibration.maxAllowedDriftPct) * 0.6));
 
   // Pillar 2: Tri-Contribution Share (15 pts)
   const triBandHits =
@@ -2260,17 +2735,22 @@ export const runSummitPeakBalanceAudit = (
         Math.max(0, Math.round((standardSpreadPts - 12) * 0.5)) -
         (multiPathParity.blindSoupPassed ? 0 : 4) -
         (slowStdRow && slowStdRow.clearRate < 0.65 ? 3 : 0) -
-        (calStdRow && (calStdRow.clearRate < 0.78 || calStdRow.clearRate > 0.97) ? 2 : 0) -
-        (calChalRow && (calChalRow.clearRate < 0.50 || calChalRow.clearRate > 0.80) ? 2 : 0)
+        (calStdRow && (calStdRow.clearRate < 0.78 || calStdRow.clearRate > 0.95) ? 2 : 0) -
+        (calChalRow && (calChalRow.clearRate < 0.55 || calChalRow.clearRate > 0.76) ? 2 : 0)
     )
   );
 
-  // Pillar 4: 15-Hero Parity (15 pts)
-  const maxFighterMult = fighters[0]?.powerMult ?? 1;
-  const weakHeroes = fighters.filter(f => f.clearRate < 0.70).length;
+  // Pillar 4: Honest 15-Hero Parity on REAL Clear % (15 pts — NO `scoreRun()` compression!)
+  const weakHeroes = fighters.filter(f => f.status === 'WEAK').length;
   const heroParity = Math.max(
     0,
-    Math.min(15, 15 - Math.max(0, Math.round((maxFighterMult - 1.35) * 16)) - weakHeroes * 2)
+    Math.min(
+      15,
+      15 -
+        Math.max(0, Math.round((heroParitySummary.calHumanStdSpreadPp - 18) * 0.45)) -
+        weakHeroes * 2 -
+        (heroParitySummary.tabbySaneStdClear < 0.65 ? 2 : 0)
+    )
   );
 
   // Pillar 5: 14-Archetype Parity & Shop Reachability (20 pts)
@@ -2357,6 +2837,15 @@ export const runSummitPeakBalanceAudit = (
   if (neverTriggered.length > 0) {
     hardFailures.push(`Untriggered relics (${neverTriggered.length}): ${neverTriggered.map(r => r.id).join(', ')}`);
   }
+  // REAL CI/check fail gates on Pillar 1 Calibration (<10% / <=12% quick) & Honest Pillar 4 Hero Parity!
+  if (!calibration.passed) {
+    hardFailures.push(
+      `Pillar 1 calibration drift ${calibration.maxObservedDriftPct}% > ${calibration.maxAllowedDriftPct}% cap (${calibration.notes.join('; ')})`
+    );
+  }
+  for (const hf of heroParitySummary.gateFailures) {
+    hardFailures.push(hf);
+  }
 
   // Gate B & Gate C advisory signals
   for (const bf of shopReachability.hardFailures.slice(0, 6)) {
@@ -2409,9 +2898,6 @@ export const runSummitPeakBalanceAudit = (
   }
 
   // Advisory balance tuning signals (help us tune knobs cleanly without falsely breaking structural CI!)
-  if (!calibration.passed) {
-    advisoryOutliers.push(`Pillar 1 calibration drift ${calibration.maxObservedDriftPct}% (>25% target).`);
-  }
   if (!triShare.passedBands.heroInBand) {
     advisoryOutliers.push(`Pillar 2 Hero share ${triShare.heroSharePct}% outside 20–35% target band.`);
   }
@@ -2430,11 +2916,18 @@ export const runSummitPeakBalanceAudit = (
   if (!multiPathParity.blindSoupPassed) {
     advisoryOutliers.push(`Pillar 3 BlindSoupBot Standard clear ${Math.round(blindStd.clearRate * 100)}% (>=25% ceiling).`);
   }
-  if (maxFighterMult > 1.35) {
-    advisoryOutliers.push(`Pillar 4 Hero power spread ${maxFighterMult.toFixed(2)}× (>1.35× target; top=${fighters[0]?.fighter}, bottom=${fighters[fighters.length - 1]?.fighter}).`);
+  if (heroParitySummary.calHumanStdSpreadPp > 18) {
+    advisoryOutliers.push(
+      `Pillar 4 Honest Hero Parity spread ${heroParitySummary.calHumanStdSpreadPp}pp (top=${heroParitySummary.strongestHero} ${Math.round(heroParitySummary.calHumanStdMaxClear * 100)}%, bottom=${heroParitySummary.weakestHero} ${Math.round(heroParitySummary.calHumanStdMinClear * 100)}%).`
+    );
   }
   if (nathanProbe.verdict !== 'PASS') {
     advisoryOutliers.push(`Nathan seed=66294 Big Brain Penguin did not clear F6 within 10m (cleared F${nathanProbe.floorsCleared} in ${nathanProbe.totalDurationSec}s).`);
+  }
+  for (const wp of Object.values(wifeRegressionProbes)) {
+    if (wp.verdict !== 'PASS') {
+      advisoryOutliers.push(`Regression probe [${wp.id}] REGRESSION: ${wp.notes}.`);
+    }
   }
 
   const total =
@@ -2456,6 +2949,7 @@ export const runSummitPeakBalanceAudit = (
     personaMatrix,
     multiPathParity,
     fighters,
+    heroParitySummary,
     weapons,
     unions,
     relics,
@@ -2471,6 +2965,7 @@ export const runSummitPeakBalanceAudit = (
     },
     nathanProbe,
     nathanAxolotlProbe,
+    wifeRegressionProbes,
     scorecard: {
       total,
       pillars: {
@@ -2525,17 +3020,29 @@ export const formatSummitPeakBalanceMarkdown = (report: SummitPeakBalanceReport)
     lines.push('### Tuning Outliers to Address Next', ...report.scorecard.advisoryOutliers.map(f => `- ${f}`), '');
   }
 
+  const calProfiles = (['calibrated_human', 'zero_reroll_casual', 'slow_accurate'] as const)
+    .map(pid => ({ pid, rep: report.calibration.byProfile?.[pid] }))
+    .filter((x): x is { pid: 'calibrated_human' | 'zero_reroll_casual' | 'slow_accurate'; rep: CalibrationDriftReport } => Boolean(x.rep));
+
   lines.push(
-    '## Pillar 1 — PostHog Human Calibration Drift Check',
+    '## Pillar 1 — Multi-Persona PostHog Human Calibration Drift Check',
     '',
-    `Status: **${report.calibration.passed ? 'PASS' : 'DRIFT'}** (Max Drift: ${report.calibration.maxObservedDriftPct}% / ${report.calibration.maxAllowedDriftPct}% cap · Observed Mistake Rate: ${(report.calibration.observedMistakeRate * 100).toFixed(1)}% · Hint Rate: ${(report.calibration.observedHintRate * 100).toFixed(1)}%)`,
+    `Status: **${report.calibration.passed ? 'PASS' : 'DRIFT'}** (Max Drift: ${report.calibration.maxObservedDriftPct}% / ${report.calibration.maxAllowedDriftPct}% cap · CalHuman Mistake Rate: ${(report.calibration.observedMistakeRate * 100).toFixed(1)}% · Hint Rate: ${(report.calibration.observedHintRate * 100).toFixed(1)}%)`,
     '',
-    '| Traits | Samples | PostHog Truth (ms) | Sim Median (ms) | Drift % | Verdict |',
-    '|---|---:|---:|---:|---:|---|',
-    ...report.calibration.traitChecks.map(
-      c =>
-        `| ${c.traits}T | ${c.sampleCount} | ${c.targetMedianMs}ms | ${c.observedMedianMs}ms | ${c.driftPct}% | ${c.withinBudget ? 'PASS' : 'DRIFT'} |`
-    ),
+    '| Human Persona | 2T Sim / Target (Drift) | 3T Sim / Target (Drift) | 4T Sim / Target (Drift) | Max Drift | Verdict |',
+    '|---|---|---|---|---:|---|',
+    ...(calProfiles.length > 0
+      ? calProfiles.map(({ pid, rep }) => {
+          const fmt = (t: 2 | 3 | 4) => {
+            const c = rep.traitChecks.find(x => x.traits === t);
+            return c ? `${c.observedMedianMs}ms / ${c.targetMedianMs}ms (${c.driftPct}%)` : '—';
+          };
+          return `| \`${pid}\` | ${fmt(2)} | ${fmt(3)} | ${fmt(4)} | **${rep.maxObservedDriftPct}%** | ${rep.passed ? 'PASS' : 'DRIFT'} |`;
+        })
+      : report.calibration.traitChecks.map(
+          c =>
+            `| \`calibrated_human\` ${c.traits}T | ${c.observedMedianMs}ms / ${c.targetMedianMs}ms (${c.driftPct}%) | — | — | ${c.driftPct}% | ${c.withinBudget ? 'PASS' : 'DRIFT'} |`
+        )),
     '',
     '## Pillar 2 — Tri-Contribution Share Audit (Paired Same-Seed Ablations)',
     '',
@@ -2558,14 +3065,20 @@ export const formatSummitPeakBalanceMarkdown = (report: SummitPeakBalanceReport)
         `| ${r.difficulty} | ${r.persona} | ${r.runs} | **${Math.round(r.clearRate * 100)}%** | ${Math.round(r.targetMinClear * 100)}–${Math.round(r.targetMaxClear * 100)}% | ${r.avgFloorsCleared.toFixed(1)} | ${r.avgF6DmgPerSet} | ${r.avgFightDurationSec}s | ${r.avgUnspentCoinPct}% | ${r.avgHintsUsed.toFixed(1)} | ${r.avgCraftActions.toFixed(1)} | ${r.avgUnionsFused.toFixed(1)} | ${r.withinTarget ? 'PASS' : 'TUNE'} |`
     ),
     '',
-    '## 15-Hero Power Rankings (1.00× Weakest-Anchored, Focused Paths A/B/C)',
+    `## Honest 15-Hero Parity Matrix (REAL Clear % · Independent Seeds: ${report.heroParitySummary.seedsPerHeroStd} Std / ${report.heroParitySummary.seedsPerHeroChal} Chal / ${report.heroParitySummary.seedsPerHeroBB} BB per Hero)`,
     '',
-    '| Rank | Hero | Archetype | Power | Std % | Chal % | BB % | Avg Floor | F6 Dmg/Set | Avg Fight | Status |',
-    '|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|',
-    ...report.fighters.map(
-      (f, i) =>
-        `| ${i + 1} | ${f.fighter} | ${f.badge} | **${f.powerMult.toFixed(2)}×** | ${Math.round(f.clearRate * 100)}% | ${Math.round(f.challengingClearRate * 100)}% | ${Math.round(f.bigBrainClearRate * 100)}% | ${f.avgFloorsCleared.toFixed(1)} | ${f.avgF6DmgPerSet} | ${f.avgFightDurationSec}s | ${f.status} |`
-    ),
+    `Calibrated Human Std Spread: **${report.heroParitySummary.calHumanStdSpreadPp}pp** (${report.heroParitySummary.strongestHero} **${Math.round(report.heroParitySummary.calHumanStdMaxClear * 100)}%** vs ${report.heroParitySummary.weakestHero} **${Math.round(report.heroParitySummary.calHumanStdMinClear * 100)}%**) · ` +
+      `Chal Spread: **${report.heroParitySummary.calHumanChalSpreadPp}pp** · BB Spread: **${report.heroParitySummary.calHumanBBSpreadPp}pp** · ` +
+      `Orange Tabby Sane (<=3H) **${Math.round(report.heroParitySummary.tabbySaneStdClear * 100)}%** vs Aggressive (<=7H) **${Math.round(report.heroParitySummary.tabbyAggressiveStdClear * 100)}%** · Gate: **${report.heroParitySummary.gatePassed ? 'PASS' : 'FAIL'}**`,
+    '',
+    '| Rank | Hero | CalHuman Std (Wilson 95% CI) | Slow Std | ZeroRR Std | Chal % | BB % | F1–F6 Deaths (Std) | Timeout/Heart | Hints@Loss | Status |',
+    '|---:|---|---|---:|---:|---:|---:|---|---|---:|---|',
+    ...report.fighters.map((f, i) => {
+      const ci = f.clearRateCI;
+      const deathStr = `F1:${f.deathFloorCounts[1]} F2:${f.deathFloorCounts[2]} F3:${f.deathFloorCounts[3]} F4:${f.deathFloorCounts[4]} F5:${f.deathFloorCounts[5]} F6:${f.deathFloorCounts[6]}`;
+      const splitStr = `${f.timeoutDeaths}T / ${f.heartDeaths}H (${Math.round(f.timeoutDeathShare * 100)}% T)`;
+      return `| ${i + 1} | ${f.fighter} | **${Math.round(ci.rate * 100)}%** [${Math.round(ci.ciLow * 100)}–${Math.round(ci.ciHigh * 100)}%] | ${Math.round(f.slowAccurateStdClearRate * 100)}% | ${Math.round(f.zeroRerollStdClearRate * 100)}% | ${Math.round(f.challengingClearRate * 100)}% | ${Math.round(f.bigBrainClearRate * 100)}% | ${deathStr} | ${splitStr} | ${f.avgHintsUnusedOnLoss.toFixed(1)} | **${f.status}** |`;
+    }),
     '',
     '## Floor 1–6 Experience Pacing Curve (Target: ~20% [15–40%] Clock Left on F3–F6 Wins, <=15% Blowouts)',
     '',
@@ -2616,6 +3129,15 @@ export const formatSummitPeakBalanceMarkdown = (report: SummitPeakBalanceReport)
     ...report.nathanAxolotlProbe.floors.map(
       fl =>
         `| F${fl.floor} | ${fl.won ? 'YES' : 'NO'} | ${fl.matches} | ${fl.durationSec}s | ${fl.clockLeftPct}% | ${fl.avgDmgPerSet} | ${fl.foeMaxHp} | ${fl.biggestChain} |`
+    ),
+    '',
+    '## Wife PostHog Regression Probes (Cairn Turtle F6 · Sly Fox 3T · Orange Tabby 2-Heart)',
+    '',
+    '| Probe | Hero | Seeds | Clears | Key Survival | Extra | Verdict |',
+    '|---|---|---|---:|---:|---|---|',
+    ...Object.values(report.wifeRegressionProbes).map(
+      p =>
+        `| ${p.label} | ${p.fighter} | ${p.seeds.slice(0, 2).join(', ')} (+${Math.max(0, p.seeds.length - 2)}) | **${p.clears}/${p.runs}** (${Math.round(p.clearRate * 100)}%) | ${p.keyFloorSurvivalLabel}: ${Math.round(p.keyFloorSurvivalRate * 100)}% | ${p.s4ZeroBoardRate !== undefined ? `s4=0: ${round1(p.s4ZeroBoardRate * 100)}% · ` : ''}${p.timeoutDeaths}T/${p.heartDeaths}H | **${p.verdict}** |`
     ),
     '',
     `## Pillar 4 — 36 Weapons & 72 Evolution Branches`,

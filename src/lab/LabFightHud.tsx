@@ -32,11 +32,11 @@ import { canUseHintWithDare, getBigBrainHudPips, type BigBrainHudPip } from './b
 import { LAB_ENEMY_ABILITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP, getLabFighterPassive } from './catalog';
 import { activeTraitMultiplier } from './difficulty';
 import {
+  BOARD_SHRINKER_MIN_SIZE,
   BRAIN_EVERY_SETS,
   DRACONIS_EVERY_SETS,
   FROST_EVERY_MS,
   HYDRA_RAINBOW_MULT,
-  LAB_MIN_BOARD_SIZE,
   getBoardShrinkIntervalSeconds,
   getChronoArchitectPhase,
   getClockThiefSeconds,
@@ -48,6 +48,7 @@ import { labFoeAlso, labFoeSays } from './foeSays';
 import {
   LAB_VOICE_MAP,
   computeLabLiveStats,
+  findValidLabSets,
   formatLabStatValue,
   getLabWeaponEvoBranch,
   isLabStatOverflow,
@@ -57,7 +58,7 @@ import {
 import { LAB_WORD_MEANINGS, labBulletsText, labHeroBullets, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import { LabChestCarried } from './LabChestFlight';
-import { heroTell } from './heroRules';
+import { HERO_CAIRN_SLOT, heroTell } from './heroRules';
 import { LabHeroTell } from './LabHeroTell';
 import type { AttributeName } from '@/types';
 import { LabSentence, LabTraitChips, labUnionItemInfo } from './LabItemCard';
@@ -151,7 +152,7 @@ const enemyBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRu
     case 'gleam_warmup': return `Shiny card +${GLEAM_WARMUP_COINS}¢`;
     case 'stall_striker': return `−1♥ in ${strikesIn()}s`;
     case 'clock_thief': return `Mistake −${getClockThiefSeconds(run.difficulty)}s`;
-    case 'board_shrinker': return fight.board.length <= LAB_MIN_BOARD_SIZE
+    case 'board_shrinker': return fight.board.length <= BOARD_SHRINKER_MIN_SIZE
       ? `${fight.board.length} cards left`
       : `−1 card in ${secondsLeft(rt.lastShrinkAtMs, getBoardShrinkIntervalSeconds(traits, run.difficulty))}s`;
     case 'thick_shell': return `Under ${getThickShellSize(fight.enemy)}: half`;
@@ -320,6 +321,15 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const traitMult = activeTraitMultiplier(traitTierCount);
   const enemyBadge = useMemo(() => (demo ? null : describeEnemyBadge(fight, run, coop)), [demo, fight, run, coop]);
   const bigBrainPips = useMemo(() => (demo ? [] : getBigBrainHudPips(run, fight)), [demo, run, fight]);
+  const cairnNoMiddleSet = useMemo(() => {
+    if (demo || run.fighter !== 'Cairn Turtle') return false;
+    const slot = fight.cairnSlot ?? run.cairnSlot ?? HERO_CAIRN_SLOT;
+    const middleCard = slot >= 0 && slot < fight.board.length ? fight.board[slot] : undefined;
+    if (!middleCard) return false;
+    return !findValidLabSets(fight.board, fight.activeAttributes).some(trio =>
+      trio.some(c => c.id === middleCard.id)
+    );
+  }, [demo, run.fighter, run.cairnSlot, fight.cairnSlot, fight.board, fight.activeAttributes]);
 
   // Strict 3-Hint scarcity + Lethal Dare Trap lock (`canUseHintWithDare`) + calm >=12s / <25s gold highlight
   const dareRt = (fight as LabFightRuntimeState).dareRuntime ?? (run as LabRunRuntimeState).dareRuntime;
@@ -591,6 +601,11 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                 </TactilePressable>
               );
             })}
+          {!playing && cairnNoMiddleSet && (
+            <View testID="lab-cairn-no-middle-cue" style={[s.stat, s.statCairnCalm]}>
+              <Text style={[s.statValue, { fontSize: scaleText(12, textScale) }]}>No middle Set — clear any Set</Text>
+            </View>
+          )}
           {!playing && fight.simplifiedTrait && (
             <View style={[s.stat, s.statClear]}><Text style={[s.statValue, { fontSize: scaleText(12.5, textScale) }]}>No {fight.simplifiedTrait}: {fight.clarityMatchesLeft} left</Text></View>
           )}
@@ -741,6 +756,7 @@ const s = StyleSheet.create({
   stat: { height: 28, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, borderRadius: 14, backgroundColor: '#FFFAEE', borderWidth: 1.5, borderColor: '#D9C7A6' },
   statOver: { backgroundColor: '#FFEDD5', borderColor: '#C2410C' },
   statClear: { backgroundColor: '#E0F2FE', borderColor: '#0369A1' },
+  statCairnCalm: { backgroundColor: '#FFF8E7', borderColor: '#B45309' },
   statValue: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   onColor: { color: '#FFFDF7' },
   quiet: { flexShrink: 1, fontFamily: BODY_FONT, fontWeight: '700', color: '#5C4A3A' },

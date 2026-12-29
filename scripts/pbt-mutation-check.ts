@@ -220,7 +220,7 @@ export const MUTANTS: readonly MutantSpec[] = [
     subsystem: 'Heroes',
     file: 'src/lab/heroRules.ts',
     testFile: '__tests__/pbt/summitPeakCatalogContracts.pbt.test.ts',
-    patches: [{ find: 'pandaAllDmgMult: 1.52,', replace: 'pandaAllDmgMult: 1.0,' }],
+    patches: [{ find: 'pandaAllDmgMult: 1.92,', replace: 'pandaAllDmgMult: 1.0,' }],
   },
   {
     id: 20,
@@ -272,7 +272,7 @@ export const MUTANTS: readonly MutantSpec[] = [
     subsystem: 'CopyTruth',
     file: 'src/lab/itemBullets.ts',
     testFile: '__tests__/pbt/summitPeakCopyTruth.pbt.test.tsx',
-    patches: [{ find: "'keen-dagger': does([['crit', '+40% Crit chance'], ['hit', '+15% damage']]),", replace: "'keen-dagger': does([['crit', '+40% Crit per dimension'], ['hit', '+15% damage']])," }],
+    patches: [{ find: "'keen-dagger': does([['crit', '+40% Crit chance'], ['hit', '+35% damage']]),", replace: "'keen-dagger': does([['crit', '+40% Crit per dimension'], ['hit', '+35% damage']])," }],
   },
 
   // ── Save Persistence (26) ─────────────────────────────────────────────────
@@ -416,6 +416,85 @@ export const MUTANTS: readonly MutantSpec[] = [
       {
         find: '      if (nextRun.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return run;',
         replace: '      if (false && nextRun.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return run;',
+      },
+    ],
+  },
+  // ── Honest Balance & Real-Player Trap Mutants (37..41) ────────────────────
+  {
+    id: 37,
+    name: 'Cairn Turtle Slot-4 mandatory target dropped in finalizeLabBoardState (s4=0 deadlock returns)',
+    subsystem: 'HonestBalance/CairnS4',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/pbt/summitPeakHonestBalance.pbt.test.ts',
+    patches: [
+      {
+        find: "  const isCairnBoard = run?.fighter === 'Cairn Turtle' || (!run && fight.cairnSlot !== undefined);",
+        replace: '  const isCairnBoard = false;',
+      },
+    ],
+  },
+  {
+    id: 38,
+    name: 'hasStickyBuild regresses to STICKY_RELIC_IDS payoff loop (sticky-shrapnel feeds candy-cannon)',
+    subsystem: 'HonestBalance/ShopPayoff',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/pbt/summitPeakHonestBalance.pbt.test.ts',
+    patches: [
+      {
+        find: '  run.relics.some(rid => STICKY_GENERATOR_RELIC_IDS.has(rid)) ||',
+        replace: '  run.relics.some(rid => STICKY_RELIC_IDS.has(rid)) ||',
+      },
+    ],
+  },
+  {
+    id: 39,
+    name: 'pickLabHintSet drops Cairn Turtle Slot-4 hero-habit priority',
+    subsystem: 'HonestBalance/HintAwareness',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/pbt/summitPeakHonestBalance.pbt.test.ts',
+    patches: [
+      {
+        find: "    if (fighter === 'Cairn Turtle' && slots.includes(cairnSlot)) {\n      score += 460;\n    }",
+        replace: "    if (false && fighter === 'Cairn Turtle' && slots.includes(cairnSlot)) {\n      score += 460;\n    }",
+      },
+    ],
+  },
+  {
+    id: 40,
+    name: 'board_shrinker floor lowered from 8 to 6 (Panda 9-card Tunnel Bore deadlock returns)',
+    subsystem: 'HonestBalance/CompactShrink',
+    file: 'src/lab/enemyEngine.ts',
+    testFile: '__tests__/pbt/summitPeakHonestBalance.pbt.test.ts',
+    patches: [
+      {
+        find: 'export const BOARD_SHRINKER_MIN_SIZE = 8;',
+        replace: 'export const BOARD_SHRINKER_MIN_SIZE = 6;',
+      },
+    ],
+  },
+  {
+    id: 41,
+    name: 'kintsugi-gold glass===0 dead-relic guard dropped in isRelicDeadForBuild',
+    subsystem: 'HonestBalance/ShopPayoff',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/pbt/summitPeakHonestBalance.pbt.test.ts',
+    patches: [
+      {
+        find: "  if (r.id === 'kintsugi-gold' && !hasGlass) return true;",
+        replace: "  if (false && r.id === 'kintsugi-gold' && !hasGlass) return true;",
+      },
+    ],
+  },
+  {
+    id: 42,
+    name: 'Fake 0.84x Sly Fox speed cheat re-injected into botCalibrator.ts',
+    subsystem: 'HonestBalance/Thermometer',
+    file: 'src/lab/balance/botCalibrator.ts',
+    testFile: '__tests__/pbt/summitPeakHonestBalance.pbt.test.ts',
+    patches: [
+      {
+        find: '  let searchTaxMult = 1.0;\n  if (profile.honorsHeroCadence) {',
+        replace: "  let searchTaxMult = fighter === 'Sly Fox' ? 0.84 : 1.0;\n  if (profile.honorsHeroCadence) {",
       },
     ],
   },

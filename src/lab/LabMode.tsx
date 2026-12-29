@@ -93,10 +93,11 @@ import {
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
   LAB_VOICE_MAP,
+  pickLabHintSet,
+  prepareRetryLabFloorRun,
   reorderLabWeapon,
   rerollLabShop,
   resolveLabMatch,
-  retryLabFloor,
   skipLabTreasureChest,
   startLabFloor,
   tickLabFightEnemy,
@@ -1937,7 +1938,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
     const orchardFreeSets = findValidLabSets(fight.board, fight.activeAttributes, { avoidOrchard: true });
     const sets = orchardFreeSets.length > 0 ? orchardFreeSets : findValidLabSets(fight.board, fight.activeAttributes);
-    const chosenSet = sets.find(s => !s.some(c => c.isTrapSpike)) ?? sets[0];
+    const chosenSet = pickLabHintSet(fight, run, sets);
     if (!chosenSet) return;
     try { band.cue('hint'); } catch { sfx('hint'); }
     const ids = chosenSet.map(c => c.id);
@@ -2016,9 +2017,11 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   const handleRetryFloor = useCallback(() => {
     if (!run || coopRef.current?.isCoop) return;
-    const retried = retryLabFloor(run);
-    if (!retried) return;
-    startFightRecorder(retried.run, retried.fight);
+    const retryPreRun = prepareRetryLabFloorRun(run);
+    if (!retryPreRun) return;
+    const startOpts: LabReplayStartOpts = { preserveEntrySnapshot: true };
+    const retried = startLabFloor(retryPreRun, startOpts);
+    startFloorRecorder(retryPreRun, startOpts);
     commitLabFight('lab_retry_floor');
     sfx('confirm');
     spotlight?.dismissTransient();
@@ -2050,7 +2053,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDopamineBursts([]);
     setImpactStamps([]);
     setTraitShiftNotice(null);
-  }, [run, spotlight, clearChainTimers, clearKillCamTimer, startFightRecorder, victoryZoom]);
+  }, [run, spotlight, clearChainTimers, clearKillCamTimer, startFloorRecorder, victoryZoom]);
 
   /** Who climbed and what they did, for the end screen. Your own numbers include the floor you fell on. */
   const endCrew = useMemo<readonly CrewClimber[]>(() => {

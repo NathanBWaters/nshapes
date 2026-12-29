@@ -42,6 +42,8 @@ export const TRAP_ABILITY_IDS: ReadonlySet<LabEnemyAbilityId> = new Set<LabEnemy
 
 export const LAB_GRID_COLS = 3;
 export const LAB_MIN_BOARD_SIZE = 6;
+/** Floor for enemy board-shrinking abilities (`board_shrinker` & `boss_void_maw`) so compact 9-card Panda boards never deadlock. */
+export const BOARD_SHRINKER_MIN_SIZE = 8;
 export const LAB_MAX_BOARD_SIZE = 18;
 
 export const PICKPOCKET_INTERVAL_MS = 10000;
@@ -54,7 +56,7 @@ export const THICK_SHELL_MIN = 30;
 
 /** Tri-Hydra: three heads, three colors. A Rainbow hits them all. */
 export const HYDRA_RAINBOW_MULT = 1.3;
-export const HYDRA_OTHER_MULT = 0.7;
+export const HYDRA_OTHER_MULT = 0.85;
 
 /** Shared with the room server (`COOP_CHRONO_CYCLE_MS`): 14 seconds fast, then 8 seconds stopped. */
 export const CHRONO_CYCLE_MS = 22000;
@@ -1150,20 +1152,28 @@ export const tickEnemyAbilities = (
     }
   }
 
-  // 3. Board Shrinker and Void-Maw: a card less every few seconds, down to 6
+  // 3. Board Shrinker and Void-Maw: a card less every few seconds, down to 8 (and never shrinking <=9-card boards below 2 valid Sets!)
   if (abilities.includes('board_shrinker') || abilities.includes('boss_void_maw')) {
     const intervalMs = getBoardShrinkIntervalSeconds(curFight.activeAttributes.length, diff.id) * 1000;
-    if (elapsedMs - rt.lastShrinkAtMs >= intervalMs && curFight.board.length > LAB_MIN_BOARD_SIZE) {
-      const res = shrinkBoardByOne(curFight, rt, LAB_MIN_BOARD_SIZE, {
+    if (elapsedMs - rt.lastShrinkAtMs >= intervalMs && curFight.board.length > BOARD_SHRINKER_MIN_SIZE) {
+      const res = shrinkBoardByOne(curFight, rt, BOARD_SHRINKER_MIN_SIZE, {
         deckState: curDeckState,
         dareRuntime: opts?.dareRuntime,
       });
-      curFight = res.fight;
-      rt = res.rt;
-      curDeckState = res.deckState;
-      if (res.relocations.length > 0) relocations.push(...res.relocations);
+      // Prevent compact boards (e.g. Panda's 9-card Trash Compactor) from collapsing to a 1-Set drought!
+      const setsAfter = res.shrunk
+        ? allValidSetsWithWilds(
+            res.fight.board.map(c => (isClassU(c) ? { ...c, locked: true } : c)),
+            curFight.activeAttributes
+          ).length
+        : 0;
+      const preservesCompactSolvability = !res.shrunk || res.fight.board.length > 9 || setsAfter >= 2;
       rt.lastShrinkAtMs = elapsedMs;
-      if (res.shrunk) {
+      if (res.shrunk && preservesCompactSolvability) {
+        curFight = res.fight;
+        rt = res.rt;
+        curDeckState = res.deckState;
+        if (res.relocations.length > 0) relocations.push(...res.relocations);
         events.push({
           type: 'board_shrink',
           message: `One card gone! ${curFight.board.length} left!`,

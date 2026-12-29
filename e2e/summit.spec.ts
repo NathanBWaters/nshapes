@@ -218,9 +218,24 @@ test('the last blow on Big Brain, played for real, brings all three looks and ke
   await page.getByTestId('menu-start').click({ timeout: 60_000 });
   await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(900);
-  const { board, activeAttributes } = fight;
-  const trio = board.flatMap((_, a) => board.slice(a + 1).flatMap((_x, j) => board.slice(a + j + 2).map((_y, k) => [a, a + j + 1, a + j + k + 2])))
-    .find(at => isValidCombination(at.map(i => board[i]), activeAttributes).isValid)!;
+  // Read live cards from the rendered DOM (enemy abilities like `spike_trapper` may arm & re-finalize the board after load!).
+  const colorMap: Record<string, 'red' | 'green' | 'purple'> = { orange: 'red', blue: 'green', purple: 'purple' };
+  const shapeMap: Record<string, 'oval' | 'diamond' | 'squiggle'> = { circle: 'oval', triangle: 'diamond', bolt: 'squiggle' };
+  const liveCards = await page.locator('[data-testid^="card-slot-"]').evaluateAll(els =>
+    els.map((el, idx) => {
+      const lbl = (el.getAttribute('aria-label') || el.querySelector('[aria-label]')?.getAttribute('aria-label') || '').toLowerCase();
+      return { idx, lbl };
+    })
+  );
+  const parsed = liveCards.map(({ idx, lbl }) => {
+    const m = lbl.match(/\b([123])\s+(orange|blue|purple)\s+(solid|striped|open)\s+(circle|triangle|bolt)\b/);
+    return m
+      ? { id: `dom-${idx}`, number: Number(m[1]) as 1 | 2 | 3, color: colorMap[m[2]], shading: m[3] as 'solid' | 'striped' | 'open', shape: shapeMap[m[4]], selected: false }
+      : fight.board[idx];
+  });
+  const { activeAttributes } = fight;
+  const trio = parsed.flatMap((_, a) => parsed.slice(a + 1).flatMap((_x, j) => parsed.slice(a + j + 2).map((_y, k) => [a, a + j + 1, a + j + k + 2])))
+    .find(at => isValidCombination(at.map(i => parsed[i]), activeAttributes).isValid)!;
   for (const at of trio) await page.locator('[data-testid^="card-slot-"]').nth(at).click();
 
   await expect(page.getByTestId('lab-win-rewards')).toBeVisible({ timeout: 30_000 });

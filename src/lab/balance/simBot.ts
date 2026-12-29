@@ -51,6 +51,7 @@ import {
   LAB_HEAL_COST,
   maxLabWeaponsFor,
   nextLabRand,
+  pickLabHintSet,
   relicCount,
   reorderLabWeapon,
   rerollLabShop,
@@ -61,7 +62,7 @@ import {
   tickLabFightEnemy,
   toggleLabShopLock,
 } from '../engine';
-import { HERO, heroSetWorth } from '../heroRules';
+import { foxFastWindowMs, HERO, heroSetWorth } from '../heroRules';
 import { canBuyAndFuse, canFuseWeaponSlots, normalizeWeaponSlots } from '../unions';
 import type {
   LabAttrId,
@@ -72,11 +73,11 @@ import type {
 } from '../types';
 import {
   computeBoardHabitDensity,
+  decideHumanHint,
   filterHumanVisibleSets,
   getCalibrationProfile,
   rollHumanMistake,
   sampleLognormalFindTimeMs,
-  shouldUseHumanHint,
   type HabitHuntKind,
   type LabCalibrationProfileId,
 } from './botCalibrator';
@@ -161,17 +162,27 @@ export interface SimBotConfig {
   startHeartDeficit?: number;
   /** Disable realistic bounded habit-spotting attention window (defaults to false). */
   disableBoundedHabitScan?: boolean;
+  /**
+   * Max Blood-Shop Max Hearts Orange Tabby may spend in this run.
+   * Human personas default to `3` (sane human play, never 8-heart suicide!);
+   * `VeteranEconBot` / `focused_expert` default to `7` so aggressive play is tested separately.
+   */
+  maxBloodHeartsSpent?: number;
 }
+
+export type SimLossReason = 'timeout' | 'heart_loss' | 'no_sets';
 
 export interface SimFloorMetric {
   floor: number;
   won: boolean;
+  lossReason?: SimLossReason;
   matches: number;
   damageDealt: number;
   foeMaxHp: number;
   durationMs: number;
   timeLeftShare: number;
   heartsLeft: number;
+  hintsLeftAtEnd: number;
   biggestChainDamage: number;
   longestChainSteps: number;
   crits: number;
@@ -186,6 +197,8 @@ export interface SimFloorMetric {
   activeTraitsEnd: number;
   enemyAbilityId?: string;
   trapsTriggered: number;
+  s4ZeroBoards: number;
+  totalBoards: number;
   sourceTriggers: Record<string, number>;
   sourceDamage: Record<string, number>;
 }
@@ -214,6 +227,12 @@ export interface SimRunResult {
   clearedMainClimb: boolean;
   floorsCleared: number;
   maxFloorReached: number;
+  lossFloor?: number;
+  lossReason?: SimLossReason;
+  hintsLeftAtEnd: number;
+  s4ZeroBoards: number;
+  totalBoards: number;
+  avgValidSets: number;
   totalDamage: number;
   totalMatches: number;
   totalDurationMs: number;
@@ -249,9 +268,9 @@ export interface SimRunResult {
 // ─── Lane & Persona Helpers ──────────────────────────────────────────────────
 
 const DEFAULT_PROFILE_FOR_PERSONA: Readonly<Record<SimBotPersona, LabCalibrationProfileId>> = {
-  Pure1Bot: 'focused_expert',
-  Dual2Bot: 'focused_expert',
-  LooperBot: 'focused_expert',
+  Pure1Bot: 'calibrated_human',
+  Dual2Bot: 'calibrated_human',
+  LooperBot: 'calibrated_human',
   VeteranEconBot: 'veteran_expert',
   ZeroRerollHumanBot: 'zero_reroll_casual',
   BlindSoupBot: 'blind_soup',
@@ -852,6 +871,9 @@ const openChestByPersona = (
       });
       const chestHasBolts = hasLabWeapon(run, 'rally-horn') || hasLabWeapon(run, 'overvolt-coil');
       if (ch.itemId === 'pure-optics-rig' && (!chestHasLasers || chestHasBlastFire)) sc -= 180;
+      if (ch.itemId === 'shading-sage' && (chestHasBlastFire || run.fighter === 'Panda')) sc -= 140;
+      if (ch.itemId === 'razor-links' && (chestHasLasers || run.fighter === 'Emperor Penguin')) sc -= 140;
+      if (ch.itemId === 'chameleon-crown' && (run.fighter === 'Ember Tiger' || aff.has('fire'))) sc -= 120;
       if (ch.itemId === 'rainbow-focus' && run.fighter !== 'Emperor Penguin' && !aff.has('rainbow')) sc -= 160;
       if (ch.itemId === 'volt-purist' && run.fighter !== 'Chill Capybara' && !chestHasBolts) sc -= 160;
       if (ch.itemId === 'unique-purist' && !hasLabWeapon(run, 'prism-compass') && !aff.has('prism')) sc -= 140;
@@ -955,14 +977,10 @@ const runPersonaShopPhase = (
   const isPig = cur.fighter === 'Plump Pig';
   const maxW = maxLabWeaponsFor(cur);
 
-  // Plump Pig saves a fraction of coins on early floors for +15% interest & +1% dmg / 3¢!
+  // Plump Pig only holds a tiny late-shop cushion for interest; NEVER starves F1–F3 shops before the F3 Elite check!
   const pigReserveCoins =
-    isPig && persona !== 'BlindSoupBot' && !config.ablateRelicsAndDeck
-      ? cur.floor <= 3
-        ? Math.floor(cur.coins * 0.35)
-        : cur.floor === 4
-          ? Math.floor(cur.coins * 0.18)
-          : 0
+    isPig && persona !== 'BlindSoupBot' && !config.ablateRelicsAndDeck && cur.floor === 4
+      ? Math.min(25, Math.floor(cur.coins * 0.12))
       : 0;
 
   // 1. Earned Species-Wide 2-Way Evolutions (Floor 3 / Floor 5 Elite Sparks & Master's Anvil!)
@@ -1028,7 +1046,10 @@ const runPersonaShopPhase = (
     });
   }
 
-  // ZeroRerollHumanBot strictly spends 0 PAID rerolls; VeteranEconBot rolls aggressively whenever rich (like Nathan's 13-reroll run!)
+  // ZeroRerollHumanBot strictly spends 0 PAID rerolls; VeteranEconBot rolls aggressively whenever rich (like Nathan's 13-reroll run!).
+  // Human personas spend realistic modest rerolls (2 early, 3 late) instead of 4-5 every shop.
+  const isExpertEcon =
+    persona === 'VeteranEconBot' || config.calibrationProfileId === 'focused_expert';
   let paidRerollBudget =
     persona === 'ZeroRerollHumanBot'
       ? 0
@@ -1038,13 +1059,22 @@ const runPersonaShopPhase = (
           ? cur.floor >= 4
             ? 8
             : 5
-          : cur.fighter === 'Panda'
-            ? 5
-            : persona === 'LooperBot' || cur.floor >= 4
-              ? 4
-              : 3;
+          : isExpertEcon
+            ? cur.fighter === 'Panda'
+              ? 5
+              : persona === 'LooperBot' || cur.floor >= 4
+                ? 4
+                : 3
+            : cur.fighter === 'Panda'
+              ? 3
+              : cur.floor >= 4
+                ? 3
+                : 2;
 
   const bloodMinMaxHearts = cur.difficulty === 'standard' ? 3 : 4;
+  // Sane-Heart human default (`<= 3` Max Hearts spent on Orange Tabby) vs Aggressive expert (`<= 7`)!
+  const maxBloodHeartsSpent =
+    config.maxBloodHeartsSpent ?? (isExpertEcon ? 7 : 3);
   const maxShopPasses = persona === 'VeteranEconBot' ? 9 : 6;
 
   for (let pass = 0; pass < maxShopPasses; pass++) {
@@ -1061,11 +1091,11 @@ const runPersonaShopPhase = (
       const p = LAB_WEAPON_MAP.get(w)?.produces;
       return Boolean(p?.includes('blast') || p?.includes('fire'));
     });
+    // Real Sticky engine check: ONLY Sticky generators/cards (NEVER Sticky payoffs like `sticky-shrapnel`!).
     const hasStickyEngine =
       hasLabWeapon(cur, 'pinata') ||
       getLabWeaponEvoBranch(cur, 'field-stone') === 'B' ||
-      (deckSum?.stickyCount ?? 0) >= 4 ||
-      cur.relics.some(r => STICKY_PAYOFF_RELIC_IDS.has(r));
+      (deckSum?.stickyCount ?? 0) >= 4;
     let boughtAny = false;
 
     const scored = cur.shop.offers
@@ -1197,17 +1227,15 @@ const runPersonaShopPhase = (
         } else if (offer.kind === 'dare') {
           const d = LAB_CRIMSON_DARE_MAP.get(offer.itemId);
           if (!d) return { idx, score: -999, offer, buyAndFuseUid: null };
-          // Only take high-payoff non-lethal Dares when healthy enough
-          if (d.isTrap) {
-            score = -40;
-          } else if (d.id === 'tight_box_vow' && cur.floor <= 4) {
+          // Only take known low-risk tactical vows when healthy (never peeking at internal `d.isTrap` flag!)
+          if (d.id === 'tight_box_vow' && cur.floor <= 4) {
             score = ownedRelics.has('pressure-cooker') ? 60 : 34;
           } else if (d.id === 'glass_vow' && cur.floor <= 3 && cur.hearts >= 6) {
             score = ownedRelics.has('blood-pact') ? 45 : 26;
           } else if (d.id === 'hourglass_hoard' && cur.floor <= 4) {
             score = 24;
           } else {
-            score = -20;
+            score = -25;
           }
         } else {
           const r = LAB_RELIC_MAP.get(offer.itemId);
@@ -1273,6 +1301,16 @@ const runPersonaShopPhase = (
           if (r.id === 'pure-optics-rig') {
             if (hasLaserWeapons && !hasBlastOrFireWeapons) score += 55;
             else score -= 150;
+          }
+          // Respect v0.1.495–v0.1.498 Card Studio tradeoffs (no Blast player buys -40% Blast; no Laser player buys -30% Laser!)
+          if (r.id === 'shading-sage' && (hasBlastOrFireWeapons || primaryLanes.has('blast') || cur.fighter === 'Panda')) {
+            score -= 150;
+          }
+          if (r.id === 'razor-links' && (hasLaserWeapons || primaryLanes.has('laser') || cur.fighter === 'Emperor Penguin')) {
+            score -= 150;
+          }
+          if (r.id === 'chameleon-crown' && (cur.fighter === 'Ember Tiger' || primaryLanes.has('fire'))) {
+            score -= 120;
           }
           if (r.id === 'prism-chrysalis' && (cur.fighter === 'Panda' || cur.fighter === 'Monkey')) score -= 50;
 
@@ -1345,11 +1383,12 @@ const runPersonaShopPhase = (
         continue;
       }
 
-      // Orange Tabby 9-Lives Blood Shop: trade Max Hearts for strong T1-T4 items while keeping a safe 3/4 Heart floor!
+      // Orange Tabby 9-Lives Blood Shop: obeys `maxBloodHeartsSpent` (`<= 3` for sane human play!) & safe heart floor!
       const craftDef = liveOffer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(liveOffer.itemId) : undefined;
       const targetSlot = craftDef?.boardTileStamp ? pickBestBoardTileSlot(cur, craftDef.boardTileStamp) : undefined;
       const canBloodBuy =
         isTabby &&
+        counters.bloodShopBuys < maxBloodHeartsSpent &&
         cur.maxHearts > bloodMinMaxHearts &&
         liveOffer.price >= 14 &&
         item.score >= 16 &&
@@ -1377,6 +1416,7 @@ const runPersonaShopPhase = (
         }
       } else if (
         !liveOffer.locked &&
+        liveOffer.price <= cur.coins + 85 &&
         ((item.score >= 52 && liveOffer.rarity >= 3) || (ownedRelics.has('cursed-hook') && item.score >= 28 && liveOffer.rarity >= 2))
       ) {
         cur = toggleLabShopLock(cur, item.idx);
@@ -1660,7 +1700,12 @@ export const simulateSummitPeakRun = (
   let totalMistakes = 0;
   let totalHintsUsed = 0;
   let totalHintedMatches = 0;
+  let totalS4ZeroBoards = 0;
+  let totalBoardsObserved = 0;
+  let totalValidSetsSum = 0;
   let clearedMainClimb = false;
+  let lossFloor: number | undefined;
+  let lossReason: SimLossReason | undefined;
   let visitedShops = 0;
   let lastShopExitCoins = 0;
   let lastShopExitCoinsEarned = 0;
@@ -1670,13 +1715,24 @@ export const simulateSummitPeakRun = (
     run = started.run;
     let fight: LabFightState = started.fight;
     let floorTrapsTriggered = 0;
+    let floorS4ZeroBoards = 0;
+    let floorTotalBoards = 0;
+    let floorLossReason: SimLossReason | undefined;
     const floorFindTimes: number[] = [];
 
     let guard = 0;
     while (fight.status === 'playing' && fight.timeLeftMs > 0 && guard < 180) {
       guard += 1;
       const sets = findValidLabSets(fight.board, fight.activeAttributes, { limit: 64 });
-      if (sets.length === 0) break;
+      if (sets.length === 0) {
+        floorLossReason = 'no_sets';
+        fight = { ...fight, status: 'lost' };
+        break;
+      }
+
+      floorTotalBoards += 1;
+      totalBoardsObserved += 1;
+      totalValidSetsSum += sets.length;
 
       const activeTraitCount = fight.activeAttributes.length;
       const wildsOnBoard = fight.board.filter(
@@ -1685,11 +1741,25 @@ export const simulateSummitPeakRun = (
       const habitHunt = inferPrimaryHabitHunt(run, archetypeSpec);
       const habitDensity = computeBoardHabitDensity(fight.board, habitHunt);
 
+      // Measure real Cairn Turtle `s4 === 0` (ZERO valid Slot-4 Sets on the live board!).
+      const cairnSlot = fight.cairnSlot ?? run.cairnSlot ?? centerSlotForBoard(fight.board.length);
+      const cairnCard = fight.board[cairnSlot];
+      const cairnSlotZeroSets =
+        run.fighter === 'Cairn Turtle' && Boolean(cairnCard)
+          ? !sets.some(trio => trio.some(c => c.id === cairnCard.id))
+          : false;
+      if (cairnSlotZeroSets) {
+        floorS4ZeroBoards += 1;
+        totalS4ZeroBoards += 1;
+      }
+
       const findMs = sampleLognormalFindTimeMs({
         profile,
         activeTraitCount,
         simplifiedTrait: fight.simplifiedTrait !== null,
         boardSize: fight.board.length,
+        validSetsCount: sets.length,
+        cairnSlotZeroSets,
         fighter: run.fighter,
         weapons: run.weapons,
         wildsOnBoard,
@@ -1700,8 +1770,7 @@ export const simulateSummitPeakRun = (
         rng: botRng,
       });
 
-      // Realistic Hint decision BEFORE ticking full drought clock: a human stuck past `droughtHintThresholdMs`
-      // taps Hint at the threshold instead of sitting through a 25s drought AND taking the Hint step-down!
+      // Strictly causal Hint decision (ZERO clairvoyant timeout teleport, ZERO 1.2s-before-0s time rewind!).
       const hasUrgentBomb = fight.board.some(c => Boolean(c.isTrapBomb));
       const chronoFastMult =
         fight.enemyAbilityId === 'boss_chrono_zero' &&
@@ -1709,32 +1778,24 @@ export const simulateSummitPeakRun = (
           ? 1.75
           : 1;
       const clockMultForHint = (run.clockSpeedMult ?? 1) * chronoFastMult;
-      const useHint =
-        !config.disableHints &&
-        shouldUseHumanHint({
-          profile,
-          activeTraitCount,
-          findMs,
-          timeLeftMs: fight.timeLeftMs,
-          clockSpeedMult: clockMultForHint,
-          hintsLeft: run.hints,
-          hasUrgentBomb,
-          lethalTrapArmed: false,
-          rng: botRng,
-        });
-
-      const safeBeforeDeathMs = Math.max(
-        800,
-        Math.round((fight.timeLeftMs - 1200) / Math.max(0.25, clockMultForHint))
-      );
-      const hintCapMs = Math.min(Math.round(profile.droughtHintThresholdMs + 800), safeBeforeDeathMs);
-      const effectiveFindMs =
-        useHint && run.hints > 0 && findMs > hintCapMs
-          ? hintCapMs
-          : findMs;
+      const hintDecision = config.disableHints
+        ? { useHint: false, effectiveFindMs: findMs, reason: 'none' as const }
+        : decideHumanHint({
+            profile,
+            activeTraitCount,
+            findMs,
+            timeLeftMs: fight.timeLeftMs,
+            clockSpeedMult: clockMultForHint,
+            hintsLeft: run.hints,
+            hasUrgentBomb,
+            lethalTrapArmed: false,
+            rng: botRng,
+          });
+      const useHint = hintDecision.useHint;
+      const effectiveFindMs = hintDecision.effectiveFindMs;
 
       const traitBucket: 2 | 3 | 4 = activeTraitCount <= 2 ? 2 : activeTraitCount === 3 ? 3 : 4;
-      findTimesByTraits[traitBucket].push(findMs);
+      findTimesByTraits[traitBucket].push(effectiveFindMs);
       floorFindTimes.push(effectiveFindMs);
 
       // Drive official `tickLabFightEnemy` (scales clock by Sloth 0.5x & Chrono phases, ticks enemy abilities & dares!)
@@ -1748,6 +1809,7 @@ export const simulateSummitPeakRun = (
           }
         }
         if (tick.timedOut || tick.defeated || fight.status !== 'playing' || run.hearts <= 0) {
+          floorLossReason = tick.timedOut ? 'timeout' : 'heart_loss';
           fight = { ...fight, status: 'lost' };
           break;
         }
@@ -1756,6 +1818,7 @@ export const simulateSummitPeakRun = (
         const clockDrainMs = Math.max(100, Math.round(effectiveFindMs * clockMult));
         const nextTimeLeft = fight.timeLeftMs - clockDrainMs;
         if (nextTimeLeft <= 0) {
+          floorLossReason = 'timeout';
           fight = { ...fight, elapsedMs: fight.timerTotalMs, timeLeftMs: 0, status: 'lost' };
           break;
         }
@@ -1777,50 +1840,64 @@ export const simulateSummitPeakRun = (
         run = mRes.run;
         fight = mRes.fight;
         totalMistakes += 1;
-        if (mRes.defeated || fight.status !== 'playing') {
+        if (mRes.defeated || fight.status !== 'playing' || run.hearts <= 0) {
+          floorLossReason = 'heart_loss';
           fight = { ...fight, status: 'lost' };
           break;
         }
       }
 
+      let hintedThisTurn = false;
       if (useHint && run.hints > 0) {
         run = { ...run, hints: run.hints - 1 };
         fight = { ...fight, hintsUsed: fight.hintsUsed + 1 };
         totalHintsUsed += 1;
         totalHintedMatches += 1;
+        hintedThisTurn = true;
       }
 
       // Re-fetch valid sets if enemy tick shrunk/froze board
       const liveSets = findValidLabSets(fight.board, fight.activeAttributes, { limit: 64 });
-      if (liveSets.length === 0) break;
+      if (liveSets.length === 0) {
+        floorLossReason = 'no_sets';
+        fight = { ...fight, status: 'lost' };
+        break;
+      }
 
-      // Apply density-aware bounded human attention window (never hides urgent Trap Bombs or Cairn Middle Spot!)
-      const visibleSets =
-        !config.disableBoundedHabitScan &&
-        persona !== 'BlindSoupBot' &&
-        habitHunt !== 'none' &&
-        !hasUrgentBomb &&
-        liveSets.length > 1
-          ? filterHumanVisibleSets({
-              profile,
-              allSets: liveSets,
-              habit: habitHunt,
-              rng: botRng,
-              isHabitSet: trio => {
-                const live = trio.map(c => (fight.board.find(bc => bc.id === c.id) ?? c) as LabCard);
-                if (habitHunt === 'pinata_pair') return live.filter(c => Boolean(c.bounty)).length >= 2;
-                if (habitHunt === 'marks') return live.some(c => isLabCardMarked(c));
-                const tr = classifyLabMatch(live, fight.activeAttributes, fight.simplifiedTrait);
-                if (habitHunt === 'bolts') return tr.allBolts;
-                if (habitHunt === 'orange') return tr.allOrange;
-                if (habitHunt === 'rainbow') return tr.isRainbow;
-                if (habitHunt === 'unique') return tr.isAllUnique;
-                return false;
-              },
-            })
-          : liveSets;
+      // On Hinted turns, call the EXACT same `pickLabHintSet(fight, run, liveSets)` exported by `src/lab/engine.ts`
+      // and used by `LabMode.tsx:handleUseHint` — bot Hint === real game Hint (NEVER `pickSmartLabSet`!).
+      let chosen: Card[];
+      if (hintedThisTurn) {
+        chosen = pickLabHintSet(fight, run, liveSets) ?? liveSets[0];
+      } else {
+        // Apply density-aware bounded human attention window (never hides urgent Trap Bombs or Cairn Middle Spot!)
+        const visibleSets =
+          !config.disableBoundedHabitScan &&
+          persona !== 'BlindSoupBot' &&
+          habitHunt !== 'none' &&
+          !hasUrgentBomb &&
+          liveSets.length > 1
+            ? filterHumanVisibleSets({
+                profile,
+                allSets: liveSets,
+                habit: habitHunt,
+                rng: botRng,
+                isHabitSet: trio => {
+                  const live = trio.map(c => (fight.board.find(bc => bc.id === c.id) ?? c) as LabCard);
+                  if (habitHunt === 'pinata_pair') return live.filter(c => Boolean(c.bounty)).length >= 2;
+                  if (habitHunt === 'marks') return live.some(c => isLabCardMarked(c));
+                  const tr = classifyLabMatch(live, fight.activeAttributes, fight.simplifiedTrait);
+                  if (habitHunt === 'bolts') return tr.allBolts;
+                  if (habitHunt === 'orange') return tr.allOrange;
+                  if (habitHunt === 'rainbow') return tr.isRainbow;
+                  if (habitHunt === 'unique') return tr.isAllUnique;
+                  return false;
+                },
+              })
+            : liveSets;
+        chosen = pickSmartLabSet(run, fight, visibleSets, persona, archetypeSpec);
+      }
 
-      const chosen = pickSmartLabSet(run, fight, visibleSets, persona, archetypeSpec);
       const chosenLive = chosen.map(
         c => (fight.board.find(bc => bc.id === c.id) ?? c) as LabCard
       );
@@ -1830,11 +1907,11 @@ export const simulateSummitPeakRun = (
       if (matchTraits.isRainbow) habitStats.rainbows += 1;
       if (matchTraits.isAllUnique) habitStats.allUnique += 1;
       if (matchTraits.allBolts) habitStats.allBolts += 1;
-      if (findMs <= HERO.foxFastMs) habitStats.fastSets += 1;
-      if (findMs >= HERO.slothWaitMs) habitStats.restedSets += 1;
+      if (effectiveFindMs <= foxFastWindowMs(activeTraitCount)) habitStats.fastSets += 1;
+      if (effectiveFindMs >= HERO.slothWaitMs) habitStats.restedSets += 1;
 
       const res = resolveLabMatch(run, fight, chosen, {
-        hinted: useHint,
+        hinted: hintedThisTurn,
         usedFullWild: chosenLive.some(c => Boolean(c.isWild)),
       });
       if (!res.valid) break;
@@ -1860,15 +1937,21 @@ export const simulateSummitPeakRun = (
     const avgDamagePerSet =
       fight.matches > 0 ? Math.round(fight.damageDealt / fight.matches) : 0;
 
+    if (!won && !floorLossReason) {
+      floorLossReason = run.hearts <= 0 ? 'heart_loss' : 'timeout';
+    }
+
     floors.push({
       floor: fight.floor,
       won,
+      ...(floorLossReason ? { lossReason: floorLossReason } : {}),
       matches: fight.matches,
       damageDealt: fight.damageDealt,
       foeMaxHp: fight.foeMaxHp,
       durationMs: durMs,
       timeLeftShare: fight.timerTotalMs > 0 ? Math.max(0, fight.timeLeftMs / fight.timerTotalMs) : 0,
       heartsLeft: run.hearts,
+      hintsLeftAtEnd: run.hints,
       biggestChainDamage: fight.biggestChainDamage,
       longestChainSteps: fight.longestChainSteps,
       crits: fight.critsThisFight,
@@ -1883,11 +1966,15 @@ export const simulateSummitPeakRun = (
       activeTraitsEnd: fight.activeAttributes.length,
       enemyAbilityId: fight.enemyAbilityId ?? fight.enemy.abilityId,
       trapsTriggered: floorTrapsTriggered,
+      s4ZeroBoards: floorS4ZeroBoards,
+      totalBoards: floorTotalBoards,
       sourceTriggers: { ...fight.sourceTriggers },
       sourceDamage: { ...fight.sourceDamage },
     });
 
     if (!won) {
+      lossFloor = fight.floor;
+      lossReason = floorLossReason;
       run = { ...run, phase: 'defeat' };
       break;
     }
@@ -1929,6 +2016,15 @@ export const simulateSummitPeakRun = (
     clearedMainClimb,
     floorsCleared: run.stats.floorsCleared,
     maxFloorReached: floors[floors.length - 1]?.floor ?? 1,
+    ...(lossFloor !== undefined ? { lossFloor } : {}),
+    ...(lossReason ? { lossReason } : {}),
+    hintsLeftAtEnd: run.hints,
+    s4ZeroBoards: totalS4ZeroBoards,
+    totalBoards: totalBoardsObserved,
+    avgValidSets:
+      totalBoardsObserved > 0
+        ? Math.round((totalValidSetsSum / totalBoardsObserved) * 10) / 10
+        : 0,
     totalDamage: run.stats.totalDamage,
     totalMatches: run.stats.totalMatches,
     totalDurationMs,
@@ -1989,3 +2085,52 @@ export const simulateNathanAxolotl99740Probe = (): SimRunResult =>
     maxFloor: LAB_FINAL_FLOOR,
     unlockedItems: ['high-tide'],
   });
+
+/**
+ * Wife PostHog Regression Probe 1 (`#68371` / `#91333` class):
+ * Cairn Turtle on Standard at real `calibrated_human` pace — verifies Slot-4 `s4=0` deadlocks
+ * and F6 Boss Hydra timeouts are resolved across the 6-seed neighborhood!
+ */
+export const simulateCairnTurtleF6Probe = (): SimRunResult[] =>
+  [68371, 91333, 68372, 68373, 91334, 91335].map(seed =>
+    simulateSummitPeakRun('Cairn Turtle', seed, {
+      difficulty: 'standard',
+      persona: 'Dual2Bot',
+      calibrationProfileId: 'calibrated_human',
+      maxFloor: LAB_FINAL_FLOOR,
+      unlockedItems: ['living-mountain'],
+    })
+  );
+
+/**
+ * Wife PostHog Regression Probe 2 (`#49104` / `#34904` class):
+ * Sly Fox on Standard at real `calibrated_human` pace (ZERO `0.84x` speed cheat!) —
+ * verifies 3T F3–F4 survival and full climb clear rate!
+ */
+export const simulateSlyFox3TProbe = (): SimRunResult[] =>
+  [49104, 34904, 49105, 49106, 34905, 34906].map(seed =>
+    simulateSummitPeakRun('Sly Fox', seed, {
+      difficulty: 'standard',
+      persona: 'Dual2Bot',
+      calibrationProfileId: 'calibrated_human',
+      maxFloor: LAB_FINAL_FLOOR,
+      unlockedItems: ['lightning-tail'],
+    })
+  );
+
+/**
+ * Wife PostHog Regression Probe 3 (`#43864` class):
+ * Orange Tabby on Standard spending at most 2 Blood-Shop Max Hearts (`maxBloodHeartsSpent: 2`)
+ * at real `calibrated_human` pace — verifies sane-heart Tabby no longer collapses on F3!
+ */
+export const simulateOrangeTabby2HeartProbe = (): SimRunResult[] =>
+  [43864, 43865, 43866, 43867, 43868, 43869].map(seed =>
+    simulateSummitPeakRun('Orange Tabby', seed, {
+      difficulty: 'standard',
+      persona: 'Dual2Bot',
+      calibrationProfileId: 'calibrated_human',
+      maxBloodHeartsSpent: 2,
+      maxFloor: LAB_FINAL_FLOOR,
+      unlockedItems: ['nine-lives'],
+    })
+  );
