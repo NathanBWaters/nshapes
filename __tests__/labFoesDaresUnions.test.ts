@@ -498,7 +498,6 @@ describe('enemyEngine: Stall Timers, Abilities, Mistakes & Unified Heart Damage'
     expect(mShield.shieldsBroken).toBe(1);
     expect(mShield.heartsLost).toBe(0);
     expect(mShield.timeLostMs).toBe(0);
-    expect(mShield.tardigradeTriggered).toBe(true);
 
     // pierceShields bypasses Shields & Phoenix Feather revives at 1 heart + 1 free Blast!
     const fPhoenix = makeFight(hpFoe, { shields: 3 });
@@ -652,7 +651,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(rEcho.run.challengeProgress?.five_star_genius).toBe(4);
     expect(rEcho.completions).toHaveLength(0);
 
-    // 5th clean Set (killing foe with 0 mistakes/hints) completes Five-Star Genius, Shading Sage, AND Clean Floor -> 3 overflow Hints!
+    // 5th clean Set (killing foe with 0 mistakes/hints) completes Five-Star Genius (+1), Shading Sage (+2), AND Clean Floor (+1) -> 4 overflow Hints!
     const rFinal = advanceBigBrainChallenges(run, fight, {
       matchedCards: uniqueCards,
       activeAttributes: attrs4,
@@ -662,9 +661,13 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(rFinal.completions.map(c => c.challengeId)).toEqual(
       expect.arrayContaining(['five_star_genius', 'shading_sage', 'clean_floor'])
     );
-    // 3 Hint overflows -> +75 coins & +30% overflow dmg + (+30% Five-Star + +20% Clean Floor) = +80% dmg!
-    expect(rFinal.run.coins).toBe(100 + 3 * BIG_BRAIN_HINT_OVERFLOW_COINS);
-    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(30 + 20 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
+    // 4 Hint overflows -> +100 coins & +40% overflow dmg + (+30% Five-Star + +20% Clean Floor) = +90% dmg!
+    expect(rFinal.run.coins).toBe(100 + 4 * BIG_BRAIN_HINT_OVERFLOW_COINS);
+    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(30 + 20 + 4 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
+
+    // Non-unique 4-trait Set neither advances nor resets Shading Sage (anytime counter!)
+    const rKeep = advanceBigBrainChallenges(run, fight, { matchedCards: nonUnique, activeAttributes: attrs4 });
+    expect(rKeep.run.challengeProgress?.shading_sage).toBe(4);
 
     // Direct helper test: 4 -> 5 grants 1 Hint; 5 -> 5 overflows +25c & +10% dmg
     const g1 = grantLabHintWithOverflow(makeRun({ hints: 4, coins: 0 }), 2);
@@ -708,7 +711,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       fight = r.fight;
       lastPat = r.lastChameleonPattern;
     }
-    expect(run.attrs.bonusMatchDmgPct).toBe(20); // Ascending Ladder completed!
+    expect(run.attrs.bonusMatchDmgPct).toBe(40); // Ascending Ladder completed!
     expect(run.challengeProgress?.chameleon_crown).toBe(3); // Orange -> Blue -> Rainbow (3 distinct!)
 
     // Calm HUD pips for LabFightHud
@@ -730,7 +733,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     const rDone = advanceBigBrainChallenges(run, fight, { matchedCards: purpleCards, activeAttributes: attrs, usedSingleTraitWild: true });
     expect(rDone.completions.map(c => c.challengeId)).toContain('chameleon_crown');
     expect(rDone.run.hints).toBe(3); // 2 -> 3!
-    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(45); // 20 (Ladder) + 25 (Chameleon)
+    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(65); // 40 (Ladder) + 25 (Chameleon)
   });
 });
 

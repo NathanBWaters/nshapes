@@ -253,11 +253,21 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
           weaponSlots: [{ uid: 'sb0', id: 'snowball' }],
           relics: ['cursed-hook'],
         }),
-        [{ id: 'ch-fuse', kind: 'weapon', itemId: 'snowball', rarity: 1, price: 15, sold: false, locked: true }]
+        [{ id: 'ch-fuse', kind: 'weapon', itemId: 'snowball', rarity: 1, price: 15, sold: false, locked: true, lockedFromPrevShop: true }]
       );
       const bf = buyAndFuseLabShopOffer(deepFreeze(r0), 0, 'sb0');
       expect(bf.weaponSlots?.[0]?.unionId).toBeTruthy();
       expect(bf.attrs.bonusMatchDmgPct).toBeGreaterThanOrEqual(r0.attrs.bonusMatchDmgPct + 10);
+
+      // Same-shop lock (without lockedFromPrevShop) must NOT award Abyssal Hook +10% damage!
+      const rSame = withShop(
+        makeRun('Corgi', 2003, { coins: 150, relics: ['cursed-hook'] }),
+        [{ id: 'ch-same', kind: 'relic', itemId: 'lucky-clover', rarity: 1, price: 15, sold: false }]
+      );
+      const sameLocked = toggleLabShopLock(deepFreeze(rSame), 0);
+      expect(sameLocked.shop!.offers[0].price).toBe(15);
+      const sameBought = buyLabShopOffer(deepFreeze(sameLocked), 0);
+      expect(sameBought.attrs.bonusMatchDmgPct).toBe(rSame.attrs.bonusMatchDmgPct);
     }
 
     // 3d. Duplicator Mirror: does NOT waste charge on maxStacks=1 relic; duplicates stackable relic, weapon & craft!
@@ -543,9 +553,9 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       },
     };
     const afterStall = tickLabFightEnemy(deepFreeze(stallFight), deepFreeze(tardStart.run), 30_000);
-    // Tardigrade Shield absorbs the Stall Strike AND deals counter-damage (Bounce + Laser)!
+    // Tardigrade Ward is simplified to +1 Shield every floor: absorbs Stall Strike cleanly with 0 counter damage!
     expect(afterStall.fight.shields).toBe(0);
-    expect(afterStall.fight.damageDealt).toBeGreaterThan(0);
+    expect(afterStall.fight.damageDealt).toBe(0);
 
     const phxRun = makeRun('Corgi', 5003, { floor: 4, hearts: 1, relics: ['phoenix-feather'] });
     const phxStart = startLabFloor(deepFreeze(phxRun), { foeMaxHpOverride: 500_000 });

@@ -1492,9 +1492,9 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     accent: '#15803D',
     rarity: 2,
     price: 26,
-    scope: 'wave',
+    scope: 'run',
     from: ['shields'],
-    to: ['shields', 'ricochet', 'laser'],
+    to: ['shields'],
     maxStacks: 2,
   },
   // Folded retired weapons (T2)
@@ -1532,7 +1532,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     accent: '#EA580C',
     rarity: 2,
     price: 24,
-    scope: 'wave',
+    scope: 'run_grow',
     from: ['board'],
     to: ['blast', 'slot_power'],
     maxStacks: 1,
@@ -1996,10 +1996,10 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     icon: 'lorc/feather',
     accent: '#EA580C',
     rarity: 3,
-    price: 42,
+    price: 84,
     scope: 'wave',
     from: ['vitality'],
-    to: ['vitality', 'blast'],
+    to: ['vitality', 'board'],
     maxStacks: 1,
   },
   {
@@ -2662,7 +2662,7 @@ export const LAB_BIG_BRAIN_CHALLENGES: readonly BigBrainChallengeDef[] = [
   { id: 'five_star_genius', relicId: 'five-star-genius', name: 'Five-Star Genius', targetSteps: 5, earnsHint: true, ruleStamp: 'Make 5 all-different Sets in a row.' },
   { id: 'clean_floor', relicId: 'clean-floor', name: 'Clean Floor', targetSteps: 1, earnsHint: true, ruleStamp: 'Win a floor with no mistake and no Hint.' },
   { id: 'chameleon_crown', relicId: 'chameleon-crown', name: 'Chameleon Crown', targetSteps: 4, earnsHint: true, ruleStamp: 'Make 4 Sets with new colors each time.' },
-  { id: 'shading_sage', relicId: 'shading-sage', name: 'Shading Sage', targetSteps: 5, earnsHint: true, ruleStamp: 'Make 5 Sets with all 4 traits on.' },
+  { id: 'shading_sage', relicId: 'shading-sage', name: 'Shading Sage', targetSteps: 5, earnsHint: true, ruleStamp: 'Make 5 all-different Sets anytime (with Shading on).' },
 ];
 
 const DARES: readonly Omit<CrimsonDareDef, 'summary'>[] = [

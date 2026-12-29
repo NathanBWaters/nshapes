@@ -400,7 +400,7 @@ export const LAB_ARCHETYPE_MANIFEST: readonly LabArchetypeSpec[] = [
       enablersT1T2: ['shield-mint', 'tardigrade-shell', 'pressure-cooker', 'cramped-dynamite'],
       scalersT2T3: ['pressure-cooker', 'bulwark-bash', 'cramped-dynamite', 'flawless-crystal'],
       keystonesT3T4: ['aegis-nova', 'bulwark-bash', 'glass-furnace'],
-      crossConverters: ['tardigrade-shell', 'bulwark-bash', 'aegis-nova', 'union-crushed-bulwark', 'union-bulwark-anvil'],
+      crossConverters: ['bulwark-bash', 'aegis-nova', 'union-crushed-bulwark', 'union-bulwark-anvil'],
       econOrTempo: ['shield-mint', 'clean-floor'],
     },
     shopTargets: {

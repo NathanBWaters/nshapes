@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E103",
-  "currentAppVersion": "0.1.492",
+  "currentEraId": "E104",
+  "currentAppVersion": "0.1.493",
   "eras": [
     {
       "id": "E0",
@@ -2003,17 +2003,30 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E104",
+      "minVersion": "0.1.493",
+      "date": "2026-12-29",
+      "commit": "e462a647",
+      "summary": "Address 9 TrioEvo Card Studio items: Phoenix Feather board wipe (84c), Bingo Card all-climb scaling, Abyssal Hook next-shop lock discount, Shading Sage 5 all-different anytime (+2 Hints), Shop Mirror & Trait Sculptor clarity, Ascending Ladder +40%, Tardigrade Ward +1 Shield/floor, Top Banana universal x1.35 mirror",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "3543c4b3bb9b5e26",
+      "src/lab/engine.ts": "548baa949e44770c",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "53e09f26622f03d0",
       "src/lab/difficulty.ts": "1b46cdaad78c25ad",
       "src/lab/deckEngine.ts": "657835bc104e5bdc",
-      "src/lab/enemyEngine.ts": "c5c3f260203b06e9",
-      "src/lab/balance/archetypeManifest.ts": "fd995b335218c6f4"
+      "src/lab/enemyEngine.ts": "3c49c6d6f3465a8c",
+      "src/lab/balance/archetypeManifest.ts": "7d2c52f2caa28f9f"
     },
     "items": {
       "weapons": {
@@ -2097,7 +2110,7 @@
         "amber-hammer": "e674193dd38e8e5f",
         "arc-conductor": "48584adeab196b13",
         "ascending-ladder": "d68ac4c6960bd05a",
-        "bingo-card": "b58f0a8a7ac096c3",
+        "bingo-card": "97cbc5fad201818f",
         "black-market": "b1ffcdefdf8166b8",
         "blood-pact": "65b596e3e757382c",
         "bolt-surge": "a21e0e3941e894ce",
@@ -2174,7 +2187,7 @@
         "omega-anvil": "fe1132f01f1682b1",
         "optic-focus": "3a9f04503627d995",
         "overheal-cannon": "80fcf761c501705f",
-        "phoenix-feather": "87db5b90eccd3cfe",
+        "phoenix-feather": "405d00b43656ed0d",
         "piggy-bank": "bbb9ee167d5bee21",
         "piggy-nest": "eea4f789161d1eae",
         "pinball-bombs": "af7fd799812688c8",
@@ -2206,7 +2219,7 @@
         "storm-capacitor": "deb0b956d7cd6c02",
         "super-ball": "d18f4fa1b735bd98",
         "tar-detonator": "dca80f4a7e9c17f7",
-        "tardigrade-shell": "e7c64ed0a3951b01",
+        "tardigrade-shell": "de72d05ebc372f32",
         "target-surge": "e0164597952ac037",
         "tempo-engine": "bdd3529018db0914",
         "thunderhead": "02c774395e37b09f",

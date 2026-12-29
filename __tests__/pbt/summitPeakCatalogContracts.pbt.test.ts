@@ -1432,6 +1432,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
       price: 20,
       sold: false,
       locked: true,
+      lockedFromPrevShop: true,
     });
     const after = buyLabShopOffer(deepFreeze(r0), 0);
     expect(after.attrs.bonusMatchDmgPct).toBeGreaterThan(r0.attrs.bonusMatchDmgPct);
@@ -1452,7 +1453,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     expect(started.fight.shields).toBeGreaterThanOrEqual(1);
     const res = applyLabMistake(deepFreeze(started.run), deepFreeze(started.fight));
     expect(res.shielded).toBe(true);
-    expect(res.fight.damageDealt).toBeGreaterThan(0);
+    expect(res.fight.damageDealt).toBe(0);
   },
   'glass-lance': id =>
     expectMatchDelta(id, {

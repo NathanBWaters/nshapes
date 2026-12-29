@@ -228,6 +228,12 @@ const sanitizeShopOffer = (raw: unknown): LabShopOffer | null => {
   const clean = stripProtoKeys(raw) as unknown as LabShopOffer;
   clean.price = clampInt(raw.price, 0, 0, 100_000);
   clean.sold = Boolean(raw.sold);
+  if (raw.preLockPrice !== undefined) {
+    clean.preLockPrice = clampInt(raw.preLockPrice, clean.price, 0, 100_000);
+  }
+  if (raw.lockedFromPrevShop !== undefined) {
+    clean.lockedFromPrevShop = Boolean(raw.lockedFromPrevShop);
+  }
   if (raw.rarity !== 1 && raw.rarity !== 2 && raw.rarity !== 3 && raw.rarity !== 4) {
     clean.rarity = 1;
   }

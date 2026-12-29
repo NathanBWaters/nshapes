@@ -52,6 +52,7 @@ computeLabRarityOdds,
 computeShopSynergyCallout,
 createLabRun,
 createLabRunForFighter,
+enterLabShop,
 evolveLabWeapon,
 forgeLabBoardSlot,
 forgeLabStartingLink,
@@ -758,16 +759,19 @@ describe('Summit Peak Engine', () => {
     expect(afterShopHeal.hearts).toBe(6);
     expect(afterShopHeal.shop?.healed).toBe(true);
 
-    // 4. Phoenix Feather Second Wind rescues once per wave with +1 Heart and a 48-base Blast (scaled by traitMult)!
+    // 4. Phoenix Feather rescues once per wave with 1 Heart and wipes the whole board!
     const phxRun = { ...base, weapons: [], relics: ['phoenix-feather'], hearts: 1, maxHearts: 8 };
     const pStart = startLabFloor(phxRun);
+    const oldBoardIds = pStart.fight.board.map(c => c.id);
     const rescue = applyLabMistake(pStart.run, { ...pStart.fight, shields: 0 });
     expect(rescue.phoenixSaved).toBe(true);
     expect(rescue.defeated).toBe(false);
     expect(rescue.run.hearts).toBe(1);
     expect(rescue.fight.phoenixUsedThisFight).toBe(true);
-    expect(rescue.fight.foeHp).toBe(Math.max(0, pStart.fight.foeHp - 48));
-    expect(rescue.fight.damageDealt).toBe(48);
+    expect(rescue.fight.damageDealt).toBeGreaterThan(0);
+    expect(rescue.fight.foeHp).toBe(Math.max(0, pStart.fight.foeHp - rescue.fight.damageDealt));
+    expect(rescue.fight.board.every((c, i) => c.id !== oldBoardIds[i])).toBe(true);
+    expect(allSets(rescue.fight.board, rescue.fight.activeAttributes).length).toBeGreaterThan(0);
 
     // Second lethal mistake in the same wave cannot trigger Phoenix Feather again -> defeat!
     const lethal2 = applyLabMistake({ ...rescue.run, hearts: 1 }, rescue.fight);
@@ -1274,12 +1278,18 @@ describe('Summit Peak Engine', () => {
     const plainShop = generateLabShop({ ...base, floor: 3, coins: 200, relics: [] }, 0).run;
     expect(couponShop.shop!.rerollCost).toBeLessThan(plainShop.shop!.rerollCost);
 
-    // Abyssal Hook discounts locked offer & adds +10% damage when it is bought!
+    // Abyssal Hook does NOT discount same-shop lock; wait a battle into the next Shop for -35% + +10% dmg all climb!
     const hookBase = generateLabShop({ ...base, floor: 3, coins: 200, relics: ['cursed-hook'] }, 0).run;
     const prePrice = hookBase.shop!.offers[0].price;
     const hookedLock = toggleLabShopLock(hookBase, 0);
-    expect(hookedLock.shop!.offers[0].price).toBeLessThan(prePrice);
-    const hookedBought = buyLabShopOffer(hookedLock, 0);
+    expect(hookedLock.shop!.offers[0].price).toBe(prePrice);
+    const hookedNextBattle = startLabFloor(hookedLock).run;
+    const hookedNextShop = enterLabShop({ ...hookedNextBattle, floor: 4, phase: 'shop' as const, pendingTreasure: null });
+    const carriedOffer = hookedNextShop.shop!.offers[0];
+    expect(carriedOffer.locked).toBe(true);
+    expect(carriedOffer.lockedFromPrevShop).toBe(true);
+    expect(carriedOffer.price).toBeLessThan(prePrice);
+    const hookedBought = buyLabShopOffer(hookedNextShop, 0);
     expect(hookedBought.attrs.bonusMatchDmgPct).toBe(10);
 
     // Shop Mirror (duplicator-mirror) duplicates the next Shop Relic bought for free!

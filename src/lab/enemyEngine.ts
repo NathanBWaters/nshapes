@@ -202,7 +202,6 @@ export interface ApplyHeartDamageResult {
   shieldsBroken: number;
   heartsLost: number;
   revivedBy: 'phoenix-feather' | 'nine-lives' | null;
-  tardigradeTriggered: boolean;
   freeBlastsGranted: number;
   bonusDamagePctGranted: number;
   defeated: boolean;
@@ -258,7 +257,6 @@ export interface EnemyMistakeResult {
   shieldsBroken: number;
   timeLostMs: number;
   revivedBy: 'phoenix-feather' | 'nine-lives' | null;
-  tardigradeTriggered: boolean;
   defeated: boolean;
   caged: boolean;
   events: EnemyEvent[];
@@ -655,7 +653,6 @@ export const applyLabHeartDamage = (
       shieldsBroken: 0,
       heartsLost: 0,
       revivedBy: null,
-      tardigradeTriggered: false,
       freeBlastsGranted: 0,
       bonusDamagePctGranted: 0,
       defeated: false,
@@ -671,10 +668,6 @@ export const applyLabHeartDamage = (
     remaining -= shieldsBroken;
   }
 
-  const tardigradeTriggered = Boolean(
-    shieldsBroken > 0 && nextRun?.relics.includes('tardigrade-shell')
-  );
-
   if (remaining <= 0) {
     return {
       fight: nextFight,
@@ -682,7 +675,6 @@ export const applyLabHeartDamage = (
       shieldsBroken,
       heartsLost: 0,
       revivedBy: null,
-      tardigradeTriggered,
       freeBlastsGranted: 0,
       bonusDamagePctGranted: 0,
       defeated: false,
@@ -731,7 +723,6 @@ export const applyLabHeartDamage = (
     shieldsBroken,
     heartsLost: remaining,
     revivedBy,
-    tardigradeTriggered,
     freeBlastsGranted,
     bonusDamagePctGranted,
     defeated,
@@ -1366,7 +1357,6 @@ export const applyEnemyOnMistake = (
     shieldsBroken: dmgRes.shieldsBroken,
     timeLostMs,
     revivedBy: dmgRes.revivedBy,
-    tardigradeTriggered: dmgRes.tardigradeTriggered,
     defeated: dmgRes.defeated,
     caged: dmgRes.caged,
     events,

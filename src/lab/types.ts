@@ -542,6 +542,8 @@ export interface LabRunAttributes {
   /** Hearts lost while holding Nine Lives, and max hearts grown by High Tide. */
   nineLives?: number;
   highTide?: number;
+  /** Completed Bingo Card lines across the whole climb (+15 damage per line, persistent). */
+  bingoCount?: number;
   /** Independent Smelter's Echo contribution (fixes Bug B11 global cap lockout). */
   smeltersEchoPct?: number;
   /** Pending Shop Mirror relic duplications (each duplicates the next Shop Relic bought for free!). */
@@ -792,8 +794,10 @@ export interface LabShopOffer {
   sold: boolean;
   /** Shop Lock: freezes this offer & price across rerolls and into the next floor's Shop! */
   locked?: boolean;
-  /** Pre-lock price cached when Abyssal Hook discounts a locked offer (cleanly restores if unlocked). */
+  /** Pre-lock price cached when Abyssal Hook discounts a carried-over locked offer (cleanly restores if unlocked). */
   preLockPrice?: number;
+  /** True only after this locked offer survives a battle into a subsequent Shop (prevents same-shop lock-buy cheat). */
+  lockedFromPrevShop?: boolean;
   /** Explicit trade-off warning pill if this item carries a downside. */
   tradeoffLabel?: string;
   /** Live synergy callout when this item connects directly to the player's current build! */

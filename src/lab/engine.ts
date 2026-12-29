@@ -2874,7 +2874,7 @@ export const startLabFloor = (
     phoenixUsedThisFight: false,
     nineLivesUsedThisFight: false,
     bingoStampedSlots: [],
-    bingoCount: 0,
+    bingoCount: nextRun.attrs.bingoCount ?? 0,
     goldenEggSlot,
     goldenEggCardId,
     cryoSlot: null,
@@ -2993,113 +2993,25 @@ export const retryLabFloor = (
 };
 
 /**
- * Shared Reactive Defense Counter Executor (`tardigrade-shell`, `phoenix-feather`, `nine-lives`):
+ * Shared Reactive Defense Counter Executor (`phoenix-feather`, `nine-lives`):
  * Runs consistently across Mistakes, Enemy Hits (`stall_striker`, `bomb_trapper`, `spike_trapper`,
- * `boss_all_brains`), and Dare Hits (`bombed_chest`), respecting Crafty Platypus ×3 & `pureOpticsLocked`!
+ * `boss_all_brains`), and Dare Hits (`bombed_chest`), respecting Crafty Platypus ×3!
  */
 const applyReactiveDefenseEffects = (
   runIn: LabRunState,
   fightIn: LabFightRuntimeState,
   triggers: {
-    tardigradeTriggered?: boolean;
     phoenixRevived?: boolean;
     nineLivesRevived?: boolean;
     deferStepRecording?: boolean;
+    partySize?: number;
   }
 ): { run: LabRunState; fight: LabFightRuntimeState; steps: ChainStep[] } => {
-  let nextRun = runIn;
+  let nextRun: LabRunState = Object.isFrozen(runIn) ? { ...runIn, attrs: { ...runIn.attrs }, stats: { ...runIn.stats } } : runIn;
   let nextFight = fightIn;
   const platypusMult = nextRun.fighter === 'Crafty Platypus' ? HERO.platypusGearMult : 1;
   const emitted: ChainStep[] = [];
   const defer = Boolean(triggers.deferStepRecording);
-
-  if (triggers.tardigradeTriggered) {
-    const tardi = relicCount(nextRun, 'tardigrade-shell');
-    if (tardi > 0) {
-      const live = computeLabLiveStats(nextRun, nextFight);
-      const traitMult = activeTraitMultiplier(nextFight.baseAttributes.length);
-      const ricDmg = Math.round(36 * live.procDamageMult * traitMult * platypusMult * tardi);
-      const lasDmg = Math.round(36 * live.procDamageMult * live.laserDamageMult * traitMult * platypusMult * tardi);
-      const counterDmg = ricDmg + lasDmg;
-      const nextFoeHp = Math.max(0, nextFight.foeHp - counterDmg);
-      const foeWon = nextFoeHp <= 0;
-      const chainId = nextFight.lastChainId + 1;
-      const counterSteps: ChainStep[] = [
-        {
-          id: `tardi-ric-${chainId}`,
-          kind: 'ricochet',
-          sourceRef: 'relic:tardigrade-shell',
-          sourceName: 'Tardigrade Ward',
-          icon: 'lorc/turtle-shell',
-          accent: '#15803D',
-          causeText: `Shield blocked → Counter-Bounce (+${ricDmg} damage)!`,
-          badge: `COUNTER +${ricDmg}`,
-          damageDelta: ricDmg,
-          coinsDelta: 0,
-          affectedSlots: Array.from({ length: Math.min(3, nextFight.board.length) }, (_, i) => i),
-          vfx: 'zap',
-          weaponVoiceId: 'chaos-shard',
-          highlightAttr: 'ricochet',
-          sound: 'ricochet',
-        },
-        {
-          id: `tardi-las-${chainId}`,
-          kind: 'laser',
-          sourceRef: 'relic:tardigrade-shell',
-          sourceName: 'Tardigrade Ward',
-          icon: 'lorc/turtle-shell',
-          accent: '#0284C7',
-          causeText: `Shield blocked → Counter-Laser (+${lasDmg} damage)!`,
-          badge: `LASER +${lasDmg}`,
-          damageDelta: lasDmg,
-          coinsDelta: 0,
-          affectedSlots: rowSlotsOf(0, nextFight.board.length),
-          vfx: 'beam',
-          weaponVoiceId: 'prismatic-ray',
-          highlightAttr: 'laser',
-          sound: 'laser',
-        },
-      ];
-      emitted.push(...counterSteps);
-      nextRun = {
-        ...nextRun,
-        stats: {
-          ...nextRun.stats,
-          totalDamage: nextRun.stats.totalDamage + (defer ? 0 : counterDmg),
-          totalRicochets: nextRun.stats.totalRicochets + tardi,
-          totalLasers: nextRun.stats.totalLasers + tardi,
-          biggestChainDamage: defer ? nextRun.stats.biggestChainDamage : Math.max(nextRun.stats.biggestChainDamage, counterDmg),
-          longestChainSteps: defer ? nextRun.stats.longestChainSteps : Math.max(nextRun.stats.longestChainSteps, counterSteps.length),
-        },
-      };
-      nextFight = {
-        ...nextFight,
-        foeHp: nextFoeHp,
-        damageDealt: nextFight.damageDealt + (defer ? 0 : counterDmg),
-        biggestChainDamage: defer ? nextFight.biggestChainDamage : Math.max(nextFight.biggestChainDamage, counterDmg),
-        longestChainSteps: defer ? nextFight.longestChainSteps : Math.max(nextFight.longestChainSteps, counterSteps.length),
-        ricochetsThisFight: nextFight.ricochetsThisFight + tardi,
-        lasersThisFight: nextFight.lasersThisFight + tardi,
-        ...(defer
-          ? {}
-          : {
-              sourceDamage: {
-                ...nextFight.sourceDamage,
-                'relic:tardigrade-shell': (nextFight.sourceDamage['relic:tardigrade-shell'] ?? 0) + counterDmg,
-              },
-              sourceTriggers: {
-                ...nextFight.sourceTriggers,
-                'relic:tardigrade-shell': (nextFight.sourceTriggers['relic:tardigrade-shell'] ?? 0) + 1,
-              },
-              lastChain: counterSteps,
-              lastChainId: chainId,
-              lastChainTotalDamage: counterDmg,
-              lastChainTotalCoins: 0,
-            }),
-        status: foeWon ? 'won' : nextFight.status,
-      };
-    }
-  }
 
   if (triggers.nineLivesRevived) {
     const landed: ChainStep = {
@@ -3134,8 +3046,93 @@ const applyReactiveDefenseEffects = (
   if (triggers.phoenixRevived) {
     const live = computeLabLiveStats(nextRun, nextFight);
     const traitMult = activeTraitMultiplier(nextFight.baseAttributes.length);
-    const rescueDmg = live.pureOpticsLocked ? 0 : Math.round(48 * live.procDamageMult * traitMult * platypusMult);
-    const nextFoeHp = Math.max(0, nextFight.foeHp - rescueDmg);
+    const wipeable = Array.from({ length: nextFight.board.length }, (_, i) => i)
+      .filter(i => !isSlotAoEImmune(nextFight.board[i], true));
+    let wipeRaw = 0;
+    let wipeGold = 0;
+    const wipedCrystalSlots: number[] = [];
+    for (const s of wipeable) {
+      const c = nextFight.board[s];
+      const glassX = c.material === 'glass' ? 2 : 1;
+      wipeRaw += 9 * glassX;
+      if (c.material === 'gold') wipeGold += 4;
+      if (c.isCrystalLocked) wipedCrystalSlots.push(s);
+    }
+    const rescueDmg = wipeable.length > 0 ? Math.round(wipeRaw * live.procDamageMult * traitMult * platypusMult) : 0;
+    let crystalDmg = 0;
+    let crystalCoins = 0;
+    if (wipedCrystalSlots.length > 0) {
+      const isQuillBoss = Boolean(nextFight.enemyRuntime?.activeAbilities.includes('boss_quill_star'));
+      const burstPct = isQuillBoss ? 0.10 : 0.15;
+      const coinEach = isQuillBoss ? 15 : 10;
+      const partyDiv = Math.max(1, triggers.partySize ?? 1);
+      crystalDmg = Math.max(1, Math.round((nextFight.foeMaxHp * burstPct) / partyDiv)) * wipedCrystalSlots.length;
+      crystalCoins = Math.round(coinEach * wipedCrystalSlots.length * live.coinMult);
+    }
+    const goldCoins = wipeGold > 0 ? Math.round(wipeGold * live.coinMult) : 0;
+    const totalWipeDmg = rescueDmg + crystalDmg;
+    const totalWipeCoins = goldCoins + crystalCoins;
+
+    nextRun = { ...nextRun, attrs: { ...nextRun.attrs }, stats: { ...nextRun.stats } };
+    const rng = () => nextLabRand(nextRun);
+    const nextBoard = [...nextFight.board];
+    let nextCardSeq = nextFight.cardSeq;
+    let nextDeckState: LabDeckState =
+      nextFight.deckState ??
+      createFightDeckState(
+        nextRun.deck && nextRun.deck.length > 0 ? nextRun.deck : createInitialRunDeck(rng),
+        rng,
+        Math.max(1, nextCardSeq + 1)
+      );
+    const wipedSet = new Set(wipeable);
+    const needBounceBall =
+      nextRun.fighter === 'Corgi' &&
+      nextFight.goldenBallSlot !== null &&
+      nextFight.goldenBallSlot !== undefined &&
+      wipedSet.has(nextFight.goldenBallSlot) &&
+      wipeable.length > 0;
+    for (const s of wipeable) {
+      const oldCard = nextBoard[s];
+      if (oldCard) nextDeckState = discardDeckCard(nextDeckState, oldCard as LabBoardCard);
+    }
+    for (const s of wipeable) {
+      const drawn = drawDeckCard(nextDeckState, rng, LAB_MAX_DECK_RESHUFFLES_PER_SET);
+      nextDeckState = drawn.deckState;
+      const dc = drawn.deckCard;
+      const rawCard: LabCard = dc
+        ? {
+            ...dc,
+            id: `c-${nextCardSeq++}`,
+            selected: false,
+            ...(dc.stickyCharges ? { health: dc.stickyCharges } : {}),
+            ...(dc.stamps ? { stamps: [...dc.stamps] } : {}),
+            ...(dc.wildMask ? { wildMask: { ...dc.wildMask } } : {}),
+          }
+        : {
+            id: `c-${nextCardSeq++}`,
+            selected: false,
+            shape: pickOne(SHAPES, rng),
+            color: pickOne(COLORS, rng),
+            number: pickOne(NUMBERS, rng),
+            shading: nextFight.activeAttributes.includes('shading') ? pickOne(SHADINGS, rng) : 'solid',
+          };
+      nextBoard[s] = projectCardTraits(rawCard, nextFight.activeAttributes, nextFight.simplifiedTrait);
+    }
+    let nextGoldenBallSlot = nextFight.goldenBallSlot;
+    if (needBounceBall) {
+      const bounceSlot = pickOne(wipeable, rng);
+      nextBoard[bounceSlot] = { ...nextBoard[bounceSlot], isGoldenBall: true };
+      nextGoldenBallSlot = bounceSlot;
+    }
+    const nextEnemyRuntime =
+      wipedCrystalSlots.length > 0 && nextFight.enemyRuntime?.activeAbilities.includes('boss_quill_star')
+        ? {
+            ...nextFight.enemyRuntime,
+            activeCrystalQuills: Math.max(0, nextFight.enemyRuntime.activeCrystalQuills - wipedCrystalSlots.length),
+          }
+        : nextFight.enemyRuntime;
+
+    const nextFoeHp = Math.max(0, nextFight.foeHp - totalWipeDmg);
     const foeWon = nextFoeHp <= 0;
     const rescueStep: ChainStep = {
       id: `phoenix-${nextFight.lastChainId + 1}`,
@@ -3144,51 +3141,69 @@ const applyReactiveDefenseEffects = (
       sourceName: 'Phoenix Feather',
       icon: 'lorc/feather',
       accent: '#EA580C',
-      causeText: rescueDmg > 0
-        ? `Survived at 1 heart and fired a free Blast (+${rescueDmg} damage)!`
-        : 'Survived at 1 heart!',
-      badge: rescueDmg > 0 ? `1 ♥ · +${rescueDmg}` : '1 ♥ REVIVE',
-      damageDelta: rescueDmg,
-      coinsDelta: 0,
-      affectedSlots: rescueDmg > 0 ? Array.from({ length: Math.min(6, nextFight.board.length) }, (_, i) => i) : [],
-      vfx: rescueDmg > 0 ? 'explosion' : 'sparkle',
-      weaponVoiceId: rescueDmg > 0 ? 'blast-powder' : undefined,
-      highlightAttr: 'vitality',
-      sound: rescueDmg > 0 ? 'blast' : 'shield',
+      causeText: totalWipeDmg > 0
+        ? `Came back from death with 1 heart and wiped the board (+${totalWipeDmg} damage)!`
+        : 'Came back from death with 1 heart!',
+      badge: totalWipeDmg > 0 ? `1 ♥ · WIPE +${totalWipeDmg}` : '1 ♥ REVIVE',
+      damageDelta: totalWipeDmg,
+      coinsDelta: totalWipeCoins,
+      affectedSlots: wipeable,
+      vfx: wipeable.length > 0 ? 'explosion' : 'sparkle',
+      weaponVoiceId: wipeable.length > 0 ? 'trash-compactor' : undefined,
+      highlightAttr: 'board',
+      sound: wipeable.length > 0 ? 'blast' : 'shield',
     };
     emitted.push(rescueStep);
     nextRun = {
       ...nextRun,
+      coins: nextRun.coins + (defer ? 0 : totalWipeCoins),
+      attrs: totalWipeCoins > 0 && !defer
+        ? { ...nextRun.attrs, totalCoinsEarned: nextRun.attrs.totalCoinsEarned + totalWipeCoins }
+        : nextRun.attrs,
       stats: {
         ...nextRun.stats,
-        totalDamage: nextRun.stats.totalDamage + (defer ? 0 : rescueDmg),
-        totalBlasts: nextRun.stats.totalBlasts + (rescueDmg > 0 ? 1 : 0),
+        totalDamage: nextRun.stats.totalDamage + (defer ? 0 : totalWipeDmg),
         totalHeals: (nextRun.stats.totalHeals ?? 0) + 1,
       },
     };
     nextFight = {
       ...nextFight,
+      board: nextBoard,
+      cardSeq: nextCardSeq,
+      deckState: nextDeckState,
+      ...(needBounceBall ? { goldenBallSlot: nextGoldenBallSlot } : {}),
+      oiledSlots: nextFight.oiledSlots ? nextFight.oiledSlots.filter(idx => !wipedSet.has(idx)) : nextFight.oiledSlots,
+      activeTrapSlots: nextFight.activeTrapSlots
+        ? nextFight.activeTrapSlots.filter(idx => !wipedSet.has(idx))
+        : nextFight.activeTrapSlots,
+      ...(nextEnemyRuntime ? { enemyRuntime: nextEnemyRuntime } : {}),
       foeHp: nextFoeHp,
-      damageDealt: nextFight.damageDealt + (defer ? 0 : rescueDmg),
-      blastsThisFight: nextFight.blastsThisFight + (rescueDmg > 0 ? 1 : 0),
+      damageDealt: nextFight.damageDealt + (defer ? 0 : totalWipeDmg),
+      coinsEarnedThisFight: nextFight.coinsEarnedThisFight + (defer ? 0 : totalWipeCoins),
       healsThisFight: nextFight.healsThisFight + 1,
       ...(defer
         ? {}
         : {
-            sourceDamage: rescueDmg > 0
+            sourceDamage: totalWipeDmg > 0
               ? {
                   ...nextFight.sourceDamage,
-                  'relic:phoenix-feather': (nextFight.sourceDamage['relic:phoenix-feather'] ?? 0) + rescueDmg,
+                  'relic:phoenix-feather': (nextFight.sourceDamage['relic:phoenix-feather'] ?? 0) + totalWipeDmg,
                 }
               : nextFight.sourceDamage,
+            sourceCoins: totalWipeCoins > 0
+              ? {
+                  ...nextFight.sourceCoins,
+                  'relic:phoenix-feather': (nextFight.sourceCoins['relic:phoenix-feather'] ?? 0) + totalWipeCoins,
+                }
+              : nextFight.sourceCoins,
             sourceTriggers: {
               ...nextFight.sourceTriggers,
               'relic:phoenix-feather': (nextFight.sourceTriggers['relic:phoenix-feather'] ?? 0) + 1,
             },
             lastChain: [rescueStep],
             lastChainId: nextFight.lastChainId + 1,
-            lastChainTotalDamage: rescueDmg,
-            lastChainTotalCoins: 0,
+            lastChainTotalDamage: totalWipeDmg,
+            lastChainTotalCoins: totalWipeCoins,
           }),
       status: foeWon ? 'won' : nextFight.status,
     };
@@ -3242,11 +3257,6 @@ export const applyLabMistake = (
   const shielded = enemyRes.shieldsBroken > 0 && enemyRes.heartsLost === 0;
 
   if (shielded) {
-    if (enemyRes.tardigradeTriggered) {
-      const reactive = applyReactiveDefenseEffects(nextRun, nextFight, { tardigradeTriggered: true });
-      nextRun = reactive.run;
-      nextFight = reactive.fight;
-    }
     return { run: nextRun, fight: nextFight, shielded: true, defeated: false, events: enemyRes.events };
   }
 
@@ -3254,19 +3264,14 @@ export const applyLabMistake = (
   nextRun.attrs.snowballDmg = Math.floor((nextRun.attrs.snowballDmg ?? 0) / 2);
   nextFight.flawlessStacks = 0;
 
-  if (enemyRes.tardigradeTriggered) {
-    const reactiveTardi = applyReactiveDefenseEffects(nextRun, nextFight, { tardigradeTriggered: true });
-    nextRun = reactiveTardi.run;
-    nextFight = reactiveTardi.fight;
-  }
-
   if (enemyRes.revivedBy === 'nine-lives') {
-    const reactive = applyReactiveDefenseEffects(nextRun, nextFight, { nineLivesRevived: true });
+    const reactive = applyReactiveDefenseEffects(nextRun, nextFight, { nineLivesRevived: true, partySize: opts?.partySize });
     return { run: reactive.run, fight: reactive.fight, shielded: false, phoenixSaved: true, defeated: false, events: enemyRes.events };
   }
 
   if (enemyRes.revivedBy === 'phoenix-feather') {
-    const reactive = applyReactiveDefenseEffects(nextRun, nextFight, { phoenixRevived: true });
+    const reactive = applyReactiveDefenseEffects(nextRun, nextFight, { phoenixRevived: true, partySize: opts?.partySize });
+    finalizeLabBoardState(reactive.fight, reactive.run, () => nextLabRand(reactive.run));
     return { run: reactive.run, fight: reactive.fight, shielded: false, phoenixSaved: true, defeated: false, events: enemyRes.events };
   }
 
@@ -3400,15 +3405,14 @@ export const tickLabFightEnemy = (
   nextRun = { ...asRunRt(nextRun), ...dareTick.run, dareRuntime: dareTick.dareRuntime };
   nextFight = { ...nextFight, ...dareTick.fight, dareRuntime: dareTick.dareRuntime };
 
-  // Execute Tardigrade Ward / Phoenix Feather / Nine Lives secondary effects on enemy/dare hits!
-  const totalShieldsBroken = enemyTick.shieldsBroken + dareTick.shieldsBroken;
+  // Execute Phoenix Feather / Nine Lives secondary effects on enemy/dare hits!
   const phoenixRevived = !prevPhoenixUsed && Boolean(nextFight.phoenixUsedThisFight);
   const nineLivesRevived = !prevNineLivesUsed && Boolean(nextFight.nineLivesUsedThisFight);
-  if ((totalShieldsBroken > 0 && relicCount(nextRun, 'tardigrade-shell') > 0) || phoenixRevived || nineLivesRevived) {
+  if (phoenixRevived || nineLivesRevived) {
     const reactive = applyReactiveDefenseEffects(nextRun, nextFight, {
-      tardigradeTriggered: totalShieldsBroken > 0 && relicCount(nextRun, 'tardigrade-shell') > 0,
       phoenixRevived,
       nineLivesRevived,
+      partySize: opts?.partySize,
     });
     nextRun = asRunRt(reactive.run);
     nextFight = reactive.fight;
@@ -5196,7 +5200,7 @@ export const resolveLabMatch = (
           attr: 'prism' as LabAttrId,
         };
         const rewardBits: string[] = [];
-        if (comp.hintsGranted > 0) rewardBits.push(`+${comp.hintsGranted} HINT`);
+        if (comp.hintsGranted > 0) rewardBits.push(comp.hintsGranted === 1 ? '+1 HINT' : `+${comp.hintsGranted} HINTS`);
         if (comp.overflowCoins > 0) rewardBits.push(`+${comp.overflowCoins}¢`);
         if (comp.bonusDmgPct + comp.overflowDmgPct > 0) {
           rewardBits.push(`+${comp.bonusDmgPct + comp.overflowDmgPct}% CLIMB`);
@@ -5767,9 +5771,7 @@ export const resolveLabMatch = (
         }
       }
       if (sideCount > 0) {
-        const mirrorMult = run.fighter === 'Monkey'
-          ? (hasTopBanana ? 1.35 : HERO.monkeyMirrorMult)
-          : 0.5;
+        const mirrorMult = hasTopBanana ? 1.35 : HERO.monkeyMirrorMult;
         let oppRaw = (run.fighter === 'Monkey' ? LAB_BASE_MATCH_DAMAGE : 0) + sideCount * 22;
         let oppGold = 0;
         const mirrorSpotMult = hasOmegaAnvil ? 2.5 : 1;
@@ -7481,8 +7483,10 @@ export const resolveLabMatch = (
         let bingoGold = 0;
         const allLineSlots = new Set<number>();
         for (const line of completedLines) {
-          fight.bingoCount = (fight.bingoCount ?? 0) + 1;
-          const idxNum = fight.bingoCount - 1;
+          const nextBingoCount = (run.attrs.bingoCount ?? 0) + 1;
+          run.attrs.bingoCount = nextBingoCount;
+          fight.bingoCount = nextBingoCount;
+          const idxNum = nextBingoCount - 1;
           totalBingoRaw += (30 + 15 * idxNum) * bingoCount;
           for (const s of line) {
             allLineSlots.add(s);
@@ -10063,19 +10067,19 @@ export const resolveLabMatch = (
   fight.dareRuntime = dareRes.dareRuntime;
   run.dareRuntime = dareRes.dareRuntime;
 
-  // Execute Tardigrade Ward / Phoenix Feather / Nine Lives secondary effects on enemy/dare hits during a match (damage-conserving via `pushStep`!)
-  const postShieldsBroken = enemyPost.shieldsBroken + dareRes.shieldsBroken;
+  // Execute Phoenix Feather / Nine Lives secondary effects on enemy/dare hits during a match (damage-conserving via `pushStep`!)
   const postPhoenixRevived = !prevPhoenixBeforePost && Boolean(fight.phoenixUsedThisFight);
   const postNineLivesRevived = !prevNineLivesBeforePost && Boolean(fight.nineLivesUsedThisFight);
-  if ((postShieldsBroken > 0 && relicCount(run, 'tardigrade-shell') > 0) || postPhoenixRevived || postNineLivesRevived) {
+  if (postPhoenixRevived || postNineLivesRevived) {
     const reactive = applyReactiveDefenseEffects(run, fight, {
-      tardigradeTriggered: postShieldsBroken > 0 && relicCount(run, 'tardigrade-shell') > 0,
       phoenixRevived: postPhoenixRevived,
       nineLivesRevived: postNineLivesRevived,
       deferStepRecording: true,
+      partySize: opts?.partySize,
     });
     Object.assign(run, reactive.run);
     Object.assign(fight, reactive.fight);
+    if (reactive.fight.deckState) deckState = reactive.fight.deckState;
     for (const st of reactive.steps) {
       const { id: _ignoredId, ...stepBody } = st;
       pushStep(stepBody, { bypassEnemyFilter: true });
@@ -10619,7 +10623,7 @@ export const generateLabShop = (
   run: LabRunState,
   rerolls = 0,
   preservedLocks?: readonly LabShopOffer[],
-  opts?: { baseFreeRerollsOverride?: number }
+  opts?: { baseFreeRerollsOverride?: number; carryLocksFromPrevShop?: boolean }
 ): { run: LabRunState; shop: LabShopState } => {
   const nextRun: LabRunState = { ...run, lockedShopOffers: [] };
   const rng = () => nextLabRand(nextRun);
@@ -10632,6 +10636,7 @@ export const generateLabShop = (
   // Coupon Clip: -10% on everything (`0.90^k`)
   const couponCount = relicCount(nextRun, 'coupon-clip');
   const priceMult = Math.pow(0.9, couponCount);
+  const hookCount = relicCount(nextRun, 'cursed-hook');
 
   const syncedForLockCheck: LabRunState = { ...nextRun, weaponSlots: syncWeaponSlots(nextRun) };
   const lockedCarry: LabShopOffer[] = (preservedLocks ?? run.lockedShopOffers ?? [])
@@ -10645,14 +10650,23 @@ export const generateLabShop = (
       return canOfferRelic(nextRun, o.itemId);
     })
     .slice(0, 4)
-    .map(o => ({
-      ...o,
-      synergyCallout: computeShopSynergyCallout(nextRun, o.kind, o.itemId),
-      bloodShopEligible:
-        isTabby &&
-        o.price > 0 &&
-        !(o.kind === 'relic' && MAX_HEART_GRANTING_RELICS.has(o.itemId)),
-    }));
+    .map(o => {
+      const fromPrev = Boolean(opts?.carryLocksFromPrevShop || o.lockedFromPrevShop);
+      const baseP = o.preLockPrice ?? o.price;
+      const shouldDiscount = fromPrev && hookCount > 0 && !o.gift && baseP > 0;
+      return {
+        ...o,
+        ...(fromPrev ? { lockedFromPrevShop: true } : {}),
+        ...(shouldDiscount
+          ? { preLockPrice: baseP, price: Math.max(1, Math.round(baseP * Math.pow(0.65, hookCount))) }
+          : {}),
+        synergyCallout: computeShopSynergyCallout(nextRun, o.kind, o.itemId),
+        bloodShopEligible:
+          isTabby &&
+          o.price > 0 &&
+          !(o.kind === 'relic' && MAX_HEART_GRANTING_RELICS.has(o.itemId)),
+      };
+    });
 
   const offers: LabShopOffer[] = [...lockedCarry];
   const usedWeaponIds = new Set(offers.filter(o => o.kind === 'weapon').map(o => o.itemId));
@@ -11086,11 +11100,17 @@ export const enterLabShop = (run: LabRunState): LabRunState => {
     ...next,
     stats: { ...next.stats, shopFunnel: enterFunnel, shopOffers: enterLedger },
   };
-  return next.pendingTreasure ? { ...next, shop: null } : generateLabShop(next, 0, next.lockedShopOffers).run;
+  return next.pendingTreasure
+    ? { ...next, shop: null }
+    : generateLabShop(next, 0, next.lockedShopOffers, { carryLocksFromPrevShop: true }).run;
 };
 
 const stockShopAfterChest = (run: LabRunState): LabRunState =>
-  run.phase === 'shop' ? generateLabShop(run, 0, run.shop?.offers ?? run.lockedShopOffers).run : run;
+  run.phase === 'shop'
+    ? generateLabShop(run, 0, run.shop?.offers ?? run.lockedShopOffers, {
+        carryLocksFromPrevShop: !run.shop,
+      }).run
+    : run;
 
 export const addFloorToStats = (
   stats: LabRunState['stats'],
@@ -11396,19 +11416,20 @@ export const toggleLabShopLock = (run: LabRunState, offerIndex: number): LabRunS
   if (!run.shop) return run;
   const offer = run.shop.offers[offerIndex];
   if (!offer || offer.sold) return run;
-  const hookCount = relicCount(run, 'cursed-hook');
   const nextOffers = run.shop.offers.map((o, idx) => {
     if (idx !== offerIndex) return o;
     const willLock = !o.locked;
-    if (willLock && hookCount > 0 && !o.gift && o.price > 0) {
-      const baseP = o.preLockPrice ?? o.price;
-      const discounted = Math.max(1, Math.round(baseP * Math.pow(0.65, hookCount)));
-      return { ...o, locked: true, preLockPrice: baseP, price: discounted };
+    // Abyssal Hook only discounts locked offers AFTER they survive a battle into the next Shop (`lockedFromPrevShop`).
+    if (!willLock) {
+      return {
+        ...o,
+        locked: false,
+        ...(o.preLockPrice !== undefined ? { price: o.preLockPrice } : {}),
+        preLockPrice: undefined,
+        lockedFromPrevShop: undefined,
+      };
     }
-    if (!willLock && o.preLockPrice !== undefined) {
-      return { ...o, locked: false, price: o.preLockPrice, preLockPrice: undefined };
-    }
-    return { ...o, locked: willLock };
+    return { ...o, locked: true };
   });
   return { ...run, shop: { ...run.shop, offers: nextOffers } };
 };
@@ -11518,12 +11539,12 @@ export const buyLabShopOffer = (
     }
 
     const hookCountBefore = relicCount(run, 'cursed-hook');
-    if (offer.locked && hookCountBefore > 0) {
+    if (offer.locked && offer.lockedFromPrevShop && hookCountBefore > 0) {
       nextRun.attrs.bonusMatchDmgPct = (nextRun.attrs.bonusMatchDmgPct ?? 0) + 10 * hookCountBefore;
     }
 
     const nextOffers = run.shop.offers.map((o, idx) =>
-      idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined } : o
+      idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined, lockedFromPrevShop: undefined } : o
     );
     const craftFunnel = ensureShopFunnel(run.stats);
     craftFunnel.buys = run.stats.shopBuys + 1;
@@ -11563,11 +11584,11 @@ export const buyLabShopOffer = (
       dareRuntime: res.dareRuntime,
     };
     const hookCountBefore = relicCount(run, 'cursed-hook');
-    if (offer.locked && hookCountBefore > 0) {
+    if (offer.locked && offer.lockedFromPrevShop && hookCountBefore > 0) {
       nextRun.attrs.bonusMatchDmgPct = (nextRun.attrs.bonusMatchDmgPct ?? 0) + 10 * hookCountBefore;
     }
     const nextOffers = run.shop.offers.map((o, idx) =>
-      idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined } : o
+      idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined, lockedFromPrevShop: undefined } : o
     );
     nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1 };
     nextRun.shop = {
@@ -11608,9 +11629,9 @@ export const buyLabShopOffer = (
     nextFreeEvoTokens += 1;
   }
 
-  // Abyssal Hook: buying a Locked item adds +10% damage!
+  // Abyssal Hook: buying a Locked item carried over from a previous Shop adds +10% damage!
   const hookCountBefore = relicCount(run, 'cursed-hook');
-  if (offer.locked && hookCountBefore > 0) {
+  if (offer.locked && offer.lockedFromPrevShop && hookCountBefore > 0) {
     nextAttrs.bonusMatchDmgPct = (nextAttrs.bonusMatchDmgPct ?? 0) + 10 * hookCountBefore;
   }
 
@@ -11643,7 +11664,7 @@ export const buyLabShopOffer = (
   }
 
   let nextOffers = run.shop.offers.map((o, idx) =>
-    idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined } : o
+    idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined, lockedFromPrevShop: undefined } : o
   );
   let nextRerollCost = run.shop.rerollCost;
   let nextFreeRerollsLeft = run.shop.freeRerollsLeft;
@@ -11665,7 +11686,7 @@ export const buyLabShopOffer = (
   if (offer.kind === 'relic' && offer.itemId === 'cursed-hook') {
     const totalHooks = nextRelics.filter(id => id === 'cursed-hook').length;
     nextOffers = nextOffers.map(o => {
-      if (o.sold || !o.locked || o.gift || o.price <= 0) return o;
+      if (o.sold || !o.locked || !o.lockedFromPrevShop || o.gift || o.price <= 0) return o;
       const baseP = o.preLockPrice ?? o.price;
       return { ...o, preLockPrice: baseP, price: Math.max(1, Math.round(baseP * Math.pow(0.65, totalHooks))) };
     });
@@ -11876,7 +11897,7 @@ export const buyAndFuseLabShopOffer = (
   const hookCountBefore = relicCount(run, 'cursed-hook');
   const nextAttrs = {
     ...run.attrs,
-    ...(offer.locked && hookCountBefore > 0
+    ...(offer.locked && offer.lockedFromPrevShop && hookCountBefore > 0
       ? { bonusMatchDmgPct: (run.attrs.bonusMatchDmgPct ?? 0) + 10 * hookCountBefore }
       : {}),
   };
@@ -11893,7 +11914,7 @@ export const buyAndFuseLabShopOffer = (
   if (!fused.ok) return run;
 
   const nextOffers = run.shop.offers.map((o, idx) =>
-    idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined } : o
+    idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined, lockedFromPrevShop: undefined } : o
   );
   const fuseFunnel = ensureShopFunnel(run.stats);
   fuseFunnel.buys = run.stats.shopBuys + 1;

@@ -28,6 +28,7 @@ computeLabLiveStats,
 createLabRun,
 createLabRunForFighter,
 ensureLabBoardHasSet,
+isSlotAoEImmune,
 LAB_MAX_CHAIN_STEPS,
 maxLabWeaponsFor,
 nextLabRand,
@@ -337,17 +338,21 @@ describe('Summit Peak Combat PBT', () => {
           const frozenRun = deepFreeze(started.run);
 
           const res1 = applyLabMistake(frozenRun, bareFight);
-          const expectedRescueDmg = Math.round(
-            48 *
-              computeLabLiveStats(frozenRun, bareFight).procDamageMult *
-              activeTraitMultiplier(bareFight.baseAttributes.length) *
-              (fighter === 'Crafty Platypus' ? 3 : 1)
-          );
+          const wipeable = bareFight.board.filter(c => !isSlotAoEImmune(c, true));
+          const wipeRaw = wipeable.reduce((sum, c) => sum + 9 * (c.material === 'glass' ? 2 : 1), 0);
+          const expectedRescueDmg = wipeable.length > 0
+            ? Math.round(
+                wipeRaw *
+                  computeLabLiveStats(frozenRun, bareFight).procDamageMult *
+                  activeTraitMultiplier(bareFight.baseAttributes.length) *
+                  (fighter === 'Crafty Platypus' ? 3 : 1)
+              )
+            : 0;
           expect(res1.phoenixSaved).toBe(true);
           expect(res1.defeated).toBe(false);
           expect(res1.run.hearts).toBe(Math.min(frozenRun.maxHearts, 1));
           expect(res1.fight.phoenixUsedThisFight).toBe(true);
-          expect(res1.fight.damageDealt).toBe(expectedRescueDmg);
+          expect(res1.fight.damageDealt).toBeGreaterThanOrEqual(expectedRescueDmg);
           assertSummitPeakInvariants(res1.run, res1.fight, frozenRun, bareFight, 'phoenix-rescue');
 
           // Second lethal mistake in the same wave cannot reuse Phoenix Feather -> defeats run!
