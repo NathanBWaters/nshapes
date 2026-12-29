@@ -112,6 +112,7 @@ interface CategorySummary {
   failed: number;
   durationMs: number;
   p99Ms?: number;
+  p99LimitMs?: number;
   failures: string[];
 }
 
@@ -131,6 +132,24 @@ const percentile = (vals: readonly number[], p: number): number => {
   return sorted[idx];
 };
 
+/** The slowest 1% of Sets may take this long on the machine the limit was set on. */
+const P99_LIMIT_MS = 35;
+/** What `yardstick` takes on that machine (Apple M-series, Node 20). */
+const YARDSTICK_MS = 0.31;
+
+/** A fixed piece of work of the engine's kind: small objects, maps, sorts. It says how fast this machine is right now. */
+const yardstick = (): number => {
+  const t = performance.now();
+  let n = 0;
+  for (let k = 0; k < 40; k++) {
+    const cards = Array.from({ length: 60 }, (_, i) => ({ id: `c${i}-${k}`, a: i % 3, b: (i * 7) % 5, tags: [i, i + 1] }));
+    const byId = new Map(cards.map(c => [c.id, { ...c, a: c.a + 1 }]));
+    n += [...byId.values()].filter(c => c.a !== c.b).sort((x, y) => x.b - y.b || x.id.localeCompare(y.id)).length;
+  }
+  if (n <= 0) throw new Error('yardstick did no work');
+  return performance.now() - t;
+};
+
 const ALL_TRAITS: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
 const DIFFICULTIES: readonly LabDifficultyId[] = ['standard', 'challenging', 'big_brain'];
 
@@ -147,6 +166,7 @@ const runCategory1FreshRefillCycleBombs = (): CategorySummary => {
   };
   const tStart = Date.now();
   const latenciesMs: number[] = [];
+  const yardsticksMs: number[] = [];
 
   const chaosHeroes: readonly CharacterName[] = [
     'Ember Tiger',
@@ -240,6 +260,7 @@ const runCategory1FreshRefillCycleBombs = (): CategorySummary => {
         continue;
       }
 
+      yardsticksMs.push(yardstick());
       const t0 = performance.now();
       const res = resolveLabMatch(run, fight, sets[0]);
       const dtMs = performance.now() - t0;
@@ -299,9 +320,12 @@ const runCategory1FreshRefillCycleBombs = (): CategorySummary => {
   }
 
   cat.p99Ms = Math.round(percentile(latenciesMs, 0.99) * 100) / 100;
-  // Also assert p99 single-Set resolution latency stays sane (< 35ms on any CI host, target < 15ms!)
-  if (cat.p99Ms > 35) {
-    recordFailure(cat, `Fresh-refill p99 latency ${cat.p99Ms}ms exceeded 35ms emergency threshold!`);
+  // The engine must not get slower. A slower machine gets a longer limit, by as much as it is slower: a plain limit in
+  // milliseconds measured the CI host, not the engine. A faster machine keeps the plain limit.
+  const slower = Math.max(1, percentile(yardsticksMs, 0.5) / YARDSTICK_MS);
+  cat.p99LimitMs = Math.round(P99_LIMIT_MS * slower * 100) / 100;
+  if (cat.p99Ms > cat.p99LimitMs) {
+    recordFailure(cat, `Fresh-refill p99 latency ${cat.p99Ms}ms exceeded ${cat.p99LimitMs}ms (${P99_LIMIT_MS}ms on a machine ${slower.toFixed(2)}x slower than the reference)!`);
   }
   cat.durationMs = Date.now() - tStart;
   return cat;
@@ -890,13 +914,15 @@ const main = () => {
   console.log(`\nSummit Peak 10,000-Run Adversarial Fuzz Suite (${totalSec}s)`);
   console.log(`Total: ${totalPassed}/${totalTarget} PASSED · ${totalFailed} FAILED`);
   for (const c of categories) {
-    const p99 = c.p99Ms !== undefined ? ` · p99=${c.p99Ms}ms` : '';
+    const p99 = c.p99Ms !== undefined ? ` · p99=${c.p99Ms}ms of ${c.p99LimitMs}ms` : '';
     const icon = c.failed === 0 ? '✓' : '✗';
     console.log(
       `  ${icon} ${c.name.padEnd(42)} ${String(c.passed).padStart(4)}/${c.target} (${(c.durationMs / 1000).toFixed(2)}s${p99})`
     );
     for (const err of c.failures) {
       console.error(`      ✗ ${err}`);
+      // Shown on the run's page, also to somebody who cannot open the log.
+      if (process.env.GITHUB_ACTIONS) console.log(`::error title=Summit Peak fuzz::${err}`);
     }
   }
 
