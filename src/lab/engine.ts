@@ -5224,7 +5224,7 @@ export const resolveLabMatch = (
           rewardBits.push(`+${comp.bonusDmgPct + comp.overflowDmgPct}% CLIMB`);
         }
         if (comp.bonusCritPct > 0) rewardBits.push(`+${comp.bonusCritPct}% CR!`);
-        if (comp.replayTriggered) rewardBits.push('REPLAY ×2!');
+        if (comp.replayTriggered) rewardBits.push('REPLAY ×5!');
 
         pushStep({
           kind: meta.kind,
@@ -5234,7 +5234,7 @@ export const resolveLabMatch = (
           accent: meta.accent,
           causeText: `${comp.name} complete! ${rewardBits.join(' · ')}!`,
           badge: rewardBits.join(' · ') || 'Done!',
-          ...(comp.replayTriggered ? { say: 'Replay ×2!' } : {}),
+          ...(comp.replayTriggered ? { say: 'Replay ×5!' } : {}),
           damageDelta: 0,
           coinsDelta: comp.overflowCoins,
           affectedSlots: matchedSlots,
@@ -11382,6 +11382,24 @@ export const createLabTreasurePreview = (
   return buildLabPendingTreasure(scratch, floor, slotIndex, rng);
 };
 
+const appendTardigradeTrapToDeck = (run: LabRunState, count: number): LabDeckCard[] => {
+  const scratch: LabRunState = { ...run };
+  const rng = () => nextLabRand(scratch);
+  const deck: LabDeckCard[] = run.deck && run.deck.length > 0 ? [...run.deck] : createInitialRunDeck(rng);
+  for (let i = 0; i < count; i++) {
+    deck.push({
+      id: `tardi-trap-${deck.length}-${run.stats.shopBuys}-${i}`,
+      shape: pickOne(SHAPES, rng),
+      color: pickOne(COLORS, rng),
+      number: pickOne(NUMBERS, rng),
+      shading: pickOne(SHADINGS, rng),
+      material: 'paper',
+      isTrapSpike: true,
+    });
+  }
+  return deck;
+};
+
 export const claimLabTreasureChoice = (
   run: LabRunState,
   choiceIndex: number
@@ -11399,12 +11417,14 @@ export const claimLabTreasureChoice = (
     ? [...syncWeaponSlots(run), { uid: `ws-${run.weapons.length}-${itemId}-${run.stats.totalMatches}`, id: itemId, ...(getLabWeaponEvoBranch(run, itemId) ? { evolvedBranch: getLabWeaponEvoBranch(run, itemId)! } : {}) }]
     : syncWeaponSlots(run);
   const masterAnvilBonus = kind === 'relic' && itemId === 'master-anvil' ? 1 : 0; // Bug B13: immediate Spark!
+  const nextDeck = kind === 'relic' && itemId === 'tardigrade-shell' ? appendTardigradeTrapToDeck(opened, 1) : opened.deck;
   const next: LabRunState = {
     ...opened,
     ...applyLabItemHeartDelta(kind, itemId, run.hearts, run.maxHearts),
     weapons: nextWeapons,
     weaponSlots: nextSlots,
     relics: kind === 'relic' ? [...run.relics, itemId] : run.relics,
+    ...(nextDeck ? { deck: nextDeck } : {}),
     freeEvoTokens: opened.freeEvoTokens + masterAnvilBonus,
     attrs: itemId === 'duplicator-mirror' ? { ...opened.attrs, nextRelicDuplicate: (opened.attrs.nextRelicDuplicate ?? 0) + 1 } : opened.attrs,
   };
@@ -11730,6 +11750,10 @@ export const buyLabShopOffer = (
   const buyFunnel = ensureShopFunnel(run.stats);
   buyFunnel.buys = run.stats.shopBuys + 1;
   if (offer.fitsHero || offer.synergyCallout) buyFunnel.archBuys += 1;
+  const nextDeck =
+    offer.kind === 'relic' && offer.itemId === 'tardigrade-shell'
+      ? appendTardigradeTrapToDeck(run, gainedItemCopies)
+      : run.deck;
   const updated: LabRunState = {
     ...run,
     coins: canPayWithHeart ? run.coins : run.coins - offer.price,
@@ -11738,6 +11762,7 @@ export const buyLabShopOffer = (
     weapons: nextWeapons,
     weaponSlots: nextSlots,
     relics: nextRelics,
+    ...(nextDeck ? { deck: nextDeck } : {}),
     freeEvoTokens: nextFreeEvoTokens,
     attrs: nextAttrs,
     stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: buyFunnel },

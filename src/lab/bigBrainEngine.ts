@@ -423,7 +423,7 @@ export const advanceBigBrainChallenges = (
 
   const awardCompletion = (
     id: BigBrainChallengeId,
-    opts: { dmgPct?: number; critPct?: number; replay?: boolean; hint?: boolean; hints?: number }
+    opts: { dmgPct?: number; critPct?: number; replay?: boolean; replays?: number; hint?: boolean; hints?: number }
   ) => {
     const def = CHALLENGE_BY_ID.get(id)!;
     let hintsGranted = 0;
@@ -435,8 +435,9 @@ export const advanceBigBrainChallenges = (
     if (opts.critPct) {
       nextRun.attrs.bonusCritPct += opts.critPct;
     }
-    if (opts.replay) {
-      replaysGranted += 1;
+    const replayCount = opts.replays ?? (opts.replay ? 1 : 0);
+    if (replayCount > 0) {
+      replaysGranted += replayCount;
     }
     const hintCount = opts.hints ?? (opts.hint ? 1 : 0);
     if (hintCount > 0) {
@@ -452,7 +453,7 @@ export const advanceBigBrainChallenges = (
       name: def.name,
       bonusDmgPct: opts.dmgPct ?? 0,
       bonusCritPct: opts.critPct ?? 0,
-      replayTriggered: Boolean(opts.replay),
+      replayTriggered: replayCount > 0,
       hintsGranted,
       overflowCoins,
       overflowDmgPct,
@@ -505,7 +506,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 3. Count Cadence: All-1s -> All-2s -> All-3s (1-2-3 is Safe Breather!) => every 3rd Set replays!
+  // 3. Count Cadence: All-1s -> All-2s -> All-3s (1-2-3 is Safe Breather!) => the last Set plays 5 times (+4 replays)!
   if (owned.has('count-cadence') && !blockedFromAdvancing) {
     const step = getProg('count_cadence');
     if (traits.isAllDiffNumbers) {
@@ -519,7 +520,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('count_cadence', 0);
-          awardCompletion('count_cadence', { replay: true });
+          awardCompletion('count_cadence', { replays: 4 });
         } else {
           setProg('count_cadence', next);
         }
@@ -582,24 +583,19 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 7. Chameleon Crown (Hint-Earner #3): 4 Sets without repeating color pattern => +1 Hint & +25% damage all climb
-  let nextChameleonPattern = prevChameleon;
+  // 7. Chameleon Crown (Hint-Earner #3): 4 Rainbow Sets in a row => +1 Hint & +25% damage all climb
+  const nextChameleonPattern = prevChameleon;
   if (owned.has('chameleon-crown') && !blockedFromAdvancing) {
-    const curPattern = traits.colorPattern;
-    if (curPattern !== 'mixed') {
-      if (prevChameleon !== null && curPattern === prevChameleon) {
-        // Repeated pattern resets streak cleanly to 1 (starting from this Set), zero penalty
-        setProg('chameleon_crown', 1);
+    if (traits.isRainbow) {
+      const next = getProg('chameleon_crown') + 1;
+      if (next >= 4) {
+        setProg('chameleon_crown', 0);
+        awardCompletion('chameleon_crown', { dmgPct: 25, hint: true });
       } else {
-        const next = getProg('chameleon_crown') + 1;
-        if (next >= 4) {
-          setProg('chameleon_crown', 0);
-          awardCompletion('chameleon_crown', { dmgPct: 25, hint: true });
-        } else {
-          setProg('chameleon_crown', next);
-        }
+        setProg('chameleon_crown', next);
       }
-      nextChameleonPattern = curPattern;
+    } else {
+      setProg('chameleon_crown', 0);
     }
   }
 
@@ -652,7 +648,7 @@ const NEXT_STEP_LABELS: Readonly<Record<BigBrainChallengeId, readonly string[]>>
   shape_carousel: ['All Circles', 'All Triangles', 'All Bolts'],
   five_star_genius: ['All-Different'],
   clean_floor: ['No mistakes or Hints'],
-  chameleon_crown: ['Fresh color pattern'],
+  chameleon_crown: ['Rainbow Set'],
   shading_sage: ['All-Different'],
 };
 

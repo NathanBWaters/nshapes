@@ -163,6 +163,8 @@ export interface LabDeckCard {
   bonusMoney?: number;
   isCursedChest?: boolean;
   isBombedChest?: boolean;
+  /** Permanently Spiked trap card in the deck (e.g. from Tardigrade Ward con). */
+  isTrapSpike?: boolean;
 }
 
 /** Live board card enriched with Master Plan v3 deck/mutation/orchard/trap metadata. */

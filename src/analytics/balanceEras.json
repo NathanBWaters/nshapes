@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E106",
-  "currentAppVersion": "0.1.495",
+  "currentEraId": "E107",
+  "currentAppVersion": "0.1.496",
   "eras": [
     {
       "id": "E0",
@@ -2042,16 +2042,29 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E107",
+      "minVersion": "0.1.496",
+      "date": "2026-12-29",
+      "commit": "32bd674d",
+      "summary": "Address 4 TrioEvo Card Studio items: Trait Sculptor wording, Tardigrade Ward adds 1 persistent Spike trap to deck, Chameleon Crown simplified to 4 Rainbow Sets in a row, Count Cadence final Set plays 5 times",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "4c83a5d041e75f24",
+      "src/lab/engine.ts": "20ceccc52edd9624",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "53e09f26622f03d0",
       "src/lab/difficulty.ts": "1b46cdaad78c25ad",
-      "src/lab/deckEngine.ts": "657835bc104e5bdc",
-      "src/lab/enemyEngine.ts": "3c49c6d6f3465a8c",
+      "src/lab/deckEngine.ts": "6ebcc66d72816d02",
+      "src/lab/enemyEngine.ts": "c83450ed53da21bf",
       "src/lab/balance/archetypeManifest.ts": "7d2c52f2caa28f9f"
     },
     "items": {
@@ -2245,7 +2258,7 @@
         "storm-capacitor": "deb0b956d7cd6c02",
         "super-ball": "d18f4fa1b735bd98",
         "tar-detonator": "dca80f4a7e9c17f7",
-        "tardigrade-shell": "de72d05ebc372f32",
+        "tardigrade-shell": "31d736e2a73d5e47",
         "target-surge": "e0164597952ac037",
         "tempo-engine": "09201b98100e622a",
         "thunderhead": "02c774395e37b09f",

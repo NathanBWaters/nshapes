@@ -404,6 +404,7 @@ export const deckCardToBoardCard = (
     ...(deckCard.bonusMoney ? { bonusMoney: deckCard.bonusMoney } : null),
     ...(deckCard.isCursedChest ? { isCursedChest: true } : null),
     ...(deckCard.isBombedChest ? { isBombedChest: true, isTrapBomb: true } : null),
+    ...(deckCard.isTrapSpike ? { isTrapSpike: true } : null),
   };
   return opts?.activeTraits
     ? projectCardToActiveTraits(base, opts.activeTraits, opts.simplifiedTrait)

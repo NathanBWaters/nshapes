@@ -1459,8 +1459,8 @@ export const applyEnemyOnSetResolved = (
     if (bombsDefused > 0) events.push({ type: 'bomb_defuse', message: 'Bomb gone!', affectedSlots: before.map(b => b.slot) });
   }
 
-  // 3. Spike Trap hit on manual match (Challenging/BB ONLY; Echoes/Mirrors safe!)
-  if (diff.trapsEnabled && !foeDead && !setContext.isEcho && !setContext.isMirrorWave) {
+  // 3. Spike Trap hit on manual match (Echoes/Mirrors safe; enemy spawning stays gated on diff.trapsEnabled!)
+  if (!foeDead && !setContext.isEcho && !setContext.isMirrorWave) {
     const spikedHits = setContext.matchedCards.filter(c => c.isTrapSpike).length;
     if (spikedHits > 0) {
       const hit = applyLabHeartDamage(curFight, spikedHits, {
