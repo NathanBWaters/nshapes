@@ -13,16 +13,16 @@ const dismissSpotlights = async h => {
   }
 };
 
-/** A Set on floor 1 (shape and color count), read off the cards on screen; `traits` for floors that use more, `slot` for a card it must have. */
-const findLabSet = (page, traits = 2, slot = -1) => page.evaluate(([count, must]) => {
+/** A Set, read off the cards on screen; `slot` for a card it must have. All four traits are compared, whatever counts on the floor: one that does not count is the same on every card. */
+const findLabSet = (page, slot = -1) => page.evaluate(must => {
   const cards = [...document.querySelectorAll('[data-testid^="card-slot-"]')].map(slot =>
-    [...slot.querySelectorAll('[data-testid]')].map(el => el.dataset.testid).find(id => /^card-(diamond|squiggle|oval)-/.test(id))?.split('-').slice(1, 1 + count));
+    slot.querySelector('[data-testid="card-frost-badge"]') ? null : [...slot.querySelectorAll('[data-testid]')].map(el => el.dataset.testid).find(id => /^card-(diamond|squiggle|oval)-/.test(id))?.split('-').slice(1));
   for (let a = 0; a < cards.length; a++) for (let b = a + 1; b < cards.length; b++) for (let c = b + 1; c < cards.length; c++) {
     const trio = [cards[a], cards[b], cards[c]];
     if ((must < 0 || [a, b, c].includes(must)) && trio.every(Boolean) && trio[0].every((_, k) => new Set(trio.map(card => card[k])).size !== 2)) return [a, b, c];
   }
   return null;
-}, [traits, slot]);
+}, slot);
 let thirdOfSet = null;
 
 export default {
@@ -49,7 +49,7 @@ export default {
     prepare: async (p, h) => {
       await dismissSpotlights(h);
       await h.advance(1200);
-      const set = await findLabSet(p, 4);
+      const set = await findLabSet(p);
       if (!set) throw new Error('No Set on this Summit board');
       thirdOfSet = await pickTwoCards(h, set);
     },
@@ -64,7 +64,9 @@ export default {
     prepare: async (p, h) => {
       await dismissSpotlights(h);
       await h.advance(1200);
-      thirdOfSet = await pickTwoCards(h, [2, 5, 7]);
+      const set = await findLabSet(p);
+      if (!set) throw new Error('No Set on this Summit board');
+      thirdOfSet = await pickTwoCards(h, set);
     },
     trigger: (p, h) => h.tap(thirdOfSet),
     frames: 330,
@@ -92,7 +94,7 @@ export default {
     prepare: async (p, h) => {
       await dismissSpotlights(h);
       await h.advance(1200);
-      const set = await findLabSet(p, 4);
+      const set = await findLabSet(p);
       if (!set) throw new Error('No Set on this Summit board');
       thirdOfSet = await pickTwoCards(h, set);
     },
@@ -145,7 +147,7 @@ export default {
     prepare: async (p, h) => {
       await dismissSpotlights(h);
       await h.advance(1200);
-      const set = await findLabSet(p, 2, 4);
+      const set = await findLabSet(p);
       if (!set) throw new Error('No Set with the chest card on this board');
       thirdOfSet = await pickTwoCards(h, set);
     },
@@ -250,7 +252,7 @@ export default {
       await h.advance(1200);
       const spiky = await p.evaluate(() => [...document.querySelectorAll('[data-testid^="card-slot-"]')].flatMap((el, i) => (el.querySelector('[data-testid="card-trap-spike-badge"]') ? [i] : [])));
       let set = null;
-      for (const slot of spiky) set ??= await findLabSet(p, 4, slot);
+      for (const slot of spiky) set ??= await findLabSet(p, slot);
       if (!set) throw new Error('No Set with a spiky card on this board');
       thirdOfSet = await pickTwoCards(h, set);
     },

@@ -23,6 +23,8 @@ interface Grows {
   live: (stats: LabLiveStats, run: LabRunState) => number;
   /** A count of Sets: only worth telling when something you own feeds on it. */
   onlyIfUsed?: true;
+  /** You get it and use it up, so it is told under the number and never in the Shop. */
+  instant?: true;
 }
 
 export const LAB_GROWS: readonly Grows[] = [
@@ -40,6 +42,10 @@ export const LAB_GROWS: readonly Grows[] = [
   { id: 'coins_a_set', label: 'Coins a Set', look: 'coins', unit: '', kept: r => r.attrs.bonusCoinPerMatch ?? 0, live: (_, r) => r.attrs.bonusCoinPerMatch ?? 0 },
   { id: 'bolts', label: 'Bolt damage', look: 'bolts', unit: '', kept: r => r.attrs.boltCharge, live: s => s.boltCharge },
   { id: 'hearts', label: 'Max hearts', look: 'vitality', unit: '', kept: r => r.maxHearts, live: s => s.maxHearts },
+  { id: 'heal', label: 'Hearts', look: 'vitality', icon: 'lorc/heart-inside', unit: '', kept: r => r.hearts, live: () => 0, instant: true },
+  { id: 'shield', label: 'Shields', look: 'shields', unit: '', kept: () => 0, floor: f => f.shields, live: () => 0, instant: true },
+  { id: 'seconds', label: 'Seconds', look: 'coins', icon: 'lorc/hourglass', unit: '', kept: () => 0, floor: f => f.timeLeftMs / 1000, live: () => 0, instant: true },
+  { id: 'hint', label: 'Hints', look: 'luck', icon: 'lorc/light-bulb', unit: '', kept: r => r.hints, live: () => 0, instant: true },
   // Told for a whole floor only: on a single Set they would be there every time.
   { id: 'spots', label: 'Spot damage', look: 'slot_power', unit: '', kept: () => 0, live: s => s.slotPowerTotal },
   { id: 'rainbows', label: 'Rainbow Sets', look: 'rainbow', unit: '', kept: () => 0, live: s => s.rainbowCount, onlyIfUsed: true },
@@ -54,6 +60,14 @@ export const growthLook = (id: LabGrowthId) => {
   const attr = LAB_ATTR_MAP[look];
   return { label, unit, icon: icon ?? attr.icon, color: attr.color, bg: attr.bg };
 };
+
+/** A raise in words: "+30% Echo", "+1 Heart". */
+export const gainWords = ({ id, amount }: LabGain): string => {
+  const { label, unit } = GROWS[id];
+  return `+${amount.toLocaleString('en-US')}${unit} ${amount === 1 && /(hearts|shields|seconds|hints)$/i.test(label) ? label.slice(0, -1) : label}`;
+};
+/** The same without the word, for the small tag of a seat. */
+export const gainShort = ({ id, amount }: LabGain): string => `+${amount.toLocaleString('en-US')}${GROWS[id].unit}${{ heal: '♥', hearts: '♥', seconds: 's' }[id as string] ?? ''}`;
 
 export const raisedNow = (run: LabRunState, fight: LabFightState): number[] => LAB_GROWS.map(g => g.kept(run) + (g.floor?.(fight) ?? 0));
 
@@ -70,7 +84,7 @@ export const addGains = (to: readonly LabGain[] | undefined, more: readonly LabG
 /** Two readings of the whole build, floor start and floor end, the biggest step forward first. */
 export const growthBetween = (before: LabLiveStats, runBefore: LabRunState, after: LabLiveStats, runAfter: LabRunState, uses: (attr: LabAttrId) => boolean): LabGrowth[] =>
   LAB_GROWS
-    .filter(g => !g.onlyIfUsed || uses(g.look))
+    .filter(g => !g.instant && (!g.onlyIfUsed || uses(g.look)))
     .map(g => ({ id: g.id, from: Math.round(g.live(before, runBefore)), to: Math.round(g.live(after, runAfter)) }))
     .filter(g => g.to > g.from)
     .sort((a, b) => (b.to - b.from) / Math.max(10, b.from) - (a.to - a.from) / Math.max(10, a.from));

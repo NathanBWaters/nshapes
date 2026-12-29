@@ -57,12 +57,14 @@ describe('a Set', () => {
     }
   });
 
-  it('says what a step did in a word, and leaves coins and stats to the tags below', () => {
+  it('says what a step did in a word', () => {
     const step = (over: Partial<ChainStep>) => ({ damageDelta: 0, coinsDelta: 0, badge: 'FREE LASER', ...over }) as ChainStep;
     expect(sayStep(step({ damageDelta: 1396, isCrit: true }))).toBe('CRIT +1,396');
     expect(sayStep(step({}))).toBe('FREE LASER');
-    expect(sayStep(step({ coinsDelta: 4 }))).toBe('');
-    expect(sayStep(step({ gains: [{ id: 'crit', amount: 5 }] }))).toBe('');
+    expect(sayStep(step({ coinsDelta: 4 }))).toBe('+4 coins');
+    expect(sayStep(step({ gains: [{ id: 'crit', amount: 5 }] }))).toBe('+5% Crit');
+    expect(sayStep(step({ gains: [{ id: 'heal', amount: 1 }] }))).toBe('+1 Heart');
+    expect(sayStep(step({ damageDelta: 10, kind: 'boost', say: '×2' }))).toBe('×2');
   });
 });
 
@@ -85,9 +87,9 @@ describe('the seats', () => {
   });
 
   it('shows who went off, what they did, and what went up', () => {
-    const seat = { name: 'Bomb', icon: 'lorc/fist' as const, accent: '#9A3412', coins: 0, hits: 1 };
+    const seat = { name: 'Bomb', icon: 'lorc/fist' as const, accent: '#9A3412', coins: 0, hits: 1, did: '+12' };
     const combo = { ...NO_COMBO, places: 2, now: 1, say: 'CRIT +44', hit: 44, seats: [{ ...seat, ref: 'board', damage: 12 }, { ...seat, ref: 'relic:x', damage: 44 }] };
-    const screen = render(<><LabComboSeats combo={combo} seats={seatsAbove(2, 382, 317, 74)} reduced /><LabComboGains coins={6} gains={[{ id: 'crit', amount: 5 }]} roomy={1} narrow={false} reduced /></>);
+    const screen = render(<><LabComboSeats combo={combo} seats={seatsAbove(2, 382, 317, 74)} boardW={382} reduced /><LabComboGains coins={6} gains={[{ id: 'crit', amount: 5 }]} roomy={1} narrow={false} reduced /></>);
     expect(screen.getByText('+12')).toBeTruthy();
     expect(screen.getByText('CRIT +44')).toBeTruthy();
     expect(screen.getByLabelText('Crit up 5%')).toBeTruthy();

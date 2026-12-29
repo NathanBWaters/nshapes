@@ -37,7 +37,9 @@ import {
   type LabFightRuntimeState,
 } from './engine';
 import { LAB_WORD_MEANINGS, labHeroBullets } from './itemBullets';
+import { gainWords } from './growth';
 import { LabBullets, labSourceCopy } from './LabBullets';
+import { tellChain, whoIs } from './story';
 import { LabDeckTab } from './LabDeckTab';
 import {
   LabEffectGlyphs,
@@ -146,10 +148,11 @@ const cardExtras = (card: CardType, slotPower: number): string | null => {
 
 /** What a step gave, as short as it goes. */
 const stepGain = (step: ChainStep): { text: string; color: string } => {
-  const crit = step.isSuperCrit ? ' ×3' : step.isCrit ? ' ×2' : '';
-  if (step.damageDelta > 0) return { text: `+${step.damageDelta}${crit}`, color: crit ? '#9A3412' : INK };
+  const crit = step.isSuperCrit ? 'SUPER CRIT ' : step.isCrit ? 'CRIT ' : '';
+  if (step.kind === 'boost') return { text: step.say ?? step.badge, color: step.bad ? '#B42318' : INK };
+  if (step.damageDelta > 0) return { text: `${crit}+${step.damageDelta.toLocaleString('en-US')}`, color: crit ? '#9A3412' : INK };
   if (step.coinsDelta > 0) return { text: `+${step.coinsDelta}¢`, color: '#7A4B06' };
-  if (step.kind === 'heal') return { text: '+1 ♥', color: '#B42318' };
+  if (step.gains?.length) return { text: gainWords(step.gains[0]), color: '#15703A' };
   return { text: '✓', color: '#15703A' };
 };
 
@@ -162,7 +165,7 @@ const stepRule = (step: ChainStep, run: LabRunState): Bullets | string => {
   }
   if (kind === 'relic') return labItemInfo('relic', id, false)?.bullets ?? step.causeText;
   if (kind === 'fighter') return labHeroBullets(run.fighter);
-  return 'A Set deals 12 plus the extra damage on its cards and spots';
+  return whoIs(step.sourceRef)?.does ?? (step.sourceRef === 'board' ? 'A Set deals 12 damage before anything is added' : step.causeText);
 };
 
 const StepRule: React.FC<{ rule: Bullets | string }> = ({ rule }) => (typeof rule === 'string' ? <LabSentence text={rule} size={13.5} /> : <LabBullets bullets={rule} size={13.5} />);
@@ -460,7 +463,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
             {set.totalCoins > 0 && <View style={s.didPart}><CraftIcon name="coin" size={18} /><Text style={[s.didText, { fontSize: scaleText(15, textScale) }]}>+{set.totalCoins}</Text></View>}
           </View>
           <View style={s.table}>
-            {set.steps.map((step, i) => {
+            {tellChain(set.steps).map((step, i) => {
               const gain = stepGain(step);
               const on = openStep === step.id;
               const [kind, id] = [step.sourceRef.slice(0, step.sourceRef.indexOf(':')), step.sourceRef.slice(step.sourceRef.indexOf(':') + 1)];

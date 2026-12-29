@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E101",
-  "currentAppVersion": "0.1.489",
+  "currentEraId": "E102",
+  "currentAppVersion": "0.1.490",
   "eras": [
     {
       "id": "E0",
@@ -1977,11 +1977,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E102",
+      "minVersion": "0.1.490",
+      "date": "2026-12-29",
+      "commit": "5d57ea82",
+      "summary": "Eternal Flame counts every Fire, also those from Speed Sparks alone. Everything else is only told and heard differently: no other number changed",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "486683123ce5fd15",
+      "src/lab/engine.ts": "e983167a613cd855",
       "src/lab/signatures.ts": "fd3ca101c507d2f6"
     },
     "items": {

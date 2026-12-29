@@ -82,6 +82,8 @@ const paceTierForIndex = (i: number): ChainPaceTier => {
 
 /** Raw per-step stride before whole-chain budget compression (follows §3.2 wave acceleration). */
 const rawStepStrideMs = (step: ChainStep, i: number, fastMode: boolean): number => {
+  // A reason is a word and a number: quicker to read than a hit, and the hit is what everybody waits for.
+  if (step.kind === 'boost' && i < 20) return fastMode ? Math.max(48, 84 - i * 3) : Math.max(84, 144 - i * 5);
   const big = isMajorChainFx(step);
   if (i < 8) {
     // Opening deliberate cadence compressing smoothly from step 0 -> 7 (245->145ms normal / 130->78ms fast)

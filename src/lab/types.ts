@@ -806,7 +806,8 @@ export interface LabFloorSummary {
 export type LabGrowthId =
   | 'crit' | 'crit_damage' | 'holo' | 'blast' | 'fire' | 'laser' | 'ricochet' | 'echo'
   | 'damage' | 'effects' | 'luck' | 'coins_a_set' | 'bolts' | 'hearts'
-  | 'spots' | 'rainbows' | 'uniques' | 'clones';
+  | 'spots' | 'rainbows' | 'uniques' | 'clones'
+  | 'heal' | 'shield' | 'seconds' | 'hint';
 export interface LabGain { id: LabGrowthId; amount: number }
 export interface LabGrowth { id: LabGrowthId; from: number; to: number }
 
@@ -834,7 +835,20 @@ export type ChainStepKind =
   | 'luck'
   | 'crit'
   | 'heal'
+  | 'boost'
   | 'board';
+
+/** One reason a hit is worth what it is: a spot, a card, an item, the hero or the foe (`story.ts`). */
+export interface LabBoost {
+  /** `relic:<id>`, `weapon:<id>`, `fighter:<name>`, `card:<what>`, `foe:<habit>`, or `board` for the Set itself. */
+  ref: string;
+  /** What it did, in a few characters: "+20" or "×1.5". */
+  say: string;
+  /** The damage of the hit once it has done it. */
+  to: number;
+  /** It made the hit weaker. */
+  bad?: true;
+}
 
 /** Visual card effect played directly on affected board cards via TrioEvo's real VFX! */
 export type ChainVfxKind =
@@ -894,6 +908,14 @@ export interface ChainStep {
   coinsDelta: number;
   /** What this step raised, for the climb or for this floor. */
   gains?: LabGain[];
+  /** Who made this step's damage what it is, in the order it is told (`story.ts`). */
+  story?: { from: number; boosts: LabBoost[] };
+  /** Said at its seat instead of what it paid or raised, when that is only half the news. */
+  say?: string;
+  /** Only while a hit is told beat by beat: the damage that reaches the foe on this beat. Without it: all of it. */
+  lands?: number;
+  /** A beat that made the hit weaker. */
+  bad?: true;
   /** True when boosted by a 2× Critical Hit! */
   isCrit?: boolean;
   /** True when boosted by an overflow >100% 3× Super Crit! */
@@ -927,7 +949,17 @@ export interface ChainStep {
     | 'shield'
     | 'rainbow'
     | 'luck'
-    | 'drum';
+    | 'drum'
+    | 'heal'
+    | 'time'
+    | 'pinata'
+    | 'pinataBreak'
+    | 'grow'
+    | 'stamp'
+    | 'free'
+    | 'boost'
+    | 'price'
+    | 'crit';
 }
 
 export interface LabMatchRecord {

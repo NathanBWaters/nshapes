@@ -85,7 +85,7 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
   /** Over the stats line a little, but never off the screen: on a phone on its side the board starts at the top edge. */
   const above = board.h / 2 + Math.min(20, board.y - 16);
   const seats = useMemo(() => seatsAbove(combo.places, board.w, above, half, roomy), [above, board.w, combo.places, half, roomy]);
-  const color = combo.seats[combo.now]?.accent ?? '#F5B21A';
+  const color = combo.bad ? '#B42318' : combo.seats[combo.now]?.accent ?? '#F5B21A';
 
   const [shown, setShown] = useState(() => (reduced ? total : 0));
   const shownRef = useRef(shown);
@@ -106,7 +106,9 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
 
   // A hit.
   useEffect(() => {
-    const added = Math.max(0, total - lastTotal.current);
+    /** Less than nothing when somebody takes a price. */
+    const change = total - lastTotal.current;
+    const added = Math.max(0, change);
     const addedShare = total > 0 ? (share * added) / total : 0;
     lastTotal.current = total;
 
@@ -119,7 +121,7 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
       return;
     }
 
-    const values = added > 0 ? rollValues(shownRef.current, total, BIG_NUMBER.ticks) : [];
+    const values = change !== 0 ? rollValues(shownRef.current, total, BIG_NUMBER.ticks) : [];
     const timers = values.map((v, i) => setTimeout(() => { shownRef.current = v; setShown(v); }, i * BIG_NUMBER.tickMs));
 
     size.value = withSpring(rest, SPRING.snappy);
@@ -138,8 +140,8 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
       if (ko) away.value = withDelay(downAt + MS.quick, withTiming(BIG_NUMBER.koDrift, { duration: holdMs, easing: EASE.linear }));
       else timers.push(setTimeout(() => onSlam(heat), downAt));
     } else {
-      kick.value = withSequence(withTiming(throwTo, { duration: BIG_NUMBER.liftMs, easing: EASE.enter }), withSpring(1, SPRING.lively));
-      if (added > 0) {
+      kick.value = withSequence(withTiming(change < 0 ? BIG_NUMBER.priceTo : throwTo, { duration: BIG_NUMBER.liftMs, easing: EASE.enter }), withSpring(1, SPRING.lively));
+      if (change !== 0) {
         const side = beat % 2 === 0 ? 1 : -1;
         rattle.value = shake(BIG_NUMBER.rattlePx[heat] * 0.6 * side);
         turn.value = shake(BIG_NUMBER.rattleDeg[heat] * side);
@@ -205,7 +207,7 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
       <Animated.View style={[s.center, s.at, whole]}><LabBigBurst size={burst} heat={heat} beat={beat} final={final} color={color} added={total > 0 ? (share * combo.hit) / total : 0} reduced={reduced} /></Animated.View>
       <Animated.View style={[s.at, beside]} testID="lab-combo" accessibilityLabel={did ? `In order: ${did}` : undefined}>
         {/* Without movement the "defeated" banner is up at once, right where they sit. */}
-        {!(ko && reduced) && <LabComboSeats combo={combo} seats={seats} reduced={reduced} />}
+        {!(ko && reduced) && <LabComboSeats combo={combo} seats={seats} boardW={board.w} reduced={reduced} />}
       </Animated.View>
       <Animated.View style={[s.center, whole]} testID="lab-chain-total" accessibilityLabel={`${total} damage${final ? '' : ' so far'}${best ? '. Your best Set' : ''}`}>
         <Animated.View style={[s.center, thrown]}><Numerals value={shown} heat={heat} /></Animated.View>

@@ -787,7 +787,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(hareEcho.fight.matches).toBe(2); // Echo did NOT consume beat 3!
     const hareBeat3 = resolveLabMatch(hare.run, hare.fight, hare.fight.board.slice(0, 3));
     expect(hareBeat3.steps[0].isCrit).toBe(true);
-    expect(hareBeat3.steps.filter(s => s.sourceRef === 'board' && s.kind !== 'echo')).toHaveLength(3);
+    expect(hareBeat3.steps.filter(s => ['board', 'fighter:March Hare'].includes(s.sourceRef) && s.damageDelta > 0 && s.kind !== 'echo')).toHaveLength(3);
 
     // 7. Emperor Penguin: every 10 Rainbows adds +1 permanent free Laser all climb!
     const peng = setupClean('Emperor Penguin', { penguinRainbows: HERO.penguinRainbowsPerLaser - 1, penguinLaserBonus: 0 });

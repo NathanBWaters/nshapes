@@ -268,6 +268,8 @@ export interface EnemyDamageFilterResult {
   damage: number;
   /** What the foe did to this hit, in a few words, or null when it did nothing. */
   note: string | null;
+  /** Which of its habits did it. */
+  by?: LabEnemyAbilityId;
 }
 
 export interface EnemySetResolvedOptions {
@@ -1385,25 +1387,30 @@ export const applyEnemyDamageFilter = (
   const abilities = rt.activeAbilities;
   let mult = 1;
   let note: string | null = null;
+  let by: LabEnemyAbilityId | undefined;
 
   if (abilities.includes('thick_shell') && raw < getThickShellSize(fight.enemy) && !setContext.isCrit) {
     mult *= 0.5;
     note = 'Small hit: half damage';
+    by = 'thick_shell';
   }
   if (abilities.includes('boss_tri_hydra') && setContext.activeAttributes.includes('color')) {
     mult *= setContext.isRainbow ? HYDRA_RAINBOW_MULT : HYDRA_OTHER_MULT;
     note = setContext.isRainbow ? 'Rainbow: all 3 heads!' : 'Not a Rainbow: less damage';
+    by = 'boss_tri_hydra';
   }
   if (abilities.includes('boss_quill_star') && rt.activeCrystalQuills > 0) {
     const blocked = rt.activeCrystalQuills * QUILL_BLOCK_PCT;
     mult *= 1 - blocked / 100;
     note = `Crystals block ${blocked}%`;
+    by = 'boss_quill_star';
   }
   if (abilities.includes('boss_chrono_zero') && rt.chronoPhase === 'fast') {
     mult *= CHRONO_FAST_DMG_MULT;
     note = 'Fast clock +40%';
+    by = 'boss_chrono_zero';
   }
-  return { damage: mult === 1 ? raw : Math.max(1, Math.round(raw * mult)), note };
+  return { damage: mult === 1 ? raw : Math.max(1, Math.round(raw * mult)), note, ...(by ? { by } : {}) };
 };
 
 // ─── Post-Set Resolver (`applyEnemyOnSetResolved`) ───────────────────────────

@@ -388,7 +388,7 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       expect(markedCards.length).toBeGreaterThanOrEqual(2);
     }
 
-    // 4d. Eternal Flame + Speed Sparks: 2 fast Sets with NO real Fire NEVER advance Eternal Flame counter!
+    // 4d. Eternal Flame + Speed Sparks: raising the Fire chance is not a Fire. A Fire that burned cards is one, also when only Speed Sparks gave the chance.
     {
       const r = makeRun('Corgi', 3004, { weapons: [], relics: ['eternal-flame', 'speed-sparks'] });
       const ctrl = makeControlled(r, TRIO_ORANGE_CIRCLES, { elapsedMs: 1200, lastMatchAtMs: 0 });
@@ -398,13 +398,15 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       b2[1] = mkCard('ss2-1', 'oval', 'red');
       b2[2] = mkCard('ss2-2', 'oval', 'red');
       const res2 = resolveLabMatch(deepFreeze(res1.run), deepFreeze({ ...res1.fight, board: b2, elapsedMs: res1.fight.elapsedMs + 1000 }), [b2[0], b2[1], b2[2]]);
-      // Now add flint-spark for 1st real Fire: must NOT trigger 3rd-Fire Eternal Flame!
+      // Now add flint-spark: the whole board burns on the 3rd real Fire of the fight, and not before.
       const b3 = [...res2.fight.board];
       b3[0] = mkCard('ss3-0', 'oval', 'red');
       b3[1] = mkCard('ss3-1', 'oval', 'red');
       b3[2] = mkCard('ss3-2', 'oval', 'red');
       const res3 = resolveLabMatch(deepFreeze({ ...res2.run, weapons: ['flint-spark'] }), deepFreeze({ ...res2.fight, board: b3, elapsedMs: res2.fight.elapsedMs + 8000 }), [b3[0], b3[1], b3[2]]);
-      expect(res3.steps.some(s => s.sourceRef === 'relic:eternal-flame')).toBe(false);
+      expect([...res1.steps, ...res2.steps].filter(s => s.sourceRef === 'relic:speed-sparks' && s.kind !== 'fire')).toHaveLength(2);
+      const fires = [res1, res2, res3].flatMap(x => x.steps).filter(s => s.kind === 'fire' && s.damageDelta > 0);
+      expect(fires.findIndex(s => s.sourceRef === 'relic:eternal-flame')).toBe(fires.length >= 3 ? 2 : -1);
     }
 
     // 4e. Living Mountain tie-breaker: fires even when TWO spots tie for strongestPower!

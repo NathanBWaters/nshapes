@@ -56,3 +56,30 @@ Not seen: a real phone. The numerals use `AvenirNext-Heavy` on iOS and `sans-ser
 **Scores** (response / readability / motion / staging / rhythm / identity / sync): `before` 9/5/8/6/8/7/9, `r2` 9/8/9/9/8/9/9; `lab-growth` 8/9/8/9/8/8/8
 
 Not seen: a real phone.
+
+# Third pass (v0.1.490): the sum is told, not only its answer
+
+- **Area:** `story.ts`, `stepSound.ts`, `combo.ts`, `LabCombo.tsx`, `LabBigNumber.tsx`, `labDopamine.ts`, the parts written down in `engine.ts`
+- **Shots:** `lab-set`, `lab-combo`, `lab-big-number`, `lab-finisher`. `before` is v0.1.489. All shots now look for a real Set by themselves (`findLabSet`): two of them had been filming a wrong pick
+- **Tokens:** `COMBO`, `BIG_NUMBER.priceTo`
+
+## Brief
+
+- **Problem:** the first hit arrived as one number (676). Spots, traits, hero, glass, crit, a dozen items and the foe were all inside it, and none was shown. Counted with `npm run audit:story` over 261 heroes, weapons, unions, items and deck cards: 88 never had a seat, 101 changed the number unseen, 16 went off without a word.
+- **Goal:** the player can read the Set back as a sum: 12, +16, +232, 3 traits ×2, ×1.3, 676.
+- **Order:** what is added, what is taken (red, the number shrinks to 0.84 and counts down), traits, gifts, Crit, the foe.
+- **The foe is hit once,** by all of it, on the last beat. Until then its health, its stamp, the shake and the scraps wait.
+- **A beat** is 144 ms at first, 84 at the least (84 and 48 at 2x). The limits for a whole chain (3.4 s and 1.85 s) stay.
+- **Reduced motion:** all seats at once, with what each did.
+
+## Rounds
+
+| Round | What the frames showed | Change |
+|---|---|---|
+| `before` | `lab-combo` f8: 433 on its way to 676 beside one pair of swords marked +676. No reason given. | Parts, beats, seats. |
+| `r1` | f9 to f49 reads as a sum. But "+1 Link" on the last seat was cut by the edge, items that dealt nothing had an empty seat, and a step without damage threw as many scraps as a hit. | The word slides inward; a tick, or what it did, under every seat; 0.4 of the scraps when nothing was hit. |
+| `r2` | `lab-big-number` f53 and f59: the whole word is on the board. `lab-finisher` f38: -50% in red, 27 down to 19. | Accepted. |
+
+A Set takes 17 to 21 frames longer than before (`lab-set` 93 to 112, `lab-combo` 194 to 211, `lab-big-number` 106 to 127), all of it reasons.
+
+Not seen: a real phone. The sounds were checked for their frames and their cues, not by ear.

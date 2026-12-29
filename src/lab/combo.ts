@@ -1,5 +1,6 @@
 /** The items of one Set, in the order they went off, as the seats above the big number show them. */
-import { addGains } from './growth';
+import { addGains, gainShort, gainWords } from './growth';
+import { whoIs } from './story';
 import type { ChainStep, LabGain } from './types';
 import type { IconName } from '@/components/Icon';
 
@@ -10,7 +11,9 @@ export const LAB_SUPERNOVA_BADGE = 'CHAIN SUPERNOVA!';
 
 const seated = (step: ChainStep): boolean => step.badge !== LAB_CHEST_BADGE;
 
-export interface ComboSeat { ref: string; name: string; icon: IconName; accent: string; damage: number; coins: number; hits: number }
+export interface ComboSeat { ref: string; name: string; icon: IconName; accent: string; damage: number; coins: number; hits: number;
+  /** What stays under it when it is not its turn: its damage, or else what it did (`×2`, `+30%`). */
+  did: string }
 
 export interface ComboState {
   /** Who has gone off so far. One seat each, however often it goes off. */
@@ -21,21 +24,28 @@ export interface ComboState {
   now: number;
   /** What it just did, in a word or a number. */
   say: string;
+  /** It took something away: a price, or the foe. */
+  bad: boolean;
   /** The damage of that one step. */
   hit: number;
   /** What the Set has raised so far. */
   gains: LabGain[];
 }
 
-export const NO_COMBO: ComboState = { seats: [], places: 0, now: -1, say: '', hit: 0, gains: [] };
+export const NO_COMBO: ComboState = { seats: [], places: 0, now: -1, say: '', bad: false, hit: 0, gains: [] };
 
-/** A step in a few plain characters. What it paid or raised is told under the number, so it is not said twice. */
+/** A step in a few plain words: what this one did, said by the one who did it. */
 export const sayStep = (step: ChainStep): string => {
-  if (step.damageDelta > 0) return `${step.isSuperCrit ? 'SUPER ' : step.isCrit ? 'CRIT ' : ''}+${step.damageDelta.toLocaleString('en-US')}`;
-  if (step.coinsDelta > 0 || (step.gains?.length ?? 0) > 0) return '';
+  if (step.say) return step.say;
   if (step.badge === LAB_SUPERNOVA_BADGE) return 'SUPERNOVA!';
-  return step.badge.length <= 14 && /^[\w\s+\-×!%.]+$/.test(step.badge) ? step.badge : '';
+  if (step.damageDelta > 0) return `${step.isSuperCrit ? 'SUPER ' : step.isCrit ? 'CRIT ' : ''}+${step.damageDelta.toLocaleString('en-US')}`;
+  if (step.coinsDelta > 0) return `+${step.coinsDelta} coins`;
+  if (step.gains?.length) return gainWords(step.gains[0]);
+  return step.badge.length <= 18 && /^[\w\s+\-−×!%./]+$/.test(step.badge) ? step.badge : '';
 };
+
+const shortly = (step: ChainStep): string =>
+  step.coinsDelta > 0 ? `+${step.coinsDelta}¢` : step.kind !== 'boost' && step.gains?.length ? gainShort(step.gains[0]) : /[×+−][\d.,]+%?/.exec(sayStep(step))?.[0] ?? '';
 
 export const comboAt = (steps: readonly ChainStep[], idx: number): ComboState => {
   const seats: ComboSeat[] = [];
@@ -43,11 +53,12 @@ export const comboAt = (steps: readonly ChainStep[], idx: number): ComboState =>
   let now = -1;
   for (const step of steps.slice(0, idx + 1).filter(seated)) {
     now = seats.findIndex(s => s.ref === step.sourceRef);
-    if (now < 0) now = seats.push({ ref: step.sourceRef, name: step.sourceName, icon: step.icon, accent: step.accent, damage: 0, coins: 0, hits: 0 }) - 1;
+    if (now < 0) now = seats.push({ ref: step.sourceRef, ...(whoIs(step.sourceRef) ?? { name: step.sourceName, icon: step.icon, accent: step.accent }), damage: 0, coins: 0, hits: 0, did: '' }) - 1;
     const seat = seats[now];
-    seat.damage += step.damageDelta;
+    if (step.kind !== 'boost') seat.damage += step.damageDelta;
     seat.coins += step.coinsDelta;
     seat.hits += 1;
+    seat.did = seat.damage > 0 ? `+${seat.damage.toLocaleString('en-US')}` : shortly(step) || seat.did || '✓';
     if (step.gains) gains = addGains(gains, step.gains);
   }
   return {
@@ -55,7 +66,8 @@ export const comboAt = (steps: readonly ChainStep[], idx: number): ComboState =>
     places: new Set(steps.filter(seated).map(s => s.sourceRef)).size,
     now,
     say: idx >= 0 && steps[idx] && seated(steps[idx]) ? sayStep(steps[idx]) : '',
-    hit: steps[idx]?.damageDelta ?? 0,
+    bad: Boolean(steps[idx]?.bad),
+    hit: Math.max(0, steps[idx]?.damageDelta ?? 0),
     gains,
   };
 };

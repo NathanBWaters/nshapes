@@ -447,8 +447,8 @@ describe('Summit Peak Engine', () => {
     expect(megaBlast.burst!.profile.particles.count).toBeGreaterThan(smallBlast.burst!.profile.particles.count);
     expect(megaBlast.burst!.damage!).toBeGreaterThan(smallBlast.burst!.damage! * 10);
     expect(megaBlast.shakeAmplitude).toBeGreaterThan(smallBlast.shakeAmplitude);
-    expect(megaBlast.stamp?.topWord).toBe('CRIT ×2!');
-    expect(superCritBundle.stamp?.topWord).toBe('SUPER CRIT ×3!');
+    expect(megaBlast.stamp?.topWord).toBe('CRIT!');
+    expect(superCritBundle.stamp?.topWord).toBe('SUPER CRIT!');
     expect(labStepBigTier({ damageDelta: 300, vfx: 'explosion' }, true)).toBeGreaterThanOrEqual(4);
     expect(scaleLabVfxDamage({ damageDelta: 200, vfx: 'explosion' }, 4, false)).toBeGreaterThanOrEqual(52_000);
   });

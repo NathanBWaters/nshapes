@@ -128,6 +128,8 @@ import type { CrewClimber } from './crewStory';
 import { LabEndScreen } from './LabEndScreen';
 import { bigHeat, type BigHeat, type BigNumberState } from './bigNumber';
 import { LAB_CHEST_BADGE, comboAt } from './combo';
+import { stepCues } from './stepSound';
+import { landsOf, tellChain } from './story';
 import { LabBigNumber } from './LabBigNumber';
 import { LabFightHud } from './LabFightHud';
 import { answerDemoQuiz, demoAnswer, demoMistake, nextDemoQuestion, playDemoSet, startDemo, turnDemoPage, type DemoState } from './demo';
@@ -221,66 +223,14 @@ const playCascadeStepAudio = (
     }
 
     if (typeof band?.cue === 'function') {
-      if (stepIdx > 0) {
+      // Every reason takes the number a step up the ladder. A price does not.
+      if (stepIdx > 0 && !step.bad) {
         const ladderStep = Math.min(12, Math.max(1, opts.pitchStep ?? stepIdx + 1));
         band.cue('multStep', { slot: 0, amount: ladderStep });
       }
-      switch (step.sound) {
-        case 'blast': {
-          const slots = step.affectedSlots.slice(0, 6);
-          band.cue('blast', {
-            popDelaysMs: slots.map((_, i) => i * 22),
-            popSlots: slots,
-          });
-          break;
-        }
-        case 'fire': {
-          const slots = step.affectedSlots.slice(0, 5);
-          band.cue('fire', {
-            popDelaysMs: slots.map((_, i) => i * 24),
-            popSlots: slots,
-          });
-          break;
-        }
-        case 'laser':
-          band.cue('laser');
-          break;
-        case 'ricochet':
-          band.cue('ricochet');
-          break;
-        case 'link':
-          band.cue(step.damageDelta > 0 ? 'linksSnapped' : 'link');
-          break;
-        case 'coin':
-          band.cue('coins', { amount: Math.max(2, step.coinsDelta || 4) });
-          break;
-        case 'rainbow':
-          band.cue('rainbow');
-          break;
-        case 'clarity':
-          band.cue('clarity');
-          break;
-        case 'shield':
-          band.cue('shield');
-          break;
-        case 'drum':
-          band.cue('warDrum');
-          break;
-        case 'echo':
-          band.cue('boonGain');
-          break;
-        case 'holo':
-        case 'luck':
-          band.cue('twinkle');
-          break;
-        case 'anvil':
-          band.cue('parry');
-          break;
-        case 'fighter':
-          break;
-        default:
-          if (stepIdx > 0) band.cue('ding', { slot: stepIdx % 5 });
-          break;
+      const slots = step.affectedSlots.slice(0, 6);
+      for (const { cue, amount, pops } of stepCues(step, stepIdx === totalSteps - 1)) {
+        band.cue(cue, { ...(amount === undefined ? {} : { amount }), ...(pops ? { popDelaysMs: slots.map((_, i) => i * 22), popSlots: slots } : {}) });
       }
 
       if (stepIdx === totalSteps - 1 && totalSteps >= 4) {
@@ -580,7 +530,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         }, 920);
         chainTimersRef.current.push(prune);
       }
-      if (step.damageDelta > 0) {
+      if (landsOf(step) > 0) {
         anchors.bump('foe');
       }
       if (step.sourceRef.startsWith('weapon:')) anchors.bump(`weapon:${step.sourceRef.slice(7)}`);
@@ -1641,7 +1591,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       else setTraitShiftNotice(syncedFight.traitShiftBanner);
     }
 
-    const steps = res.steps;
+    const steps = tellChain(res.steps);
     // A chest found by the last blow needs no trip: it is opened in a moment.
     const chestStep = effectiveFoeDefeated || run.pendingTreasure ? undefined : steps.find(st => st.badge === LAB_CHEST_BADGE);
     let chestSent = !chestStep;
@@ -1664,7 +1614,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       const share = total / myFoeHp;
       const heat = bigHeat(share);
       if (final) triggerHaptic(heat >= 3 ? 'heavy' : 'medium');
-      else if (idx > 0 && steps[idx].damageDelta > 0) triggerHaptic('light');
+      else if (idx > 0 && steps[idx].damageDelta !== 0) triggerHaptic('light');
       setBigNumber({
         id: bigId, beat: idx, total, coins, combo: comboAt(steps, idx), share, final, best: !lesson && total > bestBefore, ko: effectiveFoeDefeated, leaving: false,
         holdMs: effectiveFoeDefeated && !reducedMotion
@@ -1699,13 +1649,14 @@ export const LabMode: React.FC<LabModeProps> = ({
     };
 
     if (reducedMotion || steps.length === 1) {
-      playCascadeStepAudio(steps[0], 0, steps.length, {
+      // All at once: the hit as a whole, not its first beat.
+      playCascadeStepAudio(res.steps[0], 0, res.steps.length, {
         streak: syncedFight.streak,
         isRainbow: res.isRainbow,
         fighter: res.run.fighter,
         pitchStep: 1,
       });
-      const shakeAmp = emitStepDopamine(steps[0], 0, syncedFight.board.length, effectiveFoeDefeated, res.isRainbow);
+      const shakeAmp = emitStepDopamine(res.steps[0], 0, syncedFight.board.length, effectiveFoeDefeated, res.isRainbow);
       if (shakeAmp > 0) triggerBoardShake(shakeAmp);
       setHitNonce(n => n + 1);
       setLastHitDmg(res.totalDamage);
@@ -1728,10 +1679,13 @@ export const LabMode: React.FC<LabModeProps> = ({
     settleActionRef.current = finalizeChain;
     const schedule = computeAdaptiveChainSchedule(steps, fastMode);
     let cumDmg = 0;
+    let cumLanded = 0;
     let cumCoins = 0;
 
     steps.forEach((step, idx) => {
       const dmgAtStep = (cumDmg += step.damageDelta);
+      const landed = landsOf(step);
+      const landedAtStep = (cumLanded += landed);
       const coinsAtStep = (cumCoins += step.coinsDelta);
       const isFinishingStep = effectiveFoeDefeated && idx === steps.length - 1;
       const stepStride = schedule.stridesMs[idx];
@@ -1743,7 +1697,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         if (idx === steps.length - 1) showFinalTotal();
         else showTotal(idx, dmgAtStep, coinsAtStep, false);
         if (step === chestStep) chestGoes();
-        setDisplayHp(Math.max(isCoopMatch ? 1 : played ? syncedFight.foeHp : 0, hpBefore - dmgAtStep));
+        setDisplayHp(Math.max(isCoopMatch ? 1 : played ? syncedFight.foeHp : 0, hpBefore - landedAtStep));
         if (shouldPlayChainStepAudio(idx, steps.length, stepStride, step)) {
           playCascadeStepAudio(step, idx, steps.length, {
             streak: syncedFight.streak,
@@ -1753,9 +1707,9 @@ export const LabMode: React.FC<LabModeProps> = ({
           });
         }
         const shakeAmp = emitStepDopamine(step, idx, syncedFight.board.length, isFinishingStep, res.isRainbow);
-        if (step.damageDelta > 0) {
+        if (landed > 0) {
           setHitNonce(n => n + 1);
-          setLastHitDmg(step.damageDelta);
+          setLastHitDmg(landed);
         }
         if (shakeAmp > 0) triggerBoardShake(shakeAmp);
         if (isFinishingStep) {
@@ -1830,6 +1784,11 @@ export const LabMode: React.FC<LabModeProps> = ({
       try { band.cue('hurt'); } catch { sfx('hurt'); }
       triggerHaptic('error');
       triggerBoardShake(6);
+      const melted = (run.attrs.snowballDmg ?? 0) - (res.run.attrs.snowballDmg ?? 0);
+      const crystal = run.relics.includes('flawless-crystal') && (fight.flawlessStacks ?? 0) > 0;
+      if (!res.defeated && (melted > 0 || crystal)) {
+        showTransientCoopToast([melted > 0 ? `Snowball melts: −${melted} damage` : '', crystal ? 'Flawless Crystal starts again' : ''].filter(Boolean).join('. '));
+      }
       if (res.defeated) {
         triggerLabDefeatFreeze(
           { anchor: 'hearts', tag: 'NO HEARTS!', icon: 'lorc/broken-heart' },
@@ -2059,10 +2018,13 @@ export const LabMode: React.FC<LabModeProps> = ({
   );
 
   const liveStats = useMemo(() => (run ? computeLabLiveStats(run, fight) : null), [run, fight]);
+  const lastChain = fight?.lastChain;
+  const toldChain = useMemo(() => tellChain(lastChain ?? []), [lastChain]);
   const activeStep: ChainStep | null = useMemo(() => {
-    if (!fight || chainIdx < 0 || chainIdx >= fight.lastChain.length) return null;
-    return fight.lastChain[chainIdx];
-  }, [fight, chainIdx]);
+    return toldChain[chainIdx] ?? null;
+  }, [toldChain, chainIdx]);
+  /** What is happening on the cards: a reason for the number leaves them as they were. */
+  const stepOnCards = useMemo(() => (chainPlaying ? toldChain.slice(0, chainIdx + 1).reverse().find(st => st.kind !== 'boost' || landsOf(st) > 0) ?? null : null), [toldChain, chainIdx, chainPlaying]);
   const livePlayingStep: ChainStep | null = chainPlaying ? activeStep : null;
 
   const visibleLiveAttrs = useMemo(
@@ -2815,7 +2777,7 @@ export const LabMode: React.FC<LabModeProps> = ({
                 boardLength={fight.board.length}
                 slotPower={fight.slotPower}
                 columns={LAB_GRID_COLS}
-                activeStep={livePlayingStep}
+                activeStep={stepOnCards}
                 hiddenChestSlot={fight.hiddenChestSlot}
                 hideSlotPowerBadges
                 stepDurationMs={chainPlaying ? activeStepStrideMs : undefined}

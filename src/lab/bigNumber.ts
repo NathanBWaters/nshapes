@@ -88,7 +88,7 @@ export const layoutNumerals = (value: number): { glyphs: Glyph[]; width: number 
 
 /** What the numerals show on each tick while they roll from one total to the next. The last one is always the total. */
 export const rollValues = (from: number, to: number, ticks: number): number[] => {
-  if (to <= from || ticks <= 1) return [to];
+  if (to === from || ticks <= 1) return [to];
   return Array.from({ length: ticks }, (_, i) => {
     const u = (i + 1) / ticks;
     return i === ticks - 1 ? to : Math.round(from + (to - from) * (1 - (1 - u) * (1 - u)));

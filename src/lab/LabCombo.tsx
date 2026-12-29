@@ -24,6 +24,7 @@ import { growthLook } from './growth';
 import type { LabGain } from './types';
 
 const INK = '#2A1810';
+const PRICE = '#B42318';
 
 const ItemArt: React.FC<{ seat: ComboSeat; size: number }> = memo(function ItemArt({ seat, size }) {
   const [kind, id = ''] = seat.ref.split(':');
@@ -33,7 +34,7 @@ const ItemArt: React.FC<{ seat: ComboSeat; size: number }> = memo(function ItemA
   return artId ? <PassiveArtIcon passiveId={artId} fallbackIcon={seat.icon} size={size} color={seat.accent} /> : <Icon name={seat.icon} size={Math.round(size * 0.9)} color={seat.accent} noShadow />;
 });
 
-const SeatView: React.FC<{ seat: ComboSeat; at: Seat; now: boolean; say: string; reduced: boolean }> = memo(function SeatView({ seat, at, now, say, reduced }) {
+const SeatView: React.FC<{ seat: ComboSeat; at: Seat; now: boolean; say: string; bad: boolean; halfW: number; reduced: boolean }> = memo(function SeatView({ seat, at, now, say, bad, halfW, reduced }) {
   const out = useSharedValue(reduced ? 1 : 0);
   const scale = useSharedValue(reduced ? 1 : COMBO.from);
   useEffect(() => {
@@ -48,22 +49,26 @@ const SeatView: React.FC<{ seat: ComboSeat; at: Seat; now: boolean; say: string;
   }, [now, reduced, scale, seat.hits]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: at.x * out.value }, { translateY: at.y * out.value }, { scale: scale.value }] }));
   const { size } = at;
-  const did = seat.damage > 0 ? `+${seat.damage.toLocaleString('en-US')}` : '';
+  const { did } = seat;
+  /** A long word at the end of a row slides in, so all of it stays on the board. */
+  const sayPx = Math.max(13, size * 0.29);
+  const over = Math.abs(at.x) + ((say.length * sayPx * 0.62 + 22) / 2) * COMBO.nowScale - halfW;
+  const inward = over > 0 ? (-Math.sign(at.x) * over) / COMBO.nowScale : 0;
   return (
-    <Animated.View testID={`lab-combo-${seat.ref}`} accessible accessibilityLabel={`${seat.name}${did ? `, ${seat.damage} damage` : ''}${seat.coins > 0 ? `, ${seat.coins} coins` : ''}`}
+    <Animated.View testID={`lab-combo-${seat.ref}`} accessible accessibilityLabel={`${seat.name}${seat.damage > 0 ? `, ${seat.damage} damage` : did ? `, ${did}` : ''}${seat.coins > 0 ? `, ${seat.coins} coins` : ''}`}
       style={[s.seat, { width: size, height: size, marginLeft: -size / 2, marginTop: -size / 2, zIndex: now ? 9 : 1 }, style]}>
       <View style={[s.tile, { borderRadius: size * 0.28, borderColor: now ? seat.accent : INK, borderWidth: now ? 3 : 2, borderBottomWidth: now ? 5 : 4 }]}>
         <ItemArt seat={seat} size={Math.round(size * 0.68)} />
       </View>
       {now && !!say
-        ? <View style={[s.say, { backgroundColor: seat.accent, top: -size * 0.3 }]}><Text style={[s.sayText, { fontSize: Math.max(13, size * 0.29) }]} numberOfLines={1}>{say}</Text></View>
+        ? <View style={[s.say, { backgroundColor: bad ? PRICE : seat.accent, top: -size * 0.3, transform: [{ translateX: inward }] }]}><Text style={[s.sayText, { fontSize: sayPx }]} numberOfLines={1}>{say}</Text></View>
         : !!did && <View style={[s.sum, { bottom: -size * 0.16 }]}><Text style={[s.sumText, { fontSize: Math.max(11.5, size * 0.24) }]} numberOfLines={1}>{did}</Text></View>}
     </Animated.View>
   );
 });
 
-export const LabComboSeats: React.FC<{ combo: ComboState; seats: readonly Seat[]; reduced: boolean }> = memo(function LabComboSeats({ combo, seats, reduced }) {
-  return <>{combo.seats.map((seat, i) => seats[i] && <SeatView key={seat.ref} seat={seat} at={seats[i]} now={i === combo.now} say={combo.say} reduced={reduced} />)}</>;
+export const LabComboSeats: React.FC<{ combo: ComboState; seats: readonly Seat[]; boardW: number; reduced: boolean }> = memo(function LabComboSeats({ combo, seats, boardW, reduced }) {
+  return <>{combo.seats.map((seat, i) => seats[i] && <SeatView key={seat.ref} seat={seat} at={seats[i]} now={i === combo.now} say={combo.say} bad={combo.bad} halfW={boardW / 2} reduced={reduced} />)}</>;
 });
 
 const GainTag: React.FC<{ look: { label: string; unit: string; color: string }; amount: number; icon: React.ReactNode; size: number; tilt: number; tight: boolean; reduced: boolean; testID: string }> = memo(function GainTag({ look, amount, icon, size, tilt, tight, reduced, testID }) {

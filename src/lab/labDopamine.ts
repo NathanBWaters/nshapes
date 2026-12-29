@@ -14,6 +14,7 @@ import { EVENT_DOPAMINE_PROFILES, PASSIVE_DOPAMINE_PROFILES, type HeroLook } fro
 import type { DopamineBurstPayload, WeaponVfxProfile } from '@/fx/dopamineMax/types';
 import { WEAPON_DOPAMINE_PROFILES } from '@/fx/dopamineMax/weaponProfiles';
 import type { CharacterName } from '@/types';
+import { landsOf } from './story';
 import type { ChainStep } from './types';
 
 /** Maps all 15 canonical TrioEvo heroes to their handcrafted `PASSIVE_DOPAMINE_PROFILES` key. */
@@ -166,7 +167,8 @@ const scaleProfileForDamage = (
         : bigTier === 3 ? 1.65
           : bigTier === 2 ? 1.38
             : bigTier === 1 ? 1.15
-              : isBoom ? 1.05 : 0.92;
+              // Nothing was hit: a sprinkle, so the seats and the board stay readable.
+              : step.damageDelta <= 0 ? 0.4 : isBoom ? 1.05 : 0.92;
   const speedScale = 1 + bigTier * 0.1;
   const intensity = Math.min(1.8, (base.intensity ?? 1.15) * (1 + bigTier * 0.12 + (step.isCrit ? 0.15 : 0)));
   return {
@@ -175,7 +177,7 @@ const scaleProfileForDamage = (
     rainbow: Boolean(base.rainbow || step.isCrit),
     particles: {
       ...base.particles,
-      count: Math.max(14, Math.min(96, Math.round(base.particles.count * countScale))),
+      count: Math.max(step.damageDelta <= 0 ? 6 : 14, Math.min(96, Math.round(base.particles.count * countScale))),
       speedMin: Math.round(base.particles.speedMin * speedScale),
       speedMax: Math.round(base.particles.speedMax * speedScale),
       secondaryPop: Boolean(base.particles.secondaryPop || bigTier >= 2 || step.isCrit || isFinishingBlow),
@@ -234,7 +236,11 @@ export const buildLabStepVfxBundle = (opts: {
   isFinishingBlow: boolean;
   isRainbowMatch: boolean;
 }): LabStepVfxBundle => {
-  const { step, stepIndex, chainNonce, anchors, boardLength, isFinishingBlow, isRainbowMatch } = opts;
+  const { stepIndex, chainNonce, anchors, boardLength, isFinishingBlow, isRainbowMatch } = opts;
+  // While a hit is being added up nothing flies: the seats and the number tell it. The foe is hit once, by all of it.
+  if (opts.step.kind === 'boost' && landsOf(opts.step) <= 0) return { burst: null, stamp: null, shakeAmplitude: 0 };
+  const building = opts.step.lands === 0;
+  const step: ChainStep = opts.step.lands === undefined ? opts.step : { ...opts.step, damageDelta: opts.step.lands };
   const boardRect = anchors.rect('board');
   const foeRect = anchors.rect('foe');
   const fighterRect = anchors.rect('fighter');
@@ -284,7 +290,7 @@ export const buildLabStepVfxBundle = (opts: {
       ? foeContactEdgeOf(foeRect)
       : step.coinsDelta > 0 && coinsRect
         ? centerOfRect(coinsRect)
-        : foeRect && step.kind === 'match'
+        : foeRect && step.kind === 'match' && !building
           ? foeContactEdgeOf(foeRect)
           : null;
 
@@ -324,9 +330,9 @@ export const buildLabStepVfxBundle = (opts: {
       y: Math.max(24, foeRect.y + foeRect.h * 0.34 + laneOffset),
     };
     const topWord = step.isSuperCrit
-      ? 'SUPER CRIT ×3!'
+      ? 'SUPER CRIT!'
       : step.isCrit
-        ? 'CRIT ×2!'
+        ? 'CRIT!'
         : step.vfx === 'explosion'
           ? (bigTier >= 3 ? 'MEGA BOOM!' : 'BOOM!')
           : step.vfx === 'beam'

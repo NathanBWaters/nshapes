@@ -20,6 +20,7 @@ import { getLabFighterPassive, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
 import { LAB_RELIC_BULLETS, labBulletsText, labHeroBullets, labWeaponBullets } from './itemBullets';
 import type { LabBullets, LabFightState, LabFloorDamageEntry, LabMatchRecord, LabRunState } from './types';
+import { whoIs } from './story';
 
 interface SourceMeta {
   id: string;
@@ -84,6 +85,8 @@ const resolveLabSourceMeta = (sourceRef: string, run: LabRunState): SourceMeta =
       accent: fp.accent,
     };
   }
+  const card = sourceRef.startsWith('card:') ? whoIs(sourceRef) : null;
+  if (card) return { id: `lab_${sourceRef}`, name: card.name, kind: 'bonus', icon: card.icon, accent: card.accent };
   return {
     id: `bonus:${sourceRef}`,
     name: sourceRef,
@@ -452,6 +455,10 @@ export const describeLabDamageSource = (
       subtitle: 'Hero',
       ...said(labHeroBullets(run.fighter)),
     };
+  }
+  if (sourceId.startsWith('lab_card:')) {
+    const card = whoIs(sourceId.slice(4));
+    return card?.does ? { title: card.name, subtitle: 'Your cards', ...said({ good: [{ icon: 'hit', text: card.does }] }) } : null;
   }
   return null;
 };

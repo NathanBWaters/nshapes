@@ -154,7 +154,7 @@ export const geometricShakeKeyframes = (
  * in three frames and the rattle in seven. `rattlePx` and `rattleDeg` go by heat: a hotter number shakes harder.
  */
 export const BIG_NUMBER = {
-  enterFrom: 0.6, ticks: 5, tickMs: 24, liftMs: 48, dropMs: 64, slamTo: 1.45, spinDeg: 9, homeScale: 0.14, koDrift: 1.07,
+  enterFrom: 0.6, ticks: 5, tickMs: 24, liftMs: 48, dropMs: 64, slamTo: 1.45, priceTo: 0.84, spinDeg: 9, homeScale: 0.14, koDrift: 1.07,
   rattlePx: [5, 7, 10, 13, 16], rattleDeg: [2, 3, 4, 5.5, 7], rattleLegs: 4, rattleDecay: 0.6, rattleFirstMs: 16, rattleLegMs: 32,
   /** The board under the last slam, by heat. */
   slamShakePx: [3, 4, 5.5, 7, 9],

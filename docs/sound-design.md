@@ -90,3 +90,7 @@ src/audio/
 - `npx jest __tests__/audioScore.test.ts`: theory, voices, the priority bus, alerts and levels.
 - `/dev/sound` → **Check levels** renders a 16 s scripted fight offline and reports Stereo Peak, Mono-Sum Peak, Broadband RMS, and `300–5000 Hz` Phone-Band RMS.
 - Real-device verification checklist: [docs/sound-audition-checklist.md](./sound-audition-checklist.md).
+
+## A Set, step by step
+
+`src/lab/stepSound.ts` gives every step of a Set one cue for one meaning: a heart `heal`, seconds `timeGain`, an Echo `doubled` (the same bell twice), something that grew `boonGain`, a free effect on its way `charged`, a price `sour`, a Crit `parry`, a Super Crit `perfectParry`. Every reason that raises the number takes `multStep` one step up the ladder; a price does not. A hit that was built up in beats is heard when it lands on the foe (`multSlam`).
