@@ -124,8 +124,8 @@ const GIVERS: Record<Effect, readonly string[]> = {
   laser: ['weapon:prismatic-ray', 'relic:coin-beam', 'relic:prism-shard', 'relic:jackpot-crown'],
   bounce: ['weapon:chaos-shard', 'relic:bouncer-pin'],
   fire: ['weapon:flint-spark', 'relic:gilded-ember', 'relic:cramped-dynamite', 'relic:speed-sparks'],
-  echo: ['weapon:echo-stone', 'fighter:Axolotl', 'relic:golden-catalyst', 'relic:bolt-surge', 'relic:immortal-bloom'],
-  crit: ['weapon:keen-dagger', 'weapon:crossbow-sight', 'weapon:sniper-lens', 'relic:sharp-whetstone', 'relic:executioners-crown', 'relic:glass-lance', 'relic:heart-siphon', 'relic:crit-shrapnel', 'relic:crit-echo', 'relic:razor-links', 'relic:immortal-bloom'],
+  echo: ['weapon:echo-stone', 'fighter:Axolotl', 'relic:golden-catalyst', 'relic:bolt-surge', 'relic:immortal-bloom', 'relic:aegis-nova'],
+  crit: ['weapon:keen-dagger', 'weapon:crossbow-sight', 'weapon:sniper-lens', 'relic:sharp-whetstone', 'relic:executioners-crown', 'relic:glass-lance', 'relic:heart-siphon', 'relic:crit-shrapnel', 'relic:crit-echo', 'relic:razor-links', 'relic:immortal-bloom', 'relic:blood-pact'],
 };
 /** When nobody owned gives the chance (it grew, or was a gift), whoever has most to do with it. */
 const ELSE: Partial<Record<Effect, readonly string[]>> = {
@@ -142,6 +142,8 @@ export const giverOf = (effect: Effect, nth: number, run: LabRunState, fight: La
     if (ref.startsWith('weapon:')) return owns(id);
     if (ref.startsWith('fighter:')) return run.fighter === id;
     if (id === 'immortal-bloom' && run.hearts < run.maxHearts) return false;
+    if (id === 'aegis-nova' && fight.shields <= 0) return false;
+    if (id === 'blood-pact' && run.hearts >= 8) return false;
     if (id === 'razor-links' && fight.connections.length === 0) return false;
     if (id === 'speed-sparks' && fight.tempFireBonusPct <= 0) return false;
     return run.relics.includes(id);

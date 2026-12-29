@@ -4,9 +4,13 @@ import * as path from 'path';
 import {
 BALANCE_ERAS,getMinValidVersion,nextPatchVersion,type BalanceEra
 } from '@/analytics/balanceEras';
+import { WATCHED_ENGINE_FILES } from '@/analytics/balanceFingerprints';
 import { parseAnalyticsImportJson } from '@/analytics/dashboardEngine';
 import { __enableAnalyticsForTests,analyticsEnabled } from '@/analytics/posthog';
+import { POSTHOG_DASHBOARDS } from '@/analytics/posthogDashboards';
+import { buildHogqlBalanceHygieneWhere } from '@/analytics/posthogRules';
 import { loadLocalEnv } from '../scripts/lib/loadEnv';
+import { BALANCE_SELECT_COLUMNS, parseRowToEvent } from '../scripts/lib/posthogFetch';
 import { makePosthogEvent,withPatchedProps } from './testUtils/coopSpireTestHarness';
 
 const CURRENT_ADV_MIN = getMinValidVersion('all', undefined, 'adventure');
@@ -70,5 +74,163 @@ describe('soloTester mode, E2E bot suppression & loadLocalEnv', () => {
     __enableAnalyticsForTests();
     await withPatchedProps(globalThis, { navigator: { webdriver: true } }, () => { expect(analyticsEnabled()).toBe(false); });
     await withPatchedProps(globalThis, { navigator: { webdriver: false } }, () => { expect(analyticsEnabled()).toBe(true); });
+  });
+});
+
+describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stratification & fingerprints', () => {
+  it('deserializes all Gate D OBJECT_PROPS and ARRAY_PROPS cleanly on both populated and legacy rows', () => {
+    const objectCols = [
+      'lab_shop_offers',
+      'lab_shop_funnel',
+      'lab_evolved_branches',
+      'lab_source_damage',
+      'lab_archetype_shares',
+      'lab_deck_mods',
+      'lab_coop_context',
+    ];
+    const arrayCols = [
+      'weapons',
+      'evolutions',
+      'lab_relics',
+      'lab_evolved_weapons',
+      'lab_evolved_branch_list',
+      'lab_unions_forged',
+      'lab_top_chain_sources',
+      'fun_tags',
+    ];
+
+    for (const col of [...objectCols, ...arrayCols, 'lab_primary_archetype', 'lab_shop_whiff_shops', 'lab_retries_used', 'lab_shop_arch_offer_rate', 'lab_coop_dmg_share']) {
+      expect(BALANCE_SELECT_COLUMNS).toContain(`AS ${col}`);
+    }
+    expect(BALANCE_SELECT_COLUMNS).not.toMatch(/toInt32OrZero|toInt32OrNull|\bOFFSET\b|toBool\(/i);
+
+    const columns = [
+      'uuid', 'event', 'distinct_id', 'timestamp', 'session_id', 'mode',
+      'lab_primary_archetype', 'lab_shop_whiff_shops', 'lab_retries_used',
+      'lab_shop_arch_offer_rate', 'lab_coop_dmg_share', 'lab_is_coop',
+      ...arrayCols,
+      ...objectCols,
+    ];
+
+    const populatedRow = [
+      'u-1', 'fight_ended', 'player-1', '2026-12-28T20:00:00Z', 'sess-1', 'lab',
+      'marks', 1, 0, 0.42, 0.53, 'true',
+      '["magnet","crossbow-sight"]', '["magnet"]', '["mark-dominion"]', '["magnet"]',
+      '["magnet:A"]', '["union-bounty-corral"]', '["weapon:magnet×5"]', '["great_build"]',
+      '{"lastShop":["mark-dominion"],"lastChest":["pinata"],"offeredRunItems":["mark-dominion"]}',
+      '{"visits":2,"offersSeen":8,"archOffersSeen":3,"nonSigRelicsSeen":4,"craftsSeen":2,"buys":3,"archBuys":2,"rerolls":1,"freeRerolls":0,"whiffShops":0,"chestsOpened":1}',
+      '{"magnet":"A"}',
+      '{"weapon:magnet":420,"board":180}',
+      '{"marks":0.7,"base":0.3}',
+      '{"size":76,"trimmed":5,"glass":3,"gold":2,"holo":4,"steel":0,"sticky":1,"wilds":1,"retriggers":1,"popOffs":2,"bolts":27,"orange":27,"echoWells":1,"peakBoardMarks":4}',
+      '{"isCoop":true,"partySize":2,"personalDmgShare":0.53,"partnerHeroes":["Chill Capybara"],"retriesUsed":0}',
+    ];
+
+    const parsedPop = parseRowToEvent(columns, populatedRow);
+    const props = parsedPop.properties as Record<string, unknown>;
+    expect(props.lab_is_coop).toBe(true);
+    expect(props.lab_primary_archetype).toBe('marks');
+    expect(props.lab_evolved_branch_list).toEqual(['magnet:A']);
+    expect(props.lab_unions_forged).toEqual(['union-bounty-corral']);
+    expect(props.lab_evolved_branches).toEqual({ magnet: 'A' });
+    expect(props.lab_source_damage).toEqual({ 'weapon:magnet': 420, board: 180 });
+    expect(props.lab_archetype_shares).toEqual({ marks: 0.7, base: 0.3 });
+    expect((props.lab_shop_offers as Record<string, unknown>).lastShop).toEqual(['mark-dominion']);
+    expect((props.lab_deck_mods as Record<string, unknown>).peakBoardMarks).toBe(4);
+    expect((props.lab_coop_context as Record<string, unknown>).partnerHeroes).toEqual(['Chill Capybara']);
+
+    // Legacy rows with '', 'null', null, or malformed JSON never crash and fall back to [] / {}
+    const legacyRow = [
+      'u-legacy', 'fight_ended', 'player-old', '2026-11-01T00:00:00Z', '', 'lab',
+      '', 0, 0, null, null, 'false',
+      '', 'null', null, undefined, 'not-json', 'null', '[]', '',
+      '', 'null', null, undefined, '{broken', '[]', 'null',
+    ];
+    const parsedLegacy = parseRowToEvent(columns, legacyRow);
+    const legacyProps = parsedLegacy.properties as Record<string, unknown>;
+    expect(legacyProps.lab_is_coop).toBe(false);
+    for (const col of arrayCols) {
+      expect(legacyProps[col]).toEqual([]);
+    }
+    for (const col of objectCols) {
+      expect(legacyProps[col]).toEqual({});
+    }
+  });
+
+  it('stratifies HogQL hygiene clauses by coopMode (all / solo / coop) without banned HogQL syntax', () => {
+    const allWhere = buildHogqlBalanceHygieneWhere({ minVersion: '0.1.400', decidedOnly: true });
+    const soloWhere = buildHogqlBalanceHygieneWhere({ minVersion: '0.1.400', decidedOnly: true, coopMode: 'solo' });
+    const coopWhere = buildHogqlBalanceHygieneWhere({ minVersion: '0.1.400', decidedOnly: true, coopMode: 'coop' });
+
+    expect(allWhere).not.toContain('lab_is_coop');
+    expect(soloWhere).toContain(`lower(coalesce(toString(properties.lab_is_coop), 'false')) NOT IN ('true', '1')`);
+    expect(coopWhere).toContain(`lower(coalesce(toString(properties.lab_is_coop), 'false')) IN ('true', '1')`);
+    for (const sql of [allWhere, soloWhere, coopWhere]) {
+      expect(sql).not.toMatch(/toInt32OrZero|toInt32OrNull|\bOFFSET\b|toBool\(/i);
+    }
+  });
+
+  it('enforces all live PostHog HogQL guardrails and solo/coop stratification across all 19 dashboard tiles', () => {
+    const allTiles = POSTHOG_DASHBOARDS.flatMap(d => d.tiles);
+    expect(allTiles).toHaveLength(19);
+
+    const byId = new Map(allTiles.map(t => [t.id, t]));
+    for (const requiredId of [
+      'balance-weapons',
+      'balance-items',
+      'balance-evolutions',
+      'balance-fighter-parity',
+      'balance-archetypes',
+      'balance-evo-branches',
+      'balance-shop-reachability',
+      'balance-coop-parity',
+    ]) {
+      expect(byId.has(requiredId)).toBe(true);
+    }
+
+    for (const soloId of [
+      'balance-weapons',
+      'balance-items',
+      'balance-evolutions',
+      'balance-fighter-parity',
+      'balance-archetypes',
+      'balance-evo-branches',
+      'balance-shop-reachability',
+    ]) {
+      expect(byId.get(soloId)!.hogql).toContain(`properties.lab_is_coop), 'false')) NOT IN ('true', '1')`);
+    }
+    expect(byId.get('balance-coop-parity')!.hogql).toContain(`properties.lab_is_coop), 'false')) IN ('true', '1')`);
+
+    for (const t of allTiles) {
+      const q = t.hogql;
+      expect(q).not.toMatch(/toInt32OrZero|toInt32OrNull/i);
+      expect(q).not.toMatch(/\bOFFSET\b/i);
+      expect(q).not.toMatch(/\btoBool\s*\(/i);
+      // Whenever a CTE/SELECT combines LEFT JOIN and ARRAY JOIN, LEFT JOIN must appear before ARRAY JOIN
+      const leftJoinIdx = q.indexOf('LEFT JOIN base');
+      const arrayJoinIdx = q.indexOf('ARRAY JOIN');
+      if (leftJoinIdx >= 0 && arrayJoinIdx >= 0) {
+        expect(leftJoinIdx).toBeLessThan(arrayJoinIdx);
+      }
+      // Every log(...) call must be guarded with greatest(..., 1)
+      const logMatches = q.match(/\blog\s*\([^)]+\)/g) ?? [];
+      for (const m of logMatches) {
+        expect(m).toContain('greatest(');
+      }
+    }
+  });
+
+  it('watches all core Summit Peak combat & manifest engine files in WATCHED_ENGINE_FILES', () => {
+    for (const file of [
+      'src/lab/engine.ts',
+      'src/lab/signatures.ts',
+      'src/lab/heroRules.ts',
+      'src/lab/difficulty.ts',
+      'src/lab/deckEngine.ts',
+      'src/lab/enemyEngine.ts',
+      'src/lab/balance/archetypeManifest.ts',
+    ]) {
+      expect(WATCHED_ENGINE_FILES).toContain(file);
+    }
   });
 });

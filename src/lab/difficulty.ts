@@ -57,13 +57,13 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
     line: 'Bombs and Spikes. Win 2 looks.',
     icon: 'campfire',
     color: '#C2410C',
-    hpMult: 1.28,
-    foeHp: 1.28,
+    hpMult: 1.3,
+    foeHp: 1.3,
     trapsEnabled: true,
     trapDensity: 1,
     extraTrait: false,
     extraTraitCount: 0,
-    clockBonusSec: 0,
+    clockBonusSec: -5,
   },
   {
     id: 'big_brain',
@@ -71,13 +71,13 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
     line: '1 more trait. Win 3 looks.',
     icon: 'sparkles',
     color: '#7C3AED',
-    hpMult: 1.35,
-    foeHp: 1.35,
+    hpMult: 1.5,
+    foeHp: 1.5,
     trapsEnabled: true,
     trapDensity: 2,
     extraTrait: true,
     extraTraitCount: 1,
-    clockBonusSec: 15,
+    clockBonusSec: 8,
   },
 ];
 
@@ -247,12 +247,12 @@ const oneMore = (traits: readonly AttributeName[]): AttributeName[] => {
  * Matches Master Plan v3 §2.3 so BlindSoup cannot coast on raw ×8 while focused builds & Nathan seed=66294 crush F6!
  */
 const BIG_BRAIN_FLOOR_HP_MULT: Readonly<Record<number, number>> = {
-  1: 2.0,
-  2: 2.2,
+  1: 2.2,
+  2: 2.5,
   3: 2.5,
-  4: 2.5,
-  5: 2.4,
-  6: 1.0,
+  4: 2.8,
+  5: 2.3,
+  6: 1.5,
 };
 
 /** The foe on a floor, at this difficulty (respecting traps, clocks, health & optional trait plan). */

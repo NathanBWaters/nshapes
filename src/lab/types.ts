@@ -157,6 +157,8 @@ export interface LabDeckCard {
   retriggerCount?: number;
   stickyCharges?: number;
   holo?: boolean;
+  /** Permanently Marked via Bounty Ink (`craft-mark-6`), projected onto board `marked: true`. */
+  marked?: boolean;
   bonusPoints?: number;
   bonusMoney?: number;
   isCursedChest?: boolean;
@@ -263,6 +265,8 @@ export interface LabWeaponSlot {
   uid: string;
   id: string;
   evolvedBranch?: 'A' | 'B';
+  /** Separate evolution branch tracking for the fused partner weapon (`#18 F7`). */
+  partnerEvolvedBranch?: 'A' | 'B';
   unionPartnerId?: string;
   unionId?: string;
   unionName?: string;
@@ -532,6 +536,8 @@ export interface LabRunAttributes {
   bonusChainPct: number;
   bonusCoinPerMatch: number;
   bonusCritMultPct: number;
+  /** Permanent Bounce damage multiplier % grown by Pinball Bumper (`kinetic-coil`). */
+  bonusRicochetDmgPct?: number;
   snowballDmg: number;
   /** Hearts lost while holding Nine Lives, and max hearts grown by High Tide. */
   nineLives?: number;
@@ -583,6 +589,30 @@ export interface LabFloorEntrySnapshot {
   stats: LabRunState['stats'];
   floorDamageHistoryLen: number;
   rngState: number;
+}
+
+/** Gate D Shop Funnel telemetry tracked across a Summit Peak climb (emitted on single `fight_ended` event). */
+export interface LabShopFunnelStats {
+  visits: number;
+  offersSeen: number;
+  archOffersSeen: number;
+  nonSigRelicsSeen: number;
+  craftsSeen: number;
+  buys: number;
+  archBuys: number;
+  rerolls: number;
+  freeRerolls: number;
+  whiffShops: number;
+  chestsOpened: number;
+  /** Transient per-visit flag reset on `enterLabShop`; stripped before PostHog emit. */
+  _sawArchThisVisit?: boolean;
+}
+
+/** Gate D bounded Shop & Treasure Chest offer ledger (deduped IDs, capped `32 / 6 / 48`). */
+export interface LabShopOfferLedger {
+  lastShop: string[];
+  lastChest: string[];
+  offeredRunItems: string[];
 }
 
 /** Full cross-floor RunCarryoverState (the Summit Peak persistence contract). */
@@ -684,6 +714,12 @@ export interface LabRunState {
     chestsOpened?: number;
     shopBuys: number;
     shopRerolls: number;
+    /** Number of floor retries actually consumed during this climb (Gate D). */
+    retriesUsed?: number;
+    /** Shop offer / whiff funnel metrics (Gate D). */
+    shopFunnel?: LabShopFunnelStats;
+    /** Bounded ledger of shop & chest item IDs offered (Gate D). */
+    shopOffers?: LabShopOfferLedger;
     /** For the story told at the end (`crewStory.ts`), added up as each floor is won. */
     mistakes?: number;
     fastestFindMs?: number;
@@ -726,15 +762,19 @@ export interface LabShopCraftDef {
   tags?: readonly LabAttrId[];
   /** Board-tile placement stamp (clicking & buying opens the live board grid to pick a tile!). */
   boardTileStamp?: 'power' | 'echo_well';
-  /** Deck mutation kind for instant deck upgrade items (omitted for board-tile items). */
+  /** Instant 1-tap starting-links gain on purchase (no slot picker; e.g. `craft-links-2`). */
+  startingLinksGain?: number;
+  /** Deck mutation kind for instant deck upgrade items (omitted for board-tile/run-upgrade items). */
   craftKind?:
     | 'remove_5_trait'
     | 'repaint_8_trait'
+    | 'repaint_8_bolts'
     | 'glass_coat'
     | 'gold_dip'
     | 'gold_bonus'
     | 'sticky_coat'
     | 'steel_forge'
+    | 'mark_coat'
     | 'wild_stamp'
     | 'retrigger_pack'
     | 'pop_off_stamp';
@@ -1104,6 +1144,14 @@ export interface LabFightState {
   tempLaserBonusPct: number;
   tempRicochetBonusPct: number;
   tempCritBonusPct: number;
+  /** Wave damage % bonus accumulated this floor by Overclock Drum (`tempo-engine`). */
+  tempMatchDmgPct?: number;
+  /** Stored Piñata bonus damage on this floor from Confetti Keg (`union-confetti-keg`). */
+  pinataBonusDmg?: number;
+  /** Peak count of simultaneous Marked cards observed on the board this floor (Gate D). */
+  peakBoardMarks?: number;
+  /** Carryover coin counter for Money Cannon (`4 damage per 5 coins`). */
+  moneyCannonCarry?: number;
   /** Unique card sequence counter so replaced cards always get fresh IDs. */
   cardSeq: number;
   /** Damped-entropy proc accumulators keyed by proc channel (`blast`, `fire`, `laser`, `ricochet`, `echo`, `crit`, `link`). */

@@ -15,7 +15,15 @@ import type {
 } from './balanceEras';
 
 /** Files whose change means old fights no longer tell us how the game plays now. */
-export const WATCHED_ENGINE_FILES: readonly string[] = ['src/lab/engine.ts', 'src/lab/signatures.ts'];
+export const WATCHED_ENGINE_FILES: readonly string[] = [
+  'src/lab/engine.ts',
+  'src/lab/signatures.ts',
+  'src/lab/heroRules.ts',
+  'src/lab/difficulty.ts',
+  'src/lab/deckEngine.ts',
+  'src/lab/enemyEngine.ts',
+  'src/lab/balance/archetypeManifest.ts',
+];
 
 const COSMETIC_KEYS = new Set([
   'name', 'title', 'icon', 'accent', 'summary', 'evoName', 'evoSummary', 'description', 'text', 'blurb', 'taunt', 'biome', 'enemy',

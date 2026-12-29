@@ -12,16 +12,19 @@
  */
 import { FIGHT_EVENT, rateFight, type FunRating, type FunTag } from '@/analytics/fightEvent';
 import { commitStagedEvent, stageEvent, type FightProfileUpdate } from '@/analytics/posthog';
+import type { CharacterName } from '@/types';
+import { classifySourceToArchetype } from './balance/archetypeManifest';
 import { getLabFighterPassive } from './catalog';
+import { getDeckSummary } from './deckEngine';
 import { isDemoRun } from './demo';
 import { labDifficulty } from './difficulty';
-import { computeLabLiveStats, LAB_FINAL_FLOOR } from './engine';
+import { computeLabLiveStats, LAB_FINAL_FLOOR, LAB_MAX_RETRIES } from './engine';
 import {
   MAX_LAB_RECORDING_BYTES,
   serializeLabRecording,
   type LabFightRecording,
 } from './replay';
-import type { LabFightState, LabRunState } from './types';
+import type { LabFightState, LabRunState, LabShopFunnelStats, LabShopOfferLedger } from './types';
 
 export type LabFightOutcome = 'won' | 'lost' | 'left';
 export type LabEndReason = 'ko' | 'timeout' | 'hearts' | 'left';
@@ -69,9 +72,24 @@ export interface LabFightEventExtras {
   funTags?: FunTag[];
   isCoop?: boolean;
   coopPartySize?: number;
+  coopPartnerHeroes?: readonly CharacterName[];
+  /** Optional server-derived `[0, 1]` personal share of party damage (prevents overkill >1.0 skew). */
+  coopPersonalDmgShare?: number | null;
   /** Optional compact deterministic fight recording attached onto the single wide `fight_ended` event. */
   recording?: LabFightRecording | string | null;
 }
+
+const collectOwnedLabWeapons = (run: LabRunState): string[] => {
+  if (run.weaponSlots && run.weaponSlots.length > 0) {
+    const out: string[] = [];
+    for (const slot of run.weaponSlots) {
+      if (slot.id) out.push(slot.id);
+      if (slot.unionPartnerId) out.push(slot.unionPartnerId);
+    }
+    if (out.length > 0) return out;
+  }
+  return [...run.weapons];
+};
 
 export const buildLabFightEventProps = (
   run: LabRunState,
@@ -93,6 +111,107 @@ export const buildLabFightEventProps = (
     .slice(0, 8)
     .map(([ref, count]) => `${ref}×${count}`);
   const encodedRecording = encodeOptionalRecording(extras.recording);
+
+  // ── Gate D Telemetry (all 6 blind spots closed on this single `fight_ended` event) ──
+  const rawOffers: LabShopOfferLedger | undefined = run.stats.shopOffers;
+  const labShopOffers: LabShopOfferLedger = {
+    lastShop: (rawOffers?.lastShop ?? []).slice(0, 32),
+    lastChest: (rawOffers?.lastChest ?? []).slice(0, 6),
+    offeredRunItems: (rawOffers?.offeredRunItems ?? []).slice(0, 48),
+  };
+
+  const rawFunnel: LabShopFunnelStats | undefined = run.stats.shopFunnel;
+  let labShopFunnel: Omit<LabShopFunnelStats, '_sawArchThisVisit'> | null = null;
+  if (rawFunnel) {
+    const { _sawArchThisVisit: _strip, ...cleanFunnel } = rawFunnel;
+    labShopFunnel = { ...cleanFunnel };
+  }
+  const labShopWhiffShops = labShopFunnel?.whiffShops ?? 0;
+  const labShopArchOfferRate =
+    labShopFunnel && labShopFunnel.offersSeen > 0
+      ? round3(labShopFunnel.archOffersSeen / labShopFunnel.offersSeen)
+      : null;
+
+  const ownedWeapons = collectOwnedLabWeapons(run);
+
+  const labEvolvedBranches: Record<string, 'A' | 'B'> = { ...(run.evolvedBranches ?? {}) };
+  for (const slot of run.weaponSlots ?? []) {
+    if (slot.evolvedBranch && !labEvolvedBranches[slot.id]) {
+      labEvolvedBranches[slot.id] = slot.evolvedBranch;
+    }
+    if (slot.unionPartnerId && slot.partnerEvolvedBranch && !labEvolvedBranches[slot.unionPartnerId]) {
+      labEvolvedBranches[slot.unionPartnerId] = slot.partnerEvolvedBranch;
+    }
+  }
+  const labEvolvedBranchList = Object.entries(labEvolvedBranches)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([wid, branch]) => `${wid}:${branch}`);
+
+  const labUnionsForged = (run.weaponSlots ?? [])
+    .filter(s => Boolean(s.unionId))
+    .map(s => s.unionId!);
+
+  const sortedSourceDamage = Object.entries(fight.sourceDamage ?? {})
+    .map(([ref, dmg]) => [ref, Math.round(dmg)] as const)
+    .filter(([, dmg]) => Number.isFinite(dmg) && dmg > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const labSourceDamage: Record<string, number> = Object.fromEntries(sortedSourceDamage.slice(0, 12));
+
+  const archTotals = new Map<string, number>();
+  let totalSourceDmg = 0;
+  for (const [ref, dmg] of sortedSourceDamage) {
+    const arch = classifySourceToArchetype(ref);
+    archTotals.set(arch, (archTotals.get(arch) ?? 0) + dmg);
+    totalSourceDmg += dmg;
+  }
+  const sortedArchs = [...archTotals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const labArchetypeShares: Record<string, number> =
+    totalSourceDmg > 0
+      ? Object.fromEntries(sortedArchs.slice(0, 5).map(([arch, dmg]) => [arch, round3(dmg / totalSourceDmg)]))
+      : {};
+  const topNonBaseArch = sortedArchs.find(([arch]) => arch !== 'base');
+  const labPrimaryArchetype = topNonBaseArch ? topNonBaseArch[0] : 'base';
+
+  const deckSum = Array.isArray(run.deck) ? getDeckSummary(run.deck) : null;
+  const deckSize = deckSum ? deckSum.totalCards : 81;
+  const labDeckMods = {
+    size: deckSize,
+    trimmed: Math.max(0, 81 - deckSize),
+    glass: deckSum?.glassCount ?? 0,
+    gold: deckSum?.goldCount ?? 0,
+    holo: deckSum?.holoCount ?? 0,
+    steel: deckSum?.steelCount ?? 0,
+    sticky: deckSum?.stickyCount ?? 0,
+    wilds: deckSum?.singleWildCount ?? 0,
+    retriggers: deckSum?.totalRetriggerStamps ?? 0,
+    popOffs: deckSum?.totalPopOffStamps ?? 0,
+    bolts: deckSum ? deckSum.byShape.squiggle : 27,
+    orange: deckSum ? deckSum.byColor.red : 27,
+    echoWells: (fight.boardSlotStamps ?? run.boardSlotStamps ?? []).filter(s => s === 'echo_well').length,
+    peakBoardMarks: Math.max(0, Math.round(fight.peakBoardMarks ?? 0)),
+  };
+
+  const isCoop = Boolean(extras.isCoop);
+  const partySize = isCoop ? Math.max(1, Math.round(extras.coopPartySize ?? 1)) : 1;
+  const personalDmgShare = isCoop
+    ? typeof extras.coopPersonalDmgShare === 'number' && Number.isFinite(extras.coopPersonalDmgShare)
+      ? round3(Math.max(0, Math.min(1, extras.coopPersonalDmgShare)))
+      : fight.foeMaxHp > 0
+        ? round3(Math.max(0, Math.min(1, fight.damageDealt / fight.foeMaxHp)))
+        : null
+    : null;
+  const partnerHeroes: CharacterName[] = isCoop ? [...(extras.coopPartnerHeroes ?? [])] : [];
+  const retriesUsed = Math.max(
+    run.stats.retriesUsed ?? 0,
+    Math.max(0, LAB_MAX_RETRIES - (run.retriesLeft ?? LAB_MAX_RETRIES)),
+  );
+  const labCoopContext = {
+    isCoop,
+    partySize,
+    personalDmgShare,
+    partnerHeroes,
+    retriesUsed,
+  };
 
   return {
     fight_id: fightId,
@@ -128,7 +247,7 @@ export const buildLabFightEventProps = (
     died_with_hints: extras.outcome === 'lost' && run.hints > 0,
     hints_used: fight.hintsUsed,
     coins: run.coins,
-    weapons: [...run.weapons],
+    weapons: ownedWeapons,
     evolutions: [...run.evolvedWeapons],
     fun_rating: funRating,
     fun_score: funRating === 'up' ? 1 : funRating === 'down' ? 0 : null,
@@ -146,9 +265,12 @@ export const buildLabFightEventProps = (
     lab_biome: fight.enemy.biome,
     lab_is_elite: fight.enemy.isElite,
     lab_is_endless: fight.floor > LAB_FINAL_FLOOR,
-    lab_is_coop: Boolean(extras.isCoop),
-    lab_coop_party_size: extras.coopPartySize ?? 1,
+    lab_is_coop: isCoop,
+    lab_coop_party_size: partySize,
     lab_evolved_weapons: [...run.evolvedWeapons],
+    lab_evolved_branches: labEvolvedBranches,
+    lab_evolved_branch_list: labEvolvedBranchList,
+    lab_unions_forged: labUnionsForged,
     lab_relics: [...run.relics],
     lab_relic_count: run.relics.length,
     lab_longest_chain_steps: fight.longestChainSteps,
@@ -177,8 +299,19 @@ export const buildLabFightEventProps = (
     lab_coins_earned_total: run.attrs.totalCoinsEarned,
     lab_board_size: live.boardSize,
     lab_top_chain_sources: topChainSources,
+    lab_source_damage: labSourceDamage,
+    lab_archetype_shares: labArchetypeShares,
+    lab_primary_archetype: labPrimaryArchetype,
     lab_shop_buys: run.stats.shopBuys,
     lab_shop_rerolls: run.stats.shopRerolls,
+    lab_shop_offers: labShopOffers,
+    lab_shop_funnel: labShopFunnel,
+    lab_shop_whiff_shops: labShopWhiffShops,
+    lab_shop_arch_offer_rate: labShopArchOfferRate,
+    lab_deck_mods: labDeckMods,
+    lab_coop_context: labCoopContext,
+    lab_coop_dmg_share: personalDmgShare,
+    lab_retries_used: retriesUsed,
     ...(encodedRecording ? { lab_fight_recording: encodedRecording } : {}),
   };
 };
@@ -196,7 +329,7 @@ export const stageLabFight = (
     outcome: extras.outcome,
     durationMs: props.duration_ms,
     fighter: run.fighter,
-    weapons: [...run.weapons],
+    weapons: props.weapons,
     levelOrder: props.level_order,
     levelId: props.level_id,
     world: 1,

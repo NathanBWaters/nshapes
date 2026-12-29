@@ -15,7 +15,7 @@ const boot = (view: 'fight' | 'shop', floor: number, seed: number, fighter: 'Ora
 const byId = (gains: readonly LabGain[]) => Object.fromEntries(gains.map(g => [g.id, g.amount]));
 
 describe('a Set', () => {
-  const played = [[5, 14], [5, 39], [6, 13], [6, 20]].flatMap(([floor, seed]) => {
+  const played = [[5, 14], [5, 39], [5, 42], [6, 13], [6, 20]].flatMap(([floor, seed]) => {
     const { run, fight } = boot('fight', floor, seed);
     if (!fight) return [];
     return allSets(fight.board, fight.activeAttributes).slice(0, 4).map(set => ({ run, fight, result: resolveLabMatch(run, fight, set) }));
@@ -34,7 +34,7 @@ describe('a Set', () => {
   });
 
   it('never lowers a stat and lets uncapped Speed Sparks scale past old hidden 60% ceiling (Bug R4)', () => {
-    // Master Plan v3 killed Speed Sparks's hidden 60% raiseTo cap: starting at 70% raises cleanly by +20% to 90%!
+    // Master Plan v3 killed Speed Sparks's hidden 60% raiseTo cap: starting at 70% raises cleanly by +10% to 80%!
     const booted = boot('fight', 5, 39, 'Orange Tabby');
     if (!booted.fight) throw new Error('no fight');
     const run = { ...booted.run, relics: ['speed-sparks'] };
@@ -42,8 +42,8 @@ describe('a Set', () => {
     for (const set of allSets(fight.board, fight.activeAttributes)) {
       const { steps, fight: after } = resolveLabMatch(run, fight, set);
       expect(steps.some(x => x.sourceRef === 'relic:speed-sparks')).toBe(true);
-      expect(after.tempFireBonusPct).toBe(90);
-      expect(steps.flatMap(x => x.gains ?? []).filter(g => g.id === 'fire')).toEqual([{ id: 'fire', amount: 20 }]);
+      expect(after.tempFireBonusPct).toBe(80);
+      expect(steps.flatMap(x => x.gains ?? []).filter(g => g.id === 'fire')).toEqual([{ id: 'fire', amount: 10 }]);
     }
   });
 

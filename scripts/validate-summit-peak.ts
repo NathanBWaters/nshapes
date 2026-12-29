@@ -29,6 +29,7 @@ import {
   LAB_RELICS,
   LAB_RELIC_MAP,
   LAB_SHOP_CRAFTS,
+  LAB_SHOP_CRAFT_MAP,
   LAB_WEAPONS,
   LAB_WEAPON_MAP,
   LAB_WEAPON_UNIONS,
@@ -37,6 +38,8 @@ import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { getShopCraftCost, POP_OFF_CARD_STAMP_COST, type ShopCraftAction } from '../src/lab/deckEngine';
 import { LAB_VOICE_MAP } from '../src/lab/engine';
 import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeSays } from '../src/lab/foeSays';
+import { fitsLabHero } from '../src/lab/heroRules';
+import { LAB_ARCHETYPE_MANIFEST } from '../src/lab/balance/archetypeManifest';
 import {
   LAB_CRAFT_BULLETS,
   LAB_DARE_BULLETS,
@@ -49,7 +52,7 @@ import {
   LAB_WORD_MEANINGS,
   labBulletsText,
 } from '../src/lab/itemBullets';
-import type { LabBullets } from '../src/lab/types';
+import type { LabAttrId, LabBullets } from '../src/lab/types';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const errors: string[] = [];
@@ -216,9 +219,9 @@ for (const u of LAB_WEAPON_UNIONS) {
   }
 }
 
-// 5. Validate Pruned Relics (~95–105), 15 Global Signatures (3 T2 / 7 T3 / 5 T4) & 8 Big-Brain Relics
-if (LAB_RELICS.length < 95 || LAB_RELICS.length > 105) {
-  errors.push(`Expected 95–105 pruned relics, found ${LAB_RELICS.length}`);
+// 5. Validate Relics (95–130 anti-bloat bound), 15 Global Signatures (3 T2 / 7 T3 / 5 T4) & 8 Big-Brain Relics
+if (LAB_RELICS.length < 95 || LAB_RELICS.length > 130) {
+  errors.push(`Expected 95–130 relics (anti-bloat cap), found ${LAB_RELICS.length}`);
 }
 const relicIds = new Set<string>();
 let critRelics = 0;
@@ -339,17 +342,24 @@ for (const craft of LAB_SHOP_CRAFTS) {
   if (craft.craftKind && !deckEngineSrc.includes(`'${craft.craftKind}'`)) {
     errors.push(`Mechanical honesty failure: craft '${craft.id}' kind '${craft.craftKind}' not handled in deckEngine.ts`);
   }
+  if (craft.startingLinksGain && !engineSrc.includes('startingLinksGain')) {
+    errors.push(`Mechanical honesty failure: craft '${craft.id}' startingLinksGain not handled in engine.ts`);
+  }
   if (craft.craftKind && craft.craftKind !== 'pop_off_stamp') {
     const sampleAction: ShopCraftAction =
       craft.craftKind === 'remove_5_trait'
         ? ({ kind: 'remove_5_trait', count: craft.craftCount ?? 5 } as ShopCraftAction)
         : craft.craftKind === 'repaint_8_trait'
           ? { kind: 'repaint_8_trait', trait: 'color', value: 'red', count: craft.craftCount ?? 8 }
-          : craft.craftKind === 'retrigger_pack'
-            ? { kind: 'retrigger_pack', usesSoFar: 0 }
-            : craft.craftKind === 'gold_bonus'
-              ? { kind: 'gold_bonus', count: craft.craftCount ?? 1, amount: craft.craftAmount ?? 20 }
-              : ({ kind: craft.craftKind, count: craft.craftCount ?? 2 } as ShopCraftAction);
+          : craft.craftKind === 'repaint_8_bolts'
+            ? ({ kind: 'repaint_8_bolts', count: craft.craftCount ?? 8 } as ShopCraftAction)
+            : craft.craftKind === 'mark_coat'
+              ? ({ kind: 'mark_coat', count: craft.craftCount ?? 6 } as ShopCraftAction)
+              : craft.craftKind === 'retrigger_pack'
+                ? { kind: 'retrigger_pack', usesSoFar: 0 }
+                : craft.craftKind === 'gold_bonus'
+                  ? { kind: 'gold_bonus', count: craft.craftCount ?? 1, amount: craft.craftAmount ?? 20 }
+                  : ({ kind: craft.craftKind, count: craft.craftCount ?? 2 } as ShopCraftAction);
     const runtimeCost = getShopCraftCost(sampleAction);
     if (runtimeCost !== craft.price) {
       errors.push(`Craft price drift: '${craft.id}' catalog price (${craft.price}) !== deckEngine getShopCraftCost (${runtimeCost})`);
@@ -383,13 +393,238 @@ if (!contractsTestSrc) {
   }
 }
 
-// 6c. Pure-Node Import Guard for core Summit Peak simulation modules
+// 6c. Pure-Node Import Guard for core Summit Peak simulation & balance modules
 const forbiddenPureImport = /(?:from\s+['"]|require\(\s*['"])(react-native|react-native-mmkv|react-native-reanimated|@react-native-async-storage|expo-)/;
-for (const rel of ['src/lab/engine.ts', 'src/lab/deckEngine.ts', 'src/lab/enemyEngine.ts', 'src/lab/bigBrainEngine.ts']) {
+for (const rel of [
+  'src/lab/engine.ts',
+  'src/lab/deckEngine.ts',
+  'src/lab/enemyEngine.ts',
+  'src/lab/bigBrainEngine.ts',
+  'src/lab/balance/archetypeManifest.ts',
+  'src/lab/balance/shopReachability.ts',
+  'src/lab/balance/botCalibrator.ts',
+  'src/lab/balance/simBot.ts',
+  'src/lab/balance/analyzer.ts',
+]) {
   const src = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
   const hit = src.match(forbiddenPureImport);
   if (hit) {
     errors.push(`Pure-Node violation: ${rel} imports forbidden native/UI module '${hit[1]}'`);
+  }
+}
+
+// 8. Gate A — 14-Archetype Scaling-Ladder, Attribute Backing, Starter-Dead & Tag Honesty
+const unionIdSet = new Set(LAB_WEAPON_UNIONS.map(u => u.id));
+if (LAB_ARCHETYPE_MANIFEST.length < 14) {
+  errors.push(`Gate A: expected >= 14 archetypes in LAB_ARCHETYPE_MANIFEST, found ${LAB_ARCHETYPE_MANIFEST.length}`);
+}
+for (const arch of LAB_ARCHETYPE_MANIFEST) {
+  if (arch.ladder.weapons.length < 2) {
+    errors.push(`Gate A [${arch.id}]: needs >= 2 weapons in ladder (found ${arch.ladder.weapons.length})`);
+  }
+  for (const wid of [...arch.ladder.weapons, ...arch.coreWeapons, ...arch.shopTargets.preferWeapons]) {
+    if (!LAB_WEAPON_MAP.has(wid)) {
+      errors.push(`Gate A [${arch.id}]: unknown weapon '${wid}' in manifest`);
+    }
+  }
+  for (const rid of arch.ceilingRelics) {
+    const r = LAB_RELIC_MAP.get(rid);
+    if (!r) errors.push(`Gate A [${arch.id}]: unknown ceilingRelic '${rid}'`);
+    else if (r.signatureOf) errors.push(`Gate A [${arch.id}]: ceilingRelic '${rid}' must be non-signature`);
+  }
+  for (const cid of [...(arch.ceilingCrafts ?? []), ...arch.shopTargets.preferCrafts]) {
+    if (!LAB_SHOP_CRAFT_MAP.has(cid)) {
+      errors.push(`Gate A [${arch.id}]: unknown craft '${cid}' in manifest`);
+    }
+  }
+
+  let validEnablers = 0;
+  for (const id of arch.ladder.enablersT1T2) {
+    const r = LAB_RELIC_MAP.get(id);
+    const c = LAB_SHOP_CRAFT_MAP.get(id);
+    if (r && !r.signatureOf && r.rarity <= 2) validEnablers += 1;
+    else if (c && c.rarity <= 2) validEnablers += 1;
+    else errors.push(`Gate A [${arch.id}]: enabler '${id}' must be non-sig T1/T2 relic or craft`);
+  }
+  if (validEnablers < 1) {
+    errors.push(`Gate A [${arch.id}]: needs >= 1 non-sig T1/T2 enabler`);
+  }
+
+  let validScalers = 0;
+  for (const id of arch.ladder.scalersT2T3) {
+    const r = LAB_RELIC_MAP.get(id);
+    const c = LAB_SHOP_CRAFT_MAP.get(id);
+    if (r && !r.signatureOf && r.rarity >= 2 && r.rarity <= 3) validScalers += 1;
+    else if (c && c.rarity >= 2 && c.rarity <= 3) validScalers += 1;
+    else errors.push(`Gate A [${arch.id}]: scaler '${id}' must be non-sig T2/T3 relic or craft`);
+  }
+  if (validScalers < 2) {
+    errors.push(`Gate A [${arch.id}]: needs >= 2 non-sig T2/T3 scalers (found ${validScalers})`);
+  }
+
+  let validKeystones = 0;
+  for (const id of arch.ladder.keystonesT3T4) {
+    const r = LAB_RELIC_MAP.get(id);
+    if (r && !r.signatureOf && r.rarity >= 3) validKeystones += 1;
+    else errors.push(`Gate A [${arch.id}]: keystone '${id}' must be non-sig T3/T4 relic`);
+  }
+  if (validKeystones < 1) {
+    errors.push(`Gate A [${arch.id}]: needs >= 1 non-sig T3/T4 keystone`);
+  }
+
+  let validConverters = 0;
+  for (const id of arch.ladder.crossConverters) {
+    const r = LAB_RELIC_MAP.get(id);
+    if (unionIdSet.has(id)) {
+      validConverters += 1;
+    } else if (r && new Set([...r.from, ...r.to]).size >= 2) {
+      validConverters += 1;
+    } else {
+      errors.push(`Gate A [${arch.id}]: crossConverter '${id}' must span >=2 attrs or be a valid Cross-Union`);
+    }
+  }
+  if (validConverters < 1) {
+    errors.push(`Gate A [${arch.id}]: needs >= 1 cross-archetype converter or union`);
+  }
+
+  let validEcon = 0;
+  for (const id of arch.ladder.econOrTempo) {
+    if (LAB_RELIC_MAP.has(id) || LAB_SHOP_CRAFT_MAP.has(id)) validEcon += 1;
+    else errors.push(`Gate A [${arch.id}]: econOrTempo '${id}' missing from catalog`);
+  }
+  if (validEcon < 1) {
+    errors.push(`Gate A [${arch.id}]: needs >= 1 economy/tempo hook`);
+  }
+}
+
+// 8b. Attribute Backing Floor: every hero synergy attribute has >= 3 non-signature relics referencing it
+const heroSynergyAttrs = new Set<LabAttrId>();
+for (const fp of LAB_FIGHTER_PASSIVES) {
+  for (const a of fp.synergies) heroSynergyAttrs.add(a);
+}
+for (const attr of heroSynergyAttrs) {
+  const backing = LAB_RELICS.filter(
+    r => !r.signatureOf && (r.from.includes(attr) || r.to.includes(attr))
+  ).length;
+  if (backing < 3) {
+    errors.push(`Gate A: hero synergy attribute '${attr}' has only ${backing} non-sig relics (minimum 3)`);
+  }
+}
+
+// 8c. Hero `fitsLabHero` Starter-Dead Rate < 25% across all 15 Heroes
+const UNIVERSAL_STARTER_ATTRS = new Set<LabAttrId>([
+  'coins',
+  'luck',
+  'crit',
+  'vitality',
+  'board',
+  'streak',
+  'rainbow',
+  'prism',
+  'shields',
+]);
+const HERO_PASSIVE_ATTRS: Readonly<Record<string, readonly LabAttrId[]>> = {
+  'Cairn Turtle': ['slot_power'],
+  'Emperor Penguin': ['laser', 'rainbow'],
+  Axolotl: ['echo', 'vitality'],
+  Monkey: ['clones', 'board'],
+  Panda: ['blast'],
+  'Crafty Platypus': ['ricochet'],
+  'March Hare': ['crit', 'echo'],
+  'Sleepy Sloth': ['crit'],
+  'Plump Pig': ['coins'],
+  'Bandit Raccoon': ['coins', 'luck'],
+  'Orange Tabby': ['vitality', 'links'],
+  'Sly Fox': ['streak'],
+  Corgi: ['holo', 'coins', 'board'],
+  'Ember Tiger': ['fire'],
+  'Chill Capybara': ['bolts'],
+};
+const SELF_ENABLING_RELICS = new Set<string>([
+  'mark-spread',
+  'static-mint',
+  'hot-spot',
+  'twin-mint',
+  'mirror-echo',
+  'pressure-cooker',
+  'speed-sparks',
+  'pyro-mint',
+  'laser-mint',
+  'rainbow-mint',
+  'holo-mint',
+  'shield-mint',
+  'echo-mint',
+  'bounty-mint',
+  'sticky-shrapnel',
+  'amber-hammer',
+  'double-dip-sap',
+  'candy-cannon',
+  'tar-detonator',
+  'confetti-nova',
+  'flawless-crystal',
+  'devils-bargain',
+  'blood-pact',
+  'tempo-engine',
+  'gilded-deck',
+  'prism-chrysalis',
+  'piggy-nest',
+  'ascending-ladder',
+  'color-waltz',
+  'count-cadence',
+  'shape-carousel',
+  'five-star-genius',
+  'chameleon-crown',
+  'shading-sage',
+  'lucky-clover',
+  'piggy-bank',
+  'coupon-clip',
+  'lucky-bunny',
+  'bone-dice',
+  'duplicator-mirror',
+  'cursed-hook',
+  'dread-banner',
+  'treasure-map',
+  'master-anvil',
+  'black-market',
+  'clarity-lens',
+  'clean-floor',
+  'phoenix-feather',
+  'tardigrade-shell',
+  'loaded-dice',
+]);
+
+for (const fp of LAB_FIGHTER_PASSIVES) {
+  const produced = new Set<LabAttrId>([...UNIVERSAL_STARTER_ATTRS, ...(HERO_PASSIVE_ATTRS[fp.fighter] ?? [])]);
+  for (const wid of fp.starterWeapons) {
+    const w = LAB_WEAPON_MAP.get(wid);
+    if (w) for (const a of w.produces) produced.add(a);
+  }
+  const fitting = LAB_RELICS.filter(r => !r.signatureOf && fitsLabHero(fp.fighter, 'relic', r.id));
+  const starterDead = fitting.filter(
+    r => r.from.length > 0 && !SELF_ENABLING_RELICS.has(r.id) && !r.from.some(a => produced.has(a))
+  );
+  const deadRate = fitting.length > 0 ? starterDead.length / fitting.length : 0;
+  if (deadRate >= 0.25) {
+    errors.push(
+      `Gate A: hero '${fp.fighter}' fitsLabHero starter-dead rate ${Math.round(deadRate * 100)}% >= 25% (${starterDead.map(r => r.id).join(', ')})`
+    );
+  }
+}
+
+// 8d. Tag-to-Engine Honesty for Marks & Piñata Evo B 2-Piñata copy contract
+if (!engineSrc.includes('isLabCardMarked')) {
+  errors.push('Gate A: src/lab/engine.ts must define unified isLabCardMarked helper');
+}
+for (const w of LAB_WEAPONS) {
+  if (w.produces.includes('marks') && !engineSrc.includes(`'${w.id}'`)) {
+    errors.push(`Gate A: marks-tagged weapon '${w.id}' not wired in engine.ts`);
+  }
+}
+const pinataEvoB = LAB_WEAPON_EVO_B_BULLETS['pinata'];
+if (pinataEvoB) {
+  const pinataBText = labBulletsText(pinataEvoB).toLowerCase();
+  if (!/(2|two|both)/.test(pinataBText)) {
+    errors.push(`Gate A: pinata Evo B bullet must clearly reflect 2 Piñatas: "${labBulletsText(pinataEvoB)}"`);
   }
 }
 

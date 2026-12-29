@@ -510,7 +510,7 @@ async function main(): Promise<void> {
     return { verdict: 'PROVED (Exhaustive)', detail: 'Zero heroes punish or steal manual counters on Echo sets' };
   });
 
-  check('INV-SP-019', 'CatalogContracts', 'All 24 Iconic Cross-Unions Preserve parentA & parentB + Frostbite Shiv Order', '24/24 Iconic Unions', 'P0', () => {
+  check('INV-SP-019', 'CatalogContracts', 'All 30 Iconic Cross-Unions Preserve parentA & parentB + Frostbite Shiv Order', '30/30 Iconic Unions', 'P0', () => {
     for (const u of catalog.LAB_WEAPON_UNIONS) {
       const r0 = {
         ...engine.createLabRunForFighter('Corgi', 777),
@@ -543,7 +543,7 @@ async function main(): Promise<void> {
     if (res.run.attrs.snowballDmg < 11) {
       return { refuted: `union-frostbite-shiv missed primary Crit (snowballDmg=${res.run.attrs.snowballDmg}, expected >=11)` };
     }
-    return { verdict: 'PROVED (Exhaustive)', detail: 'All 24 Iconic Unions keep both parents live & Frostbite Shiv fires on primary Crit' };
+    return { verdict: 'PROVED (Exhaustive)', detail: `All ${catalog.LAB_WEAPON_UNIONS.length} Iconic Unions keep both parents live & Frostbite Shiv fires on primary Crit` };
   });
 
   check('INV-SP-020', 'CatalogContracts', 'Bolt Refills Live & Linear Snowball Scaling', 'overvolt-coil + 2x snowball', 'P0', () => {
@@ -807,6 +807,147 @@ async function main(): Promise<void> {
     }
     if (Object.keys(WEAPON_VOICES).length < 20) return { refuted: 'WEAPON_VOICES registry unexpectedly depleted' };
     return { verdict: 'PROVED (Exhaustive)', detail: '36/36 weapons have valid 16-step playable voices' };
+  });
+
+  // ── SUBSYSTEM 6: Entity Conservation, HUD Parity, Post-Echo & Tag Honesty ──
+
+  check('INV-SP-031', 'EntityConservation', 'Corgi Golden Ball Conservation across Phase-D Echoes & Wave-0 Clearers', '20 seeds × Echo + Bowling Ball', 'P0', () => {
+    const slotOf = (board: readonly { id: string }[], c: { id: string }) => board.findIndex(b => b.id === c.id);
+    for (let seed = 1; seed <= 20; seed++) {
+      const base = engine.createLabRunForFighter('Corgi', seed);
+      const stE = engine.startLabFloor({ ...base, attrs: { ...base.attrs, bonusEchoPct: 400 } }, { foeMaxHpOverride: 500000 });
+      const setsE = engine.findValidLabSets(stE.fight.board, stE.fight.activeAttributes);
+      const nonBallSet = setsE.find(s => !s.some(c => c.isGoldenBall)) ?? setsE[0];
+      const resE = engine.resolveLabMatch(stE.run, stE.fight, nonBallSet);
+      if (resE.fight.foeHp > 0 && !resE.fight.board.some(c => c.isGoldenBall)) {
+        return { refuted: `Seed ${seed}: Phase-D Echo deleted Corgi Golden Ball (echoes=${resE.fight.echoesThisFight})!` };
+      }
+
+      const stB = engine.startLabFloor({ ...base, weapons: ['bowling-ball'], weaponSlots: [{ uid: 'bb', id: 'bowling-ball' }] }, { foeMaxHpOverride: 500000 });
+      const bi = stB.fight.board.findIndex(c => c.isGoldenBall);
+      if (bi >= 0) {
+        const bRow = Math.floor(bi / 3), bCol = bi % 3;
+        const setsB = engine.findValidLabSets(stB.fight.board, stB.fight.activeAttributes);
+        const lineSet = setsB.find(s => {
+          const idxs = s.map(c => slotOf(stB.fight.board, c));
+          return !idxs.includes(bi) && (idxs.filter(i => Math.floor(i / 3) === bRow).length >= 2 || idxs.filter(i => i % 3 === bCol).length >= 2);
+        });
+        if (lineSet) {
+          const resB = engine.resolveLabMatch(stB.run, stB.fight, lineSet);
+          if (resB.fight.foeHp > 0 && !resB.fight.board.some(c => c.isGoldenBall)) {
+            return { refuted: `Seed ${seed}: Bowling Ball deleted Corgi Golden Ball on manual Set!` };
+          }
+        }
+      }
+    }
+    return { verdict: 'PROVED (Bounded)', detail: 'Corgi Golden Ball conserved across all 20 Echo & Bowling Ball runs' };
+  });
+
+  check('INV-SP-032', 'EntityConservation', 'Piñata Payout Conservation across Powder Keg Wipe & Wave-0 Clearers', 'Powder Keg 2×2-HP + Bowling Ball + AoE', 'P0', () => {
+    const base = engine.createLabRunForFighter('Cairn Turtle', 606);
+    const pkRun = { ...base, weapons: ['pinata'], weaponSlots: [{ uid: 'p0', id: 'pinata', evolvedBranch: 'B' as const }], evolvedWeapons: ['pinata'], evolvedBranches: { pinata: 'B' as const } };
+    const st = engine.startLabFloor(pkRun, { foeMaxHpOverride: 500000 });
+    const sets = engine.findValidLabSets(st.fight.board, st.fight.activeAttributes);
+    const s = sets[0];
+    const i0 = st.fight.board.findIndex(c => c.id === s[0].id);
+    const i1 = st.fight.board.findIndex(c => c.id === s[1].id);
+    const fMod = { ...st.fight, board: st.fight.board.map((c, idx) => (idx === i0 || idx === i1 ? { ...c, bounty: 110, health: 2, stickyCharges: 2 } : c)) };
+    const res = engine.resolveLabMatch(st.run, fMod, [fMod.board[i0], fMod.board[i1], s[2]]);
+    const pinCoins = res.steps.filter(x => x.sourceRef === 'weapon:pinata').reduce((a, x) => a + x.coinsDelta, 0);
+    if (pinCoins <= 0) {
+      return { refuted: `Powder Keg 2×2-HP Piñata Wipe paid 0 Piñata coins (silent deletion)!` };
+    }
+    return { verdict: 'PROVED (Inductive/Structural)', detail: `Powder Keg Wipe settled Piñata payouts (+${pinCoins}c)` };
+  });
+
+  check('INV-SP-033', 'EntityConservation', 'Hourglass Hoard Cursed Chest One-Shot Deck/Discard Removal', 'acceptLabCrimsonDare -> resolveLabMatch', 'P0', () => {
+    const base = { ...engine.createLabRunForFighter('Cairn Turtle', 202), coins: 100, floor: 2 };
+    const dare = engine.acceptLabCrimsonDare(base, 'hourglass_hoard');
+    if (!dare.ok) return { refuted: 'Failed to activate hourglass_hoard' };
+    const st = engine.startLabFloor(dare.run, { foeMaxHpOverride: 500000 });
+    const sets = engine.findValidLabSets(st.fight.board, st.fight.activeAttributes);
+    const s0Idx = st.fight.board.findIndex(c => c.id === sets[0][0].id);
+    const deckId = st.fight.board[s0Idx].deckCardId!;
+    const fRt = st.fight as import('../src/lab/engine').LabFightRuntimeState;
+    const fMod: import('../src/lab/engine').LabFightRuntimeState = {
+      ...fRt,
+      board: fRt.board.map((c, idx) => (idx === s0Idx ? { ...c, isCursedChest: true } : c)),
+      deckState: fRt.deckState
+        ? { ...fRt.deckState, deck: fRt.deckState.deck.map(d => (d.id === deckId ? { ...d, isCursedChest: true } : d)) }
+        : undefined,
+    };
+    const rMod = { ...st.run, deck: st.run.deck?.map(d => (d.id === deckId ? { ...d, isCursedChest: true } : d)) };
+    const res = engine.resolveLabMatch(rMod, fMod, [fMod.board[s0Idx], sets[0][1], sets[0][2]]);
+    const stillInRun = Boolean(res.run.deck?.find(d => d.id === deckId)?.isCursedChest);
+    const resDs = (res.fight as import('../src/lab/engine').LabFightRuntimeState).deckState;
+    const stillInDiscard = Boolean(resDs?.discardPile.find(d => d.id === deckId)?.isCursedChest);
+    if (stillInRun || stillInDiscard) {
+      return { refuted: `Cursed Chest stayed isCursedChest=true after opening (runDeck=${stillInRun}, discard=${stillInDiscard})!` };
+    }
+    return { verdict: 'PROVED (Inductive/Structural)', detail: 'Matched Hourglass Hoard Cursed Chest cleared cleanly across run.deck & deckState' };
+  });
+
+  check('INV-SP-034', 'HUDParity', 'Magnet + Crossbow Sight Additive Stacking & HUD-vs-Engine Marks Parity', 'magnet + crossbow-sight across 10 seeds', 'P1', () => {
+    for (let s = 1; s <= 10; s++) {
+      const r0 = { ...engine.createLabRunForFighter('Cairn Turtle', 400 + s), weapons: ['magnet', 'crossbow-sight'], weaponSlots: [{ uid: 'm', id: 'magnet' }, { uid: 'x', id: 'crossbow-sight' }] };
+      const hud = engine.computeLabLiveStats(r0, null);
+      const st = engine.startLabFloor(r0, { foeMaxHpOverride: 500000 });
+      const liveMarks = st.fight.board.filter(c => Boolean(c.marked || c.magnet)).length;
+      if (liveMarks < 3 || hud.marksCount !== liveMarks) {
+        return { refuted: `Seed ${400 + s}: HUD marksCount=${hud.marksCount} vs liveBoard=${liveMarks} (expected >= 3 & equal)` };
+      }
+    }
+    return { verdict: 'PROVED (Bounded)', detail: 'All 10 Magnet+Crossbow seeds spawn >=3 Marks with exact HUD parity' };
+  });
+
+  check('INV-SP-035', 'EchoOrdering', 'Post-Echo Board-Spawner Replenishment (Marks & Piñatas Survive Echoes)', 'magnet + pinata + 400% Echo', 'P1', () => {
+    const base = engine.createLabRunForFighter('Cairn Turtle', 707);
+    const r0 = {
+      ...base,
+      weapons: ['magnet', 'pinata'],
+      weaponSlots: [{ uid: 'm', id: 'magnet' }, { uid: 'p', id: 'pinata' }],
+      attrs: { ...base.attrs, bonusEchoPct: 400 },
+    };
+    const st = engine.startLabFloor(r0, { foeMaxHpOverride: 500000 });
+    const sets = engine.findValidLabSets(st.fight.board, st.fight.activeAttributes);
+    const res = engine.resolveLabMatch(st.run, st.fight, sets[0]);
+    const liveMarks = res.fight.board.filter(c => Boolean(c.marked || c.magnet)).length;
+    const livePinatas = res.fight.board.filter(c => Boolean(c.bounty)).length;
+    if (liveMarks < 2 || livePinatas < 1) {
+      return { refuted: `Post-Echo replenish failed: liveMarks=${liveMarks} (<2), livePinatas=${livePinatas} (<1), echoes=${res.fight.echoesThisFight}` };
+    }
+    return { verdict: 'PROVED (Bounded)', detail: `Post-Echo board maintained ${liveMarks} Marks & ${livePinatas} Piñatas after ${res.fight.echoesThisFight} Echoes` };
+  });
+
+  check('INV-SP-036', 'TagHonesty', 'Semantic Tag Truth (Optic Focus × Bowling Ball, Mines=Marks, Full-Belt Buy&Fuse)', 'Catalog tags + Shop full-belt', 'P1', () => {
+    const rOptic = { ...engine.createLabRunForFighter('Cairn Turtle', 505), weapons: ['bowling-ball'], weaponSlots: [{ uid: 'bb', id: 'bowling-ball' }], relics: ['optic-focus'] };
+    const stats = engine.computeLabLiveStats(rOptic, null);
+    if (stats.laserDamageMult > 1.001) {
+      return { refuted: `Optic Focus falsely buffed laserDamageMult=${stats.laserDamageMult} from bowling-ball!` };
+    }
+    if (!engine.isLabCardMarked({ id: 'pm', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false, stamps: ['powder'] })) {
+      return { refuted: 'isLabCardMarked failed to recognize powder (Proximity Mine) cards!' };
+    }
+    const panda = engine.createLabRunForFighter('Panda', 808);
+    const fullPanda = {
+      ...panda,
+      floor: 3,
+      coins: 300,
+      weapons: ['blast-powder', 'snowball', 'keen-dagger'],
+      weaponSlots: [{ uid: 'p0', id: 'blast-powder' }, { uid: 'p1', id: 'snowball' }, { uid: 'p2', id: 'keen-dagger' }],
+    };
+    let sawWeaponOffer = false;
+    for (let k = 0; k < 25; k++) {
+      const sh = engine.generateLabShop({ ...fullPanda, rngState: (808 + k * 97) | 0 }, 0);
+      if (sh.run.shop?.offers.some(o => o.kind === 'weapon')) {
+        sawWeaponOffer = true;
+        break;
+      }
+    }
+    if (!sawWeaponOffer) {
+      return { refuted: 'Full-belt Panda received 0 fusable weapon offers across 25 shop rolls (Buy & Fuse lockout!)' };
+    }
+    return { verdict: 'PROVED (Inductive/Structural)', detail: 'Optic Focus/Bowling Ball clean, Mine=Mark unified & full-belt Buy&Fuse reachable' };
   });
 
   // ─── Report Output ─────────────────────────────────────────────────────────

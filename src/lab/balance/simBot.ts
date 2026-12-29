@@ -16,6 +16,7 @@
  */
 import type { Card, CharacterName } from '@/types';
 import {
+  findLabWeaponUnion,
   getLabFighterPassive,
   LAB_BIG_BRAIN_CHALLENGES,
   LAB_CRIMSON_DARE_MAP,
@@ -24,6 +25,8 @@ import {
   LAB_SHOP_CRAFT_MAP,
   LAB_WEAPON_MAP,
 } from '../catalog';
+import { getDeckSummary } from '../deckEngine';
+import { generateRunTraitPlan } from '../difficulty';
 import {
   advanceAfterLabFloorWin,
   applyLabMistake,
@@ -38,6 +41,8 @@ import {
   evolveLabWeaponBranch,
   findValidLabSets,
   fuseLabWeapons,
+  getLabWeaponEvoBranch,
+  hasLabWeapon,
   healLabRun,
   isLabCardMarked,
   isSlotOrchard,
@@ -66,12 +71,20 @@ import type {
   LabRunState,
 } from '../types';
 import {
+  computeBoardHabitDensity,
+  filterHumanVisibleSets,
   getCalibrationProfile,
   rollHumanMistake,
   sampleLognormalFindTimeMs,
   shouldUseHumanHint,
+  type HabitHuntKind,
   type LabCalibrationProfileId,
 } from './botCalibrator';
+import {
+  getLabArchetypeSpec,
+  type LabArchetypeId,
+  type LabArchetypeSpec,
+} from './archetypeManifest';
 
 export type SimBotPersona =
   | 'Pure1Bot'
@@ -134,6 +147,20 @@ export interface SimBotConfig {
   foeSlugs?: Readonly<Record<number, string>>;
   /** Signature items the shops and chests may offer. */
   unlockedItems?: readonly string[];
+  /** Dedicated 14-Archetype steering spec (Gate C Ceiling & Natural-Shop evaluation). */
+  archetypeId?: LabArchetypeId;
+  /** Truly neutral hero (`__neutral__`, zero passive & zero static `fitsLabHero` shop bias). */
+  neutralHero?: boolean;
+  /** Explicit trait anchor when `neutralHero` is true (`'color'` or `'shape'`). */
+  requiredTraitAnchor?: 'color' | 'shape';
+  /** Replace Floor-1 starter weapons cleanly (used by neutral archetype benchmarks). */
+  replaceStarterWeapons?: readonly string[];
+  /** Apply 0-coin Floor-1 Shop Crafts (used by Deck-Craft relic harness & Ceiling Mode). */
+  injectCrafts?: readonly string[];
+  /** Start Floor 1 missing `N` hearts (used by survival/heal relic harness like `heart-siphon`). */
+  startHeartDeficit?: number;
+  /** Disable realistic bounded habit-spotting attention window (defaults to false). */
+  disableBoundedHabitScan?: boolean;
 }
 
 export interface SimFloorMetric {
@@ -237,37 +264,61 @@ const HERO_PRIMARY_LANES: Readonly<Record<CharacterName, readonly LabAttrId[]>> 
   Monkey: ['clones', 'marks'],
   Panda: ['blast', 'board'],
   'Crafty Platypus': ['ricochet', 'blast'],
-  'March Hare': ['crit', 'echo'],
+  'March Hare': ['crit', 'marks'],
   'Sleepy Sloth': ['crit', 'slot_power'],
   'Plump Pig': ['coins', 'holo'],
   'Bandit Raccoon': ['luck', 'coins'],
   'Orange Tabby': ['links', 'vitality', 'blast'],
-  'Sly Fox': ['streak', 'echo'],
-  Corgi: ['holo', 'shields'],
+  'Sly Fox': ['streak', 'blast'],
+  Corgi: ['holo', 'board', 'shields'],
   'Ember Tiger': ['fire', 'blast'],
   'Chill Capybara': ['bolts', 'ricochet'],
 };
 
 const COMPLEMENTARY_SECONDARY_LANE: Readonly<Partial<Record<LabAttrId, readonly LabAttrId[]>>> = {
-  laser: ['blast', 'coins', 'crit'],
+  laser: ['blast', 'coins', 'crit', 'ricochet'],
   rainbow: ['laser', 'holo', 'blast'],
   fire: ['blast', 'coins', 'echo'],
-  blast: ['fire', 'links', 'ricochet'],
-  bolts: ['ricochet', 'links', 'laser'],
-  ricochet: ['blast', 'fire', 'bolts'],
-  echo: ['coins', 'links', 'vitality'],
+  blast: ['fire', 'links', 'ricochet', 'marks'],
+  bolts: ['ricochet', 'marks', 'links', 'laser'],
+  ricochet: ['blast', 'links', 'bolts', 'laser'],
+  echo: ['coins', 'links', 'vitality', 'marks'],
   crit: ['laser', 'blast', 'marks'],
+  marks: ['crit', 'bolts', 'blast', 'echo'],
   slot_power: ['blast', 'crit', 'board'],
-  links: ['coins', 'blast', 'crit'],
-  coins: ['laser', 'blast', 'echo'],
-  holo: ['blast', 'coins', 'crit'],
-  clones: ['echo', 'links', 'marks'],
-  streak: ['fire', 'echo', 'crit'],
+  links: ['coins', 'ricochet', 'blast', 'crit'],
+  coins: ['laser', 'blast', 'echo', 'holo'],
+  holo: ['blast', 'coins', 'board', 'crit'],
+  board: ['blast', 'holo', 'shields', 'slot_power'],
+  shields: ['board', 'blast', 'echo'],
+  clones: ['echo', 'holo', 'marks'],
+  streak: ['fire', 'blast', 'echo', 'crit'],
   vitality: ['blast', 'echo', 'crit'],
-  luck: ['crit', 'blast', 'laser'],
+  luck: ['crit', 'blast', 'coins', 'laser'],
 };
 
+const STICKY_PAYOFF_RELIC_IDS = new Set([
+  'sticky-shrapnel',
+  'amber-hammer',
+  'double-dip-sap',
+  'candy-cannon',
+  'tar-detonator',
+  'confetti-nova',
+]);
+
+const MARKS_PAYOFF_RELIC_IDS = new Set([
+  'mark-spread',
+  'bounty-mint',
+  'marked-column',
+  'target-surge',
+  'mark-dominion',
+  'chain-bounty',
+  'lightning-rod',
+]);
+
 const MAX_HEART_GRANTING_RELIC_IDS = new Set(['titans-heart', 'immortal-bloom', 'high-tide']);
+
+const NEUTRAL_SIM_FIGHTER = '__neutral__' as unknown as CharacterName;
 
 const buildAttrAffinity = (run: LabRunState): Set<LabAttrId> => {
   const attrs = new Set<LabAttrId>();
@@ -284,7 +335,7 @@ const buildAttrAffinity = (run: LabRunState): Set<LabAttrId> => {
   return attrs;
 };
 
-/** Optimize Understudy belt positioning so it ALWAYS sits directly to the right of its strongest weapon! */
+/** Optimize Understudy belt positioning so it sits right of strongest weapon (and between top 2 on Evo A!). */
 const optimizeUnderstudyBelt = (run: LabRunState): LabRunState => {
   const uIdx = run.weapons.indexOf('understudy');
   if (uIdx < 0 || run.weapons.length < 2) return run;
@@ -306,6 +357,19 @@ const optimizeUnderstudyBelt = (run: LabRunState): LabRunState => {
   if (bestIdx > 0) cur = reorderLabWeapon(cur, bestIdx, 0);
   const newUIdx = cur.weapons.indexOf('understudy');
   if (newUIdx !== 1) cur = reorderLabWeapon(cur, newUIdx, 1);
+  // On Evo A (copies BOTH sides), place 2nd-strongest weapon directly at slot 2!
+  if (getLabWeaponEvoBranch(cur, 'understudy') === 'A' && cur.weapons.length >= 3) {
+    let secondIdx = -1;
+    let secondScore = -1;
+    for (let i = 2; i < cur.weapons.length; i++) {
+      const sc = rank(cur.weapons[i]);
+      if (sc > secondScore) {
+        secondScore = sc;
+        secondIdx = i;
+      }
+    }
+    if (secondIdx > 2) cur = reorderLabWeapon(cur, secondIdx, 2);
+  }
   return cur;
 };
 
@@ -349,32 +413,65 @@ const countLassoInterior = (slots: readonly number[], boardLen: number): number 
 
 // ─── Smart 15-Hero & Enemy-Aware Set Selector ────────────────────────────────
 
-/** Pick the highest-value valid Set on the board given the player's persona, hero, enemy hazards & deck! */
+/** Pick the highest-value valid Set on the board given the player's persona, hero, archetype, enemy hazards & deck! */
 export const pickSmartLabSet = (
   run: LabRunState,
   fight: LabFightState,
   sets: readonly Card[][],
-  persona: SimBotPersona = 'Pure1Bot'
+  persona: SimBotPersona = 'Pure1Bot',
+  archetypeSpec?: LabArchetypeSpec
 ): Card[] => {
   if (sets.length <= 1) return sets[0] ?? [];
   // BlindSoupBot negative control: clicks the first valid Set blindly!
   if (persona === 'BlindSoupBot') return sets[0];
 
   const aff = buildAttrAffinity(run);
+  if (archetypeSpec) {
+    archetypeSpec.primaryAttrs.forEach(a => aff.add(a));
+  }
   const ownedRelics = new Set(run.relics);
-  const wantBolts = aff.has('bolts') || run.fighter === 'Chill Capybara';
+  const wantBolts =
+    aff.has('bolts') ||
+    run.fighter === 'Chill Capybara' ||
+    hasLabWeapon(run, 'rally-horn') ||
+    hasLabWeapon(run, 'overvolt-coil');
   const wantRainbow = aff.has('rainbow') || run.fighter === 'Emperor Penguin' || fight.enemyAbilityId === 'boss_tri_hydra';
-  const wantOrange = run.fighter === 'Ember Tiger' || run.weapons.includes('flint-spark') || run.weapons.includes('oil-canister');
-  const wantUnique = aff.has('prism') || run.weapons.includes('prism-compass') || ownedRelics.has('five-star-genius');
-  const wantMarks = aff.has('marks') || run.weapons.includes('crossbow-sight') || run.weapons.includes('magnet');
-  const wantCritShape = run.weapons.includes('keen-dagger');
-  const wantReuse = run.weapons.includes('mirror-shard');
-  const wantClones = aff.has('clones') || run.weapons.includes('clone-mirror');
+  const wantOrange = run.fighter === 'Ember Tiger' || hasLabWeapon(run, 'flint-spark') || hasLabWeapon(run, 'oil-canister');
+  const wantUnique = aff.has('prism') || hasLabWeapon(run, 'prism-compass') || ownedRelics.has('five-star-genius');
+  const wantMarks =
+    aff.has('marks') ||
+    hasLabWeapon(run, 'crossbow-sight') ||
+    hasLabWeapon(run, 'magnet') ||
+    hasLabWeapon(run, 'pinata') ||
+    run.relics.some(r => MARKS_PAYOFF_RELIC_IDS.has(r));
+  const wantCritShape = hasLabWeapon(run, 'keen-dagger');
+  const wantReuse = hasLabWeapon(run, 'mirror-shard');
+  const wantClones = aff.has('clones') || hasLabWeapon(run, 'clone-mirror') || ownedRelics.has('twin-mint') || ownedRelics.has('mirror-echo');
   const hasPolar = ownedRelics.has('polar-opposites');
-  const hasBowling = run.weapons.includes('bowling-ball');
-  const hasLasso = run.weapons.includes('card-lasso');
-  const hasNeatFreak = run.weapons.includes('neat-freak');
-  const hasGoose = run.weapons.includes('golden-goose');
+  const hasBowling = hasLabWeapon(run, 'bowling-ball');
+  const hasLasso = hasLabWeapon(run, 'card-lasso');
+  const hasNeatFreak = hasLabWeapon(run, 'neat-freak');
+  const hasGoose = hasLabWeapon(run, 'golden-goose');
+  const gooseEvoB = hasGoose && getLabWeaponEvoBranch(run, 'golden-goose') === 'B';
+  const chestEvoB = hasLabWeapon(run, 'greedy-chest') && getLabWeaponEvoBranch(run, 'greedy-chest') === 'B';
+  const fieldStoneEvoA = hasLabWeapon(run, 'field-stone') && getLabWeaponEvoBranch(run, 'field-stone') === 'A';
+  const hasPinataEvoB = hasLabWeapon(run, 'pinata') && getLabWeaponEvoBranch(run, 'pinata') === 'B';
+  const hasXbow = hasLabWeapon(run, 'crossbow-sight');
+  const xbowEvoB = hasXbow && getLabWeaponEvoBranch(run, 'crossbow-sight') === 'B';
+  const hasMirrorSplitter = hasLabWeapon(run, 'mirror-splitter');
+  const mirrorSplitterHigh =
+    hasMirrorSplitter &&
+    (ownedRelics.has('optic-focus') ||
+      ownedRelics.has('pure-optics-rig') ||
+      ownedRelics.has('northern-lights') ||
+      ownedRelics.has('laser-mint') ||
+      run.evolvedWeapons.includes('mirror-splitter'));
+  const bonsaiRipeGoal = getLabWeaponEvoBranch(run, 'bonsai-sapling') === 'A' ? 2 : 3;
+  const hasKintsugi = ownedRelics.has('kintsugi-gold');
+  const hasStickyPayoff =
+    run.relics.some(r => STICKY_PAYOFF_RELIC_IDS.has(r)) || getLabWeaponEvoBranch(run, 'field-stone') === 'B';
+  const hasHotSpot = ownedRelics.has('hot-spot');
+  const liveCritPct = hasXbow ? computeLabLiveStats(run, fight).critPct : 0;
   const isHareBeat3 = run.fighter === 'March Hare' && (fight.matches + 1) % HERO.hareBeat === 0;
   const isHareOffBeat = run.fighter === 'March Hare' && !isHareBeat3;
   const isPlatypus = run.fighter === 'Crafty Platypus' || Boolean(run.zeroBaseMatchDmg);
@@ -395,37 +492,50 @@ export const pickSmartLabSet = (
     const liveCards = slots.map(s => fight.board[s] as LabCard);
     let score = 0;
     let wingCount = 0;
+    let bountyCount = 0;
+    let markedCount = 0;
 
     for (let k = 0; k < 3; k++) {
       const s = slots[k];
-      const c = liveCards[k];
+      const c = liveCards[k] as LabCard & { isMirrorSplitter?: boolean };
 
       // 1. Urgent Enemy Traps & Mechanics
-      if (c.isTrapBomb) score += 220;
+      if (c.isTrapBomb) score += 260;
       if (c.isBrainCard) score += 110;
       if (c.isTrapSpike) score -= 145;
 
-      // 2. Universal Orchard Immunity & Manual Harvest Timing
+      // 2. Universal Orchard Immunity & Exact Manual Harvest Timing (Bonsai Evo A, Goose Evo B, Chest Evo B!)
       if (c.goldenEgg || c.orchardKind === 'golden_egg' || (hasGoose && fight.goldenEggSlot === s)) {
-        score -= 175;
+        if (gooseEvoB) {
+          const eggStacks = c.orchardStacks ?? 0;
+          score += eggStacks >= 3 || (eggStacks >= 1 && fight.timeLeftMs < 20_000) ? 165 * highValueMult : -95;
+        } else {
+          score -= 175;
+        }
       } else if (c.orchardKind === 'piggy_nest') {
         score += (c.orchardStacks ?? 0) >= 4 ? 75 : -110;
-      } else if (c.orchardKind === 'bonsai' || c.orchardKind === 'chrysalis') {
+      } else if (c.orchardKind === 'bonsai') {
+        score += (c.orchardStacks ?? 0) >= bonsaiRipeGoal ? 165 * highValueMult : -85;
+      } else if (c.orchardKind === 'chrysalis') {
         score += (c.orchardStacks ?? 0) >= 3 ? 145 * highValueMult : -80;
       } else if (c.orchardKind === 'greedy_chest' || (c.chest ?? 0) > 0) {
         const stacks = c.orchardStacks ?? c.chest ?? 1;
-        score += stacks >= 2 ? 95 * highValueMult : -28;
+        const targetStacks = chestEvoB ? 3 : 2;
+        score += stacks >= targetStacks || (stacks >= 2 && fight.timeLeftMs < 18_000) ? 125 * highValueMult : -42;
       }
 
-      // 3. Deck Mutations, Pop-Off Stamps, Echo Wells & Hidden Chests
-      if (c.material === 'glass') score += (isHareOffBeat ? -18 : 44 * highValueMult);
+      // 3. Deck Mutations, Pop-Off Stamps, Mirror Splitter, Echo Wells & Hidden Chests
+      if (c.material === 'glass') {
+        score += isHareOffBeat ? -18 : (hasKintsugi ? 72 : 44) * highValueMult;
+      }
       if (c.material === 'gold') score += 26 * highValueMult;
       if ((c.retriggerCount ?? 0) > 0) score += 45 * (c.retriggerCount ?? 1) * highValueMult;
       if (boardStamps?.[s] === 'echo_well') score += 52 * highValueMult;
       if (c.stamps?.includes('oil') || oiledSet.has(s)) score += 34;
-      if (c.stamps?.includes('powder')) score += 34;
+      if (c.stamps?.includes('powder')) score += 38;
       if (c.stamps?.includes('prism')) score += 36;
       if (c.stamps?.includes('mirror')) score += 26;
+      if (c.isMirrorSplitter) score += (mirrorSplitterHigh ? 88 : 58) * highValueMult;
       if (c.stamps?.includes('time_crystal')) score += fight.timeLeftMs < 45_000 ? 60 : 20;
       if (c.wildMask && !c.isWild) score += 16;
       if (c.isWild && fight.activeAttributes.length >= 3 && !c.isTrapBomb && fight.timeLeftMs > 25_000) {
@@ -433,13 +543,23 @@ export const pickSmartLabSet = (
         score -= 62;
       }
 
-      // 4. Core Board Values
+      // 4. Core Board Values, Piñata Pop Priority, Sticky Payoffs & Marks
       score += (fight.slotPower[s] ?? 0) * 1.55 * highValueMult;
       score += (c.bonusPoints ?? 0) * 0.95;
       score += (c.bonusMoney ?? 0) * 0.7;
       if (fight.hiddenChestSlot === s) score += 55;
       if (c.holo) score += 24 * highValueMult;
-      if (isLabCardMarked(c)) score += wantMarks ? 34 : 12;
+      if (c.bounty) {
+        bountyCount += 1;
+        const hitsLeft = c.stickyCharges ?? c.health ?? 1;
+        score += hitsLeft <= 1 ? 65 : 30;
+      } else if (hasStickyPayoff && ((c.stickyCharges ?? 0) >= 1 || (c.health ?? 1) > 1)) {
+        score += 38;
+      }
+      if (isLabCardMarked(c)) {
+        markedCount += 1;
+        score += wantMarks ? 36 : 14;
+      }
       if (wantReuse && lastSet.has(s)) score += 18;
       if (fight.connections.some(cn => cn.positionA === s || cn.positionB === s)) {
         score += isPlatypus ? 28 : 16;
@@ -452,6 +572,32 @@ export const pickSmartLabSet = (
       if (isMonkey && s % LAB_GRID_COLS !== 1) {
         wingCount += 1;
       }
+    }
+
+    // Piñata Evo B (Powder Keg): matching 2+ Piñatas clears the whole board & adds +50% permanent climb dmg!
+    if (hasPinataEvoB && bountyCount >= 2) {
+      score += 520;
+    }
+
+    // Crossbow Sight guaranteed Crit & quadratic Multi-Mark Set payoffs!
+    if (hasXbow && markedCount > 0) {
+      const critGain = xbowEvoB ? 145 : liveCritPct >= 85 ? 55 : 95;
+      score += critGain * highValueMult;
+    }
+    if (wantMarks && markedCount >= 2) {
+      score += markedCount >= 3 ? 90 : 35;
+      if (ownedRelics.has('chain-bounty') || ownedRelics.has('target-surge')) {
+        score += 65;
+      }
+    }
+    if (hasHotSpot && slots.includes(cairnSlot)) {
+      score += 48;
+    }
+    if (fieldStoneEvoA) {
+      const r0 = Math.floor(slots[0] / LAB_GRID_COLS);
+      const r1 = Math.floor(slots[1] / LAB_GRID_COLS);
+      const r2 = Math.floor(slots[2] / LAB_GRID_COLS);
+      if (r0 === r1 && r1 === r2) score += 45;
     }
 
     if (isMonkey) {
@@ -576,22 +722,87 @@ export const pickSmartLabSet = (
 
 // ─── Chest, Craft, Forge, Evo, Union & Persona Shop Drafter ──────────────────
 
-const pickEvoBranchForPersona = (persona: SimBotPersona, weaponId: string): 'A' | 'B' => {
-  if (weaponId === 'trash-compactor') return 'B';
-  if (weaponId === 'blast-powder') return 'A';
-  if (persona === 'Pure1Bot') return 'B';
-  const payoffIds = new Set(['prismatic-ray', 'flint-spark', 'sniper-lens', 'chaos-shard', 'overvolt-coil', 'snowball', 'keen-dagger']);
-  if (persona === 'Dual2Bot' || persona === 'LooperBot') {
-    return payoffIds.has(weaponId) ? 'B' : 'A';
+/** Build-aware Evo target & Branch A/B selector (used for both Elite free Evos and Master's Anvil!). */
+const pickEvoChoiceForRun = (
+  run: LabRunState,
+  persona: SimBotPersona,
+  archetypeSpec?: LabArchetypeSpec
+): { weaponId: string; branch: 'A' | 'B' } | null => {
+  const unevolved = [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id));
+  if (unevolved.length === 0) return null;
+  if (persona === 'BlindSoupBot') {
+    return { weaponId: unevolved[unevolved.length - 1], branch: 'A' };
   }
-  return 'A';
+
+  const primaryLanes = new Set<LabAttrId>(
+    archetypeSpec
+      ? archetypeSpec.primaryAttrs
+      : HERO_PRIMARY_LANES[run.fighter] ?? getLabFighterPassive(run.fighter).synergies
+  );
+  const ownedRelics = new Set(run.relics);
+  const deckSum = run.deck ? getDeckSummary(run.deck) : null;
+  const boltShare = deckSum && deckSum.totalCards > 0 ? deckSum.byShape.squiggle / deckSum.totalCards : 0.33;
+
+  const scoreBranch = (wid: string, branch: 'A' | 'B'): number => {
+    if (archetypeSpec?.shopTargets.preferEvoBranch[wid] === branch) return 58;
+    switch (wid) {
+      case 'pinata':
+        return branch === 'B'
+          ? (run.floor <= 4 || hasLabWeapon(run, 'world-brush') || hasLabWeapon(run, 'clone-mirror') ? 54 : 38)
+          : (ownedRelics.has('holo-fuse') || ownedRelics.has('gilded-deck') || run.fighter === 'Corgi' ? 50 : 34);
+      case 'magnet':
+        return branch === 'A'
+          ? (primaryLanes.has('laser') || primaryLanes.has('marks') ? 50 : 36)
+          : (primaryLanes.has('echo') || ownedRelics.has('chain-bounty') ? 48 : 34);
+      case 'crossbow-sight':
+        return branch === 'A'
+          ? (primaryLanes.has('marks') || ownedRelics.has('mark-dominion') || ownedRelics.has('target-surge') ? 52 : 34)
+          : (primaryLanes.has('crit') || primaryLanes.has('laser') || ownedRelics.has('executioners-crown') ? 52 : 36);
+      case 'overvolt-coil':
+        return branch === 'A' ? (boltShare < 0.65 ? 56 : 36) : (boltShare >= 0.65 ? 52 : 34);
+      case 'rally-horn':
+        return branch === 'B' ? (boltShare >= 0.5 ? 56 : 36) : 44;
+      case 'trash-compactor':
+        return branch === 'B' ? 54 : 38;
+      case 'blast-powder':
+        return branch === 'B' ? 48 : 46;
+      case 'bonsai-sapling':
+        return branch === 'A' ? (run.floor <= 4 ? 52 : 34) : 46;
+      case 'field-stone':
+        return branch === 'B'
+          ? (run.relics.some(r => STICKY_PAYOFF_RELIC_IDS.has(r)) || hasLabWeapon(run, 'pinata') ? 54 : 40)
+          : 38;
+      default:
+        if (persona === 'Pure1Bot') return branch === 'B' ? 46 : 38;
+        if (persona === 'Dual2Bot' || persona === 'LooperBot') {
+          const payoffIds = new Set(['prismatic-ray', 'flint-spark', 'sniper-lens', 'chaos-shard', 'snowball', 'keen-dagger']);
+          return payoffIds.has(wid) ? (branch === 'B' ? 46 : 38) : (branch === 'A' ? 46 : 38);
+        }
+        return branch === 'B' ? 44 : 42;
+    }
+  };
+
+  let best: { weaponId: string; branch: 'A' | 'B'; score: number } | null = null;
+  for (const wid of unevolved) {
+    const w = LAB_WEAPON_MAP.get(wid);
+    const evoOrderIdx = archetypeSpec?.shopTargets.preferEvoOrder.indexOf(wid) ?? -1;
+    const orderBonus = evoOrderIdx >= 0 ? Math.max(10, 48 - evoOrderIdx * 12) : 0;
+    const coreBonus = w?.produces.some(a => primaryLanes.has(a)) ? 34 : 0;
+    const rarityBonus = (w?.rarity ?? 1) * 6;
+    for (const branch of ['A', 'B'] as const) {
+      const sc = orderBonus + coreBonus + rarityBonus + scoreBranch(wid, branch);
+      if (!best || sc > best.score) best = { weaponId: wid, branch, score: sc };
+    }
+  }
+  return best ? { weaponId: best.weaponId, branch: best.branch } : null;
 };
 
 /** Opens Treasure Chest before the Shop using the persona's drafting philosophy. */
 const openChestByPersona = (
   run: LabRunState,
   persona: SimBotPersona,
-  config: SimBotConfig
+  config: SimBotConfig,
+  archetypeSpec?: LabArchetypeSpec
 ): LabRunState => {
   if (!run.pendingTreasure) return run;
   if (config.disableShopBuys) return skipLabTreasureChest(run);
@@ -606,6 +817,7 @@ const openChestByPersona = (
   }
 
   const aff = buildAttrAffinity(run);
+  if (archetypeSpec) archetypeSpec.primaryAttrs.forEach(a => aff.add(a));
   const maxW = maxLabWeaponsFor(run);
   let bestIdx = 0;
   let bestScore = -1e9;
@@ -618,18 +830,32 @@ const openChestByPersona = (
       if (run.weapons.length >= maxW) sc = -999;
       else {
         const w = LAB_WEAPON_MAP.get(ch.itemId);
+        if (archetypeSpec?.shopTargets.preferWeapons.includes(ch.itemId)) sc += 52;
         if (w?.produces.some(a => aff.has(a))) sc += 22;
         if (persona === 'Pure1Bot' && run.weapons.includes(ch.itemId)) sc += 26;
       }
     } else {
       const r = LAB_RELIC_MAP.get(ch.itemId);
       if (r?.signatureOf === run.fighter) sc += 48;
+      if (archetypeSpec?.shopTargets.coreScalers.includes(ch.itemId)) sc += 55;
       if (r?.from.some(a => aff.has(a))) sc += 22;
       if (r?.to.some(a => aff.has(a))) sc += 14;
       if (persona === 'Pure1Bot' && r?.buildPath === 'pure') sc += 24;
       if (persona === 'Dual2Bot' && r?.buildPath === 'dual') sc += 24;
       if (persona === 'LooperBot' && r?.buildPath === 'looper') sc += 24;
       if (/−\d hearts?$/.test(r?.tradeoffLabel ?? '') && run.maxHearts <= 5) sc -= 28;
+      // Guard self-sabotaging Purist relics in Treasure Chests too (so Panda never picks Pure Optics Rig with 0 lasers!)
+      const chestHasLasers = run.weapons.some(w => LAB_WEAPON_MAP.get(w)?.produces.includes('laser'));
+      const chestHasBlastFire = run.weapons.some(w => {
+        const p = LAB_WEAPON_MAP.get(w)?.produces;
+        return Boolean(p?.includes('blast') || p?.includes('fire'));
+      });
+      const chestHasBolts = hasLabWeapon(run, 'rally-horn') || hasLabWeapon(run, 'overvolt-coil');
+      if (ch.itemId === 'pure-optics-rig' && (!chestHasLasers || chestHasBlastFire)) sc -= 180;
+      if (ch.itemId === 'rainbow-focus' && run.fighter !== 'Emperor Penguin' && !aff.has('rainbow')) sc -= 160;
+      if (ch.itemId === 'volt-purist' && run.fighter !== 'Chill Capybara' && !chestHasBolts) sc -= 160;
+      if (ch.itemId === 'unique-purist' && !hasLabWeapon(run, 'prism-compass') && !aff.has('prism')) sc -= 140;
+      if (ch.itemId === 'prism-chrysalis' && (run.fighter === 'Panda' || run.fighter === 'Monkey')) sc -= 60;
     }
     if (sc > bestScore) {
       bestScore = sc;
@@ -713,13 +939,14 @@ const tryPersonaBeltFusions = (
   return cur;
 };
 
-/** Persona-aware Shop drafter covering all 5 personas, Blood Shop, Evos, Unions & Craft! */
+/** Persona- & Archetype-aware Shop drafter covering all personas, 14 archetypes, Blood Shop, Evos, Unions & Craft! */
 const runPersonaShopPhase = (
   run: LabRunState,
   persona: SimBotPersona,
   config: SimBotConfig,
   counters: ShopCounters,
-  rng: () => number
+  rng: () => number,
+  archetypeSpec?: LabArchetypeSpec
 ): LabRunState => {
   let cur = run;
   if (!cur.shop || config.disableShopBuys) return cur;
@@ -728,7 +955,7 @@ const runPersonaShopPhase = (
   const isPig = cur.fighter === 'Plump Pig';
   const maxW = maxLabWeaponsFor(cur);
 
-  // Plump Pig saves a fraction of coins on early floors for +25% interest & +1% dmg / 2¢!
+  // Plump Pig saves a fraction of coins on early floors for +15% interest & +1% dmg / 3¢!
   const pigReserveCoins =
     isPig && persona !== 'BlindSoupBot' && !config.ablateRelicsAndDeck
       ? cur.floor <= 3
@@ -738,21 +965,21 @@ const runPersonaShopPhase = (
           : 0
       : 0;
 
-  // 1. Earned Species-Wide 2-Way Evolutions (Floor 3 / Floor 5 Elite Sparks & Master's Anvil ONLY!)
-  if (!config.ablateWeapons) {
-    while (cur.freeEvoTokens > 0) {
-      const unevolved = [...new Set(cur.weapons)]
-        .filter(id => !cur.evolvedWeapons.includes(id))
-        .sort((a, b) => (LAB_WEAPON_MAP.get(b)?.rarity ?? 1) - (LAB_WEAPON_MAP.get(a)?.rarity ?? 1));
-      if (unevolved.length === 0) break;
-      const target = persona === 'BlindSoupBot' ? unevolved[unevolved.length - 1] : unevolved[0];
-      const branch = pickEvoBranchForPersona(persona, target);
-      const before = cur.evolvedWeapons.length;
-      cur = evolveLabWeaponBranch(cur, target, branch);
-      if (cur.evolvedWeapons.length > before) counters.evosChosen += 1;
+  // 1. Earned Species-Wide 2-Way Evolutions (Floor 3 / Floor 5 Elite Sparks & Master's Anvil!)
+  const spendFreeEvos = (r: LabRunState): LabRunState => {
+    let nxt = r;
+    if (config.ablateWeapons) return nxt;
+    while (nxt.freeEvoTokens > 0) {
+      const choice = pickEvoChoiceForRun(nxt, persona, archetypeSpec);
+      if (!choice) break;
+      const before = nxt.evolvedWeapons.length;
+      nxt = evolveLabWeaponBranch(nxt, choice.weaponId, choice.branch);
+      if (nxt.evolvedWeapons.length > before) counters.evosChosen += 1;
       else break;
     }
-  }
+    return nxt;
+  };
+  cur = spendFreeEvos(cur);
 
   // 2. Heal if down >= 2 Hearts (or <= 3 Hearts left!)
   if (
@@ -788,9 +1015,13 @@ const runPersonaShopPhase = (
     return cur;
   }
 
-  // 4. Primary & Secondary Lane Computation for Paths A / B / C
-  const primaryLanes = new Set<LabAttrId>(HERO_PRIMARY_LANES[cur.fighter] ?? getLabFighterPassive(cur.fighter).synergies);
-  const secondaryLanes = new Set<LabAttrId>();
+  // 4. Primary & Secondary Lane Computation for Paths A / B / C (or explicit Archetype steering!)
+  const primaryLanes = new Set<LabAttrId>(
+    archetypeSpec
+      ? archetypeSpec.primaryAttrs
+      : HERO_PRIMARY_LANES[cur.fighter] ?? getLabFighterPassive(cur.fighter).synergies
+  );
+  const secondaryLanes = new Set<LabAttrId>(archetypeSpec ? archetypeSpec.supportAttrs : []);
   for (const lane of primaryLanes) {
     (COMPLEMENTARY_SECONDARY_LANE[lane] ?? []).forEach(s => {
       if (!primaryLanes.has(s)) secondaryLanes.add(s);
@@ -819,6 +1050,22 @@ const runPersonaShopPhase = (
   for (let pass = 0; pass < maxShopPasses; pass++) {
     if (!cur.shop) break;
     const aff = buildAttrAffinity(cur);
+    if (archetypeSpec) archetypeSpec.primaryAttrs.forEach(a => aff.add(a));
+    const ownedRelics = new Set(cur.relics);
+    const deckSum = cur.deck ? getDeckSummary(cur.deck) : null;
+    const deckTrimmed = deckSum ? Math.max(0, 81 - deckSum.totalCards) : 0;
+    const boltDeckShare = deckSum && deckSum.totalCards > 0 ? deckSum.byShape.squiggle / deckSum.totalCards : 0.33;
+    const hasBoltWeapons = hasLabWeapon(cur, 'rally-horn') || hasLabWeapon(cur, 'overvolt-coil');
+    const hasLaserWeapons = cur.weapons.some(w => LAB_WEAPON_MAP.get(w)?.produces.includes('laser'));
+    const hasBlastOrFireWeapons = cur.weapons.some(w => {
+      const p = LAB_WEAPON_MAP.get(w)?.produces;
+      return Boolean(p?.includes('blast') || p?.includes('fire'));
+    });
+    const hasStickyEngine =
+      hasLabWeapon(cur, 'pinata') ||
+      getLabWeaponEvoBranch(cur, 'field-stone') === 'B' ||
+      (deckSum?.stickyCount ?? 0) >= 4 ||
+      cur.relics.some(r => STICKY_PAYOFF_RELIC_IDS.has(r));
     let boughtAny = false;
 
     const scored = cur.shop.offers
@@ -838,6 +1085,7 @@ const runPersonaShopPhase = (
         if (offer.synergyCallout) score += 24;
         if (offer.gift) score += 35;
         if (offer.signature) score += 42;
+        if (offer.locked && ownedRelics.has('cursed-hook')) score += 48;
 
         let buyAndFuseUid: string | null = null;
 
@@ -849,7 +1097,7 @@ const runPersonaShopPhase = (
               const baf = canBuyAndFuse({ ...cur, weaponSlots: normalizeWeaponSlots(cur) }, offer.itemId, offer.price);
               if (baf.matches.length > 0) {
                 buyAndFuseUid = baf.matches[0].partnerSlot.uid;
-                score += cur.fighter === 'Panda' ? 88 : 38;
+                score += cur.fighter === 'Panda' ? 88 : 44;
               } else {
                 return { idx, score: -999, offer, buyAndFuseUid: null };
               }
@@ -862,14 +1110,34 @@ const runPersonaShopPhase = (
           if (cur.weapons.length < Math.min(wantWeaponsUpTo, maxW)) {
             score += cur.fighter === 'Bandit Raccoon' ? 28 : 16;
           }
+          if (archetypeSpec) {
+            const isPrefW = archetypeSpec.shopTargets.preferWeapons.includes(offer.itemId);
+            const hitsPrim = Boolean(w?.produces.some(a => archetypeSpec.primaryAttrs.includes(a)));
+            const hitsSupp = Boolean(w?.produces.some(a => archetypeSpec.supportAttrs.includes(a)));
+            if (isPrefW) score += 58;
+            else if (hitsPrim) score += 32;
+            else if (hitsSupp) score += 12;
+            else score -= 22;
+          }
           if (w?.produces.some(a => primaryLanes.has(a))) score += 24;
           if (w?.produces.some(a => aff.has(a))) score += 14;
+
+          // Cross-Union completion bonus: spot handcrafted unions with already-owned weapons!
+          if (
+            cur.weapons.some(ew => {
+              if (ew === offer.itemId) return false;
+              const u = findLabWeaponUnion(ew, offer.itemId);
+              return Boolean(u && !u.isSelfFuse);
+            })
+          ) {
+            score += 28;
+          }
 
           if (persona === 'Pure1Bot') {
             if (cur.weapons.includes(offer.itemId) && w?.produces.some(a => primaryLanes.has(a))) {
               score += config.nathanSeed66294Mode ? 36 : 26;
-            } else if (!w?.produces.some(a => primaryLanes.has(a))) {
-              score -= 20;
+            } else if (!w?.produces.some(a => primaryLanes.has(a)) && !archetypeSpec?.shopTargets.preferWeapons.includes(offer.itemId)) {
+              score -= 16;
             }
           } else if (persona === 'Dual2Bot') {
             if (w?.produces.some(a => secondaryLanes.has(a))) score += 26;
@@ -897,12 +1165,34 @@ const runPersonaShopPhase = (
           const c = LAB_SHOP_CRAFT_MAP.get(offer.itemId);
           if (!c) return { idx, score: -999, offer, buyAndFuseUid: null };
           score += 24;
+          if (archetypeSpec?.shopTargets.preferCrafts.includes(offer.itemId)) score += 52;
           if (c.tags?.some(a => primaryLanes.has(a))) score += 26;
           if (c.tags?.some(a => aff.has(a))) score += 14;
-          if (c.id === 'craft-glass-6' || c.id === 'craft-retrigger' || c.id === 'craft-echo-well') score += 28;
-          if (c.id === 'craft-tile-power' && (cur.fighter === 'Cairn Turtle' || cur.fighter === 'Sleepy Sloth' || cur.fighter === 'Panda')) score += 24;
+          // Bidirectional Deck-Craft ↔ Relic synergies!
+          if (c.id === 'craft-remove-5') {
+            if (ownedRelics.has('slim-deck-blade') || archetypeSpec?.id === 'deck_craft') score += 55;
+            else if (cur.floor >= 2 && cur.floor <= 5) score += 18;
+          }
+          if (c.id === 'craft-glass-6') {
+            score += ownedRelics.has('kintsugi-gold') ? 65 : 28;
+          }
+          if (c.id === 'craft-steel-2') {
+            if (ownedRelics.has('smelt-hammer') || primaryLanes.has('blast')) score += 55;
+            else if (persona === 'Pure1Bot') score -= 10;
+          }
+          if (c.id === 'craft-sticky-7' && hasStickyEngine) score += 55;
+          if (c.id === 'craft-repaint-8') {
+            // Repainting 8 cards ONE color helps mono-color (Tiger/Paint Roller B) and HURTS Rainbows!
+            if (primaryLanes.has('rainbow') || cur.fighter === 'Emperor Penguin') score -= 30;
+            else if (primaryLanes.has('fire') || cur.fighter === 'Ember Tiger') score += 45;
+          }
+          if (c.id === 'craft-bolt-8' && (primaryLanes.has('bolts') || hasBoltWeapons)) score += 55;
+          if (c.id === 'craft-mark-6' && (primaryLanes.has('marks') || hasLabWeapon(cur, 'magnet') || hasLabWeapon(cur, 'crossbow-sight'))) score += 55;
+          if (c.id === 'craft-links-2' && (primaryLanes.has('links') || hasLabWeapon(cur, 'link-stone'))) score += 50;
+          if (c.id === 'craft-retrigger' || c.id === 'craft-echo-well') score += 32;
+          if (c.id === 'craft-tile-power' && (cur.fighter === 'Cairn Turtle' || cur.fighter === 'Sleepy Sloth' || cur.fighter === 'Panda' || primaryLanes.has('slot_power'))) score += 26;
           if (c.id === 'craft-gold-4' || c.id === 'craft-gold-card') score += cur.floor <= 4 ? 22 : 4;
-          if (c.id === 'craft-steel-2' && persona === 'Pure1Bot') score -= 10;
+          if (ownedRelics.has('gilded-deck')) score += 22;
           if (persona === 'ZeroRerollHumanBot') score += 12;
         } else if (offer.kind === 'dare') {
           const d = LAB_CRIMSON_DARE_MAP.get(offer.itemId);
@@ -911,9 +1201,9 @@ const runPersonaShopPhase = (
           if (d.isTrap) {
             score = -40;
           } else if (d.id === 'tight_box_vow' && cur.floor <= 4) {
-            score = 34;
+            score = ownedRelics.has('pressure-cooker') ? 60 : 34;
           } else if (d.id === 'glass_vow' && cur.floor <= 3 && cur.hearts >= 6) {
-            score = 26;
+            score = ownedRelics.has('blood-pact') ? 45 : 26;
           } else if (d.id === 'hourglass_hoard' && cur.floor <= 4) {
             score = 24;
           } else {
@@ -924,27 +1214,74 @@ const runPersonaShopPhase = (
           if (!r) return { idx, score: -999, offer, buyAndFuseUid: null };
 
           if (r.signatureOf === cur.fighter) score += 55;
-          if (cur.weapons.length >= 3 || cur.fighter === 'Panda') score += 22;
+          if (archetypeSpec) {
+            const isCore = archetypeSpec.shopTargets.coreScalers.includes(r.id);
+            const hitsPrim =
+              r.from.some(a => archetypeSpec.primaryAttrs.includes(a)) ||
+              r.to.some(a => archetypeSpec.primaryAttrs.includes(a));
+            const hitsSupp =
+              r.from.some(a => archetypeSpec.supportAttrs.includes(a)) ||
+              r.to.some(a => archetypeSpec.supportAttrs.includes(a));
+            const isUniversalEcon =
+              r.id === 'coupon-clip' ||
+              r.id === 'piggy-bank' ||
+              r.id === 'midas-debt' ||
+              r.id === 'duplicator-mirror' ||
+              r.id === 'treasure-map' ||
+              r.id === 'lucky-clover' ||
+              r.id === 'master-anvil' ||
+              r.id === 'clarity-lens' ||
+              r.id === 'dread-banner' ||
+              r.id === 'flawless-crystal';
+            if (isCore) score += 72;
+            else if (hitsPrim) score += 32;
+            else if (hitsSupp || isUniversalEcon || r.signatureOf === cur.fighter) score += 18;
+            else score -= 20;
+          }
+          if (cur.weapons.length >= 3 || cur.fighter === 'Panda') score += archetypeSpec ? 8 : 22;
           if (r.from.some(a => primaryLanes.has(a)) || r.to.some(a => primaryLanes.has(a))) score += 26;
           if (r.from.some(a => aff.has(a))) score += 18;
           if (r.to.some(a => aff.has(a))) score += 10;
 
-          // Guard build-locking Purist Keystones across ALL personas so non-matching heroes never halve their own damage!
-          if (r.id === 'rainbow-focus' && cur.fighter !== 'Emperor Penguin') score -= 150;
-          if (r.id === 'volt-purist' && cur.fighter !== 'Chill Capybara') score -= 150;
-          if (r.id === 'unique-purist') score -= 140;
-          if (r.id === 'pure-optics-rig' && (!primaryLanes.has('laser') || primaryLanes.has('blast') || primaryLanes.has('fire'))) {
-            score -= 150;
+          // Reverse Deck-Craft & Archetype-State Relic Synergies!
+          if (r.id === 'slim-deck-blade' && (deckTrimmed >= 5 || archetypeSpec?.id === 'deck_craft')) score += 45;
+          if (r.id === 'kintsugi-gold' && ((deckSum?.glassCount ?? 0) >= 4 || archetypeSpec?.id === 'deck_craft')) score += 50;
+          if (r.id === 'smelt-hammer' && ((deckSum?.steelCount ?? 0) >= 2 && (primaryLanes.has('blast') || aff.has('blast')))) score += 50;
+          if (r.id === 'gilded-deck' && deckSum) {
+            const upgraded = deckSum.glassCount + deckSum.goldCount + deckSum.steelCount + deckSum.holoCount + deckSum.stickyCount + deckSum.singleWildCount + deckSum.retriggerCardCount + deckSum.totalPopOffStamps;
+            if (upgraded >= 4 || cur.fighter === 'Corgi' || archetypeSpec?.id === 'deck_craft') score += 48;
+          }
+          if (STICKY_PAYOFF_RELIC_IDS.has(r.id) && hasStickyEngine) score += 46;
+          if (r.id === 'pressure-cooker' && (hasLabWeapon(cur, 'trash-compactor') || ownedRelics.has('cramped-dynamite') || archetypeSpec?.id === 'compact_shields')) score += 52;
+          if ((r.id === 'bulwark-bash' || r.id === 'aegis-nova') && (hasLabWeapon(cur, 'aegis-ward') || primaryLanes.has('shields'))) score += 50;
+          if (r.id === 'blood-pact' && (isTabby || cur.hearts <= 6 || cur.maxHearts <= 6)) score += 52;
+          if (MARKS_PAYOFF_RELIC_IDS.has(r.id) && (primaryLanes.has('marks') || hasLabWeapon(cur, 'magnet') || hasLabWeapon(cur, 'crossbow-sight') || hasLabWeapon(cur, 'proximity-mine'))) score += 46;
+
+          // Dynamic build-aware Purist Keystone guards (replaces static hero-only hardcodes!)
+          if (r.id === 'rainbow-focus') {
+            if (cur.fighter === 'Emperor Penguin' || primaryLanes.has('rainbow')) score += 45;
+            else score -= 150;
+          }
+          if (r.id === 'volt-purist') {
+            if (cur.fighter === 'Chill Capybara' || (hasBoltWeapons && boltDeckShare >= 0.4) || archetypeSpec?.id === 'bolts') score += 45;
+            else score -= 150;
+          }
+          if (r.id === 'unique-purist') {
+            if (hasLabWeapon(cur, 'prism-compass') || ownedRelics.has('five-star-genius') || primaryLanes.has('prism')) score += 40;
+            else score -= 120;
+          }
+          if (r.id === 'pure-optics-rig') {
+            if (hasLaserWeapons && !hasBlastOrFireWeapons) score += 55;
+            else score -= 150;
           }
           if (r.id === 'prism-chrysalis' && (cur.fighter === 'Panda' || cur.fighter === 'Monkey')) score -= 50;
 
           if (persona === 'Pure1Bot') {
             if (r.buildPath === 'pure') score += 30;
-            if (r.id === 'pure-optics-rig' && primaryLanes.has('laser')) score += 45;
           } else if (persona === 'Dual2Bot') {
             if (r.buildPath === 'dual') score += 34;
             if (r.from.some(a => primaryLanes.has(a)) && r.to.some(a => secondaryLanes.has(a))) score += 28;
-            if (r.id === 'pure-optics-rig') score -= 60; // Dual avoids shutting off Blasts/Fires
+            if (r.id === 'pure-optics-rig') score -= 60;
           } else if (persona === 'LooperBot' || persona === 'VeteranEconBot') {
             if (r.buildPath === 'looper') score += persona === 'VeteranEconBot' ? 50 : 44;
             if (r.from.some(a => aff.has(a)) && r.to.some(a => !aff.has(a))) score += 30;
@@ -981,7 +1318,13 @@ const runPersonaShopPhase = (
       })
       .sort((a, b) => b.score - a.score);
 
-    const minBuyScore = cur.coins - pigReserveCoins >= 45 ? 8 : 12;
+    const minBuyScore = archetypeSpec
+      ? cur.coins - pigReserveCoins >= 35
+        ? 14
+        : 20
+      : cur.coins - pigReserveCoins >= 45
+        ? 8
+        : 12;
     for (const item of scored) {
       if (!cur.shop || item.score < minBuyScore) continue;
       const liveOffer = cur.shop.offers[item.idx];
@@ -1029,25 +1372,24 @@ const runPersonaShopPhase = (
         if (cur.stats.shopBuys > beforeBuys) {
           boughtAny = true;
           if (liveOffer.kind === 'craft') counters.craftActionsUsed += 1;
-          // Immediately spend any free Evolution Spark gained from Master's Anvil (Bug B13 fixed!)
-          if (cur.freeEvoTokens > 0 && !config.ablateWeapons) {
-            const unev = cur.weapons.find(id => !cur.evolvedWeapons.includes(id));
-            if (unev) {
-              cur = evolveLabWeaponBranch(cur, unev, pickEvoBranchForPersona(persona, unev));
-              counters.evosChosen += 1;
-            }
-          }
+          // Immediately spend any free Evolution Spark gained from Master's Anvil via build-aware selector!
+          cur = spendFreeEvos(cur);
         }
-      } else if (item.score >= 52 && !liveOffer.locked && liveOffer.rarity >= 3) {
+      } else if (
+        !liveOffer.locked &&
+        ((item.score >= 52 && liveOffer.rarity >= 3) || (ownedRelics.has('cursed-hook') && item.score >= 28 && liveOffer.rarity >= 2))
+      ) {
         cur = toggleLabShopLock(cur, item.idx);
       }
     }
 
     if (!cur.shop) break;
-    const hasFreeReroll = cur.shop.freeRerollsLeft > 0;
+    const boneDiceSafe = !ownedRelics.has('bone-dice') || cur.hearts > 4;
+    const hasFreeReroll = cur.shop.freeRerollsLeft > 0 && boneDiceSafe;
     const flushGoldReroll =
       cur.coins - pigReserveCoins >= cur.shop.rerollCost + (cur.fighter === 'Panda' ? 30 : 45);
     const canPaidReroll =
+      boneDiceSafe &&
       paidRerollBudget > 0 &&
       cur.coins - pigReserveCoins >= cur.shop.rerollCost + 20 &&
       (!boughtAny || cur.shop.offers.every(o => o.sold) || flushGoldReroll);
@@ -1058,6 +1400,13 @@ const runPersonaShopPhase = (
       cur = rerollLabShop(cur);
       if (cur.stats.shopRerolls > beforeRerolls) counters.rerollsUsed += 1;
     } else {
+      // Cursed Hook (`cursed-hook`): deliberately lock the best unsold offer before leaving so next shop triggers -35% + +10% climb dmg!
+      if (ownedRelics.has('cursed-hook') && cur.shop && !cur.shop.offers.some(o => o.locked && !o.sold)) {
+        const bestLock = scored.find(
+          it => it.score >= 16 && it.offer && !it.offer.sold && !it.offer.locked && (it.offer.kind === 'relic' || it.offer.kind === 'weapon')
+        );
+        if (bestLock) cur = toggleLabShopLock(cur, bestLock.idx);
+      }
       break;
     }
   }
@@ -1089,6 +1438,49 @@ const classifySourceDamageAxes = (
   return { baseBoard, hero, weapons, relicsAndDeck };
 };
 
+/** Helper: applies a 0-coin Floor-1 Shop Craft cleanly through real `buyLabShopOffer` (supports all crafts!). */
+const applyInjectedShopCraft = (run: LabRunState, craftId: string): LabRunState => {
+  const def = LAB_SHOP_CRAFT_MAP.get(craftId);
+  if (!def) return run;
+  const savedBuys = run.stats.shopBuys;
+  const targetSlot = def.boardTileStamp ? Math.min(4, targetLabBoardSize(run) - 1) : undefined;
+  const tempRun: LabRunState = {
+    ...run,
+    phase: 'shop',
+    shop: {
+      offers: [{ id: `inj-craft-${craftId}`, kind: 'craft', itemId: craftId, rarity: def.rarity, price: 0, sold: false }],
+      rarityOdds: [100, 0, 0, 0],
+      rerollCost: 5,
+      rerolls: 0,
+      freeRerollsLeft: 0,
+      slotForgeCount: 0,
+      linkForgeCount: 0,
+      healed: false,
+    },
+  };
+  const bought = buyLabShopOffer(tempRun, 0, targetSlot !== undefined ? { targetSlot } : undefined);
+  return {
+    ...bought,
+    phase: run.phase,
+    shop: run.shop,
+    stats: { ...bought.stats, shopBuys: savedBuys },
+  };
+};
+
+/** Infers the build's primary target habit for density-aware human scanning. */
+const inferPrimaryHabitHunt = (
+  run: LabRunState,
+  archetypeSpec?: LabArchetypeSpec
+): HabitHuntKind => {
+  if (hasLabWeapon(run, 'pinata') && getLabWeaponEvoBranch(run, 'pinata') === 'B') return 'pinata_pair';
+  if (run.fighter === 'Chill Capybara' || archetypeSpec?.id === 'bolts') return 'bolts';
+  if (run.fighter === 'Ember Tiger' || archetypeSpec?.id === 'fire') return 'orange';
+  if (run.fighter === 'Emperor Penguin' || archetypeSpec?.id === 'lasers') return 'rainbow';
+  if (archetypeSpec?.id === 'marks' || hasLabWeapon(run, 'magnet') || hasLabWeapon(run, 'crossbow-sight')) return 'marks';
+  if (hasLabWeapon(run, 'prism-compass') || run.relics.includes('five-star-genius')) return 'unique';
+  return 'none';
+};
+
 // ─── Complete Headless Run Simulator ─────────────────────────────────────────
 
 /** Simulate a complete Summit Peak run from Floor 1 up to `config.maxFloor` (default 6)! */
@@ -1101,6 +1493,7 @@ export const simulateSummitPeakRun = (
   const persona: SimBotPersona = config.persona ?? 'Pure1Bot';
   const difficulty: LabDifficultyId = config.difficulty ?? 'standard';
   const paceMult = config.paceMult ?? 1.0;
+  const archetypeSpec = config.archetypeId ? getLabArchetypeSpec(config.archetypeId) : undefined;
   const profile = getCalibrationProfile(
     config.calibrationProfileId ?? DEFAULT_PROFILE_FOR_PERSONA[persona]
   );
@@ -1118,11 +1511,16 @@ export const simulateSummitPeakRun = (
     };
   }
 
-  // Pillar 2 Hero Ablation: neutralize hero-exclusive multipliers & passive hooks on the EXACT same seed!
-  if (config.ablateHero) {
+  // Pillar 2 Hero Ablation / Truly Neutral Hero (`__neutral__`, zero passive & zero static `fitsLabHero` shop bias!)
+  // Keep original hero's `floorTraitPlan` during `ablateHero` so trait-anchored heroes aren't double-penalized.
+  if (config.ablateHero || config.neutralHero) {
+    const reqTraits = config.requiredTraitAnchor ? [config.requiredTraitAnchor] : undefined;
     run = {
       ...run,
-      fighter: '__neutral__' as unknown as CharacterName,
+      fighter: NEUTRAL_SIM_FIGHTER,
+      floorTraitPlan: config.neutralHero
+        ? generateRunTraitPlan(seed, difficulty, reqTraits, false)
+        : run.floorTraitPlan,
       maxWeapons: HERO.defaultMaxWeapons,
       freeShopRolls: 0,
       clockSpeedMult: 1,
@@ -1137,6 +1535,15 @@ export const simulateSummitPeakRun = (
       hearts: HERO.defaultMaxHearts,
       coins: HERO.defaultStarterCoins,
       attrs: { ...run.attrs, startingLinks: 0, luck: 0 },
+    };
+  }
+
+  if (config.replaceStarterWeapons && config.replaceStarterWeapons.length > 0) {
+    const ws = [...config.replaceStarterWeapons];
+    run = {
+      ...run,
+      weapons: ws,
+      weaponSlots: ws.map((id, i) => ({ uid: `starter-${i}-${id}`, id })),
     };
   }
 
@@ -1216,6 +1623,16 @@ export const simulateSummitPeakRun = (
     run = { ...run, maxHearts: mh, hearts: h, relics: [...run.relics, rid] };
   }
 
+  if (config.injectCrafts && config.injectCrafts.length > 0) {
+    for (const cid of config.injectCrafts) {
+      run = applyInjectedShopCraft(run, cid);
+    }
+  }
+
+  if (config.startHeartDeficit && config.startHeartDeficit > 0) {
+    run = { ...run, hearts: Math.max(1, run.hearts - config.startHeartDeficit) };
+  }
+
   const botRngHolder = { rngState: (seed ^ 0x5f3759df) | 0 };
   const botRng = () => nextLabRand(botRngHolder);
 
@@ -1265,6 +1682,8 @@ export const simulateSummitPeakRun = (
       const wildsOnBoard = fight.board.filter(
         c => c.isWild || (c.wildMask && Object.keys(c.wildMask).length > 0)
       ).length;
+      const habitHunt = inferPrimaryHabitHunt(run, archetypeSpec);
+      const habitDensity = computeBoardHabitDensity(fight.board, habitHunt);
 
       const findMs = sampleLognormalFindTimeMs({
         profile,
@@ -1276,16 +1695,51 @@ export const simulateSummitPeakRun = (
         wildsOnBoard,
         paceMult,
         timeLeftMs: fight.timeLeftMs,
+        habitHunt,
+        habitDensity,
         rng: botRng,
       });
 
+      // Realistic Hint decision BEFORE ticking full drought clock: a human stuck past `droughtHintThresholdMs`
+      // taps Hint at the threshold instead of sitting through a 25s drought AND taking the Hint step-down!
+      const hasUrgentBomb = fight.board.some(c => Boolean(c.isTrapBomb));
+      const chronoFastMult =
+        fight.enemyAbilityId === 'boss_chrono_zero' &&
+        ((fight as { enemyRuntime?: { chronoPhase?: 'fast' | 'freeze' } }).enemyRuntime?.chronoPhase ?? 'fast') === 'fast'
+          ? 1.75
+          : 1;
+      const clockMultForHint = (run.clockSpeedMult ?? 1) * chronoFastMult;
+      const useHint =
+        !config.disableHints &&
+        shouldUseHumanHint({
+          profile,
+          activeTraitCount,
+          findMs,
+          timeLeftMs: fight.timeLeftMs,
+          clockSpeedMult: clockMultForHint,
+          hintsLeft: run.hints,
+          hasUrgentBomb,
+          lethalTrapArmed: false,
+          rng: botRng,
+        });
+
+      const safeBeforeDeathMs = Math.max(
+        800,
+        Math.round((fight.timeLeftMs - 1200) / Math.max(0.25, clockMultForHint))
+      );
+      const hintCapMs = Math.min(Math.round(profile.droughtHintThresholdMs + 800), safeBeforeDeathMs);
+      const effectiveFindMs =
+        useHint && run.hints > 0 && findMs > hintCapMs
+          ? hintCapMs
+          : findMs;
+
       const traitBucket: 2 | 3 | 4 = activeTraitCount <= 2 ? 2 : activeTraitCount === 3 ? 3 : 4;
       findTimesByTraits[traitBucket].push(findMs);
-      floorFindTimes.push(findMs);
+      floorFindTimes.push(effectiveFindMs);
 
       // Drive official `tickLabFightEnemy` (scales clock by Sloth 0.5x & Chrono phases, ticks enemy abilities & dares!)
       if (!config.disableEnemyTick) {
-        const tick = tickLabFightEnemy(fight, run, findMs, { isChainPlaying: false });
+        const tick = tickLabFightEnemy(fight, run, effectiveFindMs, { isChainPlaying: false });
         fight = tick.fight;
         run = tick.run;
         for (const ev of tick.events) {
@@ -1299,13 +1753,13 @@ export const simulateSummitPeakRun = (
         }
       } else {
         const clockMult = run.clockSpeedMult ?? 1;
-        const clockDrainMs = Math.max(100, Math.round(findMs * clockMult));
+        const clockDrainMs = Math.max(100, Math.round(effectiveFindMs * clockMult));
         const nextTimeLeft = fight.timeLeftMs - clockDrainMs;
         if (nextTimeLeft <= 0) {
           fight = { ...fight, elapsedMs: fight.timerTotalMs, timeLeftMs: 0, status: 'lost' };
           break;
         }
-        fight = { ...fight, elapsedMs: fight.elapsedMs + findMs, timeLeftMs: nextTimeLeft };
+        fight = { ...fight, elapsedMs: fight.elapsedMs + effectiveFindMs, timeLeftMs: nextTimeLeft };
       }
 
       // Realistic PostHog mistakes (tests Shields, Phoenix Feather, Nine Lives, Tardigrade, Snowball, Flawless Crystal!)
@@ -1329,21 +1783,6 @@ export const simulateSummitPeakRun = (
         }
       }
 
-      // Realistic Hint decision (triggers v3's 1-tier active-trait step-down & consumes strict 3-Hint pool!)
-      const hasUrgentBomb = fight.board.some(c => Boolean(c.isTrapBomb));
-      const useHint =
-        !config.disableHints &&
-        shouldUseHumanHint({
-          profile,
-          activeTraitCount,
-          findMs,
-          timeLeftMs: fight.timeLeftMs,
-          hintsLeft: run.hints,
-          hasUrgentBomb,
-          lethalTrapArmed: false,
-          rng: botRng,
-        });
-
       if (useHint && run.hints > 0) {
         run = { ...run, hints: run.hints - 1 };
         fight = { ...fight, hintsUsed: fight.hintsUsed + 1 };
@@ -1355,7 +1794,33 @@ export const simulateSummitPeakRun = (
       const liveSets = findValidLabSets(fight.board, fight.activeAttributes, { limit: 64 });
       if (liveSets.length === 0) break;
 
-      const chosen = pickSmartLabSet(run, fight, liveSets, persona);
+      // Apply density-aware bounded human attention window (never hides urgent Trap Bombs or Cairn Middle Spot!)
+      const visibleSets =
+        !config.disableBoundedHabitScan &&
+        persona !== 'BlindSoupBot' &&
+        habitHunt !== 'none' &&
+        !hasUrgentBomb &&
+        liveSets.length > 1
+          ? filterHumanVisibleSets({
+              profile,
+              allSets: liveSets,
+              habit: habitHunt,
+              rng: botRng,
+              isHabitSet: trio => {
+                const live = trio.map(c => (fight.board.find(bc => bc.id === c.id) ?? c) as LabCard);
+                if (habitHunt === 'pinata_pair') return live.filter(c => Boolean(c.bounty)).length >= 2;
+                if (habitHunt === 'marks') return live.some(c => isLabCardMarked(c));
+                const tr = classifyLabMatch(live, fight.activeAttributes, fight.simplifiedTrait);
+                if (habitHunt === 'bolts') return tr.allBolts;
+                if (habitHunt === 'orange') return tr.allOrange;
+                if (habitHunt === 'rainbow') return tr.isRainbow;
+                if (habitHunt === 'unique') return tr.isAllUnique;
+                return false;
+              },
+            })
+          : liveSets;
+
+      const chosen = pickSmartLabSet(run, fight, visibleSets, persona, archetypeSpec);
       const chosenLive = chosen.map(
         c => (fight.board.find(bc => bc.id === c.id) ?? c) as LabCard
       );
@@ -1436,8 +1901,8 @@ export const simulateSummitPeakRun = (
       run = continueLabEndless(run);
     }
     if (run.phase === 'shop' && floorIdx < maxFloor) {
-      run = openChestByPersona(run, persona, config);
-      run = runPersonaShopPhase(run, persona, config, shopCounters, botRng);
+      run = openChestByPersona(run, persona, config, archetypeSpec);
+      run = runPersonaShopPhase(run, persona, config, shopCounters, botRng, archetypeSpec);
       visitedShops += 1;
       lastShopExitCoins = run.coins;
       lastShopExitCoinsEarned = Math.max(1, run.attrs.totalCoinsEarned);

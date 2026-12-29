@@ -487,7 +487,7 @@ const runCategory2MicroBoardSolvencyAndImmunity = (): CategorySummary => {
       continue;
     }
 
-    // Assert 5 (every 25th iteration): exercise integrated live `applyLabBoardShrink(fight, 6)`!
+    // Assert 5 (every 25th iteration): exercise integrated live `applyLabBoardShrink(fight, 6)` + Corgi Golden Ball conservation!
     if (i % 25 === 0) {
       const shrinkRun = createLabRunForFighter('Cairn Turtle', 250_000 + i, { difficulty: 'standard' });
       const liveStart = startLabFloor(shrinkRun);
@@ -496,6 +496,30 @@ const runCategory2MicroBoardSolvencyAndImmunity = (): CategorySummary => {
       if (shrunk.fight.board.length !== 6 || (shrunk.fight.cairnSlot ?? 4) >= 6 || liveSets.length === 0) {
         recordFailure(cat, `Case ${i}: live applyLabBoardShrink(fight, 6) failed solvency or cairn rescue!`);
         continue;
+      }
+
+      // Live Corgi Golden Ball conservation across Bowling Ball / Echoes!
+      const corgiRun = {
+        ...createLabRunForFighter('Corgi', 260_000 + i, { difficulty: 'standard' }),
+        weapons: ['bowling-ball', 'pinata'],
+        weaponSlots: [
+          { uid: 'fb0', id: 'bowling-ball' },
+          { uid: 'fb1', id: 'pinata' },
+        ],
+        attrs: { ...createLabRunForFighter('Corgi', 260_000 + i).attrs, bonusEchoPct: 120 },
+      };
+      const cStart = startLabFloor(corgiRun, { foeMaxHpOverride: 500_000 });
+      const cSets = findValidLabSets(cStart.fight.board, cStart.fight.activeAttributes, { limit: 4 });
+      if (cSets.length > 0) {
+        const cRes = resolveLabMatch(cStart.run, cStart.fight, cSets[0]);
+        if (cRes.fight.foeHp > 0 && !cRes.fight.board.some(c => Boolean(c.isGoldenBall))) {
+          recordFailure(cat, `Case ${i}: Corgi Golden Ball vanished after live Bowling+Echo match!`);
+          continue;
+        }
+        if (cRes.fight.foeHp > 0 && !cRes.fight.board.some(c => Boolean(c.bounty))) {
+          recordFailure(cat, `Case ${i}: Piñata failed post-Echo replenish after Bowling+Echo match!`);
+          continue;
+        }
       }
     }
 

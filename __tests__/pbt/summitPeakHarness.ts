@@ -783,9 +783,10 @@ export const assertSummitPeakInvariants = (
       throw new Error(`${ctx} Unknown weapon ID in run.weapons: "${wid}"`);
     }
   }
+  const ownedWeaponIds = getOwnedWeaponIds(run);
   for (const eid of run.evolvedWeapons) {
-    if (!run.weapons.includes(eid)) {
-      throw new Error(`${ctx} Evolved weapon "${eid}" is not in run.weapons`);
+    if (!ownedWeaponIds.has(eid)) {
+      throw new Error(`${ctx} Evolved weapon "${eid}" is not owned on belt (weapons or unionPartnerId)`);
     }
   }
   if (new Set(run.evolvedWeapons).size !== run.evolvedWeapons.length) {
@@ -977,6 +978,24 @@ export const assertSummitPeakInvariants = (
       checkOptSlot(fight.goldenEggSlot, 'goldenEggSlot');
       checkOptSlot(fight.goldenBallSlot, 'goldenBallSlot');
       checkOptSlot(fight.cryoSlot, 'cryoSlot');
+      if (fight.goldenBallSlot !== null && fight.goldenBallSlot !== undefined) {
+        if (!fight.board[fight.goldenBallSlot]?.isGoldenBall) {
+          throw new Error(
+            `${ctx} goldenBallSlot=${fight.goldenBallSlot} desync: card "${fight.board[fight.goldenBallSlot]?.id}" is missing isGoldenBall=true`
+          );
+        }
+      }
+      if (
+        prevFight &&
+        fight.floor === prevFight.floor &&
+        run.fighter === 'Corgi' &&
+        fight.status === 'playing' &&
+        fight.foeHp > 0 &&
+        prevFight.board.some(c => Boolean(c.isGoldenBall)) &&
+        !fight.board.some(c => Boolean(c.isGoldenBall))
+      ) {
+        throw new Error(`${ctx} Corgi Golden Ball conservation violation: vanished mid-floor while foeHp=${fight.foeHp}!`);
+      }
       if (fight.oiledSlots) {
         for (const s of fight.oiledSlots) checkOptSlot(s, 'oiledSlots[]');
       }

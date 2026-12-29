@@ -30,6 +30,7 @@ const EVO_VER = getMinValidVersion('evolutions', undefined, 'lab');
 const FIGHTER_VER = getMinValidVersion('fighters', undefined, 'lab');
 
 const f64 = (prop: string) => `toFloat64OrZero(toString(properties.${prop}))`;
+const f64n = (prop: string) => `toFloat64OrNull(toString(properties.${prop}))`;
 const i64 = (prop: string) => `toIntOrZero(toString(properties.${prop}))`;
 const list = (prop: string) => `JSONExtractArrayRaw(coalesce(toString(properties.${prop}), '[]'))`;
 const DIFFICULTY = `coalesce(toString(properties.lab_difficulty), 'standard')`;
@@ -42,7 +43,8 @@ const LEFT_PCT = `round(countIf(properties.outcome = 'left') / count() * 100, 1)
 const FUN_PCT = `round(countIf(properties.fun_rating = 'up') / nullIf(countIf(properties.fun_rating IN ('up', 'down')), 0) * 100, 1) AS fun_pct`;
 
 const CLIMB = buildHogqlBalanceHygieneWhere({ minVersion: ALL_VER, minSets: 0, minDurationMs: 0 });
-const decided = (minVersion: string) => buildHogqlBalanceHygieneWhere({ minVersion, decidedOnly: true });
+const decided = (minVersion: string, coopMode: 'solo' | 'coop' | 'all' = 'all') =>
+  buildHogqlBalanceHygieneWhere({ minVersion, decidedOnly: true, coopMode });
 
 /** Win rate of a choice against the average on the same floor and difficulty, so late-climb items are not flattered or punished. */
 const balanceSql = (opts: { where: string; idExpr: string; id: string; arrayJoin?: string }) => `
@@ -128,14 +130,80 @@ GROUP BY floor ORDER BY floor ASC`),
     description: `Win rate against the average on the same floor and difficulty, since ${CURRENT_BALANCE_ERA_ID}.`,
     tags: ['trioevo', 'game-analytics', 'balance', 'meta', CURRENT_BALANCE_ERA_ID],
     tiles: [
-      tile('balance-weapons', `Weapons (v${WEAPON_VER}+)`, 'balance', 'Fights with the weapon in the build, against the floor average.',
-        balanceSql({ where: decided(WEAPON_VER), idExpr: RAW_ID, id: 'weapon_id', arrayJoin: list('weapons') })),
-      tile('balance-items', `Items (v${ITEM_VER}+)`, 'balance', 'Fights with the item in the build, against the floor average.',
-        balanceSql({ where: decided(ITEM_VER), idExpr: RAW_ID, id: 'item_id', arrayJoin: `arrayDistinct(${list('lab_relics')})` })),
-      tile('balance-evolutions', `Evolutions (v${EVO_VER}+)`, 'balance', 'Fights with the weapon evolved, against the floor average.',
-        balanceSql({ where: decided(EVO_VER), idExpr: RAW_ID, id: 'evolved_weapon_id', arrayJoin: list('lab_evolved_weapons') })),
-      tile('balance-fighter-parity', `Heroes (v${FIGHTER_VER}+)`, 'balance', 'Every hero against the floor average.',
-        balanceSql({ where: decided(FIGHTER_VER), idExpr: 'toString(properties.fighter)', id: 'fighter' })),
+      tile('balance-weapons', `Weapons (Solo, v${WEAPON_VER}+)`, 'balance', 'Solo fights with the weapon in the build, against the floor average.',
+        balanceSql({ where: decided(WEAPON_VER, 'solo'), idExpr: RAW_ID, id: 'weapon_id', arrayJoin: `arrayDistinct(${list('weapons')})` })),
+      tile('balance-items', `Items (Solo, v${ITEM_VER}+)`, 'balance', 'Solo fights with the item in the build, against the floor average.',
+        balanceSql({ where: decided(ITEM_VER, 'solo'), idExpr: RAW_ID, id: 'item_id', arrayJoin: `arrayDistinct(${list('lab_relics')})` })),
+      tile('balance-evolutions', `Evolutions (Solo, v${EVO_VER}+)`, 'balance', 'Solo fights with the weapon evolved, against the floor average.',
+        balanceSql({ where: decided(EVO_VER, 'solo'), idExpr: RAW_ID, id: 'evolved_weapon_id', arrayJoin: list('lab_evolved_weapons') })),
+      tile('balance-fighter-parity', `Heroes (Solo, v${FIGHTER_VER}+)`, 'balance', 'Every hero in Solo climbs against the floor average.',
+        balanceSql({ where: decided(FIGHTER_VER, 'solo'), idExpr: 'toString(properties.fighter)', id: 'fighter' })),
+      tile('balance-archetypes', `Archetypes (Solo, v${ALL_VER}+)`, 'balance', 'Solo builds grouped by primary damage archetype against the floor average.', `
+WITH base AS (
+  SELECT toString(properties.level_id) AS lvl, ${DIFFICULTY} AS diff,
+    countIf(properties.outcome = 'won') / nullIf(count(), 0) AS win_rate, avgIf(${SAFE_LOG_DPM}, ${f64('dpm')} > 0) AS log_dpm
+  FROM events WHERE ${decided(ALL_VER, 'solo')} GROUP BY lvl, diff
+)
+SELECT coalesce(nullIf(toString(properties.lab_primary_archetype), ''), 'base') AS archetype_id,
+  count() AS fights, uniqExact(distinct_id) AS players, ${WIN_PCT},
+  round(avg(if(properties.outcome = 'won', 1.0, 0.0) - base.win_rate) * 100, 1) AS adj_win_delta_pct,
+  round(avgIf(${SAFE_LOG_DPM} - base.log_dpm, ${f64('dpm')} > 0), 3) AS adj_log_dpm_delta,
+  round(median(${f64('dpm')}), 0) AS med_dpm, ${FUN_PCT}
+FROM events
+LEFT JOIN base ON toString(properties.level_id) = base.lvl AND ${DIFFICULTY} = base.diff
+WHERE ${decided(ALL_VER, 'solo')}
+  AND coalesce(toString(properties.lab_primary_archetype), '') != ''
+GROUP BY archetype_id HAVING fights >= 5 ORDER BY adj_win_delta_pct DESC`),
+      tile('balance-evo-branches', `Evolution Branches A vs B (Solo, v${EVO_VER}+)`, 'balance', 'Pick rate, win rate, and median DPM split by exact Evolution Branch A vs B.', `
+WITH base AS (
+  SELECT toString(properties.level_id) AS lvl, ${DIFFICULTY} AS diff,
+    countIf(properties.outcome = 'won') / nullIf(count(), 0) AS win_rate, avgIf(${SAFE_LOG_DPM}, ${f64('dpm')} > 0) AS log_dpm
+  FROM events WHERE ${decided(EVO_VER, 'solo')} GROUP BY lvl, diff
+),
+branch_stats AS (
+  SELECT ${RAW_ID} AS evo_branch,
+    arrayElement(splitByChar(':', ${RAW_ID}), 1) AS weapon_id,
+    arrayElement(splitByChar(':', ${RAW_ID}), 2) AS branch,
+    count() AS fights, uniqExact(distinct_id) AS players, ${WIN_PCT},
+    round(avg(if(properties.outcome = 'won', 1.0, 0.0) - base.win_rate) * 100, 1) AS adj_win_delta_pct,
+    round(median(${f64('dpm')}), 0) AS med_dpm, ${FUN_PCT}
+  FROM events
+  LEFT JOIN base ON toString(properties.level_id) = base.lvl AND ${DIFFICULTY} = base.diff
+  ARRAY JOIN ${list('lab_evolved_branch_list')} AS raw_id
+  WHERE ${decided(EVO_VER, 'solo')}
+  GROUP BY evo_branch, weapon_id, branch HAVING fights >= 5
+),
+weapon_totals AS (
+  SELECT weapon_id, sum(fights) AS weapon_fights FROM branch_stats GROUP BY weapon_id
+)
+SELECT b.evo_branch, b.weapon_id, b.branch, b.fights, b.players,
+  round(b.fights / nullIf(wt.weapon_fights, 0) * 100, 1) AS branch_pick_pct,
+  b.win_pct, b.adj_win_delta_pct, b.med_dpm, b.fun_pct
+FROM branch_stats AS b
+LEFT JOIN weapon_totals AS wt ON b.weapon_id = wt.weapon_id
+ORDER BY b.weapon_id ASC, b.branch ASC`),
+      tile('balance-shop-reachability', `Shop Reachability & Whiff Rate (Solo, v${ALL_VER}+)`, 'balance', 'On-archetype offer density, whiffed shops, and rerolls by hero and archetype.', `
+SELECT toString(properties.fighter) AS fighter,
+  coalesce(nullIf(toString(properties.lab_primary_archetype), ''), 'base') AS archetype_id,
+  count() AS fights, uniqExact(distinct_id) AS players,
+  round(avgIf(${f64n('lab_shop_arch_offer_rate')}, ${f64n('lab_shop_arch_offer_rate')} IS NOT NULL) * 100, 1) AS avg_arch_offer_pct,
+  round(avg(${i64('lab_shop_whiff_shops')}), 2) AS avg_whiff_shops,
+  round(avg(${i64('lab_shop_rerolls')}), 2) AS avg_shop_rerolls,
+  ${WIN_PCT}
+FROM events
+WHERE ${decided(ALL_VER, 'solo')}
+  AND ${i64('lab_floor')} >= 2
+GROUP BY fighter, archetype_id HAVING fights >= 5 ORDER BY avg_whiff_shops DESC`),
+      tile('balance-coop-parity', `Co-Op Carry vs Passenger Equity (v${ALL_VER}+)`, 'balance', 'Personal boss HP damage share and median DPM by hero in 2–8P Co-Op fights.', `
+SELECT toString(properties.fighter) AS fighter,
+  count() AS fights, uniqExact(distinct_id) AS players,
+  round(avg(${i64('lab_coop_party_size')}), 2) AS avg_party_size,
+  round(avgIf(${f64n('lab_coop_dmg_share')}, ${f64n('lab_coop_dmg_share')} IS NOT NULL) * 100, 1) AS avg_dmg_share_pct,
+  round(median(${f64('dpm')}), 0) AS med_dpm,
+  ${WIN_PCT}, ${FUN_PCT}
+FROM events
+WHERE ${decided(ALL_VER, 'coop')}
+GROUP BY fighter HAVING fights >= 5 ORDER BY avg_dmg_share_pct DESC`),
       tile('balance-hp-time-vs-damage', `Foe HP & Fight Length vs Damage (v${ALL_VER}+)`, 'balance', 'Are the foes on each floor the right size for the builds that reach them?', `
 SELECT ${DIFFICULTY} AS difficulty, ${i64('level_order')} AS floor, count() AS fights, ${WIN_PCT},
   round(median(${f64('foe_max_hp')}), 0) AS med_foe_hp, round(median(${f64('duration_ms')}) / 1000, 1) AS med_dur_sec,

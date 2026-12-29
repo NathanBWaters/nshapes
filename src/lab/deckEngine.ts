@@ -738,6 +738,7 @@ const cardSuperstarScore = (card: LabDeckCard): number => {
   if (card.material && card.material !== 'paper') score += 30;
   if ((card.retriggerCount ?? 0) > 0) score += 25 * (card.retriggerCount ?? 0);
   if (card.holo) score += 20;
+  if (card.marked) score += 16;
   if ((card.bonusMoney ?? 0) > 0) score += 18;
   if (card.stamps && card.stamps.length > 0) score += 15 * card.stamps.length;
   if ((card.bonusPoints ?? 0) > 0) score += 12;
@@ -2735,6 +2736,15 @@ export type ShopCraftAction =
       count?: number;
     }
   | {
+      kind: 'repaint_8_bolts';
+      count?: number;
+    }
+  | {
+      kind: 'mark_coat';
+      count?: number;
+      targetCardIds?: readonly string[];
+    }
+  | {
       kind: 'gold_dip';
       count?: number;
       targetCardIds?: readonly string[];
@@ -2807,11 +2817,13 @@ export const getShopCraftCost = (action: ShopCraftAction): number => {
     case 'add_6_trait':
       return ADD_6_COST;
     case 'repaint_8_trait':
+    case 'repaint_8_bolts':
       return REPAINT_8_COST;
     case 'gold_dip':
     case 'glass_coat':
     case 'sticky_coat':
     case 'steel_forge':
+    case 'mark_coat':
       return MATERIAL_CRAFT_COST;
     case 'gold_bonus':
       return 20;
@@ -3046,6 +3058,59 @@ export const applyShopCraftAction = (
         affectedCardIds,
         affectedSlots,
         warnings: computeDeckWarnings(nextDeck),
+        nextCardSeq,
+      };
+    }
+
+    case 'repaint_8_bolts': {
+      const requested = action.count ?? 8;
+      const candidates = shuffleDeterministic(
+        nextDeck.map((c, idx) => (c.shape !== 'squiggle' ? idx : -1)).filter(idx => idx >= 0),
+        rng
+      );
+      for (const idx of candidates) {
+        if (affectedCardIds.length >= requested) break;
+        const nextDna: CardDna = { ...nextDeck[idx], shape: 'squiggle' };
+        if (!canAddCardWithDna(nextDeck, nextDna, idx)) continue;
+        nextDeck[idx] = { ...nextDeck[idx], shape: 'squiggle' };
+        affectedCardIds.push(nextDeck[idx].id);
+      }
+      return {
+        deck: nextDeck,
+        boardSlots: nextSlots,
+        applied: affectedCardIds.length > 0,
+        cost,
+        affectedCardIds,
+        affectedSlots,
+        warnings: computeDeckWarnings(nextDeck),
+        nextCardSeq,
+      };
+    }
+
+    case 'mark_coat': {
+      const count = action.count ?? 6;
+      const indices = selectCardIndices(
+        nextDeck,
+        count,
+        c => c.material !== 'steel' && !c.marked,
+        rng,
+        action.targetCardIds
+      );
+      for (const idx of indices) {
+        nextDeck[idx] = {
+          ...nextDeck[idx],
+          marked: true,
+        };
+        affectedCardIds.push(nextDeck[idx].id);
+      }
+      return {
+        deck: nextDeck,
+        boardSlots: nextSlots,
+        applied: affectedCardIds.length > 0,
+        cost,
+        affectedCardIds,
+        affectedSlots,
+        warnings: [],
         nextCardSeq,
       };
     }

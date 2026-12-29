@@ -748,12 +748,13 @@ export const fuseWeaponSlots = (
     };
   }
 
-  // Preserve evolution branch cleanly from either parent!
-  const preservedBranch =
-    slotA.evolvedBranch ??
-    slotB.evolvedBranch ??
-    run.evolvedBranches?.[slotA.id] ??
-    run.evolvedBranches?.[slotB.id];
+  // Preserve evolution branches separately per parent (`#18 F7`) so evolving parentB never mislabels parentA!
+  const slotForParentA = slotA.id === check.union.parentA ? slotA : slotB;
+  const slotForParentB = slotForParentA === slotA ? slotB : slotA;
+  const branchA =
+    slotForParentA.evolvedBranch ?? run.evolvedBranches?.[check.union.parentA];
+  const branchB =
+    slotForParentB.evolvedBranch ?? run.evolvedBranches?.[check.union.parentB];
 
   const fusedSlot: LabWeaponSlot = {
     uid: `union-${slotA.uid}-${slotB.uid}`,
@@ -761,7 +762,8 @@ export const fuseWeaponSlots = (
     unionPartnerId: check.union.parentB,
     unionId: check.union.id,
     unionName: check.union.name,
-    ...(preservedBranch ? { evolvedBranch: preservedBranch } : null),
+    ...(branchA ? { evolvedBranch: branchA } : null),
+    ...(branchB ? { partnerEvolvedBranch: branchB } : null),
   };
 
   // Replace earlier index with fused slot, remove the second index -> frees 1 belt slot!
@@ -831,9 +833,10 @@ export const canBuyAndFuse = (
     const check = canFuseWeaponSlots(partner, virtualOfferSlot, run, allowAll666);
     if (!check.ok || !check.union) continue;
     const totalCost = price + check.fee;
+    const isTabby = run.fighter === 'Orange Tabby' || Boolean(run.bloodShopHearts);
     const canAfford =
       run.coins >= totalCost ||
-      Boolean(run.bloodShopHearts && price > 0 && run.maxHearts > HERO.tabbyMinMaxHearts && run.coins >= check.fee);
+      Boolean(isTabby && price > 0 && run.maxHearts > HERO.tabbyMinMaxHearts && run.coins >= check.fee);
     matches.push({
       partnerSlot: partner,
       union: check.union,

@@ -143,9 +143,9 @@ describe('the Shop leans towards the hero', () => {
   });
 });
 
-it('every floor scales health monotonically with snappy rebalanced clocks (47–86s, 365s climb), also past the summit', () => {
+it('every floor scales health monotonically with rebalanced clocks (54–110s, 458s climb), also past the summit', () => {
   const floors = Array.from({ length: LAB_ENEMIES.length + 6 }, (_, i) => enemyForLabFloor(i + 1));
   for (let i = 1; i < floors.length; i++) expect(floors[i].hp).toBeGreaterThan(floors[i - 1].hp * 1.4);
-  expect(LAB_ENEMIES.reduce((s, e) => s + e.timerSec, 0)).toBe(365);
+  expect(LAB_ENEMIES.reduce((s, e) => s + e.timerSec, 0)).toBe(458);
   expect(Math.min(...floors.map(f => f.timerSec))).toBeGreaterThanOrEqual(45);
 });

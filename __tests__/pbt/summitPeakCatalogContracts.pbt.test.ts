@@ -52,6 +52,7 @@ import {
   fuseLabWeapons,
   hasLabWeapon,
   healLabRun,
+  isLabCardMarked,
   maxLabWeaponsFor,
   rerollLabShop,
   resolveLabMatch,
@@ -217,6 +218,10 @@ const craftActionForDef = (c: LabShopCraftDef, activeTraits?: AttributeName[]): 
       return { kind: 'remove_5_trait', count: c.craftCount ?? 5 } as ShopCraftAction;
     case 'repaint_8_trait':
       return { kind: 'repaint_8_trait', trait: 'color', value: 'red', count: c.craftCount ?? 8 };
+    case 'repaint_8_bolts':
+      return { kind: 'repaint_8_bolts', count: c.craftCount ?? 8 } as unknown as ShopCraftAction;
+    case 'mark_coat':
+      return { kind: 'mark_coat', count: c.craftCount ?? 6 } as unknown as ShopCraftAction;
     case 'glass_coat':
       return { kind: 'glass_coat', count: c.craftCount ?? 6 };
     case 'gold_dip':
@@ -1032,10 +1037,10 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
         fightOver: { goldenEggSlot: 0 },
       });
       const res = resolveLabMatch(deepFreeze(ctrl.run), deepFreeze(ctrl.fight), deepFreeze(ctrl.trio));
-      const coreDmg = res.steps[0].damageDelta;
       const gooseDmg = res.steps.filter(s => s.sourceRef === 'weapon:golden-goose').reduce((s, x) => s + x.damageDelta, 0);
       expect(gooseDmg).toBeGreaterThan(0);
-      expect(gooseDmg).toBeLessThanOrEqual(Math.round(coreDmg * 0.6)); // ~0.4x core, NOT 3.2x (64x)!
+      // Evo B stores +80 raw damage per Set left -> on 4T (8x) = 640 linear, NEVER 64x (5120)!
+      expect(gooseDmg).toBeLessThanOrEqual(800);
     }
 
     // 5. P0-10: mirror-splitter weapon MUST NOT permanently overwrite `run.deck` cards!
@@ -1102,11 +1107,11 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
   });
 });
 
-// ─── 3. ALL 24 ICONIC CROSS-UNIONS LIVE CONTRACT MATRIX ──────────────────────
+// ─── 3. ALL 30 ICONIC CROSS-UNIONS LIVE CONTRACT MATRIX ──────────────────────
 
-describe('Summit Peak Catalog Contracts — 3. All 24 Iconic Cross-Unions (Live Fusion + Combat)', () => {
-  it('fuses EVERY one of the 24 Iconic Cross-Unions via fuseLabWeapons, preserves BOTH parentA & parentB, and fires unique union payoff', () => {
-    expect(LAB_WEAPON_UNIONS).toHaveLength(24);
+describe('Summit Peak Catalog Contracts — 3. All 30 Iconic Cross-Unions (Live Fusion + Combat)', () => {
+  it('fuses EVERY one of the 30 Iconic Cross-Unions via fuseLabWeapons, preserves BOTH parentA & parentB, and fires unique union payoff', () => {
+    expect(LAB_WEAPON_UNIONS).toHaveLength(30);
 
     for (const u of LAB_WEAPON_UNIONS) {
       const r0 = makeFreshRun('Corgi', 7777, {
@@ -1147,15 +1152,16 @@ describe('Summit Peak Catalog Contracts — 3. All 24 Iconic Cross-Unions (Live 
         expect(started.fight.board.some(c => Boolean(c.marked))).toBe(true);
       }
       if (u.id === 'union-accordion-grid') {
-        // Parent A `field-stone` (+3) + Parent B `trash-compactor` (-3) = exact 12 (never broken 15!).
-        expect(started.fight.board.length).toBe(12);
+        // Parent A `field-stone` Evo A (+6) + Parent B `trash-compactor` (-3) = exact 15 (both parents active!).
+        expect(started.fight.board.length).toBe(15);
       }
 
       // Build a trigger-rich match board so the union fires
       const b = [...started.fight.board];
-      const isBoltUnion = u.id === 'union-arc-pinball' || u.id === 'union-storm-beam';
+      const isBoltUnion = u.id === 'union-arc-pinball' || u.id === 'union-storm-beam' || u.id === 'union-voltaic-tether';
       const isUniqueUnion = u.id === 'union-zenith-prism';
       const isWildUnion = u.id === 'union-twin-joker';
+      const isPinataUnion = u.id === 'union-painted-pinata';
       if (isBoltUnion) {
         b[0] = mkCard('ub0', 'squiggle', 'red', 1, 'solid', { marked: true });
         b[1] = mkCard('ub1', 'squiggle', 'green', 1, 'solid');
@@ -1168,6 +1174,7 @@ describe('Summit Peak Catalog Contracts — 3. All 24 Iconic Cross-Unions (Live 
         b[0] = mkCard('ux0', 'oval', 'red', 1, 'solid', {
           marked: true,
           ...(isWildUnion ? { wildMask: { color: true } } : {}),
+          ...(isPinataUnion ? { bounty: 110, health: 1, stickyCharges: 1 } : {}),
         });
         b[1] = mkCard('ux1', 'oval', 'red', 1, 'solid');
         b[2] = mkCard('ux2', 'oval', 'red', 1, 'solid');
@@ -1301,7 +1308,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   'sticky-shrapnel': id =>
     expectMatchDelta(id, {
       trio: [mkCard('ss0', 'oval', 'red', 1, 'solid', { stickyCharges: 1, health: 1, stamps: ['sticky'] }), mkCard('ss1', 'oval', 'red'), mkCard('ss2', 'oval', 'red')],
-      check: (w, b) => expect(w.fight.blastsThisFight).toBeGreaterThanOrEqual(b.fight.blastsThisFight),
+      check: (w, b) => expect(w.fight.blastsThisFight).toBeGreaterThan(b.fight.blastsThisFight),
     }),
   'sharp-whetstone': id => expectLiveStatIncreases(id, s => s.critPct),
   'medic-pouch': id =>
@@ -1486,19 +1493,22 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   'amber-hammer': id =>
     expectMatchDelta(id, {
       trio: [mkCard('ah0', 'oval', 'red', 1, 'solid', { stickyCharges: 1, health: 1, stamps: ['sticky'] }), mkCard('ah1', 'oval', 'red'), mkCard('ah2', 'oval', 'red')],
-      check: (w, b) => expect(w.totalDamage).toBeGreaterThanOrEqual(b.totalDamage),
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
     }),
   'double-dip-sap': id =>
     expectMatchDelta(id, {
-      trio: [mkCard('dd0', 'oval', 'red', 1, 'solid', { stickyCharges: 1, health: 1, stamps: ['sticky'] }), mkCard('dd1', 'oval', 'red'), mkCard('dd2', 'oval', 'red')],
-      check: (w, b) => expect(w.totalCoins).toBeGreaterThan(b.totalCoins),
+      trio: [mkCard('dd0', 'oval', 'red', 1, 'solid', { stickyCharges: 2, health: 2, stamps: ['sticky'] }), mkCard('dd1', 'oval', 'red'), mkCard('dd2', 'oval', 'red')],
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.totalCoins).toBeGreaterThan(b.totalCoins);
+      },
     }),
   'smelt-hammer': id => {
     const r0 = makeFreshRun('Corgi', 3020, { weapons: ['blast-powder'], relics: [id] });
     const ctrl = makeControlledFight(r0, TRIO_ORANGE_CIRCLES);
     const b = ctrl.fight.board.map((c, i) => (i === 3 ? { ...c, material: 'steel' as const } : c));
     const res = resolveLabMatch(deepFreeze(ctrl.run), deepFreeze({ ...ctrl.fight, board: b }), [b[0], b[1], b[2]]);
-    expect(res.steps.some(s => s.sourceRef === 'relic:smelt-hammer') || res.totalDamage > 20).toBe(true);
+    expect(res.steps.some(s => s.sourceRef === 'relic:smelt-hammer')).toBe(true);
   },
   'ascending-ladder': id => expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('ascending_ladder'),
   'color-waltz': id => expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('color_waltz'),
@@ -1730,7 +1740,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   // Tier 4
   'pure-optics-rig': id =>
     expectMatchDelta(id, {
-      runOver: { weapons: ['blast-powder', 'flint-spark'] },
+      runOver: { weapons: ['prismatic-ray', 'blast-powder', 'flint-spark'] },
       check: w => {
         expect(w.fight.lasersThisFight).toBeGreaterThanOrEqual(1);
         expect(w.fight.blastsThisFight).toBe(0);
@@ -1808,14 +1818,204 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
       filler: { shape: 'squiggle' },
       check: (w, b) => expect(w.fight.ricochetsThisFight).toBeGreaterThan(b.fight.ricochetsThisFight),
     }),
+
+  // ── 25 Archetype-Overhaul Relics (Marks, Piñata/Sticky, Bolts, New Archetypes) ─
+  // Marks (6)
+  'mark-spread': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('ms0', 'oval', 'red', 1, 'solid', { marked: true }), mkCard('ms1', 'oval', 'red'), mkCard('ms2', 'oval', 'red')],
+      check: (w, b) => {
+        const wMarks = w.fight.board.filter(c => isLabCardMarked(c)).length;
+        const bMarks = b.fight.board.filter(c => isLabCardMarked(c)).length;
+        expect(wMarks).toBeGreaterThan(bMarks);
+      },
+    }),
+  'bounty-mint': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('bm0', 'oval', 'red', 1, 'solid', { marked: true }), mkCard('bm1', 'oval', 'red'), mkCard('bm2', 'oval', 'red')],
+      check: (w, b) => expect(w.totalCoins).toBeGreaterThan(b.totalCoins),
+    }),
+  'marked-column': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('mc0', 'oval', 'red', 1, 'solid', { marked: true }), mkCard('mc1', 'oval', 'red'), mkCard('mc2', 'oval', 'red')],
+      check: (w, b) => expect(w.fight.blastsThisFight).toBeGreaterThan(b.fight.blastsThisFight),
+    }),
+  'target-surge': id =>
+    expectMatchDelta(id, {
+      trio: [
+        mkCard('ts0', 'oval', 'red', 1, 'solid', { marked: true }),
+        mkCard('ts1', 'oval', 'red', 1, 'solid', { marked: true }),
+        mkCard('ts2', 'oval', 'red'),
+      ],
+      check: (w, b) => expect(w.run.attrs.bonusMatchDmgPct).toBeGreaterThan(b.run.attrs.bonusMatchDmgPct),
+    }),
+  'mark-dominion': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('md0', 'oval', 'red', 1, 'solid', { marked: true }), mkCard('md1', 'oval', 'red'), mkCard('md2', 'oval', 'red')],
+      filler: { marked: true },
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    }),
+  'chain-bounty': id =>
+    expectMatchDelta(id, {
+      trio: [
+        mkCard('cb0', 'oval', 'red', 1, 'solid', { marked: true }),
+        mkCard('cb1', 'oval', 'red', 1, 'solid', { marked: true }),
+        mkCard('cb2', 'oval', 'red'),
+      ],
+      filler: { marked: true },
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.echoesThisFight).toBeGreaterThan(b.fight.echoesThisFight);
+      },
+    }),
+
+  // Piñata / Sticky (3)
+  'candy-cannon': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('cc0', 'oval', 'red', 1, 'solid', { stickyCharges: 1, health: 1, stamps: ['sticky'] }), mkCard('cc1', 'oval', 'red'), mkCard('cc2', 'oval', 'red')],
+      check: (w, b) => expect(w.run.attrs.bonusMatchDmgPct).toBeGreaterThan(b.run.attrs.bonusMatchDmgPct),
+    }),
+  'tar-detonator': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('td0', 'oval', 'red', 1, 'solid', { stickyCharges: 1, health: 1, stamps: ['sticky'] }), mkCard('td1', 'oval', 'red'), mkCard('td2', 'oval', 'red')],
+      fightOver: { matches: 1 },
+      check: (w, b) => expect(w.fight.blastsThisFight).toBeGreaterThan(b.fight.blastsThisFight),
+    }),
+  'confetti-nova': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('cn0', 'oval', 'red', 1, 'solid', { stickyCharges: 1, health: 1, stamps: ['sticky'] }), mkCard('cn1', 'oval', 'red'), mkCard('cn2', 'oval', 'red')],
+      check: w => {
+        expect(w.steps.some(s => s.sourceRef === 'relic:confetti-nova')).toBe(true);
+        expect(w.fight.board.filter(c => c.holo).length).toBeGreaterThanOrEqual(2);
+      },
+    }),
+
+  // Bolts (4)
+  'static-mint': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_BOLTS_RAINBOW,
+      check: (w, b) => {
+        expect(w.run.attrs.boltCharge).toBeGreaterThan(b.run.attrs.boltCharge);
+        expect(w.totalCoins).toBeGreaterThan(b.totalCoins);
+      },
+    }),
+  'arc-conductor': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_BOLTS_RAINBOW,
+      check: (w, b) => expect(w.fight.ricochetsThisFight).toBeGreaterThan(b.fight.ricochetsThisFight),
+    }),
+  'lightning-rod': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('lr0', 'oval', 'red', 1, 'solid', { marked: true }), mkCard('lr1', 'oval', 'red'), mkCard('lr2', 'oval', 'red')],
+      filler: { shape: 'squiggle' },
+      check: (w, b) => {
+        expect(w.run.attrs.boltCharge).toBeGreaterThan(b.run.attrs.boltCharge);
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+      },
+    }),
+  'storm-capacitor': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_BOLTS_RAINBOW,
+      runOver: { attrs: { ...makeFreshRun().attrs, boltCharge: 20 } },
+      check: (w, b) => expect(w.fight.lasersThisFight).toBeGreaterThan(b.fight.lasersThisFight),
+    }),
+
+  // Weak & New Archetypes (12)
+  'hot-spot': id => {
+    const bare = makeControlledFight(makeFreshRun('Corgi', 3040), TRIO_ORANGE_CIRCLES, { boardSize: 9 });
+    const owned = makeControlledFight(makeFreshRun('Corgi', 3040, { relics: [id] }), TRIO_ORANGE_CIRCLES, { boardSize: 9 });
+    const setMid = (f: LabFightRuntimeState) => {
+      const b = [...f.board];
+      b[0] = mkCard('hs0', 'oval', 'red');
+      b[4] = mkCard('hs4', 'oval', 'red');
+      b[8] = mkCard('hs8', 'oval', 'red');
+      return { fight: { ...f, board: b }, trio: [b[0], b[4], b[8]] };
+    };
+    const bSet = setMid(bare.fight);
+    const oSet = setMid(owned.fight);
+    const rB = resolveLabMatch(deepFreeze(bare.run), deepFreeze(bSet.fight), bSet.trio);
+    const rO = resolveLabMatch(deepFreeze(owned.run), deepFreeze(oSet.fight), oSet.trio);
+    expect(rO.fight.slotPower[4]).toBeGreaterThan(rB.fight.slotPower[4]);
+  },
+  'twin-mint': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_ORANGE_CIRCLES, // 3 identical cards!
+      check: (w, b) => expect(w.totalCoins).toBeGreaterThan(b.totalCoins),
+    }),
+  'mirror-echo': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_ORANGE_CIRCLES, // 3 identical cards!
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.echoesThisFight).toBeGreaterThan(b.fight.echoesThisFight);
+      },
+    }),
+  'pressure-cooker': id =>
+    expectMatchDelta(id, {
+      runOver: { weapons: ['trash-compactor'] }, // 9-card board (<12 -> +75%!)
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    }),
+  'kinetic-coil': id =>
+    expectMatchDelta(id, {
+      runOver: { weapons: ['chaos-shard'], attrs: { ...makeFreshRun().attrs, bonusRicochetPct: 100 } },
+      check: (w, b) => expect(w.totalCoins).toBeGreaterThan(b.totalCoins),
+    }),
+  'bulwark-bash': id => {
+    const r0 = makeFreshRun('Corgi', 3041, { relics: [id] });
+    const started = startLabFloor(deepFreeze(r0), { foeMaxHpOverride: 500_000 });
+    expect(started.fight.shields).toBeGreaterThanOrEqual(1);
+    expectMatchDelta(id, {
+      fightOver: { shields: 2 },
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    });
+  },
+  'blood-pact': id =>
+    expectLiveStatIncreases(id, s => s.critPct, { hearts: 4, maxHearts: 8 }),
+  'tempo-engine': id =>
+    expectMatchDelta(id, {
+      fightOver: { elapsedMs: 1200, lastMatchAtMs: 0, timeLeftMs: 40_000, timerTotalMs: 90_000 },
+      check: (w, b) => {
+        expect(w.fight.tempMatchDmgPct ?? 0).toBeGreaterThan(b.fight.tempMatchDmgPct ?? 0);
+        expect(w.fight.timeLeftMs).toBeGreaterThan(b.fight.timeLeftMs);
+      },
+    }),
+  'gilded-deck': id => {
+    const upgradedDeck = createInitialRunDeck(createSeededDeckRng(3042)).map((c, idx) =>
+      idx < 10 ? { ...c, holo: true, material: 'gold' as const } : c
+    );
+    expectMatchDelta(id, {
+      runOver: { deck: upgradedDeck },
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    });
+  },
+  'ricochet-prism': id =>
+    expectMatchDelta(id, {
+      runOver: { weapons: ['chaos-shard'], attrs: { ...makeFreshRun().attrs, bonusRicochetPct: 100 } },
+      check: (w, b) => expect(w.fight.lasersThisFight).toBeGreaterThan(b.fight.lasersThisFight),
+    }),
+  'web-conductor': id =>
+    expectMatchDelta(id, {
+      fightOver: { connections: [mkConn(0, 3)] },
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.ricochetsThisFight).toBeGreaterThan(b.fight.ricochetsThisFight);
+      },
+    }),
+  'aegis-nova': id => {
+    const bare = makeControlledFight(makeFreshRun('Corgi', 3043), TRIO_ORANGE_CIRCLES, { fightOver: { shields: 2 } });
+    const owned = makeControlledFight(makeFreshRun('Corgi', 3043, { relics: [id] }), TRIO_ORANGE_CIRCLES, { fightOver: { shields: 2 } });
+    expect(computeLabLiveStats(owned.run, owned.fight).echoPct).toBeGreaterThan(
+      computeLabLiveStats(bare.run, bare.fight).echoPct
+    );
+  },
 };
 
-describe('Summit Peak Catalog Contracts — 4. All 102 Relics & Big-Brain Challenge Rules', () => {
-  it('enforces 100% relic contract table accountability (102/102)', () => {
+describe('Summit Peak Catalog Contracts — 4. All 127 Relics & Big-Brain Challenge Rules', () => {
+  it('enforces 100% relic contract table accountability (127/127)', () => {
     expect(Object.keys(RELIC_CONTRACTS).sort()).toEqual(LAB_RELICS.map(r => r.id).sort());
   });
 
-  it('executes every relic contract AND verifies maxStacks enforcement across all 102 relics', () => {
+  it('executes every relic contract AND verifies maxStacks enforcement across all 127 relics', () => {
     for (const r of LAB_RELICS) {
       RELIC_CONTRACTS[r.id](r.id);
 
@@ -1859,11 +2059,11 @@ describe('Summit Peak Catalog Contracts — 4. All 102 Relics & Big-Brain Challe
   });
 });
 
-// ─── 5. ALL 16 SHOP CRAFTS & BOARD FORGE E2E MATRIX ──────────────────────────
+// ─── 5. ALL 19 SHOP CRAFTS & BOARD FORGE E2E MATRIX ──────────────────────────
 
-describe('Summit Peak Catalog Contracts — 5. All 16 Shop Crafts & Board Forge E2E', () => {
+describe('Summit Peak Catalog Contracts — 5. All 19 Shop Crafts & Board Forge E2E', () => {
   it('enforces 100% craft contract coverage, exact price parity (catalog === deckEngine === buyLabShopOffer), and live combat execution', () => {
-    expect(LAB_SHOP_CRAFTS).toHaveLength(16);
+    expect(LAB_SHOP_CRAFTS).toHaveLength(19);
 
     for (const craft of LAB_SHOP_CRAFTS) {
       // Price parity: catalog.ts === deckEngine.ts (catches craft-prism/mirror/time 30 vs 25!)
@@ -1902,6 +2102,15 @@ describe('Summit Peak Catalog Contracts — 5. All 16 Shop Crafts & Board Forge 
         };
         expect(summary.bonusMoneyCardCount ?? 0).toBeGreaterThanOrEqual(1);
         expect(summary.totalBonusMoney ?? 0).toBeGreaterThanOrEqual(20);
+      } else if (craft.id === 'craft-bolt-8') {
+        const boltsBefore = r0.deck!.filter(c => c.shape === 'squiggle').length;
+        const boltsAfter = bought.deck!.filter(c => c.shape === 'squiggle').length;
+        expect(boltsAfter).toBeGreaterThan(boltsBefore);
+      } else if (craft.id === 'craft-mark-6') {
+        const markedDeck = bought.deck!.filter(c => Boolean(c.marked)).length;
+        expect(markedDeck).toBeGreaterThanOrEqual(6);
+      } else if (craft.id === 'craft-links-2') {
+        expect(bought.attrs.startingLinks).toBe((r0.attrs.startingLinks ?? 0) + 2);
       } else if (craft.id === 'craft-wild-2') {
         // Must pick ONLY from Floor 1/next activeTraits (shape/color), not inactive traits!
         const nextFloorTraits = r0.floorTraitPlan?.[r0.floor]?.start ?? ['shape', 'color'];

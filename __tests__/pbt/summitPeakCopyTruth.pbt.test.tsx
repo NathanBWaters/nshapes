@@ -52,6 +52,7 @@ import {
   createLabRunForFighter,
   findValidLabSets,
   getVisibleLabAttributes,
+  isLabCardMarked,
   resolveLabMatch,
   startLabFloor,
   type LabFightRuntimeState,
@@ -128,6 +129,10 @@ const craftActionFor = (c: LabShopCraftDef): ShopCraftAction => {
       return { kind: 'remove_5_trait', count: c.craftCount ?? 5 } as ShopCraftAction;
     case 'repaint_8_trait':
       return { kind: 'repaint_8_trait', trait: 'color', value: 'red', count: c.craftCount ?? 8 };
+    case 'repaint_8_bolts':
+      return { kind: 'repaint_8_bolts', count: c.craftCount ?? 8 } as unknown as ShopCraftAction;
+    case 'mark_coat':
+      return { kind: 'mark_coat', count: c.craftCount ?? 6 } as unknown as ShopCraftAction;
     case 'glass_coat':
       return { kind: 'glass_coat', count: c.craftCount ?? 6 };
     case 'gold_dip':
@@ -219,6 +224,42 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
         expect(getShopCraftCost(craftActionFor(craft))).toBe(craft.price);
       }
     }
+
+    // 1d. Reworked Weapon Evo, Relic, and Hero copy-vs-runtime truth (prevents Piñata/Marks/Sap copy drift!)
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['pinata'])).toMatch(/2 Piñatas/i);
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['pinata'])).toMatch(/clear the board/i);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['pinata'])).toMatch(/8/);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['pinata'])).toMatch(/×2\.5/i);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['crossbow-sight'])).toMatch(/3/);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['magnet'])).toMatch(/3/);
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['magnet'])).toContain('+65');
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['magnet'])).toContain('+25%');
+    expect(labBulletsText(LAB_RELIC_BULLETS['double-dip-sap'])).toContain('+45');
+    expect(labBulletsText(LAB_RELIC_BULLETS['double-dip-sap'])).toContain('+10');
+    expect(heroText('Sly Fox')).toContain(`+${HERO.foxSeconds}`);
+
+    // 1e. Semantic tag-to-engine honesty (prevents Bowling Ball / Optic Focus, Sticky Shrapnel, Thunderhead, Mine tag drift!)
+    const bowlingDef = LAB_WEAPONS.find(w => w.id === 'bowling-ball')!;
+    expect(bowlingDef.produces).not.toContain('laser');
+    expect(bowlingDef.produces).not.toContain('fire');
+    const bowlingOpticRun = {
+      ...createLabRunForFighter('Corgi', 505),
+      weapons: ['bowling-ball'],
+      weaponSlots: [{ uid: 'bb0', id: 'bowling-ball' }],
+      relics: ['optic-focus'],
+    };
+    expect(computeLabLiveStats(bowlingOpticRun, null).laserDamageMult).toBeCloseTo(1, 5);
+
+    const stickyShrapnelDef = LAB_RELICS.find(r => r.id === 'sticky-shrapnel')!;
+    expect(stickyShrapnelDef.from).not.toContain('marks');
+
+    const thunderheadDef = LAB_RELICS.find(r => r.id === 'thunderhead')!;
+    expect(thunderheadDef.to).toContain('ricochet');
+    expect(thunderheadDef.to).not.toContain('echo');
+
+    // Proximity Mine ('powder') & Bounty Ink (marked: true) both satisfy isLabCardMarked!
+    expect(isLabCardMarked({ id: 'pm', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false, stamps: ['powder'] })).toBe(true);
+    expect(isLabCardMarked({ id: 'mk', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false, marked: true })).toBe(true);
   });
 
   it('Property 2: Zero banned terms (dimension/1D-5D/Pink/HP/dmg/Slot Power/Catch:/trademarks) across EVERY catalog string & bullet', () => {

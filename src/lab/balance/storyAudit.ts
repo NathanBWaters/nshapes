@@ -22,6 +22,36 @@ const DECK_CARDS: readonly [string, Partial<LabDeckCard>][] = [
 /** A build with some of everything, so an item that needs a partner has one. */
 const BELT = ['blast-powder', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'echo-stone', 'link-stone'];
 
+const MARK_BELT = ['magnet', 'crossbow-sight', 'overvolt-coil', 'blast-powder', 'echo-stone', 'link-stone'];
+const STICKY_BELT = ['pinata', 'blast-powder', 'echo-stone', 'link-stone', 'flint-spark', 'prismatic-ray'];
+const COMPACT_BELT = ['trash-compactor', 'aegis-ward', 'blast-powder', 'echo-stone', 'link-stone', 'flint-spark'];
+
+const giveRelicStorySetup = (relicId: string, from: readonly string[]) => (run: LabRunState): LabRunState => {
+  if (
+    relicId === 'candy-cannon' ||
+    relicId === 'tar-detonator' ||
+    relicId === 'confetti-nova' ||
+    relicId === 'sticky-shrapnel' ||
+    relicId === 'amber-hammer' ||
+    relicId === 'double-dip-sap'
+  ) {
+    return {
+      ...run,
+      weaponSlots: undefined,
+      weapons: STICKY_BELT,
+      relics: [relicId],
+      deck: run.deck?.map((c, i) => (i % 3 === 0 ? { ...c, stickyCharges: 1 } : c)),
+    };
+  }
+  if (relicId === 'pressure-cooker' || relicId === 'bulwark-bash' || relicId === 'aegis-nova') {
+    return { ...run, weaponSlots: undefined, weapons: COMPACT_BELT, relics: [relicId] };
+  }
+  if (from.includes('marks') || relicId === 'lightning-rod' || relicId === 'mark-spread' || relicId === 'mark-dominion') {
+    return { ...run, weaponSlots: undefined, weapons: MARK_BELT, relics: [relicId] };
+  }
+  return { ...run, weaponSlots: undefined, weapons: BELT, relics: [relicId] };
+};
+
 const withWeapon = (id: string, branch?: 'A' | 'B') => (run: LabRunState): LabRunState => ({
   ...run, weaponSlots: undefined, weapons: id === 'understudy' ? ['blast-powder', id] : [id],
   evolvedWeapons: branch ? [id] : [], evolvedBranches: branch ? { [id]: branch } : {},
@@ -38,7 +68,7 @@ export const storySubjects = (): StorySubject[] => [
     give: r => ({ ...r, weapons: [u.parentA, u.parentB], weaponSlots: [{ uid: 'u', id: u.parentA, unionPartnerId: u.parentB, unionId: u.id, unionName: u.name }] }),
   })),
   ...LAB_RELICS.map((x): StorySubject => ({
-    id: `relic:${x.id}`, refs: [`relic:${x.id}`], give: r => ({ ...r, weaponSlots: undefined, weapons: BELT, relics: [x.id] }),
+    id: `relic:${x.id}`, refs: [`relic:${x.id}`], give: giveRelicStorySetup(x.id, x.from),
     take: r => ({ ...r, relics: r.relics.filter(id => id !== x.id) }),
   })),
   ...DECK_CARDS.map(([id, patch]): StorySubject => ({

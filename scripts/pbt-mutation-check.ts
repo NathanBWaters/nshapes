@@ -216,11 +216,11 @@ export const MUTANTS: readonly MutantSpec[] = [
   // ── Hero Rules & Echo Isolation (19..21) ──────────────────────────────────
   {
     id: 19,
-    name: 'Panda 1.75x damage passive zeroed to 1.0x',
+    name: 'Panda damage passive zeroed to 1.0x',
     subsystem: 'Heroes',
     file: 'src/lab/heroRules.ts',
     testFile: '__tests__/pbt/summitPeakCatalogContracts.pbt.test.ts',
-    patches: [{ find: 'pandaAllDmgMult: 1.75,', replace: 'pandaAllDmgMult: 1.0,' }],
+    patches: [{ find: 'pandaAllDmgMult: 1.52,', replace: 'pandaAllDmgMult: 1.0,' }],
   },
   {
     id: 20,
@@ -272,7 +272,7 @@ export const MUTANTS: readonly MutantSpec[] = [
     subsystem: 'CopyTruth',
     file: 'src/lab/itemBullets.ts',
     testFile: '__tests__/pbt/summitPeakCopyTruth.pbt.test.tsx',
-    patches: [{ find: "'keen-dagger': does([['crit', '+40% Crit chance']]),", replace: "'keen-dagger': does([['crit', '+40% Crit per dimension']])," }],
+    patches: [{ find: "'keen-dagger': does([['crit', '+40% Crit chance'], ['hit', '+15% damage']]),", replace: "'keen-dagger': does([['crit', '+40% Crit per dimension'], ['hit', '+15% damage']])," }],
   },
 
   // ── Save Persistence (26) ─────────────────────────────────────────────────
@@ -303,6 +303,121 @@ export const MUTANTS: readonly MutantSpec[] = [
     testFile: 'test/coopRoom.pbt.test.ts',
     runner: 'coop-vitest',
     patches: [{ find: "const initialNodeId: string | null = isLab ? 'lab-f1' : null;", replace: "const initialNodeId: string | null = null;" }],
+  },
+
+  // ── 6-Class Bug-Hunt Regression Mutants (29..34) ──────────────────────────
+  {
+    id: 29,
+    name: 'Magnet + Crossbow Sight additive Mark stacking regressed to MAX',
+    subsystem: 'ClassA/HUDParity',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/pbt/summitPeakInteractions.pbt.test.ts',
+    patches: [
+      {
+        find: 'const totalOpeningMarks = Math.min(boardSize, wantMagnetMarks + wantXbowMarks);',
+        replace: 'const totalOpeningMarks = Math.min(boardSize, Math.max(wantMagnetMarks, wantXbowMarks));',
+      },
+    ],
+  },
+  {
+    id: 30,
+    name: 'Corgi Golden Ball conservation dropped on Wave-0 / Echo clears',
+    subsystem: 'ClassB/EntityConservation',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/labArchetypesAndBugs.test.ts',
+    patches: [
+      {
+        find: "        !pendingCorgiBallBounce &&\n        run.fighter === 'Corgi' &&",
+        replace: "        !refillOpts?.isWave0 &&\n        run.fighter === 'Corgi' &&",
+      },
+      {
+        find: "        if (run.fighter === 'Corgi' && !fight.board.some(c => Boolean(c.isGoldenBall))) {",
+        replace: "        if (false && run.fighter === 'Corgi' && !fight.board.some(c => Boolean(c.isGoldenBall))) {",
+      },
+      {
+        find: "  if (run.fighter === 'Corgi' && fight.foeHp > 0 && !fight.board.some(c => Boolean(c.isGoldenBall))) {",
+        replace: "  if (false && run.fighter === 'Corgi' && fight.foeHp > 0 && !fight.board.some(c => Boolean(c.isGoldenBall))) {",
+      },
+    ],
+  },
+  {
+    id: 31,
+    name: 'AoE / Wipe Piñata break skips payout (silent deletion)',
+    subsystem: 'ClassB/PayoutConservation',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/labArchetypesAndBugs.test.ts',
+    patches: [
+      {
+        find: "      const brokeSticky = Boolean(\n        card.bounty ||\n          card.stickyCharges === 1 ||\n          (card.health === 1 && card.stickyCharges !== undefined) ||\n          (breakOpts?.forceCleared && ((card.stickyCharges ?? 0) > 0 || (card.health ?? 1) > 1))\n      );\n      if (!brokeSticky) return;",
+        replace: "      if (breakOpts?.inPhaseB) return;\n      const brokeSticky = Boolean(\n        card.bounty ||\n          card.stickyCharges === 1 ||\n          (card.health === 1 && card.stickyCharges !== undefined) ||\n          (breakOpts?.forceCleared && ((card.stickyCharges ?? 0) > 0 || (card.health ?? 1) > 1))\n      );\n      if (!brokeSticky) return;",
+      },
+    ],
+  },
+  {
+    id: 32,
+    name: 'Hourglass Hoard drops deckState sync (infinite Cursed Chests)',
+    subsystem: 'ClassD/StateLeak',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/labArchetypesAndBugs.test.ts',
+    patches: [
+      {
+        find: "    { coopMode: opts?.coopMode, deckState }\n  );\n  if (dareRes.deckState) {\n    deckState = dareRes.deckState;\n  } else if (dareRes.run.deck) {\n    deckState = { ...deckState, deck: dareRes.run.deck };\n  }",
+        replace: "    { coopMode: opts?.coopMode }\n  );",
+      },
+    ],
+  },
+  {
+    id: 33,
+    name: 'Post-Echo board-spawner replenishment bypassed',
+    subsystem: 'ClassD/EchoOrdering',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/labArchetypesAndBugs.test.ts',
+    patches: [
+      {
+        find: 'const totalWantTargetMarks = Math.min(fight.board.length, wantMagnetRep + wantXbowRep);',
+        replace: 'const totalWantTargetMarks = 0;',
+      },
+    ],
+  },
+  {
+    id: 34,
+    name: "Bowling Ball falsely tagged produces:['laser'] (Optic Focus leak)",
+    subsystem: 'ClassE/TagHonesty',
+    file: 'src/lab/catalog.ts',
+    testFile: '__tests__/pbt/summitPeakCopyTruth.pbt.test.tsx',
+    patches: [
+      {
+        find: "    id: 'bowling-ball',\n    name: 'Bowling Ball',\n    icon: 'delapouite/bowling-strike',\n    accent: '#B91C1C',\n    rarity: 2,\n    price: 24,\n    scope: 'wave',\n    isBoardShaper: true,\n    produces: ['board', 'slot_power'],",
+        replace: "    id: 'bowling-ball',\n    name: 'Bowling Ball',\n    icon: 'delapouite/bowling-strike',\n    accent: '#B91C1C',\n    rarity: 2,\n    price: 24,\n    scope: 'wave',\n    isBoardShaper: true,\n    produces: ['board', 'laser', 'fire'],",
+      },
+    ],
+  },
+  // ── Round-2 Bug-Hunt Mutants (35..36) ─────────────────────────────────────
+  {
+    id: 35,
+    name: 'Board Wipe drops forceCleared flag (skips 2-HP+ Sticky payouts)',
+    subsystem: 'ClassB/Round2',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/labArchetypesAndBugs.test.ts',
+    patches: [
+      {
+        find: 'resolveStickyAndPinataBreak(s, c, { inPhaseB: true, hopDepth: wave.hopDepth, forceCleared: true });',
+        replace: 'resolveStickyAndPinataBreak(s, c, { inPhaseB: true, hopDepth: wave.hopDepth });',
+      },
+    ],
+  },
+  {
+    id: 36,
+    name: 'craft-links-2 drops startingLinks cap guard in buyLabShopOffer',
+    subsystem: 'ClassF/Round2',
+    file: 'src/lab/engine.ts',
+    testFile: '__tests__/labArchetypesAndBugs.test.ts',
+    patches: [
+      {
+        find: '      if (nextRun.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return run;',
+        replace: '      if (false && nextRun.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return run;',
+      },
+    ],
   },
 ];
 

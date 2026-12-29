@@ -579,7 +579,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 7. Chameleon Crown (Hint-Earner #3): 6 Sets without repeating color pattern => +1 Hint & +20% damage all climb
+  // 7. Chameleon Crown (Hint-Earner #3): 4 Sets without repeating color pattern => +1 Hint & +25% damage all climb
   let nextChameleonPattern = prevChameleon;
   if (owned.has('chameleon-crown') && !blockedFromAdvancing) {
     const curPattern = traits.colorPattern;
@@ -589,9 +589,9 @@ export const advanceBigBrainChallenges = (
         setProg('chameleon_crown', 1);
       } else {
         const next = getProg('chameleon_crown') + 1;
-        if (next >= 6) {
+        if (next >= 4) {
           setProg('chameleon_crown', 0);
-          awardCompletion('chameleon_crown', { dmgPct: 20, hint: true });
+          awardCompletion('chameleon_crown', { dmgPct: 25, hint: true });
         } else {
           setProg('chameleon_crown', next);
         }

@@ -145,7 +145,14 @@ import { LabTreasureChestModal } from './LabTreasureChestModal';
 import { countClimb, countPractice, forgetLessons, getSummitOnboardingStage, isPracticing, loadSummitProgress, markDemoDone, markTaught, rememberPick, traitsToTeach, winSummit } from './progress';
 import type { SetTrait } from './setCheck';
 import { clearLabRun, loadLabRun, saveLabRun } from './runSave';
-import { computeCoopRequiredTraits, useCoopLab } from './useCoopLab';
+import {
+  clampCoopBossPhaseDamage,
+  computeCoopFloorBossHp,
+  computeCoopPersonalDmgShare,
+  computeCoopRequiredTraits,
+  scaleCoopPartyTimeDelta,
+  useCoopLab,
+} from './useCoopLab';
 import type { ChainStep, LabDifficultyId, LabFightState, LabRequiredTrait, LabRunState } from './types';
 
 const resolveStageBiomeId = (biome: LabFightState['enemy']['biome']): BiomeId =>
@@ -651,11 +658,23 @@ export const LabMode: React.FC<LabModeProps> = ({
       setDrawerTab(null);
 
       const recording = takeFinalizedRecording(res.run, res.fight);
+      const isCoopWin = Boolean(coopRef.current?.isCoop);
       const fid = stageLabFight(res.run, res.fight, {
         outcome: 'won',
         endReason: 'ko',
-        isCoop: coopRef.current?.isCoop,
+        isCoop: isCoopWin,
         coopPartySize: coopRef.current?.partySize,
+        coopPartnerHeroes: isCoopWin
+          ? coopRef.current?.allyPlayers.map(a => a.fighter)
+          : undefined,
+        coopPersonalDmgShare: isCoopWin
+          ? computeCoopPersonalDmgShare(
+              coopRef.current?.snapshot?.fight?.damageByPlayer,
+              coopRef.current?.localPlayerId,
+              res.fight.damageDealt,
+              res.fight.foeMaxHp,
+            )
+          : undefined,
         recording,
       });
       setLastFightId(fid);
@@ -817,7 +836,6 @@ export const LabMode: React.FC<LabModeProps> = ({
 
       if (snap.phase === 'fight') {
         const targetFloor = Math.max(1, snap.floor || 1);
-        const partySz = Math.max(1, snap.players.length);
         const enemy = pickCoopEnemyForFloor(targetFloor, labDifficultyFromRank(snap.ascension), snap.seed);
         // Only the effective party host kicks off START_FIGHT when the DO enters 'fight' without an active fight.
         // Local floor launch happens exactly once inside onFightStarted when the server broadcasts FIGHT_STARTED.
@@ -825,7 +843,12 @@ export const LabMode: React.FC<LabModeProps> = ({
           coopRef.current.startFloorFight({
             floor: targetFloor,
             foeName: enemy.name,
-            foeMaxHp: enemy.hp * partySz,
+            foeMaxHp: computeCoopFloorBossHp(
+              enemy.hp,
+              snap.players,
+              coopRef.current.localPlayerId,
+              runRef.current?.relics,
+            ),
             timerSec: enemy.timerSec,
           });
         }
@@ -1006,6 +1029,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       const curFight = fightRef.current;
       if (!curRun || !curFight || curFight.status !== 'playing') return;
       const applied = applyCoopLabGift(curRun, curFight, gift);
+      runRef.current = applied.run;
+      fightRef.current = applied.fight;
       setRun(applied.run);
       setFight(applied.fight);
       sfx('confirm');
@@ -1066,7 +1091,12 @@ export const LabMode: React.FC<LabModeProps> = ({
       coop.startFloorFight({
         floor: targetFloor,
         foeName: enemy.name,
-        foeMaxHp: enemy.hp * Math.max(1, coop.partySize),
+        foeMaxHp: computeCoopFloorBossHp(
+          enemy.hp,
+          coop.snapshot.players,
+          coop.localPlayerId,
+          runRef.current?.relics,
+        ),
         timerSec: enemy.timerSec,
       });
     }
@@ -1079,11 +1109,23 @@ export const LabMode: React.FC<LabModeProps> = ({
       clearChainTimers();
       setDrawerTab(null);
       const recording = takeFinalizedRecording(lostRun, lostFight);
+      const isCoopLoss = Boolean(coopRef.current?.isCoop);
       const fid = stageLabFight(lostRun, lostFight, {
         outcome: 'lost',
         endReason,
-        isCoop: coopRef.current?.isCoop,
+        isCoop: isCoopLoss,
         coopPartySize: coopRef.current?.partySize,
+        coopPartnerHeroes: isCoopLoss
+          ? coopRef.current?.allyPlayers.map(a => a.fighter)
+          : undefined,
+        coopPersonalDmgShare: isCoopLoss
+          ? computeCoopPersonalDmgShare(
+              coopRef.current?.snapshot?.fight?.damageByPlayer,
+              coopRef.current?.localPlayerId,
+              lostFight.damageDealt,
+              lostFight.foeMaxHp,
+            )
+          : undefined,
         recording,
       });
       if (keepsRef.current && !coopRef.current?.isCoop) saveLabRun(lostRun, lostFight);
@@ -1162,7 +1204,25 @@ export const LabMode: React.FC<LabModeProps> = ({
     launchedFightIdRef.current = null;
     if (curRun && curFight && curFight.status === 'playing' && curFight.matches > 0) {
       const recording = takeFinalizedRecording(curRun, curFight);
-      stageLabFight(curRun, curFight, { outcome: 'left', endReason: 'left', recording });
+      const isCoopLeft = Boolean(coopRef.current?.isCoop);
+      stageLabFight(curRun, curFight, {
+        outcome: 'left',
+        endReason: 'left',
+        isCoop: isCoopLeft,
+        coopPartySize: coopRef.current?.partySize,
+        coopPartnerHeroes: isCoopLeft
+          ? coopRef.current?.allyPlayers.map(a => a.fighter)
+          : undefined,
+        coopPersonalDmgShare: isCoopLeft
+          ? computeCoopPersonalDmgShare(
+              coopRef.current?.snapshot?.fight?.damageByPlayer,
+              coopRef.current?.localPlayerId,
+              curFight.damageDealt,
+              curFight.foeMaxHp,
+            )
+          : undefined,
+        recording,
+      });
     } else {
       recorderRef.current = null;
     }
@@ -1376,7 +1436,11 @@ export const LabMode: React.FC<LabModeProps> = ({
         const sync = coopRef.current.sharedTimerSync;
         const elapsedSinceSync = Math.max(0, Date.now() - sync.receivedAtMs);
         const syncedLeft = Math.max(0, sync.remainingMs - elapsedSinceSync);
-        nextFight = { ...nextFight, timeLeftMs: syncedLeft };
+        nextFight = {
+          ...nextFight,
+          timeLeftMs: syncedLeft,
+          timerTotalMs: Math.max(nextFight.timerTotalMs, syncedLeft),
+        };
         if (syncedLeft <= 0) {
           coopRef.current.reportTimeout();
         }
@@ -1388,7 +1452,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       // Phoenix Feather's free Blast, when it was the foe's clock that hurt.
       const blast = tick.fight.foeHp < curFight.foeHp ? curFight.foeHp - tick.fight.foeHp : 0;
       if (blast > 0) {
-        if (isCoop) coopRef.current?.reportMatchDamage({ amount: blast, combo: 0, isRainbow: false, dominantSourceRef: 'relic:phoenix-feather' });
+        const clampedBlast = isCoop ? clampCoopBossPhaseDamage(curFight, blast) : blast;
+        if (isCoop && clampedBlast > 0) coopRef.current?.reportMatchDamage({ amount: clampedBlast, combo: 0, isRainbow: false, dominantSourceRef: 'relic:phoenix-feather' });
         setDisplayHp(tick.fight.foeHp);
       }
 
@@ -1550,16 +1615,18 @@ export const LabMode: React.FC<LabModeProps> = ({
     // Report match damage, clock deltas & heart heals to Co-Op Durable Object!
     if (isCoopMatch && coopRef.current) {
       const topStep = [...res.steps].sort((a, b) => b.damageDelta - a.damageDelta)[0];
-      if (res.totalDamage > 0) {
+      const reportedDamage = clampCoopBossPhaseDamage(fight, res.totalDamage);
+      if (reportedDamage > 0) {
         coopRef.current.reportMatchDamage({
-          amount: res.totalDamage,
+          amount: reportedDamage,
           combo: syncedFight.streak,
           isRainbow: res.isRainbow,
           dominantSourceRef: topStep?.sourceRef,
         });
       }
-      const gainedSec = Math.round((syncedFight.timeLeftMs - timeBefore) / 1000);
-      if (gainedSec > 0) coopRef.current.reportTimeDelta(gainedSec);
+      const rawGainedSec = (syncedFight.timeLeftMs - timeBefore) / 1000;
+      const scaledGainedSec = rawGainedSec > 0 ? scaleCoopPartyTimeDelta(rawGainedSec, matchPartySize) : 0;
+      if (scaledGainedSec > 0) coopRef.current.reportTimeDelta(scaledGainedSec);
       if (syncedFight.caged && !fight.caged) {
         coopRef.current.reportHearts(0, res.run.maxHearts, 0);
       } else if (res.run.hearts !== heartsBefore) {
@@ -1755,9 +1822,10 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
     if (isCoopMistake && coopRef.current) {
       coopRef.current.reportHearts(res.run.hearts, res.run.maxHearts, 0);
-      // The clock is shared, so what a Clock Thief takes from one is gone for all.
-      const stolenSec = Math.round((fight.timeLeftMs - res.fight.timeLeftMs) / 1000);
-      if (stolenSec > 0) coopRef.current.reportTimeDelta(-stolenSec);
+      // The clock is shared, so scale per-player Clock Thief drain by party size.
+      const rawStolenSec = (fight.timeLeftMs - res.fight.timeLeftMs) / 1000;
+      const scaledStolenSec = rawStolenSec > 0 ? scaleCoopPartyTimeDelta(-rawStolenSec, mistakePartySize) : 0;
+      if (scaledStolenSec < 0) coopRef.current.reportTimeDelta(scaledStolenSec);
     }
     sayFoeEvents((res.events ?? []).filter(e => e.type === 'clock_thief'));
     if (res.shielded) {
@@ -1842,7 +1910,15 @@ export const LabMode: React.FC<LabModeProps> = ({
     settleActionRef.current = null;
     setChainPlaying(false);
     const curRun = runRef.current, curFight = fightRef.current;
-    if (curRun && curFight && curFight.matches > 0) stageLabFight(curRun, curFight, { outcome: 'left', endReason: 'left' });
+    if (curRun && curFight && curFight.matches > 0) {
+      stageLabFight(curRun, curFight, {
+        outcome: 'left',
+        endReason: 'left',
+        isCoop: false,
+        coopPartySize: 1,
+        coopPartnerHeroes: [],
+      });
+    }
     commitLabFight('lab_demo_skip');
     finishDemo(false);
   }, [clearChainTimers, finishDemo]);

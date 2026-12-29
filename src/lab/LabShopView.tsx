@@ -30,9 +30,10 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
 import { labEnemyFor } from './difficulty';
 import {
+  computeLabHealCost,
   computeLabLiveStats,
   getUnderstudyTargets,
-  LAB_HEAL_COST,
+  hasLabWeapon,
   maxLabWeaponsFor,
   targetLabBoardSize,
   understudyStatus,
@@ -176,10 +177,15 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   );
 
   const weaponSlots: LabWeaponSlot[] = useMemo(() => normalizeWeaponSlots(run), [run]);
-  const unevolvedWeapons = useMemo(
-    () => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id)),
-    [run.weapons, run.evolvedWeapons]
-  );
+  const unevolvedWeapons = useMemo(() => {
+    const owned = new Set<string>();
+    for (const sl of weaponSlots) {
+      owned.add(sl.id);
+      if (sl.unionPartnerId) owned.add(sl.unionPartnerId);
+    }
+    return [...owned].filter(id => !run.evolvedWeapons.includes(id));
+  }, [weaponSlots, run.evolvedWeapons]);
+  const healCost = useMemo(() => computeLabHealCost(run), [run]);
 
   // All valid Union pairs currently on the belt (Stage 2+ only)
   const beltFusePairs = useMemo(() => {
@@ -287,7 +293,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const copied = new Set(getUnderstudyTargets(run));
   const pointAt = first && winH < 780 ? pointed : -1;
   const canPoint = first && pointed >= 0;
-  const canReorder = Boolean(onReorderWeapon) && weaponSlots.length >= 2 && run.weapons.includes('understudy');
+  const canReorder = Boolean(onReorderWeapon) && weaponSlots.length >= 2 && hasLabWeapon(run, 'understudy');
 
   const handleToggleFuseMode = () => {
     sfx('click');
@@ -701,14 +707,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             testID="lab-shop-heal"
             craftIcon="heart"
             label={`Heal ${healAmount}`}
-            coins={heartsFull ? undefined : LAB_HEAL_COST}
+            coins={heartsFull ? undefined : healCost}
             note={heartsFull ? 'Full' : undefined}
-            disabled={heartsFull || run.coins < LAB_HEAL_COST}
+            disabled={heartsFull || run.coins < healCost}
             onPress={() => {
               dismissPay();
               onHeal();
             }}
-            accessibilityLabel={`Heal ${healAmount} hearts for ${LAB_HEAL_COST} coins`}
+            accessibilityLabel={`Heal ${healAmount} hearts for ${healCost} coins`}
           />
           {canOpenEvo && (
             <LabToolButton

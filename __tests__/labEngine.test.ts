@@ -118,7 +118,7 @@ describe('Summit Peak Engine', () => {
     expect(LAB_RARITIES.length).toBe(4);
     expect(LAB_ATTRIBUTES.length).toBe(20);
     expect(LAB_WEAPONS.length).toBe(36);
-    expect(LAB_RELICS.length).toBe(102);
+    expect(LAB_RELICS.length).toBe(127);
     expect(LAB_FIGHTER_PASSIVES.length).toBe(15);
     expect(LAB_PRESETS.length).toBe(10);
     expect(LAB_ENEMIES.length).toBe(6);
@@ -206,12 +206,12 @@ describe('Summit Peak Engine', () => {
   });
 
   it('enforces arena-roguelike +/- trade-offs & Lane Specialists (Copper Fuse, Pure Optics Rig, Rainbow Focus)', () => {
-    // Copper Fuse boosts Blast % (+35%) and touches nothing else
+    // Copper Fuse boosts Blast % (+45%) and touches nothing else
     const base = createLabRun('wildfire_smelter', 601);
     const before = computeLabLiveStats(base, null);
     const withFuse = { ...base, relics: [...base.relics, 'copper-coil'] };
     const after = computeLabLiveStats(withFuse, null);
-    expect(after.blastPct).toBe(before.blastPct + 35);
+    expect(after.blastPct).toBe(before.blastPct + 45);
     expect(after.firePct).toBe(before.firePct);
 
     // Pure Optics Rig (opt-in Path A): boosts Laser damage (+120%) while turning Blasts and Fires OFF!
@@ -661,17 +661,17 @@ describe('Summit Peak Engine', () => {
     expect(res200.steps[0].damageDelta).toBe(Math.round(baseDmg * 3));
     expect(res200.fight.superCritsThisFight).toBe(1);
 
-    // 2. Executioner's Crown lifts Crits to 2.25× and Super Crits to 3.25×!
+    // 2. Executioner's Crown lifts Crits to 2.05× and Super Crits to 3.05×!
     const crownRun100 = {
       ...start0.run,
       relics: ['executioners-crown'],
       attrs: { ...start0.run.attrs, bonusCritPct: 80 }, // 20% + 80% = 100% Crit
     };
-    expect(computeLabLiveStats(crownRun100, start0.fight).critMult).toBe(2.25);
+    expect(computeLabLiveStats(crownRun100, start0.fight).critMult).toBe(2.05);
     const crownRes25 = resolveLabMatch(crownRun100, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
     expect(crownRes25.steps[0].isCrit).toBe(true);
     expect(crownRes25.steps[0].isSuperCrit).toBe(false);
-    expect(crownRes25.steps[0].damageDelta).toBe(Math.round(baseDmg * 2.25));
+    expect(crownRes25.steps[0].damageDelta).toBe(Math.round(baseDmg * 2.05));
 
     const crownRun200 = {
       ...start0.run,
@@ -680,7 +680,7 @@ describe('Summit Peak Engine', () => {
     };
     const crownRes35 = resolveLabMatch(crownRun200, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
     expect(crownRes35.steps[0].isSuperCrit).toBe(true);
-    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 3.25));
+    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 3.05));
 
     // 3. Crossbow Sight guarantees Crit on Marked cards across all seeds!
     const xbowRun = { ...start0.run, weapons: ['crossbow-sight'], relics: [] };
@@ -918,7 +918,7 @@ describe('Summit Peak Engine', () => {
   it('supports up to 2 Floor Retries on defeat, restoring pre-floor state & full Hearts cleanly', () => {
     const fresh = createLabRunForFighter('Axolotl', 7777);
     expect(fresh.retriesLeft).toBe(LAB_MAX_RETRIES);
-    const started = startLabFloor(fresh);
+    const started = startLabFloor(fresh, { foeMaxHpOverride: 2000 });
     const coinsAtFloorStart = started.run.coins;
     const damageHistAtFloorStart = started.run.floorDamageHistory?.length ?? 0;
 
@@ -928,7 +928,8 @@ describe('Summit Peak Engine', () => {
     const m1 = resolveLabMatch(curRun, curFight, allSets(curFight.board, curFight.activeAttributes)[0]);
     curRun = m1.run;
     curFight = m1.fight;
-    while (curRun.phase !== 'defeat') {
+    let guard = 0;
+    while (curRun.phase !== 'defeat' && guard++ < 50) {
       const miss = applyLabMistake(curRun, curFight);
       curRun = miss.run;
       curFight = miss.fight;
@@ -1083,15 +1084,15 @@ describe('Summit Peak Engine', () => {
     expect(getUnderstudyTargets(slot0)).toEqual([]);
     expect(labWeaponCount(slot0, 'blast-powder')).toBe(1);
     expect(labWeaponCount(slot0, 'understudy')).toBe(1);
-    expect(computeLabLiveStats(slot0, null).blastPct).toBe(35);
+    expect(computeLabLiveStats(slot0, null).blastPct).toBe(55);
 
-    // Reorder Understudy to Slot 1 -> copies Blast Powder (2× Blast % = 70%)!
+    // Reorder Understudy to Slot 1 -> copies Blast Powder (2× Blast % = 110%)!
     const slot1 = reorderLabWeapon(slot0, 0, 1);
     expect(slot1.weapons).toEqual(['blast-powder', 'understudy', 'flint-spark']);
     expect(getUnderstudyTargets(slot1)).toEqual(['blast-powder']);
     expect(labWeaponCount(slot1, 'blast-powder')).toBe(2);
     expect(labWeaponCount(slot1, 'flint-spark')).toBe(1);
-    expect(computeLabLiveStats(slot1, null).blastPct).toBe(70);
+    expect(computeLabLiveStats(slot1, null).blastPct).toBe(110);
     expect(computeLabLiveStats(slot1, null).firePct).toBe(35);
 
     // Evolve Understudy (Twin Stage) in Slot 1 -> copies BOTH Blast Powder AND Flint Spark!
@@ -1099,7 +1100,7 @@ describe('Summit Peak Engine', () => {
     expect(getUnderstudyTargets(twinStage)).toEqual(['blast-powder', 'flint-spark']);
     expect(labWeaponCount(twinStage, 'blast-powder')).toBe(2);
     expect(labWeaponCount(twinStage, 'flint-spark')).toBe(2);
-    expect(computeLabLiveStats(twinStage, null).blastPct).toBe(70);
+    expect(computeLabLiveStats(twinStage, null).blastPct).toBe(110);
     expect(computeLabLiveStats(twinStage, null).firePct).toBe(70);
 
     // Out-of-bounds reorder is a clean no-op
@@ -1147,7 +1148,7 @@ describe('Summit Peak Engine', () => {
     expect(pRes.steps.some(s => s.sourceRef === 'weapon:prism-compass')).toBe(true);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:rainbow-mint')).toBe(true);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:chroma-supernova')).toBe(true);
-    expect(computeLabLiveStats(patternRun, null).uniqueDmgMult).toBeCloseTo(1.8);
+    expect(computeLabLiveStats(patternRun, null).uniqueDmgMult).toBeCloseTo(1.6);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:unique-snowball')).toBe(true);
 
     // 2. Clone Trio (All-Exact-Same) Subset Law: triggers allSame* + exact values + cross-trait pair!
@@ -1232,12 +1233,12 @@ describe('Summit Peak Engine', () => {
     const afterMistake = applyLabMistake(sRes2.run, { ...sRes2.fight, shields: 0 });
     expect(afterMistake.run.attrs.snowballDmg).toBe(3);
 
-    // 1b. Devil's Bargain gives +20 damage for the heart it takes, and +20 more for each lost heart
+    // 1b. Devil's Bargain gives +12 damage for the heart it takes, and +12 more for each lost heart
     const cleanStats = computeLabLiveStats({ ...base, weapons: [], relics: [] });
     const devilStats = computeLabLiveStats({ ...base, weapons: [], relics: ['devils-bargain'] });
-    expect(devilStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(20);
+    expect(devilStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(12);
     const devilHurtStats = computeLabLiveStats({ ...base, hearts: base.maxHearts - 1, weapons: [], relics: ['devils-bargain'] });
-    expect(devilHurtStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(40);
+    expect(devilHurtStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(24);
     expect(devilHurtStats.critPct).toBe(cleanStats.critPct);
 
     // 2. Bowling Ball, Card Lasso, Twin Seed & Golden Goose weapons + folded Bingo Card & Polar Opposites relics run cleanly

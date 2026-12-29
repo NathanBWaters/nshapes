@@ -27,20 +27,33 @@ const strCol = (p: string, a = p) => `toString(properties.${p}) AS ${a}`;
 const castCol = (fn: string) => (p: string) => `${fn}(toString(properties.${p})) AS ${p}`;
 const boolCol = (p: string) => `lower(coalesce(toString(properties.${p}), 'false')) IN ('true', '1') AS ${p}`;
 const jsonCol = (p: string) => `coalesce(toString(properties.${p}), '[]') AS ${p}`;
+const jsonObjCol = (p: string) => `coalesce(toString(properties.${p}), '{}') AS ${p}`;
 
 const STR_PROPS = [
   'fight_id', 'app_version', 'balance_era', 'env', 'platform', 'player_code', 'journey_stage', 'level_id', 'level_name',
   'fighter', 'foe', 'outcome', 'end_reason', 'fun_rating', 'lab_run_id', 'lab_difficulty', 'lab_biome', 'lab_active_traits',
+  'lab_primary_archetype',
 ];
 const INT0_PROPS = [
   'level_order', 'world', 'stars', 'sets', 'mistakes', 'hints_used', 'coins', 'lab_floor', 'lab_relic_count', 'lab_unlocked_items',
   'lab_coop_party_size', 'lab_longest_chain_steps', 'lab_crits', 'lab_heals', 'lab_luck', 'lab_board_size', 'lab_shop_buys', 'lab_shop_rerolls',
+  'lab_shop_whiff_shops', 'lab_retries_used',
 ];
 const INTN_PROPS = ['hearts_left', 'max_hearts', 'seed'];
 const FLT0_PROPS = ['duration_ms', 'damage', 'dpm', 'biggest_hit', 'biggest_hit_share', 'max_drought_ms'];
-const FLTN_PROPS = ['foe_hp_left', 'foe_max_hp', 'foe_hp_pct_left', 'median_find_ms'];
+const FLTN_PROPS = [
+  'foe_hp_left', 'foe_max_hp', 'foe_hp_pct_left', 'median_find_ms',
+  'lab_shop_arch_offer_rate', 'lab_coop_dmg_share',
+];
 const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints', 'lab_is_coop', 'lab_is_elite', 'lab_is_endless'];
-const ARRAY_PROPS = ['weapons', 'evolutions', 'lab_relics', 'lab_evolved_weapons', 'lab_top_chain_sources', 'fun_tags'];
+const ARRAY_PROPS = [
+  'weapons', 'evolutions', 'lab_relics', 'lab_evolved_weapons', 'lab_top_chain_sources', 'fun_tags',
+  'lab_evolved_branch_list', 'lab_unions_forged',
+];
+const OBJECT_PROPS = [
+  'lab_shop_offers', 'lab_shop_funnel', 'lab_evolved_branches',
+  'lab_source_damage', 'lab_archetype_shares', 'lab_deck_mods', 'lab_coop_context',
+];
 
 export const BALANCE_SELECT_COLUMNS = [
   'toString(uuid) AS uuid', 'event', 'distinct_id', 'toString(timestamp) AS timestamp',
@@ -53,9 +66,11 @@ export const BALANCE_SELECT_COLUMNS = [
   ...FLTN_PROPS.map(castCol('toFloat64OrNull')),
   ...BOOL_PROPS.map(boolCol),
   ...ARRAY_PROPS.map(jsonCol),
+  ...OBJECT_PROPS.map(jsonObjCol),
 ].join(',\n  ');
 
 const ARRAY_COLUMNS = new Set(ARRAY_PROPS);
+const OBJECT_COLUMNS = new Set(OBJECT_PROPS);
 const BOOLEAN_COLUMNS = new Set(BOOL_PROPS);
 const NULLABLE_STRING_COLUMNS = new Set(['fun_rating', 'end_reason']);
 const escapeSql = (s: string): string => s.replace(/\\/g, '\\\\').replace(/'/g, "''");
@@ -69,8 +84,21 @@ export const parseRowToEvent = (columns: string[], row: unknown[]): Record<strin
   for (let i = 0; i < columns.length; i++) {
     const col = columns[i];
     let val = row[i];
-    if (ARRAY_COLUMNS.has(col) && typeof val === 'string') val = tryJson(val, []);
-    else if (BOOLEAN_COLUMNS.has(col)) {
+    if (ARRAY_COLUMNS.has(col)) {
+      if (typeof val === 'string') {
+        const parsed = tryJson(val, []);
+        val = Array.isArray(parsed) ? parsed : [];
+      } else if (!Array.isArray(val)) {
+        val = [];
+      }
+    } else if (OBJECT_COLUMNS.has(col)) {
+      if (typeof val === 'string') {
+        const parsed = tryJson(val, {});
+        val = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      } else if (!val || typeof val !== 'object' || Array.isArray(val)) {
+        val = {};
+      }
+    } else if (BOOLEAN_COLUMNS.has(col)) {
       val = val === true || val === 1 || (typeof val === 'string' && /^(?:true|1)$/i.test(val));
     } else if (NULLABLE_STRING_COLUMNS.has(col) && (val === '' || val === 'null')) val = null;
     flat[col] = val;

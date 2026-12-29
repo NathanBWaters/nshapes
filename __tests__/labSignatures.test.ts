@@ -98,10 +98,10 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(mine.totalDamage).toBeGreaterThan(plain.totalDamage * 1.5);
   });
 
-  it('High Tide: Echoes deal ×1.35 damage and add +1 Max Heart at full hearts, up to 6', () => {
+  it('High Tide: Echoes deal ×1.25 damage and add +1 Max Heart at full hearts, up to 6', () => {
     const [mine, plain] = both('Axolotl', ROW, {}, { matches: 3 }, true);
     expect(mine.steps.find(s => s.damageDelta > 0)!.damageDelta).toBe(
-      Math.round(plain.steps.find(s => s.damageDelta > 0)!.damageDelta * 1.35)
+      Math.round(plain.steps.find(s => s.damageDelta > 0)!.damageDelta * 1.25)
     );
     let s = setup('Axolotl', true);
     const hearts = s.run.maxHearts;
@@ -153,11 +153,11 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(firedBySet).toEqual([false, false, true]);
   });
 
-  it('Money Cannon: every coin earned in a Set deals 1 damage (scaled through whole-chain multiplier)', () => {
-    // Plump Pig at 0 coins -> pigSavingsMult = 1.0, exact 1 damage per coin!
+  it('Money Cannon: every 4 coins earned in a fight deals 1 damage (scaled through whole-chain multiplier)', () => {
+    // Plump Pig at 0 coins -> pigSavingsMult = 1.0, exact floor(coins / 4) damage!
     const out = play(setup('Plump Pig', true, { coins: 0 }), ROW);
-    expect(out.totalCoins).toBeGreaterThan(0);
-    expect(out.steps.find(s => s.sourceRef === ref('Plump Pig'))!.damageDelta).toBe(out.totalCoins);
+    expect(out.totalCoins).toBeGreaterThanOrEqual(4);
+    expect(out.steps.find(s => s.sourceRef === ref('Plump Pig'))!.damageDelta).toBe(Math.floor(out.totalCoins / 4));
   });
 
   it('Black Market: 1 random Shop item is free every visit, and a Roll brings prices back', () => {

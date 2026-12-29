@@ -371,21 +371,38 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       expect(phxMistake.fight.blastsThisFight).toBe(0);
     }
 
-    // 4b. Double-Dip Sap + Field Stone Evo B starts Sticky cards at 3 charges & pays +5c on final clearing match!
+    // 4b. Double-Dip Sap + Field Stone Evo B starts Sticky cards at 3 charges & pays +30 dmg +8c on Sticky match!
     {
       let r = makeRun('Corgi', 3002, { weapons: ['field-stone'], relics: ['double-dip-sap'] });
       r = evolveLabWeaponBranch({ ...r, freeEvoTokens: 1 }, 'field-stone', 'B');
       const started = startLabFloor(deepFreeze(r), { foeMaxHpOverride: 500_000 });
       expect(started.fight.board.some(c => (c.stickyCharges ?? 1) >= 3)).toBe(true);
+
+      const bare = makeControlled(makeRun('Corgi', 3002, { weapons: [] }), [
+        mkCard('ds0', 'oval', 'red', 1, 'solid', { stickyCharges: 2, health: 2, stamps: ['sticky'] }),
+        mkCard('ds1', 'oval', 'red', 1, 'solid'),
+        mkCard('ds2', 'oval', 'red', 1, 'solid'),
+      ]);
+      const withSap = makeControlled(makeRun('Corgi', 3002, { weapons: [], relics: ['double-dip-sap'] }), [
+        mkCard('ds0', 'oval', 'red', 1, 'solid', { stickyCharges: 2, health: 2, stamps: ['sticky'] }),
+        mkCard('ds1', 'oval', 'red', 1, 'solid'),
+        mkCard('ds2', 'oval', 'red', 1, 'solid'),
+      ]);
+      const resBare = resolveLabMatch(deepFreeze(bare.run), deepFreeze(bare.fight), deepFreeze(bare.trio));
+      const resSap = resolveLabMatch(deepFreeze(withSap.run), deepFreeze(withSap.fight), deepFreeze(withSap.trio));
+      expect(resSap.totalDamage).toBeGreaterThan(resBare.totalDamage);
+      expect(resSap.totalCoins).toBeGreaterThan(resBare.totalCoins);
     }
 
-    // 4c. Magnet + Crossbow Sight + Greedy Chest: Crossbow Sight still places its own Mark!
+    // 4c. Magnet + Crossbow Sight + Greedy Chest: Additive Mark Stacking (2 + 1 = >= 3 Marks, NEVER MAX=2!)
     {
       const r = makeRun('Corgi', 3003, { weapons: ['magnet', 'crossbow-sight', 'greedy-chest'] });
+      const hud = computeLabLiveStats(r, null);
       const started = startLabFloor(deepFreeze(r), { foeMaxHpOverride: 500_000 });
       const markedCards = started.fight.board.filter(c => Boolean(c.marked));
-      // Magnet marks 2 + Crossbow Sight marks 1 (doesn't get suppressed by Magnet or Greedy Chest!)
-      expect(markedCards.length).toBeGreaterThanOrEqual(2);
+      // Magnet marks 2 + Crossbow Sight marks 1 = 3 additive Marks (never suppressed to MAX=2!)
+      expect(markedCards.length).toBeGreaterThanOrEqual(3);
+      expect(hud.marksCount).toBeGreaterThanOrEqual(3);
     }
 
     // 4d. Eternal Flame + Speed Sparks: raising the Fire chance is not a Fire. A Fire that burned cards is one, also when only Speed Sparks gave the chance.
@@ -548,5 +565,81 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
     expect(afterPhxStall.run.hearts).toBe(1);
     expect(afterPhxStall.fight.phoenixUsedThisFight).toBe(true);
     expect(afterPhxStall.fight.damageDealt).toBeGreaterThan(0);
+  });
+
+  it('Fault Line 7: Universal Weapon Trigger-Multiplier Sweep (Iron Bamboo / Fourth Beat / Duplicate Copies across repeating weapons)', () => {
+    const cases: {
+      weapon: string;
+      trio?: [LabBoardCard, LabBoardCard, LabBoardCard];
+      fightOver?: Partial<LabFightState>;
+      measure: (res: ReturnType<typeof resolveLabMatch>) => number;
+    }[] = [
+      {
+        weapon: 'magnet',
+        trio: [mkCard('m0', 'oval', 'red', 1, 'solid', { marked: true }), mkCard('m1', 'oval', 'red'), mkCard('m2', 'oval', 'red')],
+        measure: r => r.steps.filter(s => s.sourceRef === 'weapon:magnet').reduce((a, s) => a + s.damageDelta, 0),
+      },
+      {
+        weapon: 'pinata',
+        trio: [mkCard('p0', 'oval', 'red', 1, 'solid', { bounty: 110, health: 1, stickyCharges: 1 }), mkCard('p1', 'oval', 'red'), mkCard('p2', 'oval', 'red')],
+        measure: r => r.steps.filter(s => s.sourceRef === 'weapon:pinata').reduce((a, s) => a + s.damageDelta, 0),
+      },
+      {
+        weapon: 'link-stone',
+        fightOver: { connections: [{ id: 'fl7-0-3', positionA: 0, positionB: 3, createdAt: 0 }] },
+        measure: r => r.steps.filter(s => s.sourceRef === 'weapon:link-stone').reduce((a, s) => a + s.damageDelta, 0),
+      },
+      {
+        weapon: 'bowling-ball',
+        measure: r => r.steps.filter(s => s.sourceRef === 'weapon:bowling-ball').reduce((a, s) => a + s.damageDelta, 0),
+      },
+      {
+        weapon: 'card-lasso',
+        measure: r => r.totalDamage,
+      },
+      {
+        weapon: 'neat-freak',
+        measure: r => r.steps.filter(s => s.sourceRef === 'weapon:neat-freak').reduce((a, s) => a + s.damageDelta, 0),
+      },
+      {
+        weapon: 'war-drum',
+        fightOver: { elapsedMs: 1200, lastMatchAtMs: 0, streak: 2 },
+        measure: r => r.steps.filter(s => s.sourceRef === 'weapon:war-drum').reduce((a, s) => a + s.damageDelta, 0),
+      },
+      {
+        weapon: 'overvolt-coil',
+        trio: [
+          mkCard('b0', 'squiggle', 'red'),
+          mkCard('b1', 'squiggle', 'green'),
+          mkCard('b2', 'squiggle', 'purple'),
+        ],
+        measure: r => r.steps.filter(s => s.sourceRef === 'weapon:overvolt-coil').reduce((a, s) => a + s.damageDelta, 0),
+      },
+    ];
+
+    for (const c of cases) {
+      const baseCtrl = makeControlled(
+        makeRun('Cairn Turtle', 7100, { weapons: [c.weapon], weaponSlots: [{ uid: 'w0', id: c.weapon }] }),
+        c.trio ?? TRIO_ORANGE_CIRCLES,
+        { matches: 3, ...(c.fightOver ?? {}) }
+      );
+      const bambooCtrl = makeControlled(
+        makeRun('Cairn Turtle', 7100, {
+          weapons: [c.weapon],
+          weaponSlots: [{ uid: 'w0', id: c.weapon }],
+          relics: ['iron-bamboo'],
+        }),
+        c.trio ?? TRIO_ORANGE_CIRCLES,
+        { matches: 3, ...(c.fightOver ?? {}) }
+      );
+      const resBase = resolveLabMatch(deepFreeze(baseCtrl.run), deepFreeze(baseCtrl.fight), deepFreeze(baseCtrl.trio));
+      const resBamboo = resolveLabMatch(deepFreeze(bambooCtrl.run), deepFreeze(bambooCtrl.fight), deepFreeze(bambooCtrl.trio));
+      if (c.weapon === 'card-lasso') {
+        // Card Lasso needs slots with trapped cards between them — verify non-zero & finite here, exact scaling on slots [0,2,8]
+        expect(resBamboo.totalDamage).toBeGreaterThanOrEqual(resBase.totalDamage);
+      } else {
+        expect(c.measure(resBamboo)).toBeGreaterThan(c.measure(resBase));
+      }
+    }
   });
 });

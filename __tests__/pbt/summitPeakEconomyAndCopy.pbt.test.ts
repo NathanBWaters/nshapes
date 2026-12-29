@@ -53,6 +53,7 @@ startLabFloor,
 toggleLabShopLock,
 } from '@/lab/engine';
 import type { LabRunState } from '@/lab/types';
+import { canBuyAndFuse } from '@/lab/unions';
 import {
 arbLabFighter,
 arbLabFloor,
@@ -251,14 +252,35 @@ describe('Summit Peak Economy & Copy PBT', () => {
             expect(afterBuy).toBe(frozenShopRun);
           }
 
-          // 4c. Enforcing dynamic maxLabWeaponsFor cap directly (Panda 3, Raccoon 9, default 6): full belt gets zero weapons!
+          // 4c. Full-belt dynamic maxLabWeaponsFor cap (Panda 3, Raccoon 9, default 6):
+          //   - Direct buyLabShopOffer on a weapon offer MUST remain a strict no-op (never exceed belt cap!).
+          //   - Full-belt shops MAY offer weapons ONLY when they can Buy & Fuse with an existing belt partner!
+          const fullBeltWeapons = LAB_WEAPONS.slice(0, heroCap).map(w => w.id);
           const fullBeltRun: LabRunState = {
             ...shopRun,
             coins: 999,
-            weapons: LAB_WEAPONS.slice(0, heroCap).map(w => w.id),
+            weapons: fullBeltWeapons,
+            weaponSlots: fullBeltWeapons.map((id, wIdx) => ({ uid: `fb-${wIdx}-${id}`, id })),
           };
           const { run: fullBeltShop } = generateLabShop(deepFreeze(fullBeltRun), 0);
-          expect(fullBeltShop.shop!.offers.every(o => o.kind !== 'weapon')).toBe(true);
+          for (let oi = 0; oi < fullBeltShop.shop!.offers.length; oi++) {
+            const o = fullBeltShop.shop!.offers[oi];
+            if (o.kind === 'weapon') {
+              expect(canBuyAndFuse(fullBeltShop, o.itemId, 0).matches.length).toBeGreaterThan(0);
+              const directAttempt = buyLabShopOffer(deepFreeze(fullBeltShop), oi);
+              expect(directAttempt.weapons.length).toBeLessThanOrEqual(heroCap);
+            }
+          }
+
+          // 4c-ii. Shop-2 non-signature relic guarantee (0% Shop-2 non-sig blackout!)
+          const shop2Run: LabRunState = {
+            ...base,
+            floor: 3,
+            coins: 100,
+          };
+          const { run: shop2 } = generateLabShop(deepFreeze(shop2Run), 0);
+          const nonSigRelicCount = shop2.shop!.offers.filter(o => o.kind === 'relic' && !o.signature).length;
+          expect(nonSigRelicCount).toBeGreaterThanOrEqual(1);
 
           // 4d. Enforcing maxStacks directly on a capped relic (e.g. maxStacks: 1 Legendary)
           const cappedRelic = LAB_RELICS.find(r => r.maxStacks === 1)!;
@@ -316,12 +338,12 @@ describe('Summit Peak Economy & Copy PBT', () => {
     );
   });
 
-  it('Property 5: Exhaustive catalog integrity (20 attrs, 15 fighters, 36 weapons, 102 relics, voice map, icons, plain-English copy, zero banned terms)', () => {
+  it('Property 5: Exhaustive catalog integrity (20 attrs, 15 fighters, 36 weapons, 127 relics, voice map, icons, plain-English copy, zero banned terms)', () => {
     // Exact canonical v3 counts
     expect(LAB_ATTRIBUTES).toHaveLength(20);
     expect(LAB_FIGHTER_PASSIVES).toHaveLength(15);
     expect(LAB_WEAPONS).toHaveLength(36);
-    expect(LAB_RELICS).toHaveLength(102);
+    expect(LAB_RELICS).toHaveLength(127);
     expect(LAB_RARITIES).toHaveLength(4);
     expect(LAB_PRESETS).toHaveLength(10);
     expect(LAB_ENEMIES).toHaveLength(6);
@@ -332,7 +354,7 @@ describe('Summit Peak Economy & Copy PBT', () => {
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter)).size).toBe(15);
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter))).toEqual(new Set(CANONICAL_FIGHTER_LIST));
     expect(new Set(LAB_WEAPONS.map(w => w.id)).size).toBe(36);
-    expect(new Set(LAB_RELICS.map(r => r.id)).size).toBe(102);
+    expect(new Set(LAB_RELICS.map(r => r.id)).size).toBe(127);
     expect(new Set(LAB_PRESETS.map(p => p.id)).size).toBe(10);
 
     // Scope & attribute metadata

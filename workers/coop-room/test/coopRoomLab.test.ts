@@ -419,4 +419,45 @@ describe('Summit Peak (mode: lab) 2–8P Co-Op Protocol & Room Loop', () => {
 
     closeAll(p1, p2);
   });
+
+  it('syncs Summit Peak cleanse combat gift (+6s) authoritatively via TIME_SYNC and persists it across snapshots', async () => {
+    const { stub, clients, p1, p2 } = await setupLabRoom();
+    await readyAndStartLabClimb(clients, 4646);
+
+    p1.send({
+      type: 'START_FIGHT',
+      fightId: 'peak-cleanse-sync',
+      nodeId: 'lab-f1',
+      foeName: 'Clock Warden',
+      bossMaxHp: 400,
+      timerSec: 60,
+    });
+    await waitAll(clients, 'FIGHT_STARTED', m => m.fight.fightId === 'peak-cleanse-sync');
+
+    // Drain 10s so timer sits at ~50s, then send cleanse gift -> DO must broadcast TIME_SYNC (+6s -> ~56s) to all players!
+    p1.send({ type: 'TIME_DELTA', deltaSec: -10 });
+    const [beforeSync] = await waitAll(clients, 'TIME_SYNC', m => m.deltaSec === -10);
+    expect(beforeSync.timerRemainingMs).toBeLessThanOrEqual(50_500);
+    expect(beforeSync.timerRemainingMs).toBeGreaterThanOrEqual(45_000);
+
+    p1.send({ type: 'SEND_GIFT', kind: 'cleanse', targetPlayerId: 'p2' });
+    await p2.waitType('GIFT_RECEIVED', m => m.kind === 'cleanse' && m.toPlayerId === 'p2');
+    const [ts1, ts2] = await waitAll(clients, 'TIME_SYNC', m => m.deltaSec === 6 && m.fromPlayerId === 'p1');
+    expect(ts1.timerRemainingMs).toBe(ts2.timerRemainingMs);
+    expect(ts1.timerRemainingMs).toBeGreaterThanOrEqual(beforeSync.timerRemainingMs + 4_500);
+    expect(ts1.timerRemainingMs).toBeLessThanOrEqual(beforeSync.timerRemainingMs + 6_100);
+
+    // Persisted in DO snapshot (won't be overwritten on next sync/reconnect!)
+    const snapAfterCleanse = await getSnap(stub);
+    expect(snapAfterCleanse?.fight?.timerRemainingMs).toBeGreaterThanOrEqual(beforeSync.timerRemainingMs + 4_000);
+
+    // Sending cleanse again when timer would exceed initial 60s extends timerSec cleanly within cumulative cap
+    p2.send({ type: 'SEND_GIFT', kind: 'cleanse', targetPlayerId: 'p1' });
+    await p1.waitType('GIFT_RECEIVED', m => m.kind === 'cleanse' && m.toPlayerId === 'p1');
+    const [ts3] = await waitAll(clients, 'TIME_SYNC', m => m.deltaSec === 6 && m.fromPlayerId === 'p2');
+    expect(ts3.timerRemainingMs).toBeGreaterThan(60_000);
+    expect(ts3.timerSec).toBeGreaterThanOrEqual(61);
+
+    closeAll(p1, p2);
+  });
 });

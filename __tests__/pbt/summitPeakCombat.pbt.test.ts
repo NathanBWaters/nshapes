@@ -241,7 +241,7 @@ describe('Summit Peak Combat PBT', () => {
           expect(zeroRes.fight.critsThisFight).toBe(0);
           expect(zeroRes.fight.superCritsThisFight).toBe(0);
 
-          // 100%+ Crit build: sniper-lens (30%) + executioners-crown (20%, 2.25×) + sharp-whetstone (25%) + glass-lance (15%) + heart-siphon (15%) + extraCritPct
+          // 100%+ Crit build: sniper-lens (30%) + executioners-crown (20%, +0.05×) + sharp-whetstone (25%) + glass-lance (15%) + heart-siphon (15%) + extraCritPct
           const critRun: LabRunState = {
             ...startedZero.run,
             weapons: ['sniper-lens'],
@@ -250,7 +250,7 @@ describe('Summit Peak Combat PBT', () => {
           };
           const critStats = computeLabLiveStats(critRun, highHpFight);
           expect(critStats.critPct).toBeGreaterThanOrEqual(100);
-          expect(critStats.critMult).toBeGreaterThanOrEqual(2.25);
+          expect(critStats.critMult).toBeGreaterThanOrEqual(2.05);
 
           const critRes = resolveLabMatch(deepFreeze(critRun), highHpFight, picked);
           expect(critRes.valid).toBe(true);
@@ -258,11 +258,11 @@ describe('Summit Peak Combat PBT', () => {
           expect(critRes.fight.critsThisFight).toBeGreaterThanOrEqual(1);
           expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(zeroRes.steps[0].damageDelta * 2);
 
-          // At >= 200% total Crit, Super Crit (3.25× with Executioner's Crown) is 100% guaranteed!
+          // At >= 200% total Crit, Super Crit (3.05× with Executioner's Crown) is 100% guaranteed!
           if (critStats.critPct >= 200) {
             expect(critRes.steps[0].isSuperCrit).toBe(true);
             expect(critRes.fight.superCritsThisFight).toBeGreaterThanOrEqual(1);
-            expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(Math.round(zeroRes.steps[0].damageDelta * 3.15));
+            expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(Math.round(zeroRes.steps[0].damageDelta * 3.0));
           }
 
           assertSummitPeakInvariants(critRes.run, critRes.fight, critRun, highHpFight, 'crit-algebra');

@@ -193,7 +193,7 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
         {
           weapons: ['prismatic-ray'],
           relics: ['money-cannon'],
-          attrs: { ...createLabRunForFighter(fighter, 777).attrs, bonusLaserPct: 100 },
+          attrs: { ...createLabRunForFighter(fighter, 777).attrs, bonusLaserPct: 100, bonusCoinPerMatch: 4 },
         },
         { activeAttributes, baseAttributes: activeAttributes }
       );
@@ -658,8 +658,8 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(tabby.hearts).toBe(HERO.tabbyMaxHearts);
     expect(tabby.bloodShopHearts).toBe(true);
 
-    // Fight coins halved (0.5×)
-    expect(computeLabLiveStats(tabby, null).coinMult).toBe(0.5);
+    // Fight coins scaled by Orange Tabby's 0.82× multiplier
+    expect(computeLabLiveStats(tabby, null).coinMult).toBe(0.82);
 
     const shopBase = generateLabShop({ ...tabby, floor: 2, coins: 0 }, 0).run;
     const bloodShop: LabRunState = {

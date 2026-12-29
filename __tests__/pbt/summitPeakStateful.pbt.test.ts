@@ -24,6 +24,7 @@ import {
   buyAndFuseLabShopOffer,
   buyLabShopOffer,
   claimLabTreasureChoice,
+  computeLabHealCost,
   continueLabEndless,
   createLabRunForFighter,
   evolveLabWeapon,
@@ -490,13 +491,16 @@ class HealCommand implements Command<LabShadowModel, LabRealSystem> {
   run(m: LabShadowModel, r: LabRealSystem): void {
     const prevRun = deepFreeze(r.run);
     expect(LAB_HEAL_COST).toBe(10);
-    // Zero-arbitrage check: healing with fewer than LAB_HEAL_COST coins is rejected
-    const brokeRun = deepFreeze({ ...r.run, coins: LAB_HEAL_COST - 1 });
-    expect(healLabRun(brokeRun).hearts).toBe(brokeRun.hearts);
+    const healCost = computeLabHealCost(prevRun);
+    // Zero-arbitrage check: healing with fewer than effective healCost coins is rejected
+    if (healCost > 1) {
+      const brokeRun = deepFreeze({ ...r.run, coins: healCost - 1 });
+      expect(healLabRun(brokeRun).hearts).toBe(brokeRun.hearts);
+    }
     const nextRun = healLabRun(prevRun);
 
     assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
-    expect(nextRun.coins).toBe(prevRun.coins - 10);
+    expect(nextRun.coins).toBe(prevRun.coins - healCost);
     expect(nextRun.hearts).toBeGreaterThan(prevRun.hearts);
     expect(nextRun.hearts).toBeLessThanOrEqual(nextRun.maxHearts);
     expect(nextRun.shop?.healed).toBe(true);

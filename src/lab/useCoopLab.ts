@@ -13,10 +13,12 @@ import {
 } from '@/fx/coopAllyVolley';
 import { hashBeatSeed } from '@/fx/dopamineMax/beats';
 import {
+  COOP_MAX_FIGHT_TIMER_MS,
   COOP_MAX_PLAYERS,
   COOP_MIN_BOSS_HP,
   COOP_PLAYER_PALETTE,
   isCoopEmoteKind,
+  scaleCoopPartyTimeDelta,
   type CoopEmoteKind,
   type CoopFightSnapshot,
   type CoopPhase,
@@ -60,7 +62,107 @@ import { LAB_VOICE_MAP } from './engine';
 import type { CrewClimber, CrewStats } from './crewStory';
 import type { LabFightState, LabRequiredTrait, LabRunState } from './types';
 
-export { disambiguateCoopPlayerNames };
+export { disambiguateCoopPlayerNames, scaleCoopPartyTimeDelta };
+
+/** Shared party timer bonus granted by a Summit Peak `cleanse` combat gift (`+1 Shield & +6s`). */
+export const LAB_CLEANSE_GIFT_TIME_BONUS_MS = 6_000;
+
+/**
+ * Host-authoritative Co-Op boss max HP for a floor, including party-wide `dread-banner` scaling.
+ * Each Dread Banner stack adds `+20%` of one player's HP share (`enemy.hp * (partySize + totalDreadBanners * 0.2)`),
+ * scaling identically from 1P (`1.2×`) to 2P–8P without double-multiplying inside `startLabFloor`.
+ */
+export const computeCoopFloorBossHp = (
+  baseEnemyHp: number,
+  partyPlayers: readonly CoopPlayerInfo[],
+  localPlayerId?: string,
+  localRelics?: readonly string[],
+): number => {
+  const safeBase = Math.max(1, Number.isFinite(baseEnemyHp) ? baseEnemyHp : COOP_MIN_BOSS_HP);
+  const partySize = Math.max(1, partyPlayers.length);
+  let totalDreadBanners = 0;
+  if (partyPlayers.length === 0) {
+    totalDreadBanners = (localRelics ?? []).filter(id => id === 'dread-banner').length;
+  } else {
+    for (const p of partyPlayers) {
+      if (localPlayerId && p.playerId === localPlayerId && localRelics !== undefined) {
+        totalDreadBanners += localRelics.filter(id => id === 'dread-banner').length;
+      } else {
+        const synced = Number(p.build?.upgrades?.['dread-banner'] ?? 0);
+        if (Number.isFinite(synced) && synced > 0) {
+          totalDreadBanners += Math.round(synced);
+        }
+      }
+    }
+  }
+  return Math.max(COOP_MIN_BOSS_HP, Math.round(safeBase * (partySize + totalDreadBanners * 0.2)));
+};
+
+/** Boss Phase-2 transformation HP floor matching `engine.ts` (`resolveLabMatch`). */
+export const computeCoopBossPhaseFloor = (
+  fight: Pick<LabFightState, 'enemy' | 'traitShifted' | 'foeHp' | 'foeMaxHp'>,
+): number => {
+  if (
+    fight.enemy.isBoss &&
+    !fight.traitShifted &&
+    fight.enemy.shiftAtHpPct !== undefined &&
+    fight.enemy.shiftTraits &&
+    fight.foeHp > Math.floor(fight.foeMaxHp * fight.enemy.shiftAtHpPct)
+  ) {
+    return Math.max(1, Math.floor(fight.foeMaxHp * fight.enemy.shiftAtHpPct));
+  }
+  return 0;
+};
+
+/** Clamps damage sent to the Co-Op Durable Object so an unshifted Peak Boss never skips its Phase-2 gate. */
+export const clampCoopBossPhaseDamage = (
+  fightBefore: Pick<LabFightState, 'enemy' | 'traitShifted' | 'foeHp' | 'foeMaxHp'>,
+  rawDamage: number,
+): number => {
+  const safeDmg = Math.max(0, Math.round(rawDamage));
+  if (safeDmg <= 0) return 0;
+  const phaseFloor = computeCoopBossPhaseFloor(fightBefore);
+  if (phaseFloor <= 0) return safeDmg;
+  return Math.min(safeDmg, Math.max(0, Math.round(fightBefore.foeHp) - phaseFloor));
+};
+
+/**
+ * Computes this player's `[0, 1]` share of party damage from authoritative server `damageByPlayer`
+ * (falling back to clamped `localDamageDealt / foeMaxHp` when server totals are unavailable).
+ */
+export const computeCoopPersonalDmgShare = (
+  damageByPlayer: Readonly<Record<string, number>> | null | undefined,
+  localPlayerId: string | null | undefined,
+  localDamageDealt: number,
+  foeMaxHp: number,
+): number | null => {
+  if (damageByPlayer && localPlayerId) {
+    let partyTotal = 0;
+    for (const v of Object.values(damageByPlayer)) {
+      if (Number.isFinite(v) && v > 0) partyTotal += v;
+    }
+    if (partyTotal > 0) {
+      const mine = Math.max(0, Number(damageByPlayer[localPlayerId]) || 0);
+      return Math.round(Math.min(1, mine / partyTotal) * 1000) / 1000;
+    }
+  }
+  if (!Number.isFinite(foeMaxHp) || foeMaxHp <= 0) return null;
+  const safeLocal = Number.isFinite(localDamageDealt) ? Math.max(0, localDamageDealt) : 0;
+  return Math.round(Math.min(1, safeLocal / foeMaxHp) * 1000) / 1000;
+};
+
+/** Collects every owned weapon ID from `run.weaponSlots` (including fused `unionPartnerId`), falling back to `run.weapons`. */
+export const collectOwnedLabWeaponIds = (run: Pick<LabRunState, 'weapons' | 'weaponSlots'>): string[] => {
+  if (run.weaponSlots && run.weaponSlots.length > 0) {
+    const out: string[] = [];
+    for (const slot of run.weaponSlots) {
+      if (slot.id) out.push(slot.id);
+      if (slot.unionPartnerId) out.push(slot.unionPartnerId);
+    }
+    if (out.length > 0) return out;
+  }
+  return [...run.weapons];
+};
 
 /** Union of party hero trait anchors (max 2: color/shape) so Co-Op randomized floors never brick any ally! */
 export const computeCoopRequiredTraits = (fighters: readonly CharacterName[]): LabRequiredTrait[] => {
@@ -286,18 +388,31 @@ export const resolveLabCoopVfxSource = (
   return isRainbow ? 'event:rainbow' : undefined;
 };
 
-/** Serialize a Summit Peak `LabRunState` into the wire `CoopPlayerBuildState` contract (supporting duplicate weaponSlots!). */
+/** Serialize a Summit Peak `LabRunState` into the wire `CoopPlayerBuildState` contract (supporting duplicate weaponSlots & fused unionPartnerId!). */
 export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState => {
+  const ownedWeapons = collectOwnedLabWeaponIds(run);
   const weaponCounts: Record<string, number> = {};
   const weaponLevels: Record<string, number> = {};
-  for (const wid of run.weapons) {
+  const evolvedSet = new Set(run.evolvedWeapons);
+  const mergedBranches: Record<string, 'A' | 'B'> = { ...(run.evolvedBranches ?? {}) };
+  for (const slot of run.weaponSlots ?? []) {
+    if (slot.evolvedBranch) {
+      evolvedSet.add(slot.id);
+      if (!mergedBranches[slot.id]) mergedBranches[slot.id] = slot.evolvedBranch;
+    }
+    if (slot.unionPartnerId && slot.partnerEvolvedBranch) {
+      evolvedSet.add(slot.unionPartnerId);
+      if (!mergedBranches[slot.unionPartnerId]) mergedBranches[slot.unionPartnerId] = slot.partnerEvolvedBranch;
+    }
+  }
+  for (const wid of ownedWeapons) {
     weaponCounts[wid] = (weaponCounts[wid] ?? 0) + 1;
-    const baseLevel = run.evolvedWeapons.includes(wid) ? 2 : 1;
+    const baseLevel = evolvedSet.has(wid) ? 2 : 1;
     weaponLevels[wid] = Math.max(weaponLevels[wid] ?? 0, baseLevel);
   }
   const equippedEvolutions: Record<string, string> = {};
-  for (const wid of run.evolvedWeapons) {
-    const branch = run.evolvedBranches?.[wid];
+  for (const wid of evolvedSet) {
+    const branch = mergedBranches[wid];
     equippedEvolutions[wid] = branch ? `${wid}:${branch}` : wid;
   }
   const upgrades: Record<string, number> = {};
@@ -309,7 +424,7 @@ export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState
   const phaseState: Record<string, unknown> = {
     weaponCounts,
     ...(run.weaponSlots && run.weaponSlots.length > 0 ? { weaponSlots: run.weaponSlots } : {}),
-    ...(run.evolvedBranches && Object.keys(run.evolvedBranches).length > 0 ? { evolvedBranches: run.evolvedBranches } : {}),
+    ...(Object.keys(mergedBranches).length > 0 ? { evolvedBranches: mergedBranches } : {}),
   };
   return {
     fighter: run.fighter,
@@ -319,10 +434,12 @@ export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState
     maxHearts: Math.max(1, Math.round(run.maxHearts)),
     coins: Math.max(0, Math.round(run.coins)),
     startingHints: Math.max(0, Math.round(run.hints)),
-    weapons: [...run.weapons],
+    weapons: ownedWeapons,
     weaponLevels,
+    ...(run.weaponSlots && run.weaponSlots.length > 0 ? { weaponSlots: run.weaponSlots } : {}),
+    ...(Object.keys(mergedBranches).length > 0 ? { evolvedBranches: mergedBranches } : {}),
     ...(Object.keys(equippedEvolutions).length > 0 ? { equippedEvolutions } : {}),
-    ...(run.evolvedWeapons.length > 0 ? { unlockedEvolutions: [...run.evolvedWeapons] } : {}),
+    ...(evolvedSet.size > 0 ? { unlockedEvolutions: [...evolvedSet] } : {}),
     ...(Object.keys(upgrades).length > 0 ? { upgrades } : {}),
     stats: { ...run.stats, coinsEarned: run.attrs.totalCoinsEarned },
     phaseState,
@@ -485,6 +602,9 @@ export const useCoopLab = ({
   const ackedLocalDmgRef = useRef(0);
   const unackedLocalDmgRef = useRef(0);
   const lastAckedSnapshotSeqRef = useRef(-1);
+  const sharedTimerSyncRef = useRef(sharedTimerSync);
+  sharedTimerSyncRef.current = sharedTimerSync;
+  const lastSyncedTimerStampRef = useRef<string | null>(null);
   const lastReportedHeartsRef = useRef<{ hearts: number; maxHearts: number; combo?: number } | null>(null);
   const lastSyncedBuildHashRef = useRef<string | null>(null);
   const lastStartedFightKeyRef = useRef<string | null>(null);
@@ -539,6 +659,7 @@ export const useCoopLab = ({
     ackedLocalDmgRef.current = 0;
     unackedLocalDmgRef.current = 0;
     lastAckedSnapshotSeqRef.current = -1;
+    lastSyncedTimerStampRef.current = null;
     lastReportedHeartsRef.current = null;
     lastSyncedBuildHashRef.current = null;
     lastStartedFightKeyRef.current = null;
@@ -696,7 +817,21 @@ export const useCoopLab = ({
           }
           return;
         }
+        case 'TIME_SYNC': {
+          const fid = currentSnap?.fight?.fightId ?? '';
+          lastSyncedTimerStampRef.current = `${fid}:${msg.timerRemainingMs}:${msg.serverNow}`;
+          return;
+        }
         case 'GIFT_RECEIVED': {
+          if (msg.kind === 'cleanse') {
+            // Optimistically bump local sharedTimerSync by +6s so 250ms tick never overwrites it;
+            // authoritative server TIME_SYNC immediately reconciles the exact remainingMs right behind this frame.
+            const curSync = sharedTimerSyncRef.current;
+            if (curSync) {
+              const liveMs = Math.max(0, curSync.remainingMs - Math.max(0, Date.now() - curSync.receivedAtMs));
+              bumpTimerSync(Math.min(COOP_MAX_FIGHT_TIMER_MS, liveMs + LAB_CLEANSE_GIFT_TIME_BONUS_MS));
+            }
+          }
           if (msg.toPlayerId !== localPid) return;
           const fromName = resolveActorName(msg.fromPlayerId);
           if (msg.kind === 'wild_card' || msg.kind === 'heal' || msg.kind === 'cleanse') {
@@ -790,11 +925,12 @@ export const useCoopLab = ({
           break;
         }
         case 'FIGHT_STARTED': {
-          bumpTimerSync(
+          const startRemMs =
             typeof msg.fight.timerRemainingMs === 'number'
               ? msg.fight.timerRemainingMs
-              : msg.fight.timerSec * 1000,
-          );
+              : msg.fight.timerSec * 1000;
+          lastSyncedTimerStampRef.current = `${msg.fight.fightId}:${msg.fight.timerRemainingMs ?? 'none'}:${msg.fight.timerUpdatedAt ?? msg.fight.startedAt}`;
+          bumpTimerSync(startRemMs);
           setLastFightBreakdowns(msg.fight.breakdownByPlayer ?? {});
           const nextSnap: CoopRoomSnapshot | null = currentSnap
             ? { ...currentSnap, phase: 'fight', fight: msg.fight }
@@ -884,14 +1020,18 @@ export const useCoopLab = ({
       }
 
       if (nextSnap.fight?.outcome === 'active') {
-        const remMs =
-          typeof nextSnap.fight.timerRemainingMs === 'number'
-            ? nextSnap.fight.timerRemainingMs
-            : Math.max(
-                0,
-                nextSnap.fight.timerSec * 1000 - Math.max(0, Date.now() - nextSnap.fight.startedAt),
-              );
-        bumpTimerSync(remMs);
+        const timerStamp = `${nextSnap.fight.fightId}:${nextSnap.fight.timerRemainingMs ?? 'none'}:${nextSnap.fight.timerUpdatedAt ?? nextSnap.fight.startedAt}`;
+        if (lastSyncedTimerStampRef.current !== timerStamp) {
+          lastSyncedTimerStampRef.current = timerStamp;
+          const remMs =
+            typeof nextSnap.fight.timerRemainingMs === 'number'
+              ? nextSnap.fight.timerRemainingMs
+              : Math.max(
+                  0,
+                  nextSnap.fight.timerSec * 1000 - Math.max(0, Date.now() - nextSnap.fight.startedAt),
+                );
+          bumpTimerSync(remMs);
+        }
 
         notifyFightStartedOnce(nextSnap.fight, nextSnap);
         const serverAcked = localPid ? (nextSnap.fight.damageByPlayer[localPid] ?? 0) : 0;
@@ -902,9 +1042,11 @@ export const useCoopLab = ({
             ? 0
             : Math.max(0, localReportedDmgRef.current - ackedLocalDmgRef.current);
       } else if (nextSnap.fight && localPid) {
+        lastSyncedTimerStampRef.current = null;
         recordFinishedFloorComparison(nextSnap.fight, nextSnap.players, localPid, nextSnap.floor);
         notifyFightEndedOnce(nextSnap.fight.outcome, nextSnap.phase, nextSnap.fight, nextSnap);
       } else {
+        lastSyncedTimerStampRef.current = null;
         setSharedTimerSync(null);
       }
 

@@ -15,6 +15,9 @@ export const HERO_FAST_4T_MS = 7000;
 /** Pinned logical slot index for Cairn Turtle's Middle Spot (exists on all 6–18 boards!). */
 export const HERO_CAIRN_SLOT = 4;
 
+/** Canonical sentinel hero for truly neutral balance simulations (zero static hero bias or passive!). */
+export const NEUTRAL_SIM_FIGHTER = '__neutral__' as unknown as CharacterName;
+
 /** Canonical starting Hints on ALL 15 heroes (strict 3-Hint scarcity economy). */
 export const LAB_STARTING_HINTS = 3;
 export const LAB_MAX_HINTS = 5;
@@ -26,78 +29,79 @@ export const HERO = {
   defaultMaxWeapons: 6,
   defaultStarterCoins: 25,
 
-  // 1. Cairn Turtle (Pinned Middle Spot 4, +20 start / +15 grow, 0.75x without)
+  // 1. Cairn Turtle (Pinned Middle Spot 4, +28 start / +24 grow, 0.85x without)
   turtleSlot: HERO_CAIRN_SLOT,
-  turtleStart: 20,
-  turtleGrow: 15,
-  turtleOther: 0.75,
+  turtleStart: 28,
+  turtleGrow: 24,
+  turtleOther: 0.85,
 
-  // 2. Emperor Penguin (Color anchor, Rainbow free Laser +1 per 10 Rainbows, 0.65x non-Rainbow)
-  penguinOther: 0.65,
-  penguinRainbowsPerLaser: 10,
+  // 2. Emperor Penguin (Color anchor, Rainbow free Laser +1 per 15 Rainbows, 0.55x non-Rainbow)
+  penguinOther: 0.55,
+  penguinRainbowsPerLaser: 15,
 
-  // 3. Axolotl (+40% Echo, every Echo heals 1 heart, 0.85x on Sets you make)
-  axolotlEcho: 40,
+  // 3. Axolotl (+68% Echo, every Echo heals 1 heart, 0.99x on Sets you make)
+  axolotlEcho: 68,
   axolotlHeal: 1,
-  axolotlOwn: 0.85,
+  axolotlOwn: 0.99,
 
-  // 4. Monkey (Left <-> Right wing mirror at 1.0x + full mirror volley; middle column never mirrors)
-  monkeyMirrorMult: 1.0,
+  // 4. Monkey (Left <-> Right wing mirror at 0.98x + full mirror volley; middle column never mirrors)
+  monkeyMirrorMult: 0.98,
   monkeySet: 1.0,
 
-  // 5. Panda (3 Weapon slots, ALL damage x1.75)
+  // 5. Panda (3 Weapon slots, ALL damage x1.52)
   pandaMaxWeapons: 3,
-  pandaAllDmgMult: 1.75,
+  pandaAllDmgMult: 1.52,
 
   // 6. Crafty Platypus (Base match = 0, Weapons/Lasers/Blasts/Fire/Bounces x3)
   platypusBaseMult: 0,
   platypusGearMult: 3,
 
-  // 7. March Hare (Sets 1 & 2 0.90x damage; Every 3rd Set Crits & fires chain 3x)
+  // 7. March Hare (Sets 1 & 2 0.72x damage; Every 3rd Set Crits & fires chain 3x)
   hareBeat: 3,
   hareOnBeat: 1,
   hareSalvoReplays: 3,
-  hareOffBeat: 0.9,
+  hareOffBeat: 0.72,
 
-  // 8. Sleepy Sloth (0.85x clock speed, wait 4s for x1.40 damage, <4s half damage, +4s stall buffer)
+  // 8. Sleepy Sloth (0.75x clock speed, wait 4s for x1.44 damage, <4s half damage, +4s stall buffer)
   slothWaitMs: 4000,
-  slothClockSpeedMult: 0.85,
-  slothWaited: 1.4,
+  slothClockSpeedMult: 0.75,
+  slothWaited: 1.44,
   slothRushed: 0.5,
   slothStallBufferMs: 4000,
 
-  // 9. Plump Pig (+15% Shop interest, +1% damage per 3 coins held, 85 starter coins)
-  pigInterestPct: 15,
-  pigCoinsPerPct: 3,
-  pigStarterCoins: 85,
+  // 9. Plump Pig (+8% Shop interest, +1% damage per 6 coins held, 70 starter coins)
+  pigInterestPct: 8,
+  pigCoinsPerPct: 6,
+  pigStarterCoins: 70,
 
-  // 10. Bandit Raccoon (9 Weapon slots, +5% damage for each weapon, 2 free Shop Rolls, 55 starter coins)
+  // 10. Bandit Raccoon (9 Weapon slots, +14% damage for each weapon, 2 free Shop Rolls, 55 starter coins)
   raccoonMaxWeapons: 9,
   raccoonRolls: 2,
-  raccoonPerWeapon: 0.05,
+  raccoonPerWeapon: 0.14,
   raccoonStarterCoins: 55,
 
-  // 11. Orange Tabby (10 Max Hearts, Blood Shop 1 Max Heart/item min 5, 0.50x fight coins)
-  tabbyMaxHearts: 10,
-  tabbyMinMaxHearts: 5,
-  tabbyCoinMult: 0.5,
+  // 11. Orange Tabby (12 Max Hearts, Blood Shop 1 Max Heart/item min 4, +15% dmg per spent Max Heart, 0.82x fight coins)
+  tabbyMaxHearts: 12,
+  tabbyMinMaxHearts: 4,
+  tabbyBloodDmgPerHeart: 0.15,
+  tabbyCoinMult: 0.82,
 
-  // 12. Sly Fox (Clocks 35% shorter; Sets <5s [<7s on 4T] fire all Weapons 2x & +1s)
+  // 12. Sly Fox (Clocks 17% shorter; Sets <5s [<7s on 4T] fire all Weapons 2x & +1s)
   foxFastMs: HERO_FAST_MS,
   foxFast4tMs: HERO_FAST_4T_MS,
-  foxClockStartMult: 0.65,
+  foxClockStartMult: 0.83,
   foxSeconds: 1,
   foxWeaponRepeats: 2,
 
-  // 13. Corgi (match the golden ball -> +25 damage and the card turns Holo & Gold for good)
-  corgiFetchBurst: 25,
-  corgiAlreadyUpgradedPower: 25,
+  // 13. Corgi (match the golden ball -> +34 damage and the card turns Holo & Gold for good)
+  corgiFetchBurst: 34,
+  corgiAlreadyUpgradedPower: 28,
 
   // 14. Ember Tiger (Color anchor, All-Orange free Fire & Oil Slick Orange refills, non-Orange 0.45x)
   tigerOther: 0.45,
 
-  // 15. Chill Capybara (Shape anchor, All-Bolt zaps Bolts & converts 1 deck card, non-Bolt 0.9x)
-  capybaraOther: 0.9,
+  // 15. Chill Capybara (Shape anchor, All-Bolt zaps Bolts & converts 1 deck card, non-Bolt 0.58x)
+  capybaraOther: 0.58,
   capybaraDeckConverts: 1,
 } as const;
 
@@ -191,6 +195,7 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
 
 /** Whether a Shop item fits a hero's synergies or is their own Global Signature. */
 export const fitsLabHero = (fighter: CharacterName, kind: LabShopOfferKind, itemId: string): boolean => {
+  if ((fighter as string) === '__neutral__') return false;
   const passive = getLabFighterPassive(fighter);
   const loves = passive.synergies;
   if (kind === 'weapon') {
@@ -241,7 +246,7 @@ export const heroTell = (
       kind: 'ring',
       share,
       good: share >= 1,
-      says: share >= 1 ? 'Now: ×1.4 damage' : 'Wait: half damage',
+      says: share >= 1 ? `Now: ×${HERO.slothWaited} damage` : 'Wait: half damage',
     };
   }
   if (hero === 'March Hare') {

@@ -9,7 +9,14 @@ export const buildHogqlVersionClause = (minVersion: string, fieldExpr = 'propert
 };
 
 export interface HogqlBalanceHygieneOptions {
-  minVersion?: string; mode?: FightModeFilter; includeDev?: boolean; minSets?: number; minDurationMs?: number; decidedOnly?: boolean;
+  minVersion?: string;
+  mode?: FightModeFilter;
+  includeDev?: boolean;
+  minSets?: number;
+  minDurationMs?: number;
+  decidedOnly?: boolean;
+  /** Optional Co-Op cohort stratification (defaults to `'all'` for backwards compatibility). */
+  coopMode?: 'solo' | 'coop' | 'all';
 }
 
 /** Real fights only: one mode, the current balance era, no dev builds, no demo, no bug reports, no floor left in the first seconds. */
@@ -23,6 +30,11 @@ export const buildHogqlBalanceHygieneWhere = (opts: HogqlBalanceHygieneOptions =
     `lower(coalesce(toString(properties.practice), 'false')) NOT IN ('true', '1')`,
     `NOT has(JSONExtractArrayRaw(coalesce(toString(properties.fun_tags), '[]')), '"bug_in_game"')`,
   ];
+  if (opts.coopMode === 'solo') {
+    clauses.push(`lower(coalesce(toString(properties.lab_is_coop), 'false')) NOT IN ('true', '1')`);
+  } else if (opts.coopMode === 'coop') {
+    clauses.push(`lower(coalesce(toString(properties.lab_is_coop), 'false')) IN ('true', '1')`);
+  }
   const long = [
     ...(minSets > 0 ? [`toIntOrZero(toString(properties.sets)) >= ${Math.floor(minSets)}`] : []),
     ...(minDurationMs > 0 ? [`toFloat64OrZero(toString(properties.duration_ms)) >= ${Math.floor(minDurationMs)}`] : []),

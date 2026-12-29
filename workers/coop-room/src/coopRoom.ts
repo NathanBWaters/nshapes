@@ -24,6 +24,8 @@ const ACTIVE_FIGHT_DISCONNECT_GRACE_MS = COOP_RECONNECT_GRACE_MS;
 const MAX_START_FIGHT_TIMER_TOPUP_SEC = 60;
 /** Maximum negative clock adjustment accepted in a single TIME_DELTA message. */
 const MAX_NEGATIVE_TIME_DELTA_SEC = 20;
+/** Shared party timer bonus granted by a Summit Peak (`mode: 'lab'`) `cleanse` combat gift (`+1 Shield & +6s`). */
+const LAB_CLEANSE_GIFT_TIME_BONUS_SEC = 6;
 const MAX_COMBAT_GIFTS_PER_FIGHT = 12;
 const MAX_SHOP_GIFTS_PER_STOP = 4;
 const MAX_CAMPFIRE_GIFTS_PER_STOP = 1;
@@ -1136,11 +1138,12 @@ export class CoopRoom extends DurableObject<Env> {
     this.broadcastFightEnded('defeat', 'timeout', fight, 'defeat', this.bumpRoomSeq(now), this.loadSnapshotOrThrow());
   }
 
-  private onTimeDelta(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'TIME_DELTA'>, now: number): void {
-    const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
-    if (!fight || sender.caged === 1 || this.isNonParticipant(fight, sender) || Boolean(fight.movesExhaustedByPlayer?.[sender.player_id]) || fight.timerSec === 0) return;
-
-    const clampedDeltaSec = Math.max(-MAX_NEGATIVE_TIME_DELTA_SEC, Math.min(60, msg.deltaSec));
+  private applyFightTimeDelta(
+    fight: CoopFightSnapshot,
+    deltaSec: number,
+    now: number,
+  ): { clampedDeltaSec: number; nextRemainingMs: number } {
+    const clampedDeltaSec = Math.max(-MAX_NEGATIVE_TIME_DELTA_SEC, Math.min(60, deltaSec));
     const liveMs = this.computeLiveFightTimerMs(fight, now);
     const baseTimerMs = (fight.initialTimerSec ?? fight.timerSec) * 1000;
     const maxRemainingMs = Math.min(COOP_MAX_FIGHT_TIMER_MS, Math.max(liveMs, baseTimerMs + COOP_MAX_CUMULATIVE_TIME_BONUS_MS));
@@ -1151,6 +1154,14 @@ export class CoopRoom extends DurableObject<Env> {
     fight.chronoEpochMs = computeCoopChronoState(fight.startedAt, now).epochMs;
     if (nextRemainingMs > fight.timerSec * 1000) fight.timerSec = Math.ceil(nextRemainingMs / 1000);
     this.saveFight(fight, now);
+    return { clampedDeltaSec, nextRemainingMs };
+  }
+
+  private onTimeDelta(ws: WebSocket, room: RoomStateRow, sender: PlayerRow, msg: Msg<'TIME_DELTA'>, now: number): void {
+    const fight = this.requireActiveFight(ws, room, 'That battle has already ended.');
+    if (!fight || sender.caged === 1 || this.isNonParticipant(fight, sender) || Boolean(fight.movesExhaustedByPlayer?.[sender.player_id]) || fight.timerSec === 0) return;
+
+    const { clampedDeltaSec, nextRemainingMs } = this.applyFightTimeDelta(fight, msg.deltaSec, now);
     if (nextRemainingMs <= 0) return this.onFightTimeout(ws, this.getRoomRow() ?? room, now);
 
     this.broadcast({
@@ -1210,6 +1221,7 @@ export class CoopRoom extends DurableObject<Env> {
 
     let sanitizedShopGift: CoopShopGiftPayload | undefined;
     let effectiveHealAmount = 1;
+    let activeFight: CoopFightSnapshot | null = null;
 
     if (msg.kind === 'shop_gift') {
       const canSendShopGift =
@@ -1249,6 +1261,7 @@ export class CoopRoom extends DurableObject<Env> {
     } else {
       const fight = this.requireActiveFight(ws, room, 'Combat gifts can only be sent during an active battle.');
       if (!fight) return;
+      activeFight = fight;
       if (sender.caged === 1 || this.isNonParticipant(fight, sender) || Boolean(fight.movesExhaustedByPlayer?.[sender.player_id])) {
         return this.sendError(ws, 'INVALID_PHASE', 'You cannot send a combat gift right now.');
       }
@@ -1292,8 +1305,25 @@ export class CoopRoom extends DurableObject<Env> {
         healedTarget = true;
       }
     }
+    let cleanseTimeSync: Omit<Extract<CoopServerMessage, { type: 'TIME_SYNC' }>, 'seq'> | null = null;
+    if (roomMode === 'lab' && msg.kind === 'cleanse' && activeFight && activeFight.timerSec > 0) {
+      const { clampedDeltaSec, nextRemainingMs } = this.applyFightTimeDelta(activeFight, LAB_CLEANSE_GIFT_TIME_BONUS_SEC, now);
+      cleanseTimeSync = {
+        type: 'TIME_SYNC',
+        timerRemainingMs: nextRemainingMs,
+        timerSec: activeFight.timerSec,
+        serverNow: now,
+        fightStartedAt: activeFight.startedAt,
+        chronoEpochMs: activeFight.chronoEpochMs,
+        deltaSec: clampedDeltaSec,
+        fromPlayerId: sender.player_id,
+      };
+    }
     const seq = this.bumpRoomSeq(now);
     this.broadcast({ type: 'GIFT_RECEIVED', fromPlayerId: sender.player_id, toPlayerId: target.player_id, kind: msg.kind, shopGift: sanitizedShopGift, label: msg.label, seq });
+    if (cleanseTimeSync) {
+      this.broadcast({ ...cleanseTimeSync, seq: this.bumpRoomSeq(now) });
+    }
     if (healedTarget) {
       const snapshot = this.loadSnapshotOrThrow();
       this.broadcastPresence(snapshot.players.find(p => p.playerId === target.player_id)!, 'updated', snapshot.players, seq);

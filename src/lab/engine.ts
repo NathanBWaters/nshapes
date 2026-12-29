@@ -51,6 +51,7 @@ import {
   HERO_FAST_MS,
   heroSetWorth,
   LAB_STARTING_HINTS,
+  NEUTRAL_SIM_FIGHTER,
   onHareBeat,
 } from './heroRules';
 import {
@@ -240,7 +241,7 @@ export const LAB_MIN_BOARD = 6;
 /** Coins earned for each +5% of the four "coins to power" items. One number for all four. */
 const LAB_COINS_PER_BOOST = 80;
 /** Coins held for each +1 damage of the Heavy Purse. */
-const LAB_PURSE_COINS_PER_DAMAGE = 15;
+const LAB_PURSE_COINS_PER_DAMAGE = 5;
 /** Harvest Scythe: everything that grew pays this much more. */
 const LAB_SCYTHE_MULT = 1.5;
 export const LAB_FINAL_FLOOR = 6;
@@ -364,12 +365,14 @@ export const computeLabHiddenChestChancePct = (
   return mapBonus > 0 ? Math.min(100, base + mapBonus) : base;
 };
 
-export const hasLabShadingEnabler = (run: Pick<LabRunState, 'weapons' | 'relics'>): boolean =>
-  run.weapons.includes('prism-veil') || run.relics.some(rid => SHADING_ENABLING_RELIC_IDS.has(rid));
+export const hasLabShadingEnabler = (
+  run: Pick<LabRunState, 'weapons' | 'relics'> & { weaponSlots?: readonly LabWeaponSlot[] }
+): boolean =>
+  hasLabWeapon(run, 'prism-veil') || run.relics.some(rid => SHADING_ENABLING_RELIC_IDS.has(rid));
 
 /** The traits a floor counts: the foe's, and Shading when your gear needs it. */
 export const resolveFloorBaseAttributes = (
-  run: Pick<LabRunState, 'weapons' | 'relics'>,
+  run: Pick<LabRunState, 'weapons' | 'relics'> & { weaponSlots?: readonly LabWeaponSlot[] },
   enemyTraits: readonly AttributeName[]
 ): AttributeName[] => {
   const out = [...enemyTraits];
@@ -694,8 +697,8 @@ export const relicCount = (run: Pick<LabRunState, 'relics'>, id: string): number
 const ownedGearCount = (run: Pick<LabRunState, 'weapons' | 'relics' | 'evolvedWeapons' | 'evolvedBranches' | 'weaponSlots'>, id: string): number =>
   relicCount(run, id) + labWeaponCount(run, id);
 
-export const isLabCardMarked = (card: Card): boolean =>
-  Boolean(card.marked || card.magnet || card.chest || card.bounty);
+export const isLabCardMarked = (card: LabCard): boolean =>
+  Boolean(card.marked || card.magnet || card.chest || card.bounty || card.stamps?.includes('powder'));
 
 /** True for all 5 manual-only Orchard toys (protected by Universal Orchard Immunity — Bug B7!). */
 export const isSlotOrchard = (card: LabCard | undefined): boolean =>
@@ -854,7 +857,10 @@ export const targetLabBoardSize = (
     return LAB_MIN_BOARD;
   }
   let size = 12 + run.attrs.boardSizeDelta;
-  if (hasLabWeapon(run, 'field-stone')) size += 3 * Math.max(1, labWeaponCount(run as LabRunState, 'field-stone'));
+  if (hasLabWeapon(run, 'field-stone')) {
+    const fsPerCopy = getLabWeaponEvoBranch(run as LabRunState, 'field-stone') === 'A' ? 6 : 3;
+    size += fsPerCopy * Math.max(1, labWeaponCount(run as LabRunState, 'field-stone'));
+  }
   if (hasLabWeapon(run, 'trash-compactor')) size -= 3;
   size -= relicCount(run, 'cramped-dynamite') * 3;
   const clamped = Math.max(LAB_MIN_BOARD, Math.min(LAB_MAX_BOARD, size));
@@ -902,6 +908,9 @@ export interface LabLiveStats {
   laserDamageMult: number;
   /** `laserDamageMult`, by who gives it. */
   laserParts: readonly StoryPart[];
+  blastDamageMult: number;
+  /** `blastDamageMult`, by who gives it. */
+  blastParts: readonly StoryPart[];
   blastDmgBonus: number;
   fireDmgBonus: number;
   laserDmgBonus: number;
@@ -941,7 +950,7 @@ export const computeLabLiveStats = (
     | 'tempRicochetBonusPct'
     | 'tempCritBonusPct'
     | 'flawlessStacks'
-  > & Partial<Pick<LabFightState, 'enemy' | 'baseAttributes' | 'nineLivesUsedThisFight'>>) | null,
+  > & Partial<Pick<LabFightState, 'enemy' | 'baseAttributes' | 'nineLivesUsedThisFight' | 'tempMatchDmgPct'>>) | null,
   opts?: { coinsEarnedSnapshot?: number }
 ): LabLiveStats => {
   const slotArr = fight ? fight.slotPower : run.slotPower;
@@ -954,18 +963,25 @@ export const computeLabLiveStats = (
     ? fight.activeAttributes.includes('shading')
     : hasLabShadingEnabler(run);
 
+  const magnetStartMarks =
+    effectivePassiveWeaponCount(run, 'magnet') * (getLabWeaponEvoBranch(run, 'magnet') === 'A' ? 3 : 2);
+  const xbowStartMarks =
+    effectivePassiveWeaponCount(run, 'crossbow-sight') * (getLabWeaponEvoBranch(run, 'crossbow-sight') === 'A' ? 3 : 1);
+  const mineStartMarks =
+    effectivePassiveWeaponCount(run, 'proximity-mine') * (getLabWeaponEvoBranch(run, 'proximity-mine') === 'A' ? 4 : 2);
+  const chestStartMarks = hasLabWeapon(run, 'greedy-chest') ? 1 : 0;
+  const pinataStartMarks = hasLabWeapon(run, 'pinata') ? (getLabWeaponEvoBranch(run, 'pinata') === 'B' ? 2 : 1) : 0;
   const marksCount = fight
     ? fight.board.filter(isLabCardMarked).length
-    : (hasLabWeapon(run, 'magnet') ? (getLabWeaponEvoBranch(run, 'magnet') === 'A' ? 3 : 2) : 0) +
-      (hasLabWeapon(run, 'crossbow-sight') ? (getLabWeaponEvoBranch(run, 'crossbow-sight') === 'A' ? 2 : 1) : 0) +
-      (hasLabWeapon(run, 'greedy-chest') ? 1 : 0) +
-      (hasLabWeapon(run, 'pinata') ? (getLabWeaponEvoBranch(run, 'pinata') === 'B' ? 2 : 1) : 0);
+    : Math.min(boardSize, magnetStartMarks + xbowStartMarks + mineStartMarks + chestStartMarks + pinataStartMarks);
 
-  const aegisStartShields = labWeaponCount(run, 'aegis-ward') * (isLabWeaponEvolved(run, 'aegis-ward') ? 3 : 2);
+  const aegisStartShields = effectivePassiveWeaponCount(run, 'aegis-ward') * (isLabWeaponEvolved(run, 'aegis-ward') ? 3 : 2);
   const tardigradeCount = relicCount(run, 'tardigrade-shell');
+  const bulwarkBashCount = relicCount(run, 'bulwark-bash');
+  const aegisNovaCount = relicCount(run, 'aegis-nova');
   const shields = fight
     ? fight.shields
-    : Math.min(5, run.attrs.startingShields + aegisStartShields + tardigradeCount);
+    : Math.min(5, run.attrs.startingShields + aegisStartShields + tardigradeCount + bulwarkBashCount + aegisNovaCount * 2);
   const streak = fight ? fight.streak : 0;
 
   const boltCharge = run.attrs.boltCharge;
@@ -1006,10 +1022,12 @@ export const computeLabLiveStats = (
   const missingHearts = Math.max(0, run.maxHearts - run.hearts);
 
   const keenDaggerCrit = effectivePassiveWeaponCount(run, 'keen-dagger') * (getLabWeaponEvoBranch(run, 'keen-dagger') === 'A' ? 65 : 40);
-  const crossbowCrit = effectivePassiveWeaponCount(run, 'crossbow-sight') * (getLabWeaponEvoBranch(run, 'crossbow-sight') === 'A' ? 40 : 30);
-  const sniperLensCrit = effectivePassiveWeaponCount(run, 'sniper-lens') * (getLabWeaponEvoBranch(run, 'sniper-lens') === 'A' ? 45 : getLabWeaponEvoBranch(run, 'sniper-lens') === 'B' ? 40 : 30);
+  const crossbowCrit = effectivePassiveWeaponCount(run, 'crossbow-sight') * 30;
+  const sniperLensCrit = effectivePassiveWeaponCount(run, 'sniper-lens') * (getLabWeaponEvoBranch(run, 'sniper-lens') ? 45 : 30);
   const glassLanceCount = ownedGearCount(run, 'glass-lance');
   const heartSiphonCount = ownedGearCount(run, 'heart-siphon');
+  const bloodPactCount = relicCount(run, 'blood-pact');
+  const heartDeficitFrom8 = Math.max(0, 8 - run.hearts);
   const understudyLeadActorCrit =
     getLabWeaponEvoBranch(run, 'understudy') === 'B'
       ? 30 * effectivePassiveWeaponCount(run, 'understudy')
@@ -1023,6 +1041,7 @@ export const computeLabLiveStats = (
       sniperLensCrit +
       glassLanceCount * 15 +
       heartSiphonCount * 15 +
+      bloodPactCount * heartDeficitFrom8 * 10 +
       understudyLeadActorCrit +
       sharpWhetstoneCount * 25 +
       critShrapnelCount * 15 +
@@ -1035,16 +1054,16 @@ export const computeLabLiveStats = (
   const critMult =
     2.0 +
     (getLabWeaponEvoBranch(run, 'keen-dagger') === 'B' ? 0.5 : 0) +
-    (getLabWeaponEvoBranch(run, 'sniper-lens') === 'B' ? 1.0 : 0) +
-    (executionerCrownCount > 0 ? 0.25 : 0) +
+    (getLabWeaponEvoBranch(run, 'sniper-lens') === 'B' ? 0.65 : 0) +
+    (executionerCrownCount > 0 ? 0.05 : 0) +
     (run.attrs.bonusCritMultPct ?? 0) / 100;
   const luckyCritPct = critPct;
 
   // ── VITALITY SCALING ──────────────────────────────────────────────────────
   const titansHeartCount = relicCount(run, 'titans-heart');
   const vitalityBonusDmg =
-    titansHeartCount * Math.max(0, run.hearts) * 4 +
-    devilsBargainCount * (1 + missingHearts) * 20;
+    titansHeartCount * Math.max(0, run.hearts) * 1 +
+    devilsBargainCount * (1 + missingHearts) * 12;
 
   const bonusBaseDmg = run.attrs.bonusBaseDmg ?? 0;
   const snowballDmg = hasLabWeapon(run, 'snowball') ? (run.attrs.snowballDmg ?? 0) : 0;
@@ -1072,8 +1091,12 @@ export const computeLabLiveStats = (
   const slimDeckBladeCount = relicCount(run, 'slim-deck-blade');
 
   // ── BLAST % (Uncapped! Turned OFF if Pure Optics Rig is held!) ────────────
-  const blastPowderBonus = effectivePassiveWeaponCount(run, 'blast-powder') * 35;
+  const blastPowderBonus = effectivePassiveWeaponCount(run, 'blast-powder') * 55;
   const compactorBlast = effectivePassiveWeaponCount(run, 'trash-compactor') * 35;
+  const blastDamageMult = 1 + copperCoilCount * 0.3;
+  const blastParts: StoryPart[] = [
+    { ref: 'relic:copper-coil', mult: blastDamageMult },
+  ];
   const blastPct = pureOpticsLocked
     ? 0
     : Math.max(
@@ -1081,16 +1104,16 @@ export const computeLabLiveStats = (
         run.attrs.bonusBlastPct +
           blastPowderBonus +
           compactorBlast +
-          copperCoilCount * 35 +
+          copperCoilCount * 45 +
           crampedCount * 45 +
           powderPurseCount * Math.floor(coinConvBasis / LAB_COINS_PER_BOOST) * 5 +
-          boltSurgeCount * Math.floor(boltCharge / 6) * 3 +
+          boltSurgeCount * Math.floor(boltCharge / 8) * 2 +
           jackpotCrownCount * Math.floor(luck / 10) * 5 +
           (fight?.tempBlastBonusPct ?? 0)
       );
 
   // ── FIRE % (Uncapped! Turned OFF if Pure Optics Rig is held!) ─────────────
-  const flintBonus = effectivePassiveWeaponCount(run, 'flint-spark') * 35;
+  const flintBonus = effectivePassiveWeaponCount(run, 'flint-spark') * (getLabWeaponEvoBranch(run, 'flint-spark') === 'A' ? 50 : 35);
   const firePct = pureOpticsLocked
     ? 0
     : Math.max(
@@ -1098,7 +1121,7 @@ export const computeLabLiveStats = (
         run.attrs.bonusFirePct +
           flintBonus +
           crampedCount * 25 +
-          gildedEmberCount * Math.floor(coinConvBasis / LAB_COINS_PER_BOOST) * 5 +
+          gildedEmberCount * Math.floor(coinConvBasis / 120) * 5 +
           (fight?.tempFireBonusPct ?? 0)
       );
 
@@ -1108,24 +1131,24 @@ export const computeLabLiveStats = (
     0,
     run.attrs.bonusLaserPct +
       prismRayBonus +
-      prismShardCount * 35 +
+      prismShardCount * 45 +
       coinBeamCount * Math.floor(coinConvBasis / LAB_COINS_PER_BOOST) * 5 +
       jackpotCrownCount * Math.floor(luck / 10) * 5 +
       (fight?.tempLaserBonusPct ?? 0)
   );
 
-  // Count Laser weapons on belt for Optic Focus (+25% Laser damage per Laser weapon, honoring unionPartnerId, Self-Fuse & Understudy!)
+  // Count Laser weapons on belt for Optic Focus (+35% Laser damage per Laser weapon, honoring unionPartnerId, Self-Fuse & Understudy!)
   const laserWeaponCount = LAB_WEAPONS.filter(w => w.produces.includes('laser')).reduce(
     (sum, w) => sum + labWeaponCount(run, w.id),
     0
   );
+  const opticMult = 1 + opticFocusCount * laserWeaponCount * 0.35;
   const laserDamageMult =
-    (1 + opticFocusCount * laserWeaponCount * 0.25 + pureOpticsCount * 0.75) *
+    (opticMult + pureOpticsCount * 1.05) *
     (northernLightsCount > 0 ? 1.6 : 1);
-  const opticMult = 1 + opticFocusCount * laserWeaponCount * 0.25;
   const laserParts: StoryPart[] = [
     { ref: 'relic:optic-focus', mult: opticMult },
-    { ref: 'relic:pure-optics-rig', mult: (opticMult + pureOpticsCount * 0.75) / opticMult },
+    { ref: 'relic:pure-optics-rig', mult: (opticMult + pureOpticsCount * 1.05) / opticMult },
     { ref: 'relic:northern-lights', mult: northernLightsCount > 0 ? 1.6 : 1 },
   ];
 
@@ -1140,7 +1163,7 @@ export const computeLabLiveStats = (
   );
 
   // ── ECHO % (axolotlEchoBonus: climbs saved before the Axolotl stopped growing Echo) ─
-  const echoStoneBonus = effectivePassiveWeaponCount(run, 'echo-stone') * (getLabWeaponEvoBranch(run, 'echo-stone') === 'A' ? 40 : 25);
+  const echoStoneBonus = effectivePassiveWeaponCount(run, 'echo-stone') * (getLabWeaponEvoBranch(run, 'echo-stone') === 'A' ? 55 : 30);
   const axolotlEcho = run.fighter === 'Axolotl' ? HERO.axolotlEcho + (run.axolotlEchoBonus ?? 0) : 0;
   const echoPct = Math.max(
     0,
@@ -1148,8 +1171,9 @@ export const computeLabLiveStats = (
       (run.attrs.smeltersEchoPct ?? 0) +
       echoStoneBonus +
       axolotlEcho +
-      goldenCatalystCount * Math.floor(coinConvBasis / LAB_COINS_PER_BOOST) * 5 +
-      boltSurgeCount * Math.floor(boltCharge / 6) * 3 +
+      goldenCatalystCount * Math.floor(coinConvBasis / 120) * 5 +
+      boltSurgeCount * Math.floor(boltCharge / 8) * 2 +
+      aegisNovaCount * shields * 5 +
       (atFullHearts ? immortalBloomCount * 20 : 0) +
       (fight?.tempEchoBonusPct ?? 0)
   );
@@ -1167,7 +1191,7 @@ export const computeLabLiveStats = (
     0.25,
     tabbyCoinMult *
       glassVowCoinMult *
-      Math.pow(1.3, relicCount(run, 'midas-debt')) *
+      Math.pow(1.15, relicCount(run, 'midas-debt')) *
       Math.pow(1.5, dreadBannerCount)
   );
 
@@ -1181,9 +1205,40 @@ export const computeLabLiveStats = (
   const glassFurnaceMult = Math.pow(1.4, relicCount(run, 'glass-furnace'));
   const nineLivesMult = fight?.nineLivesUsedThisFight ? 2.0 : 1;
   const compactorSingularityMult =
-    boardSize <= 6 && hasLabWeapon(run, 'trash-compactor') && getLabWeaponEvoBranch(run, 'trash-compactor') === 'B' ? 2.0 : 1;
+    (boardSize <= 6 || targetLabBoardSize(run) <= 6) &&
+    hasLabWeapon(run, 'trash-compactor') &&
+    getLabWeaponEvoBranch(run, 'trash-compactor') === 'B'
+      ? 2.0
+      : 1;
   const raccoonWeaponTotal = syncWeaponSlots(run).reduce((n, s) => n + (s.unionPartnerId ? 2 : 1), 0);
   const raccoonBeltMult = run.fighter === 'Bandit Raccoon' ? 1 + raccoonWeaponTotal * HERO.raccoonPerWeapon : 1;
+  const tabbyBloodMult =
+    run.fighter === 'Orange Tabby'
+      ? 1 + Math.max(0, HERO.tabbyMaxHearts - run.maxHearts) * HERO.tabbyBloodDmgPerHeart
+      : 1;
+  const keenDaggerDmgMult = 1 + effectivePassiveWeaponCount(run, 'keen-dagger') * 0.15;
+
+  // New Blueprint Archetype Live Multipliers (Full Board Bounty, Pressure Cooker, Shield Bash, Scarred Crown, Overclock Drum, Foil Collector)
+  const markDominionMult = 1 + relicCount(run, 'mark-dominion') * marksCount * 0.15;
+  const pressureCookerMult = 1 + relicCount(run, 'pressure-cooker') * Math.max(0, 12 - boardSize) * 0.08;
+  const bulwarkBashMult = 1 + bulwarkBashCount * shields * 0.06;
+  const bloodPactDmgMult = 1 + bloodPactCount * heartDeficitFrom8 * 0.15;
+  const tempoEngineMult = 1 + (fight?.tempMatchDmgPct ?? 0) / 100;
+  const gildedDeckCount = relicCount(run, 'gilded-deck');
+  const upgradedDeckCards = gildedDeckCount > 0 && run.deck
+    ? run.deck.filter(
+        c =>
+          Boolean(c.holo) ||
+          Boolean(c.marked) ||
+          (c.material !== undefined && c.material !== 'paper') ||
+          Boolean(c.stamps && c.stamps.length > 0) ||
+          Boolean(c.wildMask && Object.keys(c.wildMask).length > 0) ||
+          (c.retriggerCount ?? 0) > 0 ||
+          (c.stickyCharges ?? 0) > 0 ||
+          (c.bonusMoney ?? 0) > 0
+      ).length
+    : 0;
+  const gildedDeckMult = 1 + gildedDeckCount * upgradedDeckCards * 0.03;
 
   const baseDamageMult = Math.max(
     0.25,
@@ -1195,6 +1250,14 @@ export const computeLabLiveStats = (
       nineLivesMult *
       compactorSingularityMult *
       raccoonBeltMult *
+      tabbyBloodMult *
+      keenDaggerDmgMult *
+      markDominionMult *
+      pressureCookerMult *
+      bulwarkBashMult *
+      bloodPactDmgMult *
+      tempoEngineMult *
+      gildedDeckMult *
       Math.pow(0.8, chainReactionCount) *
       Math.pow(0.9, relicCount(run, 'midas-debt'))
   );
@@ -1210,6 +1273,14 @@ export const computeLabLiveStats = (
   part('relic:nine-lives', nineLivesMult);
   part('weapon:trash-compactor', compactorSingularityMult);
   part('fighter:Bandit Raccoon', raccoonBeltMult);
+  part('fighter:Orange Tabby', tabbyBloodMult);
+  part('weapon:keen-dagger', keenDaggerDmgMult);
+  part('relic:mark-dominion', markDominionMult);
+  part('relic:pressure-cooker', pressureCookerMult);
+  part('relic:bulwark-bash', bulwarkBashMult);
+  part('relic:blood-pact', bloodPactDmgMult);
+  part('relic:tempo-engine', tempoEngineMult);
+  part('relic:gilded-deck', gildedDeckMult);
   part('relic:chain-reaction', Math.pow(0.8, chainReactionCount));
   part('relic:midas-debt', Math.pow(0.9, relicCount(run, 'midas-debt')));
 
@@ -1253,6 +1324,8 @@ export const computeLabLiveStats = (
     damageParts,
     laserDamageMult,
     laserParts,
+    blastDamageMult,
+    blastParts,
     blastDmgBonus: 0,
     fireDmgBonus: 0,
     laserDmgBonus: 0,
@@ -1269,7 +1342,7 @@ export const computeLabLiveStats = (
     nonRainbowDmgMult: Math.max(0.25, Math.pow(0.5, rainbowFocusCount) * Math.pow(0.7, chromaSupernovaCount)),
     boltDmgMult: 1 + voltPuristCount * 0.75,
     nonBoltDmgMult: Math.max(0.25, Math.pow(0.5, voltPuristCount)),
-    uniqueDmgMult: 1 + uniquePuristCount * 0.8,
+    uniqueDmgMult: 1 + uniquePuristCount * 0.6,
     nonUniqueDmgMult: Math.max(0.25, Math.pow(0.75, uniquePuristCount)),
     cloneDmgMult: 1,
     nonCloneDmgMult: 1,
@@ -1429,7 +1502,7 @@ const makeRandomCard = (
     ...(dc?.retriggerCount ? { retriggerCount: dc.retriggerCount } : {}),
     ...(dc?.stickyCharges ? { stickyCharges: dc.stickyCharges, health: dc.stickyCharges } : {}),
     ...(opts?.holo || dc?.holo ? { holo: true } : {}),
-    ...(opts?.marked ? { marked: true, magnet: true } : {}),
+    ...(opts?.marked || dc?.marked ? { marked: true, magnet: true } : {}),
     ...((opts?.bonusMoney ?? 0) + (dc?.bonusMoney ?? 0) > 0
       ? { bonusMoney: (opts?.bonusMoney ?? 0) + (dc?.bonusMoney ?? 0) }
       : {}),
@@ -1713,7 +1786,7 @@ const stampFreshMarks = (
 ): number[] => {
   const candidates = shuffle(
     Array.from({ length: board.length }, (_, i) => i).filter(
-      i => !isLabCardMarked(board[i]) && !isSlotOrchard(board[i]) && !exclude?.has(i)
+      i => !isLabCardMarked(board[i]) && !isSlotOrchard(board[i]) && !isCardUnmatchable(board[i]) && board[i].material !== 'steel' && !exclude?.has(i)
     ),
     rng
   ).slice(0, count);
@@ -2164,9 +2237,57 @@ export const createLabRunForFighter = (
       chestsOpened: 0,
       shopBuys: 0,
       shopRerolls: 0,
+      retriesUsed: 0,
+      shopFunnel: {
+        visits: 0,
+        offersSeen: 0,
+        archOffersSeen: 0,
+        nonSigRelicsSeen: 0,
+        craftsSeen: 0,
+        buys: 0,
+        archBuys: 0,
+        rerolls: 0,
+        freeRerolls: 0,
+        whiffShops: 0,
+        chestsOpened: 0,
+        _sawArchThisVisit: false,
+      },
+      shopOffers: { lastShop: [], lastChest: [], offeredRunItems: [] },
     },
   };
   return initialRun;
+};
+
+/**
+ * Truly Neutral Hero Run Factory (`balance_system_spec.md` §B.2):
+ * Zero static hero passive or `fitsLabHero` bias so neutral archetype & weapon evaluations are 100% pure!
+ */
+export const createNeutralLabRun = (
+  seed = 4242,
+  opts?: {
+    difficulty?: LabDifficultyId;
+    coreWeapons?: readonly string[];
+    requiredTrait?: LabRequiredTrait;
+    extraRequiredTraits?: readonly LabRequiredTrait[];
+    unlockedItems?: readonly string[];
+  }
+): LabRunState => {
+  const extraReq: LabRequiredTrait[] = [
+    ...(opts?.requiredTrait ? [opts.requiredTrait] : []),
+    ...(opts?.extraRequiredTraits ?? []),
+  ];
+  const base = createLabRunForFighter(NEUTRAL_SIM_FIGHTER, seed, {
+    difficulty: opts?.difficulty,
+    unlockedItems: opts?.unlockedItems,
+    extraRequiredTraits: extraReq,
+  });
+  const weapons = [...(opts?.coreWeapons ?? [])];
+  const weaponSlots: LabWeaponSlot[] = weapons.map((id, idx) => ({ uid: `slot-${idx}-${id}`, id }));
+  return {
+    ...base,
+    weapons,
+    weaponSlots,
+  };
 };
 
 export const createLabRun = (
@@ -2227,6 +2348,43 @@ export const startLabFloor = (
     : run.lockedShopOffers;
 
   const prevRt = asRunRt(run);
+  // Gate D: finalize whiff-shop tracking when leaving a Shop visit into combat (before snapshot so retries don't double-count!)
+  const preFightStats: LabRunState['stats'] = {
+    ...run.stats,
+    ...(run.stats.shopFunnel
+      ? {
+          shopFunnel: {
+            ...run.stats.shopFunnel,
+            whiffShops:
+              run.stats.shopFunnel.whiffShops +
+              (!opts?.rejoining && run.shop !== null && !run.stats.shopFunnel._sawArchThisVisit ? 1 : 0),
+            _sawArchThisVisit: false,
+          },
+        }
+      : null),
+    ...(run.stats.shopOffers
+      ? {
+          shopOffers: {
+            lastShop: [...run.stats.shopOffers.lastShop],
+            lastChest: [...run.stats.shopOffers.lastChest],
+            offeredRunItems: [...run.stats.shopOffers.offeredRunItems],
+          },
+        }
+      : null),
+  };
+  const cloneStatsForSnap = (st: LabRunState['stats']): LabRunState['stats'] => ({
+    ...st,
+    ...(st.shopFunnel ? { shopFunnel: { ...st.shopFunnel } } : null),
+    ...(st.shopOffers
+      ? {
+          shopOffers: {
+            lastShop: [...st.shopOffers.lastShop],
+            lastChest: [...st.shopOffers.lastChest],
+            offeredRunItems: [...st.shopOffers.offeredRunItems],
+          },
+        }
+      : null),
+  });
   const entrySnapshot: NonNullable<LabRunState['floorEntrySnapshot']> = (opts?.preserveEntrySnapshot || opts?.rejoining) && run.floorEntrySnapshot
     ? run.floorEntrySnapshot
     : {
@@ -2250,7 +2408,7 @@ export const startLabFloor = (
         penguinRainbows: run.penguinRainbows ?? 0,
         axolotlEchoBonus: run.axolotlEchoBonus ?? 0,
         attrs: { ...run.attrs },
-        stats: { ...run.stats },
+        stats: cloneStatsForSnap(preFightStats),
         floorDamageHistoryLen: run.floorDamageHistory?.length ?? 0,
         rngState: run.rngState,
         lastChameleonPattern: prevRt.lastChameleonPattern ?? null,
@@ -2262,6 +2420,7 @@ export const startLabFloor = (
   const nextRun: LabRunState = {
     ...run,
     attrs: { ...run.attrs },
+    stats: preFightStats,
     weaponSlots: syncWeaponSlots(run),
     weaponMastery: run.weaponMastery ? { ...run.weaponMastery } : {},
     evolvedBranches: run.evolvedBranches ? { ...run.evolvedBranches } : {},
@@ -2297,6 +2456,7 @@ export const startLabFloor = (
   const foeHpMult =
     1 +
     relicCount(nextRun, 'dread-banner') * 0.2;
+  // Host-authoritative Co-op Dread Banner HP (`#25`): `foeMaxHpOverride` already includes party Dread Banners!
   const effectiveMaxHp = Math.max(
     1,
     Math.round(opts?.foeMaxHpOverride ?? enemy.hp * partyMult * foeHpMult)
@@ -2360,41 +2520,55 @@ export const startLabFloor = (
   }
 
   // Helper to pick an open non-Orchard slot for board toys
-  const pickOpenSlot = (exclude?: ReadonlySet<number>): number | null => {
-    const avail = shuffle(
-      Array.from({ length: boardSize }, (_, i) => i).filter(
-        i => !isSlotOrchard(board[i]) && board[i].material !== 'steel' && !board[i].locked && !exclude?.has(i)
-      ),
-      rng
+  const pickOpenSlot = (exclude?: ReadonlySet<number>, preferUnmarked = false): number | null => {
+    const base = Array.from({ length: boardSize }, (_, i) => i).filter(
+      i => !isSlotOrchard(board[i]) && board[i].material !== 'steel' && !board[i].locked && !exclude?.has(i)
     );
-    return avail[0] ?? null;
+    if (preferUnmarked) {
+      const unmarked = base.filter(i => !isLabCardMarked(board[i]));
+      if (unmarked.length > 0) return shuffle(unmarked, rng)[0] ?? null;
+    }
+    return shuffle(base, rng)[0] ?? null;
   };
 
-  // Magnet & Crossbow Sight opening Marks (independent so Crossbow Sight works alongside Magnet!)
-  if (hasLabWeapon(nextRun, 'magnet')) {
-    const wantMarks = (getLabWeaponEvoBranch(nextRun, 'magnet') === 'A' ? 3 : 2) * Math.max(1, labWeaponCount(nextRun, 'magnet'));
-    stampFreshMarks(board, Math.min(boardSize, wantMarks), rng);
-  }
-  if (hasLabWeapon(nextRun, 'crossbow-sight')) {
-    const wantXbow = (getLabWeaponEvoBranch(nextRun, 'crossbow-sight') === 'A' ? 2 : 1) * Math.max(1, labWeaponCount(nextRun, 'crossbow-sight'));
-    const curTargetMarks = board.filter(c => Boolean(c.marked || c.magnet)).length;
-    if (curTargetMarks < wantXbow) {
-      stampFreshMarks(board, Math.min(boardSize, wantXbow - curTargetMarks), rng);
-    }
+  // Magnet & Crossbow Sight opening Marks STACK additively (`#18 A1`/`A2`, honoring effectivePassiveWeaponCount!)
+  const wantMagnetMarks = hasLabWeapon(nextRun, 'magnet')
+    ? (getLabWeaponEvoBranch(nextRun, 'magnet') === 'A' ? 3 : 2) * Math.max(1, effectivePassiveWeaponCount(nextRun, 'magnet'))
+    : 0;
+  const wantXbowMarks = hasLabWeapon(nextRun, 'crossbow-sight')
+    ? (getLabWeaponEvoBranch(nextRun, 'crossbow-sight') === 'A' ? 3 : 1) * Math.max(1, effectivePassiveWeaponCount(nextRun, 'crossbow-sight'))
+    : 0;
+  const totalOpeningMarks = Math.min(boardSize, wantMagnetMarks + wantXbowMarks);
+  if (totalOpeningMarks > 0) {
+    stampFreshMarks(board, totalOpeningMarks, rng);
   }
 
   // Greedy Chest (Orchard Harvest crop — scales with duplicate / Self-Fuse copies!)
   if (hasLabWeapon(nextRun, 'greedy-chest')) {
     const chestCopies = Math.max(1, labWeaponCount(nextRun, 'greedy-chest'));
-    const cSlot = pickOpenSlot();
+    const cSlot = pickOpenSlot(undefined, true);
     if (cSlot !== null) {
       board[cSlot] = {
         ...board[cSlot],
         orchardKind: 'greedy_chest',
         orchardStacks: 0,
-        chest: 20 * chestCopies,
-        bonusMoney: (board[cSlot].bonusMoney ?? 0) + 5 * chestCopies,
+        chest: 38 * chestCopies,
+        bonusMoney: (board[cSlot].bonusMoney ?? 0) + 6 * chestCopies,
       };
+    }
+  }
+
+  // Rally Horn opening 2 extra Bolts (enables Turn-1 All-Bolt Sets on ANY hero — cures neutral Bolts Pivot F1 death!)
+  if (hasLabWeapon(nextRun, 'rally-horn') && baseAttributes.includes('shape')) {
+    const rallyOpenCount = Math.min(boardSize, 2 * Math.max(1, effectivePassiveWeaponCount(nextRun, 'rally-horn')));
+    const nonBoltSlots = shuffle(
+      Array.from({ length: boardSize }, (_, i) => i).filter(
+        i => board[i].shape !== 'squiggle' && !board[i].isWild && !isCardUnmatchable(board[i]) && board[i].material !== 'steel'
+      ),
+      rng
+    ).slice(0, rallyOpenCount);
+    for (const bs of nonBoltSlots) {
+      board[bs] = { ...board[bs], shape: 'squiggle' };
     }
   }
 
@@ -2434,13 +2608,13 @@ export const startLabFloor = (
     }
   }
 
-  // Piñata opening Sticky card (Evo B Powder Keg hangs 2 Piñatas; scales bounty with copies!)
+  // Piñata opening Sticky card (Evo B Powder Keg hangs 2 Piñatas; scales bounty with effectivePassiveWeaponCount!)
   if (hasLabWeapon(nextRun, 'pinata')) {
-    const pinCopies = Math.max(1, labWeaponCount(nextRun, 'pinata'));
+    const pinCopies = Math.max(1, effectivePassiveWeaponCount(nextRun, 'pinata'));
     const wantPinatas = getLabWeaponEvoBranch(nextRun, 'pinata') === 'B' ? 2 : 1;
     const pickedP = new Set<number>();
     for (let k = 0; k < wantPinatas; k++) {
-      const pSlot = pickOpenSlot(pickedP);
+      const pSlot = pickOpenSlot(pickedP, true);
       if (pSlot !== null) {
         pickedP.add(pSlot);
         board[pSlot] = { ...board[pSlot], health: 2, stickyCharges: 2, bounty: 110 * pinCopies };
@@ -2450,10 +2624,10 @@ export const startLabFloor = (
 
   // Mirror Splitter (uses dedicated `isMirrorSplitter` flag — NEVER collides with `craft-mirror-3`'s `'mirror'` stamp!)
   if (hasLabWeapon(nextRun, 'mirror-splitter')) {
-    const msCopies = Math.max(1, labWeaponCount(nextRun, 'mirror-splitter'));
-    const wantMirrors = Math.min(boardSize, (getLabWeaponEvoBranch(nextRun, 'mirror-splitter') === 'A' ? 3 : 2) * msCopies);
+    const msCopies = Math.max(1, effectivePassiveWeaponCount(nextRun, 'mirror-splitter'));
+    const wantMirrors = Math.min(boardSize, (getLabWeaponEvoBranch(nextRun, 'mirror-splitter') === 'A' ? 4 : 2) * msCopies);
     const mirrorSlots = shuffle(
-      Array.from({ length: boardSize }, (_, i) => i).filter(i => !isSlotOrchard(board[i]) && board[i].material !== 'steel'),
+      Array.from({ length: boardSize }, (_, i) => i).filter(i => !isSlotOrchard(board[i]) && board[i].material !== 'steel' && !isCardUnmatchable(board[i])),
       rng
     ).slice(0, wantMirrors);
     for (const ms of mirrorSlots) {
@@ -2461,27 +2635,31 @@ export const startLabFloor = (
     }
   }
 
-  // Proximity Mine (plants 2 [or 3 Evo A] × copies Mine cards!)
+  // Proximity Mine (plants 2 [or 4 Evo A] × copies Mine cards — prefers unmarked slots so opening Marks never collide!)
   if (hasLabWeapon(nextRun, 'proximity-mine')) {
-    const pmCopies = Math.max(1, labWeaponCount(nextRun, 'proximity-mine'));
-    const wantMines = Math.min(boardSize, (getLabWeaponEvoBranch(nextRun, 'proximity-mine') === 'A' ? 3 : 2) * pmCopies);
-    const mineSlots = shuffle(
-      Array.from({ length: boardSize }, (_, i) => i).filter(i => !isSlotOrchard(board[i]) && board[i].material !== 'steel'),
-      rng
-    ).slice(0, wantMines);
+    const pmCopies = Math.max(1, effectivePassiveWeaponCount(nextRun, 'proximity-mine'));
+    const wantMines = Math.min(boardSize, (getLabWeaponEvoBranch(nextRun, 'proximity-mine') === 'A' ? 4 : 2) * pmCopies);
+    const mineBase = Array.from({ length: boardSize }, (_, i) => i).filter(
+      i => !isSlotOrchard(board[i]) && board[i].material !== 'steel' && !isCardUnmatchable(board[i])
+    );
+    const unmarkedMines = shuffle(mineBase.filter(i => !isLabCardMarked(board[i])), rng);
+    const markedFallbackMines = shuffle(mineBase.filter(i => isLabCardMarked(board[i])), rng);
+    const mineSlots = [...unmarkedMines, ...markedFallbackMines].slice(0, wantMines);
     for (const ms of mineSlots) {
       const st = board[ms].stamps ?? [];
       if (!st.includes('powder')) board[ms] = { ...board[ms], stamps: [...st, 'powder'] };
     }
   }
 
-  // Oil Canister (coats 2 [or 3 Evo A] × copies spots in Oil Slick!)
+  // Oil Canister (coats 2 [or 3 Evo A] × copies spots in Oil Slick — excludes Steel & unmatchables `#18 A3`!)
   const oiledSlots: number[] = [];
   if (hasLabWeapon(nextRun, 'oil-canister')) {
-    const oilCopies = Math.max(1, labWeaponCount(nextRun, 'oil-canister'));
+    const oilCopies = Math.max(1, effectivePassiveWeaponCount(nextRun, 'oil-canister'));
     const wantOil = Math.min(boardSize, (getLabWeaponEvoBranch(nextRun, 'oil-canister') === 'A' ? 3 : 2) * oilCopies);
     const picked = shuffle(
-      Array.from({ length: boardSize }, (_, i) => i).filter(i => !isSlotOrchard(board[i])),
+      Array.from({ length: boardSize }, (_, i) => i).filter(
+        i => !isSlotOrchard(board[i]) && board[i].material !== 'steel' && !isCardUnmatchable(board[i])
+      ),
       rng
     ).slice(0, wantOil);
     for (const os of picked) {
@@ -2611,12 +2789,14 @@ export const startLabFloor = (
     isLabWeaponEvolved(nextRun, 'link-stone')
   );
 
-  // Starting Overshields (Glass Vow dare suppresses Shields ONLY on the Vow floor!)
-  const aegisShields = labWeaponCount(nextRun, 'aegis-ward') * (isLabWeaponEvolved(nextRun, 'aegis-ward') ? 3 : 2);
+  // Starting Shields (honors Iron Bamboo via effectivePassiveWeaponCount `#18 A5` + Shield Bash + Aegis Nova; Glass Vow suppresses on Vow floor!)
+  const aegisShields = effectivePassiveWeaponCount(nextRun, 'aegis-ward') * (isLabWeaponEvolved(nextRun, 'aegis-ward') ? 3 : 2);
   const tardigradeShields = relicCount(nextRun, 'tardigrade-shell');
+  const bulwarkShields = relicCount(nextRun, 'bulwark-bash');
+  const aegisNovaShields = relicCount(nextRun, 'aegis-nova') * 2;
   const shields = dareRuntime.glassVowActiveThisFloor
     ? 0
-    : Math.min(5, nextRun.attrs.startingShields + aegisShields + tardigradeShields);
+    : Math.min(5, nextRun.attrs.startingShields + aegisShields + tardigradeShields + bulwarkShields + aegisNovaShields);
 
   // Hidden Treasure Chest behind a card (33% base -> 100% Dread Banner)
   const chestChancePct = computeLabHiddenChestChancePct(openingStats.luck, nextRun);
@@ -2712,6 +2892,9 @@ export const startLabFloor = (
     tempLaserBonusPct: 0,
     tempRicochetBonusPct: 0,
     tempCritBonusPct: 0,
+    tempMatchDmgPct: 0,
+    pinataBonusDmg: 0,
+    peakBoardMarks: board.filter(isLabCardMarked).length,
     cardSeq: seqRef.cardSeq,
     procAccum: (() => {
       const procRng = {
@@ -2795,7 +2978,10 @@ export const retryLabFloor = (
     dareRuntime: snap?.dareRuntime ? cloneDareRuntime(snap.dareRuntime as LabCrimsonDareRuntimeState) : cloneDareRuntime(prevRt.dareRuntime),
     freeEvoTokens: snap?.freeEvoTokens ?? run.freeEvoTokens,
     attrs: snap ? { ...snap.attrs } : { ...run.attrs },
-    stats: snap ? { ...snap.stats } : { ...run.stats },
+    stats: {
+      ...(snap ? { ...snap.stats } : { ...run.stats }),
+      retriesUsed: (run.stats.retriesUsed ?? 0) + 1,
+    },
     floorDamageHistory: snap
       ? (run.floorDamageHistory ?? []).slice(0, snap.floorDamageHistoryLen)
       : run.floorDamageHistory,
@@ -3790,6 +3976,18 @@ export const resolveLabMatch = (
     return { dmg: rawDmg > 0 ? Math.round(rawDmg * mult) : 0, isCrit: true, isSuperCrit, mult };
   };
 
+  // Post-Phase-E accumulators (applied AFTER Phase B Waves, Phase D Echoes & Phase E base replenishment!)
+  let pendingMarkSpreadCount = 0;
+  let pendingCrossbowAMarks = 0;
+  let pendingBountyCorralMarks = 0;
+  let pendingTarDetonatorSticky = 0;
+  let pendingTwinMintHolo = 0;
+  const deferredPinataACraters: number[] = [];
+  let pendingConfettiNovaHolos = 0;
+  let pendingPaintedPinataColor: Color | null = null;
+  let pendingPaintedPinataColorActive = false;
+  let pendingPaintedPinataHolos = 0;
+
   /**
    * Executes one Set (depth = 0 for manual opening Set, depth >= 1 for Echoes).
    * Echoes inherit `hinted` & `usedFullWild` status from the originating Set (zero Hint-Echo exploit!).
@@ -3844,7 +4042,7 @@ export const resolveLabMatch = (
       });
       if (snowCopies > 0) {
         const evoSnow = getLabWeaponEvoBranch(run, 'snowball');
-        run.attrs.snowballDmg = (run.attrs.snowballDmg ?? 0) + (evoSnow === 'B' ? 7 : 3) * snowCopies;
+        run.attrs.snowballDmg = (run.attrs.snowballDmg ?? 0) + (evoSnow === 'B' ? 6 : evoSnow === 'A' ? 5 : 3) * snowCopies;
         addWeaponMastery('snowball', 1);
       }
       // Track general per-Set mastery on equipped weapons (including fused `unionPartnerId`!)
@@ -3957,10 +4155,10 @@ export const resolveLabMatch = (
     const goldFoilMatchedCount = liveCards.filter(c => c.material === 'gold').length;
     const goldFoilCoinMult = goldFoilMatchedCount > 0 ? Math.pow(2, goldFoilMatchedCount) : 1;
 
-    // Boss Hunter (`silver-bullet`): +40% damage vs Elites & Bosses across the whole chain!
+    // Boss Hunter (`silver-bullet`): +30% damage vs Elites & Bosses across the whole chain!
     const sbCount = relicCount(run, 'silver-bullet');
     const bossHunterMult = sbCount > 0 && (fight.enemy.isElite || fight.enemy.isBoss)
-      ? 1 + 0.4 * sbCount
+      ? 1 + 0.3 * sbCount
       : 1;
 
     // Prism Chrysalis manual ripe harvest (3/3 -> ×3 damage!)
@@ -3973,22 +4171,31 @@ export const resolveLabMatch = (
       chrysalisHarvestMult = Math.pow(3, ripeChrysalisSlots.length) * scytheMult;
     }
 
-    // Echo multiplier (`High Tide` ×1.5 & `Echo Stone Evo B` ×1.3)
+    // Echo multiplier (`High Tide` ×1.25 & `Echo Stone Evo B` ×1.45)
     const echoStoneB = getLabWeaponEvoBranch(run, 'echo-stone') === 'B';
     const echoDmgMult = isEcho
-      ? (relicCount(run, 'high-tide') > 0 ? 1.35 : 1) * (echoStoneB ? 1.3 : 1) * echoOverchargeMult
+      ? (relicCount(run, 'high-tide') > 0 ? 1.25 : 1) * (echoStoneB ? 1.45 : 1) * echoOverchargeMult
       : 1;
 
     // Weapon Evo B situational whole-chain doublers (`Clone Mirror B`, `Paint Roller B`, `Wild Card B Joker's Deal`)
     const cloneMirrorBMult =
       t.isAllSameEverything && getLabWeaponEvoBranch(run, 'clone-mirror') === 'B' ? 2 : 1;
     const paintRollerBMult =
-      colorActive && allSameColor && getLabWeaponEvoBranch(run, 'paint-roller') === 'B' ? 2 : 1;
+      colorActive && allSameColor && getLabWeaponEvoBranch(run, 'paint-roller') === 'B' ? 1.85 : 1;
     const wildJokerDoubleActive = !isEcho && !usedFullWildThisSet && Boolean(fight.wildJokerNextDouble);
     if (wildJokerDoubleActive) {
       fight.wildJokerNextDouble = false;
     }
     const wildJokerBMult = wildJokerDoubleActive ? 2 : 1;
+
+    // New Blueprint Situational Multipliers (`mirror-echo` Double Take +75% on Identical, `web-conductor` Live Wire ×2 on Link Pop)
+    const mirrorEchoCount = relicCount(run, 'mirror-echo');
+    const mirrorEchoMult = t.isAllSameEverything && mirrorEchoCount > 0 ? 1 + 0.85 * mirrorEchoCount : 1;
+    const willSnapLinksThisSet = fight.connections.some(
+      e => matchedSlots.includes(e.positionA) || matchedSlots.includes(e.positionB)
+    );
+    const webConductorActive = willSnapLinksThisSet && relicCount(run, 'web-conductor') > 0;
+    const webConductorMult = webConductorActive ? 1.5 : 1;
 
     // Unified Whole-Chain Damage Scaler (Bug B4 KILLED — EVERY damage channel passes through here!)
     const wholeChainBaseMult =
@@ -4004,7 +4211,9 @@ export const resolveLabMatch = (
       echoDmgMult *
       cloneMirrorBMult *
       paintRollerBMult *
-      wildJokerBMult;
+      wildJokerBMult *
+      mirrorEchoMult *
+      webConductorMult;
 
     // The same multipliers, by who gives them, in the order they are told.
     const setParts: StoryPart[] = [];
@@ -4028,10 +4237,12 @@ export const resolveLabMatch = (
         { ref: 'weapon:clone-mirror', mult: cloneMirrorBMult },
         { ref: 'weapon:paint-roller', mult: paintRollerBMult },
         { ref: 'weapon:wild-card', mult: wildJokerBMult },
+        { ref: 'relic:mirror-echo', mult: mirrorEchoMult },
+        { ref: 'relic:web-conductor', mult: webConductorMult },
       );
       if (run.fighter === 'Crafty Platypus') setParts.push({ ref: 'fighter:Crafty Platypus', mult: HERO.platypusGearMult });
     } else {
-      setParts.push({ ref: 'relic:high-tide', mult: relicCount(run, 'high-tide') > 0 ? 1.35 : 1 }, { ref: 'weapon:echo-stone', mult: echoStoneB ? 1.3 : 1 });
+      setParts.push({ ref: 'relic:high-tide', mult: relicCount(run, 'high-tide') > 0 ? 1.25 : 1 }, { ref: 'weapon:echo-stone', mult: echoStoneB ? 1.45 : 1 });
     }
 
     const scaleDmg = (raw: number, channel: 'base' | 'weapon' | 'proc' | 'relic' = 'proc'): number => {
@@ -4056,6 +4267,11 @@ export const resolveLabMatch = (
     let hasChainCraterUnion = syncedSlotsForSet.some(s => s.unionId === 'union-chain-crater');
     let hasDragonForgeUnion = syncedSlotsForSet.some(s => s.unionId === 'union-dragon-forge');
     let hasFrostbiteShivUnion = syncedSlotsForSet.some(s => s.unionId === 'union-frostbite-shiv');
+    const hasConfettiKegUnion = syncedSlotsForSet.some(s => s.unionId === 'union-confetti-keg');
+    const hasPaintedPinataUnion = syncedSlotsForSet.some(s => s.unionId === 'union-painted-pinata');
+    let stormBatteryMult = 1;
+    const crackedStickySlots = new Set<number>();
+    const deferredMuralRows: { row: number[]; color: Color }[] = [];
     let freeBlasts = 0;
     let freeLasers = 0;
     let freeRicochets = 0;
@@ -4273,15 +4489,15 @@ export const resolveLabMatch = (
 
       const ce = relicCount(run, 'crit-echo');
       if (ce > 0) {
-        bonusEchoPctThisMatch += 30 * ce;
+        bonusEchoPctThisMatch += 20 * ce;
         pushStep({
           kind: 'echo',
           sourceRef: 'relic:crit-echo',
           sourceName: 'Crit Echo',
           icon: 'lorc/burning-eye',
           accent: '#7C3AED',
-          causeText: `Crit → +${30 * ce}% Echo chance this Set!`,
-          badge: `+${30 * ce}% Echo`,
+          causeText: `Crit → +${20 * ce}% Echo chance this Set!`,
+          badge: `+${20 * ce}% Echo`,
           damageDelta: 0,
           coinsDelta: 0,
           affectedSlots: critSlots,
@@ -4317,11 +4533,11 @@ export const resolveLabMatch = (
     // Reads `boltRefillCount` LIVE on each refill (fixes stale snapshot bug that broke ALL Bolt refills!)
     const sculptorCount = relicCount(run, 'trait-sculptor');
     const sculptorChance = sculptorCount >= 2 ? 1.0 : sculptorCount === 1 ? 0.65 : 0;
-    const twinRefillCopies = labWeaponCount(run, 'twin-seed');
+    const twinRefillCopies = effectivePassiveWeaponCount(run, 'twin-seed');
     const twinRefillChance = twinRefillCopies > 0
       ? Math.min(0.75, (getLabWeaponEvoBranch(run, 'twin-seed') === 'A' ? 0.45 : 0.3) * twinRefillCopies)
       : 0;
-    const wildRefillCopies = labWeaponCount(run, 'wild-card');
+    const wildRefillCopies = effectivePassiveWeaponCount(run, 'wild-card');
     const wildRefillBranch = getLabWeaponEvoBranch(run, 'wild-card');
     const hasTwinJokerUnion = syncWeaponSlots(run).some(
       s => s.unionId === 'union-twin-joker' || (s.id === 'wild-card' && s.unionPartnerId === 'understudy') || (s.id === 'understudy' && s.unionPartnerId === 'wild-card')
@@ -4448,9 +4664,15 @@ export const resolveLabMatch = (
           deckState = discardDeckCard(deckState, oldCard as LabBoardCard);
         }
       }
-      // Preserve Corgi Golden Ball if cleared by AoE (not Wave 0 manual match!)
+      // Preserve Corgi Golden Ball on ANY clear unless already queued for manual bounce (`#18 B7`/`D3`!)
       let needBounceBall = false;
-      if (!refillOpts?.isWave0 && fight.goldenBallSlot !== null && fight.goldenBallSlot !== undefined && slotsToClear.has(fight.goldenBallSlot)) {
+      if (
+        !pendingCorgiBallBounce &&
+        run.fighter === 'Corgi' &&
+        fight.goldenBallSlot !== null &&
+        fight.goldenBallSlot !== undefined &&
+        slotsToClear.has(fight.goldenBallSlot)
+      ) {
         needBounceBall = true;
       }
 
@@ -4458,7 +4680,8 @@ export const resolveLabMatch = (
 
       if (hasLabWeapon(run, 'falling-tiles')) {
         const fallBranch = getLabWeaponEvoBranch(run, 'falling-tiles');
-        const perRow = (fallBranch === 'B' ? 12 : 7) * labWeaponCount(run, 'falling-tiles');
+        const fallTriggers = Math.max(1, effectiveWeaponTriggers(run, 'falling-tiles', weaponTrigOpts));
+        const perRow = (fallBranch === 'B' ? 20 : 12) * fallTriggers;
         const rows = Math.ceil(fight.board.length / LAB_GRID_COLS);
         const droppedSlots: number[] = [];
 
@@ -4485,7 +4708,7 @@ export const resolveLabMatch = (
               updated = {
                 ...updated,
                 bonusPoints: (updated.bonusPoints ?? 0) + fell * perRow,
-                ...(fallBranch === 'A' ? { bonusMoney: (updated.bonusMoney ?? 0) + 2 } : null),
+                ...(fallBranch === 'A' ? { bonusMoney: (updated.bonusMoney ?? 0) + 2 * fallTriggers } : null),
               };
               droppedSlots.push(destIdx);
             }
@@ -4604,7 +4827,322 @@ export const resolveLabMatch = (
       }
       if (!pureOpticsLocked && statsBefore.firePct > 0) bonusFires += 1;
     }
-    const thunderheadReplays = 0;
+
+    /**
+     * Unified Sticky & Piñata Break Settlement Helper (`#18 B1/B2/B3/B4/B5/C1` + Blueprint §B):
+     * Fires full Piñata bounty + coins + Evo A 3×3 Holo crater + Fiesta Mural + all Sticky-clear relics
+     * (`field-stone` B, `amber-hammer`, `sticky-shrapnel`, `candy-cannon`, `tar-detonator`, `confetti-nova`)
+     * regardless of whether cleared by Manual Match, Powder Keg, Wave-0 Clearers, AoE, or Wipe!
+     */
+    const resolveStickyAndPinataBreak = (
+      s: number,
+      card: LabCard,
+      breakOpts?: { deferEvoAHolo?: boolean; inPhaseB?: boolean; hopDepth?: number; forceCleared?: boolean }
+    ) => {
+      const brokeSticky = Boolean(
+        card.bounty ||
+          card.stickyCharges === 1 ||
+          (card.health === 1 && card.stickyCharges !== undefined) ||
+          (breakOpts?.forceCleared && ((card.stickyCharges ?? 0) > 0 || (card.health ?? 1) > 1))
+      );
+      if (!brokeSticky) return;
+
+      if (getLabWeaponEvoBranch(run, 'field-stone') === 'B') {
+        fight.horizonStickyCleared = (fight.horizonStickyCleared ?? 0) + 1;
+        if (fight.horizonStickyCleared % 3 === 0) {
+          const fsAdd = 20 * Math.max(1, effectivePassiveWeaponCount(run, 'field-stone'));
+          run.attrs.bonusMatchDmgPct = (run.attrs.bonusMatchDmgPct ?? 0) + fsAdd;
+          pushStep({
+            kind: 'board',
+            sourceRef: 'weapon:field-stone',
+            sourceName: 'Horizon Monolith',
+            icon: 'lorc/stone-sphere',
+            accent: '#15803D',
+            causeText: `3 Sticky cards cleared → +${fsAdd}% damage all climb!`,
+            badge: `+${fsAdd}% CLIMB!`,
+            damageDelta: 0,
+            coinsDelta: 0,
+            affectedSlots: [s],
+            vfx: 'starburst',
+            weaponVoiceId: 'field-stone',
+            highlightAttr: 'board',
+            sound: 'grow',
+          });
+        }
+      }
+
+      const amberCnt = relicCount(run, 'amber-hammer');
+      if (amberCnt > 0) {
+        const ahDmg = scaleDmg(70 * amberCnt, 'relic');
+        pushStep({
+          kind: 'blast',
+          sourceRef: 'relic:amber-hammer',
+          sourceName: 'Amber Hammer',
+          icon: 'lorc/gear-hammer',
+          accent: '#D97706',
+          causeText: `Cleared a Sticky card → +${ahDmg} damage!`,
+          badge: `+${ahDmg} damage`,
+          damageDelta: ahDmg,
+          coinsDelta: 0,
+          affectedSlots: [s],
+          vfx: 'explosion',
+          highlightAttr: 'blast',
+          sound: 'blast',
+        });
+      }
+
+      const ssCnt = relicCount(run, 'sticky-shrapnel');
+      if (ssCnt > 0 && !pureOpticsLocked) {
+        let emittedShrapnel = false;
+        if (breakOpts?.inPhaseB) {
+          const nextHop = (breakOpts.hopDepth ?? 0) + 1;
+          if (nextHop <= LAB_MAX_WAVE_HOP_DEPTH) {
+            emittedShrapnel = true;
+            for (let k = 0; k < ssCnt; k++) {
+              waveQueue.push({
+                kind: 'blast',
+                originSlot: s,
+                overchargeMult: 1,
+                hopDepth: nextHop,
+                provenance: 'sticky-shrapnel',
+                sourceRefOverride: 'relic:sticky-shrapnel',
+                sourceNameOverride: 'Sticky Shrapnel',
+              });
+            }
+          }
+        } else {
+          emittedShrapnel = true;
+          freeBlasts += ssCnt;
+        }
+        if (emittedShrapnel) {
+          pushStep({
+            kind: 'slot_power',
+            sourceRef: 'relic:sticky-shrapnel',
+            sourceName: 'Sticky Shrapnel',
+            icon: 'lorc/spark-spirit',
+            accent: '#DB2777',
+            causeText: `Cleared a Sticky card → ${ssCnt} free Blast!`,
+            badge: 'Free Blast!',
+            damageDelta: 0,
+            coinsDelta: 0,
+            affectedSlots: [s],
+            vfx: 'anvil',
+            weaponVoiceId: 'pinata',
+            highlightAttr: 'blast',
+            sound: 'free',
+          });
+        }
+      }
+
+      // Sugar Rush (`candy-cannon`): Clear a Sticky card -> +5% damage all climb!
+      const candyCnt = relicCount(run, 'candy-cannon');
+      if (candyCnt > 0) {
+        run.attrs.bonusMatchDmgPct = (run.attrs.bonusMatchDmgPct ?? 0) + 5 * candyCnt;
+        pushStep({
+          kind: 'board',
+          sourceRef: 'relic:candy-cannon',
+          sourceName: 'Sugar Rush',
+          icon: 'delapouite/party-popper',
+          accent: '#DB2777',
+          causeText: `Cleared a Sticky card → +${5 * candyCnt}% damage all climb!`,
+          badge: `+${5 * candyCnt}% CLIMB!`,
+          say: `+${5 * candyCnt}% damage`,
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: [s],
+          vfx: 'starburst',
+          highlightAttr: 'blast',
+          sound: 'grow',
+        });
+      }
+
+      // Amber Detonator (`tar-detonator`): Clearing Sticky fires 1 free Blast per stack!
+      const tarCnt = relicCount(run, 'tar-detonator');
+      if (tarCnt > 0 && !pureOpticsLocked) {
+        let emittedTar = false;
+        if (breakOpts?.inPhaseB) {
+          const nextHop = (breakOpts.hopDepth ?? 0) + 1;
+          if (nextHop <= LAB_MAX_WAVE_HOP_DEPTH) {
+            emittedTar = true;
+            for (let k = 0; k < tarCnt; k++) {
+              waveQueue.push({
+                kind: 'blast',
+                originSlot: s,
+                overchargeMult: 1,
+                hopDepth: nextHop,
+                provenance: 'tar-detonator',
+                sourceRefOverride: 'relic:tar-detonator',
+                sourceNameOverride: 'Amber Detonator',
+              });
+            }
+          }
+        } else {
+          emittedTar = true;
+          freeBlasts += tarCnt;
+        }
+        if (emittedTar) {
+          pushStep({
+            kind: 'blast',
+            sourceRef: 'relic:tar-detonator',
+            sourceName: 'Amber Detonator',
+            icon: 'delapouite/sticky-boot',
+            accent: '#B45309',
+            causeText: `Cleared a Sticky card → ${tarCnt} free Blast${tarCnt === 1 ? '' : 's'}!`,
+            badge: tarCnt === 1 ? 'Free Blast!' : `${tarCnt} Blasts!`,
+            damageDelta: 0,
+            coinsDelta: 0,
+            affectedSlots: [s],
+            vfx: 'explosion',
+            highlightAttr: 'blast',
+            sound: 'free',
+          });
+        }
+      }
+
+      // Confetti Nova (`confetti-nova`): Clear a Sticky card -> turns 2 board cards Holo (post-refill!) & +12% Echo chance!
+      const cnCnt = relicCount(run, 'confetti-nova');
+      if (cnCnt > 0) {
+        bonusEchoPctThisMatch += 12 * cnCnt;
+        pendingConfettiNovaHolos += 2 * cnCnt;
+        pushStep({
+          kind: 'holo',
+          sourceRef: 'relic:confetti-nova',
+          sourceName: 'Confetti Nova',
+          icon: 'delapouite/present',
+          accent: '#DB2777',
+          causeText: `Cleared a Sticky card → ${2 * cnCnt} Holo cards & +${12 * cnCnt}% Echo chance!`,
+          badge: `2 Holo · +${12 * cnCnt}% Echo`,
+          say: `2 Holo & +${12 * cnCnt}% Echo`,
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: [s],
+          vfx: 'sparkle',
+          highlightAttr: 'holo',
+          sound: 'holo',
+        });
+      }
+
+      if (card.bounty) {
+        const pinBranch = getLabWeaponEvoBranch(run, 'pinata');
+        const pinCopies = Math.max(1, effectiveWeaponTriggers(run, 'pinata', weaponTrigOpts));
+        const evoAMult = pinBranch === 'A' ? 2.5 : 1;
+        const rawBounty = Math.round((110 * pinCopies + (fight.pinataBonusDmg ?? 0)) * evoAMult);
+        const pDmg = scaleDmg(rawBounty, 'weapon');
+        const pCoins = awardCoins(Math.round(12 * pinCopies * evoAMult));
+        addWeaponMastery('pinata', 1);
+        if (pinBranch === 'A') {
+          // Always defer 3×3 Holo crater until after Wave/Phase-E refills so refills never erase it (board-only Holo!)
+          deferredPinataACraters.push(s);
+        }
+        pushStep({
+          kind: 'pinata',
+          sourceRef: 'weapon:pinata',
+          sourceName: weaponStepName(run, 'pinata'),
+          icon: 'delapouite/pinata',
+          accent: '#DB2777',
+          causeText: pinBranch === 'A' ? 'Gilded Jackpot! All 8 around turn Holo & double payout!' : 'Piñata popped!',
+          badge: `+${pDmg} · +${pCoins}¢`,
+          damageDelta: pDmg,
+          coinsDelta: pCoins,
+          affectedSlots: [s],
+          vfx: 'explosion',
+          weaponVoiceId: 'pinata',
+          highlightAttr: 'coins',
+          sound: 'pinataBreak',
+        });
+
+        // Fiesta Mural (`union-painted-pinata`): Break the Piñata -> paints board 1 color & turns 3 board cards Holo (deferred post-refill!)
+        if (hasPaintedPinataUnion) {
+          pendingPaintedPinataColor = liveCards[0]?.color ?? 'red';
+          pendingPaintedPinataColorActive = colorActive;
+          pendingPaintedPinataHolos += 3;
+          pushStep({
+            kind: 'holo',
+            sourceRef: 'weapon:pinata',
+            sourceName: 'Fiesta Mural',
+            icon: 'delapouite/pinata',
+            accent: '#C026D3',
+            causeText: 'Piñata broke → painted the board & turned 3 cards Holo!',
+            badge: 'Board Paint · 3 Holo!',
+            say: 'Board Paint & 3 Holo!',
+            damageDelta: 0,
+            coinsDelta: 0,
+            affectedSlots: [s],
+            vfx: 'sparkle',
+            highlightAttr: 'holo',
+            sound: 'rainbow',
+          });
+        }
+      }
+    };
+
+    /**
+     * Unified Wave-0 secondary clearer helper (`#18 B3/B4`):
+     * Preserves freshly cracked `2→1` Sticky/Piñatas (`crackedStickySlots`), decrements multi-HP Sticky cleanly,
+     * pays full Piñata/Sticky break rewards when broken, pops Oil/Powder/Prism stamps, and returns Glass/Gold info!
+     */
+    const clearSlotByWave0Secondary = (s: number): { cleared: boolean; glassX: number; gold: number } => {
+      const c = fight.board[s];
+      if (!c || isSlotAoEImmune(c, false)) return { cleared: false, glassX: 1, gold: 0 };
+      if (crackedStickySlots.has(s)) return { cleared: false, glassX: 1, gold: 0 };
+      const glassX = c.material === 'glass' ? 2 : 1;
+      const gold = c.material === 'gold' ? 4 : 0;
+
+      // Pop Oil / Powder / Prism stamps cleanly on secondary-cleared cards
+      if (c.stamps?.includes('oil') && !triggeredCardIdsThisSet.has(c.id) && !pureOpticsLocked) {
+        triggeredCardIdsThisSet.add(c.id);
+        const ownsOil = hasLabWeapon(run, 'oil-canister');
+        waveQueue.push({
+          kind: 'fire',
+          originSlot: s,
+          overchargeMult: 1,
+          hopDepth: 1,
+          provenance: 'secondary-oil',
+          hitOil: true,
+          sourceRefOverride: ownsOil ? 'weapon:oil-canister' : 'card:oil',
+          sourceNameOverride: ownsOil ? weaponStepName(run, 'oil-canister') : 'Oil Slick',
+        });
+      }
+      if (c.stamps?.includes('powder') && !triggeredCardIdsThisSet.has(c.id) && !pureOpticsLocked) {
+        triggeredCardIdsThisSet.add(c.id);
+        const ownsMine = hasLabWeapon(run, 'proximity-mine');
+        waveQueue.push({
+          kind: 'blast',
+          originSlot: s,
+          overchargeMult: 1,
+          hopDepth: 1,
+          provenance: 'secondary-mine',
+          crater8: true,
+          bonusDmgMult: 0.85,
+          sourceRefOverride: ownsMine ? 'weapon:proximity-mine' : 'card:mine',
+          sourceNameOverride: ownsMine ? weaponStepName(run, 'proximity-mine') : 'Powder Seal',
+        });
+      }
+      if (c.stamps?.includes('prism') && !triggeredCardIdsThisSet.has(c.id)) {
+        triggeredCardIdsThisSet.add(c.id);
+        waveQueue.push({
+          kind: 'laser',
+          originSlot: s,
+          forcedCol: false,
+          overchargeMult: 1,
+          hopDepth: 1,
+          provenance: 'secondary-prism',
+          sourceRefOverride: 'card:prism',
+          sourceNameOverride: 'Prism Stamp',
+        });
+      }
+
+      if ((c.stickyCharges ?? c.health ?? 1) > 1) {
+        const left = (c.stickyCharges ?? c.health ?? 2) - 1;
+        fight.board[s] = { ...c, stickyCharges: left, health: left };
+        return { cleared: false, glassX, gold };
+      }
+      if (!wave0ClearedSlots.has(s)) {
+        wave0ClearedSlots.add(s);
+        resolveStickyAndPinataBreak(s, c, { deferEvoAHolo: true });
+      }
+      return { cleared: true, glassX, gold };
+    };
 
     // ── Big-Brain Mini-Challenges (All 8 Relics routed cleanly via `bigBrainEngine.ts`!) ─
     let countCadenceTriggered = false;
@@ -4687,7 +5225,7 @@ export const resolveLabMatch = (
 
     const totalReplays = Math.min(
       LAB_MAX_RETRIGGER_REPLAYS,
-      cardRetriggers + echoWellRetriggers + hareReplays + thunderheadReplays + extraRetriggersThisSet
+      cardRetriggers + echoWellRetriggers + hareReplays + extraRetriggersThisSet
     );
     const totalPasses = 1 + totalReplays;
 
@@ -4714,9 +5252,10 @@ export const resolveLabMatch = (
       : [];
     const hitStrongestSpot = matchedStrongestSlots.length > 0;
     const hasOmegaAnvil = relicCount(run, 'omega-anvil') > 0;
+    const omegaAnvilMult = hasOmegaAnvil ? 2.5 : 1;
     if (hitStrongestSpot) {
-      // Base pass counts 1× (or 2× with Omega Anvil); Living Mountain adds +2× more so each tied strongest spot totals 3×!
-      livingMountainBonusRaw = matchedStrongestSlots.length * strongestPower * 2 * (hasOmegaAnvil ? 2 : 1);
+      // Base pass counts 1× (or 1.5× with Omega Anvil); Living Mountain adds +2× more so each tied strongest spot totals 3×!
+      livingMountainBonusRaw = Math.round(matchedStrongestSlots.length * strongestPower * 2 * omegaAnvilMult);
     }
 
     // ── Core Match Passes (Pass 0 + Retrigger Replays 1..totalReplays) ────────
@@ -4729,9 +5268,10 @@ export const resolveLabMatch = (
       slotPowerSum += fight.slotPower[s] ?? 0;
       goldFromCards += liveCards[k].bonusMoney ?? 0;
     }
-    const effSlotPower = hasOmegaAnvil ? slotPowerSum * 2 : slotPowerSum;
+    const effSlotPower = Math.round(slotPowerSum * omegaAnvilMult);
     const compactorCopies = effectiveWeaponTriggers(run, 'trash-compactor', weaponTrigOpts);
-    const compactorFlat = compactorCopies * 20;
+    const compactorFlat = compactorCopies * (getLabWeaponEvoBranch(run, 'trash-compactor') === 'A' ? 40 : 20);
+    const echoStoneFlat = isEcho ? effectivePassiveWeaponCount(run, 'echo-stone') * 60 : 0;
     const rainbowBonus = isRainbow ? 6 : 0;
     const uniqueBonus = isAllUnique ? 10 : 0;
     const cloneBonus = t.isAllSameEverything ? 14 : 0;
@@ -4739,7 +5279,7 @@ export const resolveLabMatch = (
 
     const bareSetCore = (LAB_BASE_MATCH_DAMAGE + rainbowBonus + uniqueBonus + cloneBonus) * holoMult;
     const gearFlatCore =
-      (cardPowerSum + effSlotPower + statsBefore.vitalityBonusDmg + statsBefore.bonusBaseDmg + compactorFlat) *
+      (cardPowerSum + effSlotPower + statsBefore.vitalityBonusDmg + statsBefore.bonusBaseDmg + compactorFlat + echoStoneFlat) *
       holoMult;
     const rawBaseCore = bareSetCore + gearFlatCore;
 
@@ -4755,12 +5295,12 @@ export const resolveLabMatch = (
     const keenCopies = effectiveWeaponTriggers(run, 'keen-dagger', weaponTrigOpts);
     const xbowBranch = getLabWeaponEvoBranch(run, 'crossbow-sight');
     const forceMarkedCrit = hasLabWeapon(run, 'crossbow-sight') && matchedMarkedSlots.length > 0;
-    const xbowMarkedCritMultBonus = forceMarkedCrit && xbowBranch === 'B' ? 1.0 : 0;
+    const xbowMarkedCritMultBonus = forceMarkedCrit && xbowBranch === 'A' ? 1.25 : 0;
     const powerNapActive = !isEcho && relicCount(run, 'power-nap') > 0 && sinceLastMs >= HERO.slothWaitMs;
 
     const echoSourceRef = giverOf('echo', fight.echoesThisFight, run, fight, id => hasLabWeapon(run, id));
     /** Who made the Set count again. */
-    const replayRef = hareReplays > 0 ? 'fighter:March Hare' : cardRetriggers > 0 ? 'card:replay' : thunderheadReplays > 0 ? 'relic:thunderhead' : countCadenceTriggered ? 'relic:count-cadence' : 'card:replay';
+    const replayRef = hareReplays > 0 ? 'fighter:March Hare' : cardRetriggers > 0 ? 'card:replay' : countCadenceTriggered ? 'relic:count-cadence' : 'card:replay';
 
     const holoSetMult = holoCount > 0 ? [{ ref: 'card:holo', mult: holoMult }] : [];
     const coreParts: StoryPart[] = [
@@ -4768,10 +5308,11 @@ export const resolveLabMatch = (
       { ref: 'card:power', add: cardPowerSum },
       { ref: 'card:spots', add: slotPowerSum },
       { ref: 'relic:omega-anvil', add: effSlotPower - slotPowerSum },
-      { ref: 'relic:titans-heart', add: relicCount(run, 'titans-heart') * Math.max(0, statsBefore.hearts) * 4 },
-      { ref: 'relic:devils-bargain', add: statsBefore.vitalityBonusDmg - relicCount(run, 'titans-heart') * Math.max(0, statsBefore.hearts) * 4 },
+      { ref: 'relic:titans-heart', add: relicCount(run, 'titans-heart') * Math.max(0, statsBefore.hearts) * 1 },
+      { ref: 'relic:devils-bargain', add: statsBefore.vitalityBonusDmg - relicCount(run, 'titans-heart') * Math.max(0, statsBefore.hearts) * 1 },
       { ref: 'card:grown', add: statsBefore.bonusBaseDmg },
       { ref: 'weapon:trash-compactor', add: compactorFlat },
+      { ref: 'weapon:echo-stone', add: echoStoneFlat },
       ...holoSetMult,
       ...setParts,
     ];
@@ -4787,7 +5328,7 @@ export const resolveLabMatch = (
       const matchCrit = rollCritHit(
         preCrit,
         statsBefore.critPct + (hareSalvo ? 100 : 0),
-        statsBefore.critMult + xbowMarkedCritMultBonus + (hareSalvo ? 1.0 : 0),
+        statsBefore.critMult + xbowMarkedCritMultBonus,
         {
           forceCrit: forceMarkedCrit || isFourthBeat || hareSalvo || powerNapActive,
           allowZeroCrit: run.fighter === 'Crafty Platypus',
@@ -4861,8 +5402,10 @@ export const resolveLabMatch = (
         if (keenCopies > 0) addWeaponMastery('keen-dagger', 1);
         if (forceMarkedCrit) {
           addWeaponMastery('crossbow-sight', 1);
-          if (pass === 0 && xbowBranch === 'B') {
-            freeLasers += Math.max(1, effectiveWeaponTriggers(run, 'crossbow-sight', weaponTrigOpts));
+          if (pass === 0 && xbowBranch === 'A') {
+            pendingCrossbowAMarks += 2 * Math.max(1, effectiveWeaponTriggers(run, 'crossbow-sight', weaponTrigOpts));
+          } else if (pass === 0 && xbowBranch === 'B') {
+            freeLasers += matchedMarkedSlots.length * Math.max(1, effectiveWeaponTriggers(run, 'crossbow-sight', weaponTrigOpts));
           }
         }
         triggerOnCritPayoffs(matchedSlots, 0);
@@ -4874,10 +5417,15 @@ export const resolveLabMatch = (
     if (hasLabWeapon(run, 'echo-stone') && echoStoneBranch === 'A' && isEcho) {
       const hPicks = shuffle(
         Array.from({ length: fight.board.length }, (_, i) => i).filter(
-          i => !matchedSlots.includes(i) && !fight.board[i].holo && !isSlotOrchard(fight.board[i])
+          i =>
+            !matchedSlots.includes(i) &&
+            !wave0ClearedSlots.has(i) &&
+            !fight.board[i].holo &&
+            !isSlotOrchard(fight.board[i]) &&
+            !isCardUnmatchable(fight.board[i])
         ),
         rng
-      ).slice(0, 2 * Math.max(1, labWeaponCount(run, 'echo-stone')));
+      ).slice(0, 3 * Math.max(1, effectivePassiveWeaponCount(run, 'echo-stone')));
       for (const hPick of hPicks) {
         fight.board[hPick] = { ...fight.board[hPick], holo: true };
       }
@@ -4889,7 +5437,7 @@ export const resolveLabMatch = (
         });
       }
     } else if (hasLabWeapon(run, 'echo-stone') && echoStoneBranch === 'B' && !isEcho) {
-      fight.tempEchoBonusPct += 10 * effectivePassiveWeaponCount(run, 'echo-stone');
+      fight.tempEchoBonusPct += 5 * Math.max(1, effectiveWeaponTriggers(run, 'echo-stone', weaponTrigOpts));
       pushStep({
           kind: 'echo', sourceRef: 'weapon:echo-stone', sourceName: weaponStepName(run, 'echo-stone'), icon: 'lorc/echo-ripples', accent: '#7C3AED',
           causeText: 'More Echo chance on this floor!', badge: 'More Echo!', damageDelta: 0, coinsDelta: 0,
@@ -4912,20 +5460,25 @@ export const resolveLabMatch = (
           );
         }
       } else if (msBranch === 'B') {
-        // Turn 1 surviving non-Orchard card Holo right here (before Wave 0 clears the matched Mirror!)
-        const holoTarget = shuffle(
+        // Turn `msCopies` surviving matchable non-Orchard cards Holo (`#18 C6`/`D5`!)
+        const holoTargets = shuffle(
           Array.from({ length: fight.board.length }, (_, i) => i).filter(
-            i => !matchedSlots.includes(i) && !fight.board[i].holo && !isSlotOrchard(fight.board[i])
+            i =>
+              !matchedSlots.includes(i) &&
+              !wave0ClearedSlots.has(i) &&
+              !fight.board[i].holo &&
+              !isSlotOrchard(fight.board[i]) &&
+              !isCardUnmatchable(fight.board[i])
           ),
           rng
-        )[0];
-        if (holoTarget !== undefined) {
-          fight.board[holoTarget] = { ...fight.board[holoTarget], holo: true };
+        ).slice(0, msCopies);
+        if (holoTargets.length > 0) {
+          for (const ht of holoTargets) fight.board[ht] = { ...fight.board[ht], holo: true };
           pushStep({
-          kind: 'holo', sourceRef: 'weapon:mirror-splitter', sourceName: weaponStepName(run, 'mirror-splitter'), icon: 'lorc/mirror-mirror', accent: '#0284C7',
-          causeText: 'The mirror card turned a card Holo!', badge: '1 Holo card!', damageDelta: 0, coinsDelta: 0,
-          affectedSlots: [holoTarget], vfx: 'sparkle', weaponVoiceId: 'mirror-shard', highlightAttr: 'holo', sound: 'holo',
-        });
+            kind: 'holo', sourceRef: 'weapon:mirror-splitter', sourceName: weaponStepName(run, 'mirror-splitter'), icon: 'lorc/mirror-mirror', accent: '#0284C7',
+            causeText: 'The mirror card turned cards Holo!', badge: `${holoTargets.length} Holo card${holoTargets.length === 1 ? '' : 's'}!`, damageDelta: 0, coinsDelta: 0,
+            affectedSlots: holoTargets, vfx: 'sparkle', weaponVoiceId: 'mirror-shard', highlightAttr: 'holo', sound: 'holo',
+          });
         }
         for (let mc = 0; mc < msCopies; mc++) {
           waveQueue.push({
@@ -4959,46 +5512,27 @@ export const resolveLabMatch = (
       addWeaponMastery('mirror-splitter', 1);
     }
 
-    // Field Stone Evo A (Row by Row): matching a horizontal row grows +3 cards (up to 18) & stamps +5 Spot Power on that row!
+    // Field Stone Evo A (Row by Row): +6 cards on board (via targetLabBoardSize) & +4 Spot Power on your 3 matched spots every Set!
     if (!isEcho && hasLabWeapon(run, 'field-stone') && getLabWeaponEvoBranch(run, 'field-stone') === 'A') {
-      const r0 = Math.floor(matchedSlots[0] / LAB_GRID_COLS);
-      if (matchedSlots.every(s => Math.floor(s / LAB_GRID_COLS) === r0)) {
-        const fieldCopiesA = Math.max(1, effectiveWeaponTriggers(run, 'field-stone', weaponTrigOpts));
-        const rowSlots = rowSlotsOf(matchedSlots[0], fight.board.length);
-        const addRowPow = 5 * fieldCopiesA;
-        for (const rs of rowSlots) addSlotPower(rs, addRowPow);
-        if (fight.board.length + 3 <= LAB_MAX_BOARD) {
-          const nextSize = Math.min(LAB_MAX_BOARD, fight.board.length + 3);
-          const wake = applyBoardGrowWake(
-            boardSlotsFromArrays(fight.slotPower, fight.boardSlotStamps, fight.board.length),
-            fight.connections,
-            nextSize
-          );
-          const arrays = boardSlotsToArrays(wake.boardSlots);
-          fight.slotPower = arrays.slotPower;
-          fight.boardSlotStamps = arrays.boardSlotStamps;
-          fight.connections = wake.activeLinks;
-          while (fight.board.length < nextSize) {
-            fight.board.push(makeRefilledCard());
-          }
-        }
-        pushStep({
-          kind: 'slot_power',
-          sourceRef: 'weapon:field-stone',
-          sourceName: weaponStepName(run, 'field-stone'),
-          icon: 'lorc/stone-sphere',
-          accent: '#15803D',
-          causeText: `Whole row → +${addRowPow} damage on that row & 3 more cards!`,
-          badge: `Spots +${addRowPow}`,
-          damageDelta: 0,
-          coinsDelta: 0,
-          affectedSlots: rowSlots,
-          vfx: 'anvil',
-          weaponVoiceId: 'field-stone',
-          highlightAttr: 'slot_power',
-          sound: 'grow',
-        });
-      }
+      const fieldCopiesA = Math.max(1, effectiveWeaponTriggers(run, 'field-stone', weaponTrigOpts));
+      const addSpotPow = 4 * fieldCopiesA;
+      for (const ms of matchedSlots) addSlotPower(ms, addSpotPow);
+      pushStep({
+        kind: 'slot_power',
+        sourceRef: 'weapon:field-stone',
+        sourceName: weaponStepName(run, 'field-stone'),
+        icon: 'lorc/stone-sphere',
+        accent: '#15803D',
+        causeText: `+${addSpotPow} damage on your 3 spots all climb!`,
+        badge: `Spots +${addSpotPow}`,
+        damageDelta: 0,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: 'anvil',
+        weaponVoiceId: 'field-stone',
+        highlightAttr: 'slot_power',
+        sound: 'grow',
+      });
     }
 
     // Living Mountain ChainStep (emits cleanly whenever any strongest spot is matched, NEVER removes Turtle's off-center rule!)
@@ -5025,6 +5559,31 @@ export const resolveLabMatch = (
     tryCollectHiddenChest(matchedSlots);
 
     // ── Hero Innate Mechanics (ALL 15 Rule-Breakers!) ────────────────────────
+    // Storm Battery (`storm-capacitor`): on All-Bolt Sets, +50% Bolt damage & fires a free Laser!
+    if (allBolts && relicCount(run, 'storm-capacitor') > 0) {
+      stormBatteryMult = 1.5;
+      freeLasers += 1;
+      pushStep({
+        kind: 'bolt',
+        sourceRef: 'relic:storm-capacitor',
+        sourceName: 'Storm Battery',
+        icon: 'lorc/thunder-struck',
+        accent: '#0284C7',
+        causeText: '3 bolts → +50% Bolt damage & a free Laser!',
+        badge: 'BOLTS ×1.5 · LASER!',
+        say: 'Free Laser!',
+        damageDelta: 0,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: 'zap',
+        highlightAttr: 'bolts',
+        sound: 'free',
+      });
+    }
+    const rallyHornBMult =
+      allBolts && hasLabWeapon(run, 'rally-horn') && getLabWeaponEvoBranch(run, 'rally-horn') === 'B' ? 1.65 : 1;
+    const allBoltDamageMult = stormBatteryMult * rallyHornBMult;
+
     const fighterDef = getLabFighterPassive(run.fighter);
     const fighterSourceRef = `fighter:${run.fighter}`;
 
@@ -5153,12 +5712,12 @@ export const resolveLabMatch = (
         sound: 'fighter',
       });
     } else if (run.fighter === 'Chill Capybara' && t.shapeActive && allBolts) {
-      // Zap every OTHER Bolt on the board + convert 1 deck card into a Bolt!
+      // Zap every OTHER Bolt on the board + convert 1 deck card into a Bolt! (Gentle innate trim for Phase-3 parity!)
       const otherBoltSlots = Array.from({ length: fight.board.length }, (_, i) => i).filter(
         i => !matchedSlots.includes(i) && fight.board[i].shape === 'squiggle'
       );
-      const zapMultiplier = relicCount(run, 'thunderhead') > 0 ? 2 : 1;
-      const perBoltRaw = 3 + run.attrs.boltCharge;
+      const zapMultiplier = (relicCount(run, 'thunderhead') > 0 ? 1.5 : 1) * allBoltDamageMult;
+      const perBoltRaw = 2 + Math.round(run.attrs.boltCharge * 0.2);
       const zapDmg = otherBoltSlots.length > 0
         ? scaleDmg(otherBoltSlots.length * perBoltRaw * zapMultiplier, 'base')
         : 0;
@@ -5213,7 +5772,7 @@ export const resolveLabMatch = (
           : 0.5;
         let oppRaw = (run.fighter === 'Monkey' ? LAB_BASE_MATCH_DAMAGE : 0) + sideCount * 22;
         let oppGold = 0;
-        const mirrorSpotMult = hasOmegaAnvil ? 2 : 1;
+        const mirrorSpotMult = hasOmegaAnvil ? 2.5 : 1;
         for (const cs of clashSlots) {
           const cc = fight.board[cs];
           oppRaw += 22 + (cc?.bonusPoints ?? 0) + (fight.slotPower[cs] ?? 0) * mirrorSpotMult;
@@ -5226,8 +5785,11 @@ export const resolveLabMatch = (
           if ((oc.stickyCharges ?? oc.health ?? 1) > 1) {
             const left = (oc.stickyCharges ?? oc.health ?? 2) - 1;
             fight.board[op] = { ...oc, stickyCharges: left, health: left };
-          } else {
-            wave0ClearedSlots.add(op);
+          } else if (!crackedStickySlots.has(op)) {
+            if (!wave0ClearedSlots.has(op)) {
+              wave0ClearedSlots.add(op);
+              resolveStickyAndPinataBreak(op, oc, { deferEvoAHolo: true });
+            }
           }
           // Pop Oil/Powder/Prism stamps on mirrored cards cleanly!
           if (oc.stamps?.includes('oil') && !triggeredCardIdsThisSet.has(oc.id) && !pureOpticsLocked) {
@@ -5255,6 +5817,7 @@ export const resolveLabMatch = (
               hopDepth: 1,
               provenance: 'mirror-mine',
               crater8: true,
+              bonusDmgMult: 0.85,
               isMirrorWave: true,
               sourceRefOverride: ownsMine ? 'weapon:proximity-mine' : 'card:mine',
               sourceNameOverride: ownsMine ? weaponStepName(run, 'proximity-mine') : 'Powder Seal',
@@ -5409,7 +5972,7 @@ export const resolveLabMatch = (
       );
       freeRicochets += 1 * relicCount(run, 'thunderhead');
       if (run.fighter !== 'Chill Capybara') {
-        const thZapDmg = otherBolts.length > 0 ? scaleDmg(otherBolts.length * (8 + run.attrs.boltCharge), 'relic') : 0;
+        const thZapDmg = otherBolts.length > 0 ? scaleDmg(otherBolts.length * (5 + Math.round(run.attrs.boltCharge * 0.75)) * allBoltDamageMult, 'relic') : 0;
         pushStep({
           kind: 'bolt',
           sourceRef: 'relic:thunderhead',
@@ -5444,31 +6007,51 @@ export const resolveLabMatch = (
       }
     }
 
-    // Golden Bone: every 2nd Set turns 1 of its deck cards Holo and Gold
+    // Golden Bone (`#18 E11` FIXED): scans all 3 matchedSlots then deckState.deck for a non-(Holo+Gold) card; never emits a fake step!
     if (!isEcho && relicCount(run, 'golden-bone') > 0 && fight.matches % 2 === 0) {
-      const pick = matchedSlots[0];
-      const deckCardId = fight.board[pick]?.deckCardId;
-      if (deckCardId) {
-        mutatePermanentDeckCard(deckCardId, deckCard => {
+      let upgradedSlot: number | undefined;
+      let upgradedDeckId: string | undefined;
+      for (const ms of matchedSlots) {
+        const dId = fight.board[ms]?.deckCardId;
+        if (!dId) continue;
+        const dc = deckState.deck.find(d => d.id === dId);
+        if (dc && !(dc.holo && dc.material === 'gold')) {
+          upgradedSlot = ms;
+          upgradedDeckId = dId;
+          break;
+        }
+      }
+      if (!upgradedDeckId) {
+        const fallbackCard = shuffle(
+          deckState.deck.filter(d => d.material !== 'steel' && !(d.holo && d.material === 'gold')),
+          rng
+        )[0];
+        if (fallbackCard) {
+          upgradedDeckId = fallbackCard.id;
+          upgradedSlot = matchedSlots[0];
+        }
+      }
+      if (upgradedDeckId) {
+        mutatePermanentDeckCard(upgradedDeckId, deckCard => {
           deckCard.holo = true;
           deckCard.material = 'gold';
         });
+        pushStep({
+          kind: 'holo',
+          sourceRef: 'relic:golden-bone',
+          sourceName: 'Golden Bone',
+          icon: 'delapouite/sitting-dog',
+          accent: '#CA8A04',
+          causeText: '2nd Set → upgraded 1 deck card to Holo & Gold all climb!',
+          badge: 'Holo + Gold!',
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: [upgradedSlot ?? matchedSlots[0]],
+          vfx: 'sparkle',
+          highlightAttr: 'holo',
+          sound: 'holo',
+        });
       }
-      pushStep({
-        kind: 'holo',
-        sourceRef: 'relic:golden-bone',
-        sourceName: 'Golden Bone',
-        icon: 'delapouite/sitting-dog',
-        accent: '#CA8A04',
-        causeText: '2nd Set → upgraded 1 deck card to Holo & Gold all climb!',
-        badge: 'Holo + Gold!',
-        damageDelta: 0,
-        coinsDelta: 0,
-        affectedSlots: [pick],
-        vfx: 'sparkle',
-        highlightAttr: 'holo',
-        sound: 'holo',
-      });
     }
 
     // ── Echo Converters (Echo Mint, Chain Reaction) ──────────────────────────
@@ -5521,17 +6104,22 @@ export const resolveLabMatch = (
       applyLabHeal(medicCount, 'relic:medic-pouch', 'Medic Pouch', 'lorc/heart-inside', '#16A34A', matchedSlots);
     }
 
-    // Pure Optics Rig (+1 free fresh Laser every Set!)
+    // Pure Optics Rig (+1 free fresh Laser every Set when you have any Laser gear!)
     const pureOpticsCount = relicCount(run, 'pure-optics-rig');
-    if (pureOpticsCount > 0) {
+    const hasAnyLaserGear =
+      statsBefore.laserPct > 0 ||
+      LAB_WEAPONS.some(w => w.produces.includes('laser') && hasLabWeapon(run, w.id)) ||
+      run.fighter === 'Emperor Penguin';
+    if (pureOpticsCount > 0 && hasAnyLaserGear) {
       freeLasers += pureOpticsCount;
     }
 
-    // Wild Card (Bug B9: +4s on clutch match; Branch B Joker's Deal pays +15¢ × copies & doubles next real Set on ANY wild incl. Single-Trait!)
+    // Wild Card (Bug B9: +15 damage & +4s on clutch match; Branch B Joker's Deal pays +15¢ × copies & doubles next real Set!)
     if (anyWildsInMatch > 0 && hasLabWeapon(run, 'wild-card')) {
       const wildBranch = getLabWeaponEvoBranch(run, 'wild-card');
       const wildCopies = Math.max(1, effectiveWeaponTriggers(run, 'wild-card', weaponTrigOpts));
       const addedMs = addFightClockMs(fight, 4000);
+      const wildDmg = scaleDmg(15 * wildCopies, 'weapon');
       addWeaponMastery('wild-card', 1);
       const jokerCoins = wildBranch === 'B' ? awardCoins(15 * wildCopies) : 0;
       if (wildBranch === 'B') {
@@ -5544,11 +6132,11 @@ export const resolveLabMatch = (
         icon: 'delapouite/card-joker',
         accent: '#C026D3',
         causeText: jokerCoins > 0
-          ? `Wild card → +${Math.round(addedMs / 1000)}s, +${jokerCoins} coins & double damage on your next Set!`
-          : `Wild card → +${Math.round(addedMs / 1000)}s!`,
-        badge: jokerCoins > 0 ? `+${jokerCoins}¢ · NEXT ×2` : '+4s CLUTCH',
+          ? `Wild card → +${wildDmg} damage, +${Math.round(addedMs / 1000)}s, +${jokerCoins} coins & double damage next Set!`
+          : `Wild card → +${wildDmg} damage & +${Math.round(addedMs / 1000)}s!`,
+        badge: jokerCoins > 0 ? `+${wildDmg} · +${jokerCoins}¢ · ×2` : `+${wildDmg} · +4s`,
         say: jokerCoins > 0 ? 'Next Set ×2!' : undefined,
-        damageDelta: 0,
+        damageDelta: wildDmg,
         coinsDelta: jokerCoins,
         affectedSlots: matchedSlots,
         vfx: 'sparkle',
@@ -5583,16 +6171,60 @@ export const resolveLabMatch = (
 
     // ── Trait-Hunt Triggers: All-Bolt, Rainbow, All-Different, Speed, Shields ─
     if (allBolts) {
+      // Static Coin (`static-mint`): 3 bolts -> +3 Bolt damage all climb & +10 coins!
+      const staticMintCnt = relicCount(run, 'static-mint');
+      if (staticMintCnt > 0) {
+        run.attrs.boltCharge += 3 * staticMintCnt;
+        const smCoins = awardCoins(10 * staticMintCnt);
+        pushStep({
+          kind: 'bolt',
+          sourceRef: 'relic:static-mint',
+          sourceName: 'Static Coin',
+          icon: 'sbed/electric',
+          accent: '#CA8A04',
+          causeText: `3 bolts → +${3 * staticMintCnt} Bolt damage all climb & +${smCoins} coins!`,
+          badge: `+${3 * staticMintCnt}⚡ · +${smCoins}¢`,
+          damageDelta: 0,
+          coinsDelta: smCoins,
+          affectedSlots: matchedSlots,
+          vfx: 'zap',
+          highlightAttr: 'bolts',
+          sound: 'coin',
+        });
+      }
+
+      // Arc Conductor (`arc-conductor`): 3 bolts -> +25 damage, fires a free Bounce & brings back 2 bolt cards!
+      const arcCondCnt = relicCount(run, 'arc-conductor');
+      if (arcCondCnt > 0) {
+        freeRicochets += arcCondCnt;
+        boltRefillCount = Math.max(boltRefillCount, 2 * arcCondCnt);
+        const arcDmg = scaleDmg(25 * arcCondCnt * allBoltDamageMult, 'relic');
+        pushStep({
+          kind: 'bolt',
+          sourceRef: 'relic:arc-conductor',
+          sourceName: 'Arc Conductor',
+          icon: 'lorc/tesla-coil',
+          accent: '#4F46E5',
+          causeText: `3 bolts → +${arcDmg} damage, ${arcCondCnt} free Bounce & ${2 * arcCondCnt} bolt cards!`,
+          badge: `+${arcDmg} · Bounce`,
+          damageDelta: arcDmg,
+          coinsDelta: 0,
+          affectedSlots: matchedSlots,
+          vfx: 'zap',
+          highlightAttr: 'ricochet',
+          sound: 'free',
+        });
+      }
+
       const rallyCopies = effectiveWeaponTriggers(run, 'rally-horn', weaponTrigOpts);
       if (rallyCopies > 0) {
         const rallyBranch = getLabWeaponEvoBranch(run, 'rally-horn');
-        const addCharge = (rallyBranch === 'A' ? 6 : 4) * rallyCopies;
+        const addCharge = (rallyBranch === 'A' ? 14 : 8) * rallyCopies;
         run.attrs.boltCharge += addCharge;
-        boltRefillCount = Math.max(boltRefillCount, rallyBranch === 'A' ? 2 : 1);
+        boltRefillCount = Math.max(boltRefillCount, 2);
         if (rallyBranch === 'A' || rallyBranch === 'B') freeLasers += rallyCopies;
-        const rallyMult = rallyBranch === 'B' ? 2 : 1;
         // Linear scaling: boltCharge already grew by `step * rallyCopies` (no quadratic `copies²`!)
-        const rallyDmg = scaleDmg(run.attrs.boltCharge * rallyMult, 'weapon');
+        const rallyDmg = scaleDmg(run.attrs.boltCharge * allBoltDamageMult, 'weapon');
         addWeaponMastery('rally-horn', 1);
         pushStep({
           kind: 'bolt',
@@ -5622,7 +6254,7 @@ export const resolveLabMatch = (
             mutatePermanentDeckCard(nb.id, card => { card.shape = 'squiggle'; });
           }
         }
-        const teslaDmg = scaleDmg((coilBranch === 'B' ? 100 : 40) * coilCopies, 'weapon');
+        const teslaDmg = scaleDmg((coilBranch === 'B' ? 92 : coilBranch === 'A' ? 58 : 46) * coilCopies * allBoltDamageMult, 'weapon');
         addWeaponMastery('overvolt-coil', 1);
         pushStep({
           kind: 'bolt',
@@ -5698,13 +6330,13 @@ export const resolveLabMatch = (
       const prismCopies = effectiveWeaponTriggers(run, 'prism-compass', weaponTrigOpts);
       if (prismCopies > 0) {
         const prismBranch = getLabWeaponEvoBranch(run, 'prism-compass');
-        const addPct = (prismBranch ? 15 : 10) * prismCopies;
+        const addPct = (prismBranch === 'B' ? 20 : 10) * prismCopies;
         run.attrs.bonusLaserPct += addPct;
         run.attrs.bonusBlastPct += addPct;
-        if (prismBranch === 'A') run.attrs.bonusEchoPct += 5 * prismCopies;
+        if (prismBranch === 'A') run.attrs.bonusEchoPct += 3 * prismCopies;
         if (prismBranch === 'B') {
-          freeLasers += 2 * prismCopies;
-          if (!pureOpticsLocked) freeBlasts += 2 * prismCopies;
+          freeLasers += 3 * prismCopies;
+          if (!pureOpticsLocked) freeBlasts += 3 * prismCopies;
         }
         addWeaponMastery('prism-compass', 1);
         pushStep({
@@ -5714,11 +6346,11 @@ export const resolveLabMatch = (
           icon: 'delapouite/prism',
           accent: '#7C3AED',
           causeText: prismBranch === 'B'
-            ? `All different → +${addPct}% Laser and Blast, 2 free Lasers & 2 free Blasts!`
+            ? `All different → +${addPct}% Laser and Blast, 3 free Lasers & 3 free Blasts!`
             : prismBranch === 'A'
-              ? `All different → +${addPct}% Laser and Blast & +${5 * prismCopies}% Echo all climb!`
+              ? `All different → +${addPct}% Laser and Blast & +${3 * prismCopies}% Echo all climb!`
               : `All different → +${addPct}% Laser and Blast all climb!`,
-          badge: prismBranch === 'B' ? 'FREE 2🔦+2💥!' : `+${addPct}% PERM!`,
+          badge: prismBranch === 'B' ? 'FREE 3🔦+3💥!' : `+${addPct}% PERM!`,
           say: prismBranch === 'B' ? 'Lasers + Blasts!' : undefined,
           damageDelta: 0,
           coinsDelta: 0,
@@ -5754,6 +6386,69 @@ export const resolveLabMatch = (
 
     if (t.isAllSameEverything) {
       run.attrs.cloneCount = (run.attrs.cloneCount ?? 0) + 1;
+      // Mirror Mint (`twin-mint`): 3 identical cards -> +15 coins & 1 card turns Holo!
+      const twinMintCnt = relicCount(run, 'twin-mint');
+      if (twinMintCnt > 0) {
+        const tmCoins = awardCoins(15 * twinMintCnt);
+        pendingTwinMintHolo += twinMintCnt;
+        pushStep({
+          kind: 'coin',
+          sourceRef: 'relic:twin-mint',
+          sourceName: 'Mirror Mint',
+          icon: 'lorc/mirror-mirror',
+          accent: '#0E7490',
+          causeText: `3 identical cards → +${tmCoins} coins & ${twinMintCnt} Holo card!`,
+          badge: `+${tmCoins}¢ · Holo!`,
+          damageDelta: 0,
+          coinsDelta: tmCoins,
+          affectedSlots: matchedSlots,
+          vfx: 'sparkle',
+          highlightAttr: 'clones',
+          sound: 'coin',
+        });
+      }
+      // Double Take (`mirror-echo`): 3 identical cards -> +85% damage & fires a free Echo!
+      if (mirrorEchoCount > 0) {
+        extraEchoesThisSet += mirrorEchoCount;
+        pushStep({
+          kind: 'echo',
+          sourceRef: 'relic:mirror-echo',
+          sourceName: 'Double Take',
+          icon: 'delapouite/gemini',
+          accent: '#0E7490',
+          causeText: `3 identical cards → +${85 * mirrorEchoCount}% damage & free Echo!`,
+          badge: 'Free Echo!',
+          say: 'Free Echo!',
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: matchedSlots,
+          vfx: 'sparkle',
+          highlightAttr: 'echo',
+          sound: 'echo',
+        });
+      }
+    }
+
+    // Hot Spot (`hot-spot`, T2): Use the middle spot -> +3 damage there all climb!
+    const hotSpotCnt = relicCount(run, 'hot-spot');
+    const midSlotIdx = centerSlotForBoard(fight.board.length);
+    if (hotSpotCnt > 0 && matchedSlots.includes(midSlotIdx)) {
+      addSlotPower(midSlotIdx, 3 * hotSpotCnt);
+      pushStep({
+        kind: 'slot_power',
+        sourceRef: 'relic:hot-spot',
+        sourceName: 'Hot Spot',
+        icon: 'lorc/anvil',
+        accent: '#B45309',
+        causeText: `Used middle spot → +${3 * hotSpotCnt} damage there all climb!`,
+        badge: `Spot +${3 * hotSpotCnt}`,
+        damageDelta: 0,
+        coinsDelta: 0,
+        affectedSlots: [midSlotIdx],
+        vfx: 'anvil',
+        highlightAttr: 'slot_power',
+        sound: 'grow',
+      });
     }
 
     // Snowball damage step (linear `copies` scaling: `snowballDmg` already grew by `step * snowCopies`!)
@@ -5812,15 +6507,15 @@ export const resolveLabMatch = (
 
     const spCount = relicCount(run, 'speed-sparks');
     if (spCount > 0 && isFastMatch) {
-      fight.tempFireBonusPct += 20 * spCount;
+      fight.tempFireBonusPct += 10 * spCount;
       pushStep({
         kind: 'streak',
         sourceRef: 'relic:speed-sparks',
         sourceName: 'Speed Sparks',
         icon: 'lorc/flame-tunnel',
         accent: '#EA580C',
-        causeText: `Fast Set → +${20 * spCount}% Fire chance this floor!`,
-        badge: `+${20 * spCount}% FIRE`,
+        causeText: `Fast Set → +${10 * spCount}% Fire chance this floor!`,
+        badge: `+${10 * spCount}% FIRE`,
         damageDelta: 0,
         coinsDelta: 0,
         affectedSlots: matchedSlots,
@@ -5829,6 +6524,36 @@ export const resolveLabMatch = (
         highlightAttr: 'fire',
         sound: 'grow',
       });
+    }
+
+    // Overclock Drum (`tempo-engine`): Sets under 5 seconds -> +10% damage this floor & +1 second!
+    const tempoCnt = relicCount(run, 'tempo-engine');
+    if (tempoCnt > 0 && isFastMatch) {
+      fight.tempMatchDmgPct = (fight.tempMatchDmgPct ?? 0) + 10 * tempoCnt;
+      const addedMs = addFightClockMs(fight, 1000 * tempoCnt);
+      const secGain = Math.round(addedMs / 1000);
+      pushStep({
+        kind: 'streak',
+        sourceRef: 'relic:tempo-engine',
+        sourceName: 'Overclock Drum',
+        icon: 'delapouite/speedometer',
+        accent: '#EA580C',
+        causeText: `Fast Set → +${10 * tempoCnt}% damage this floor${secGain > 0 ? ` & +${secGain}s` : ''}!`,
+        badge: secGain > 0 ? `+${10 * tempoCnt}% · +${secGain}s` : `+${10 * tempoCnt}% FLOOR`,
+        say: secGain > 0 ? `+${10 * tempoCnt}% & +${secGain}s` : `+${10 * tempoCnt}% damage`,
+        damageDelta: 0,
+        coinsDelta: 0,
+        affectedSlots: matchedSlots,
+        vfx: 'zap',
+        highlightAttr: 'streak',
+        sound: 'time',
+      });
+    }
+
+    // Amber Detonator (`tar-detonator`): Every 2nd Set -> makes 2 × stacks cards Sticky (stamped post-Phase-E!)
+    const tarTrigCnt = relicCount(run, 'tar-detonator');
+    if (!isEcho && tarTrigCnt > 0 && fight.matches % 2 === 0) {
+      pendingTarDetonatorSticky += 2 * tarTrigCnt;
     }
 
     // Shields (Fortress Vault & Aegis Ward — respects `glass_vow` no-Shield vow floor!)
@@ -5857,14 +6582,14 @@ export const resolveLabMatch = (
 
     const aegisCopies = effectiveWeaponTriggers(run, 'aegis-ward', weaponTrigOpts);
     const aegisBranch = getLabWeaponEvoBranch(run, 'aegis-ward');
-    // Bastion Ring: every 3rd Set brings back a Shield (blocked on Glass Vow floor!).
+    // Bastion Ring (`#18 C5` FIXED): every 3rd Set brings back `aegisCopies` Shields (blocked on Glass Vow floor!).
     if (!isEcho && !glassVowNoShields && aegisCopies > 0 && aegisBranch === 'A' && fight.matches % 3 === 0) {
-      fight.shields = Math.min(5, fight.shields + 1);
+      fight.shields = Math.min(5, fight.shields + aegisCopies);
     }
     if (aegisCopies > 0 && fight.shields > 0) {
-      const shDmg = scaleDmg(fight.shields * 22 * aegisCopies, 'weapon');
+      const shDmg = scaleDmg(fight.shields * 26 * aegisCopies, 'weapon');
       if (!isEcho && aegisBranch === 'B' && !pureOpticsLocked && fight.matches % 3 === 0) {
-        freeBlasts += fight.shields;
+        freeBlasts += fight.shields * aegisCopies;
       }
       pushStep({
         kind: 'shield',
@@ -5932,7 +6657,6 @@ export const resolveLabMatch = (
 
     // ── Manual Sticky / Orchard Harvests / Piñata / Oil / Mines / Glass Shatter ─
     const sapCount = relicCount(run, 'double-dip-sap');
-    const amberCount = relicCount(run, 'amber-hammer');
     const scytheCount = relicCount(run, 'harvest-scythe');
     const fertilizerMult = relicCount(run, 'miracle-fertilizer') > 0 ? 2 : 1;
     const orchardReplants: LabOrchardKind[] = [];
@@ -5942,18 +6666,19 @@ export const resolveLabMatch = (
       const stickyLeft = card.stickyCharges ?? card.health ?? 1;
       const isStickyCard = stickyLeft > 1 || card.stickyCharges === 1 || Boolean(card.bounty);
 
-      // Double-Dip Sap pays +5¢ EVERY time you match a Sticky card (including its final clearing match!)
+      // Double-Dip Sap (reworked from 0.94× DPS trap!): Match a Sticky card -> +45 damage & +10 coins!
       if (sapCount > 0 && isStickyCard) {
-        const sc = awardCoins(5 * sapCount);
+        const sapDmg = scaleDmg(45 * sapCount, 'relic');
+        const sc = awardCoins(10 * sapCount);
         pushStep({
-          kind: 'coin',
+          kind: 'damage',
           sourceRef: 'relic:double-dip-sap',
           sourceName: 'Double-Dip Sap',
           icon: 'delapouite/swamp',
           accent: '#D97706',
-          causeText: `Matched Sticky card → +${sc} Coins!`,
-          badge: `+${sc}¢`,
-          damageDelta: 0,
+          causeText: `Matched Sticky card → +${sapDmg} damage & +${sc} Coins!`,
+          badge: `+${sapDmg} · +${sc}¢`,
+          damageDelta: sapDmg,
           coinsDelta: sc,
           affectedSlots: [s],
           vfx: 'coin',
@@ -5976,7 +6701,7 @@ export const resolveLabMatch = (
           hopDepth: 1,
           provenance: 'oil-match',
           hitOil: true,
-          bonusDmgMult: (oilBranch === 'B' ? 2 : 1) * oilCopies,
+          bonusDmgMult: (oilBranch === 'B' ? 2 : 0.9) * oilCopies,
           sourceRefOverride: ownsOil ? 'weapon:oil-canister' : 'card:oil',
           sourceNameOverride: ownsOil ? weaponStepName(run, 'oil-canister') : 'Oil Slick',
         });
@@ -6005,7 +6730,7 @@ export const resolveLabMatch = (
           hopDepth: 1,
           provenance: 'mine-match',
           crater8: true,
-          bonusDmgMult: (mineBranch === 'B' ? 2 : 1) * mineCopies,
+          bonusDmgMult: (mineBranch === 'B' ? 1.7 : 0.85) * mineCopies,
           sourceRefOverride: ownsMine ? 'weapon:proximity-mine' : 'card:mine',
           sourceNameOverride: ownsMine ? weaponStepName(run, 'proximity-mine') : 'Powder Seal',
         });
@@ -6023,11 +6748,19 @@ export const resolveLabMatch = (
         });
       }
 
-      if (stickyLeft > 1) {
+      // Powder Keg (`pinata` Evo B): matching 2+ Piñatas pops BOTH immediately (fixes `#18 B2`!)
+      const isPowderKegDoubleMatch =
+        getLabWeaponEvoBranch(run, 'pinata') === 'B' &&
+        Boolean(card.bounty) &&
+        liveCards.filter(c => Boolean(c.bounty)).length >= 2;
+
+      if (stickyLeft > 1 && !isPowderKegDoubleMatch) {
         const nextSticky = stickyLeft - 1;
         fight.board[s] = { ...card, health: nextSticky, stickyCharges: nextSticky };
+        crackedStickySlots.add(s);
         if (card.bounty) {
-          const chipDmg = scaleDmg(15, 'weapon');
+          const pinCopiesChip = Math.max(1, effectiveWeaponTriggers(run, 'pinata', weaponTrigOpts));
+          const chipDmg = scaleDmg(15 * pinCopiesChip, 'weapon');
           pushStep({
             kind: 'pinata',
             sourceRef: 'weapon:pinata',
@@ -6047,119 +6780,21 @@ export const resolveLabMatch = (
         }
       } else {
         wave0ClearedSlots.add(s);
+        resolveStickyAndPinataBreak(s, card, { deferEvoAHolo: true });
 
-        // Amber Hammer + Sticky Shrapnel + Field Stone Evo B (Horizon Monolith) on breaking a Sticky / Piñata card!
-        const brokeSticky = Boolean(card.bounty || card.stickyCharges === 1 || card.health === 1 && card.stickyCharges !== undefined);
-        if (brokeSticky && getLabWeaponEvoBranch(run, 'field-stone') === 'B') {
-          fight.horizonStickyCleared = (fight.horizonStickyCleared ?? 0) + 1;
-          if (fight.horizonStickyCleared % 3 === 0) {
-            run.attrs.bonusMatchDmgPct = (run.attrs.bonusMatchDmgPct ?? 0) + 30;
-            pushStep({
-              kind: 'board',
-              sourceRef: 'weapon:field-stone',
-              sourceName: 'Horizon Monolith',
-              icon: 'lorc/stone-sphere',
-              accent: '#15803D',
-              causeText: '3 Sticky cards cleared → +30% damage all climb!',
-              badge: '+30% CLIMB!',
-              damageDelta: 0,
-              coinsDelta: 0,
-              affectedSlots: [s],
-              vfx: 'starburst',
-              weaponVoiceId: 'field-stone',
-              highlightAttr: 'board',
-              sound: 'grow',
-            });
-          }
-        }
-        if (brokeSticky && amberCount > 0) {
-          const ahDmg = scaleDmg(40 * amberCount, 'relic');
-          pushStep({
-            kind: 'blast',
-            sourceRef: 'relic:amber-hammer',
-            sourceName: 'Amber Hammer',
-            icon: 'lorc/gear-hammer',
-            accent: '#D97706',
-            causeText: `Cleared a Sticky card → +${ahDmg} damage!`,
-            badge: `+${ahDmg} damage`,
-            damageDelta: ahDmg,
-            coinsDelta: 0,
-            affectedSlots: [s],
-            vfx: 'explosion',
-            highlightAttr: 'blast',
-            sound: 'blast',
-          });
-        }
-        if (brokeSticky && relicCount(run, 'sticky-shrapnel') > 0 && !pureOpticsLocked) {
-          const ss = relicCount(run, 'sticky-shrapnel');
-          freeBlasts += ss;
-          pushStep({
-            kind: 'slot_power',
-            sourceRef: 'relic:sticky-shrapnel',
-            sourceName: 'Sticky Shrapnel',
-            icon: 'lorc/spark-spirit',
-            accent: '#DB2777',
-            causeText: `Cleared a Sticky card → ${ss} free Blast!`,
-            badge: 'Free Blast!',
-            damageDelta: 0,
-            coinsDelta: 0,
-            affectedSlots: [s],
-            vfx: 'anvil',
-            weaponVoiceId: 'pinata',
-            highlightAttr: 'blast',
-            sound: 'free',
-          });
-        }
-
-        if (card.bounty) {
-          const pinBranch = getLabWeaponEvoBranch(run, 'pinata');
-          const pinCopies = Math.max(1, labWeaponCount(run, 'pinata'));
-          const pDmg = scaleDmg(card.bounty, 'weapon');
-          const pCoins = awardCoins(12 * pinCopies);
-          addWeaponMastery('pinata', 1);
-          if (pinBranch === 'A') {
-            for (const nb of neighborsOf(s, fight.board.length)) {
-              fight.board[nb] = { ...fight.board[nb], holo: true };
-            }
-            const rehang = shuffle(
-              Array.from({ length: fight.board.length }, (_, i) => i).filter(
-                i => !matchedSlots.includes(i) && !wave0ClearedSlots.has(i) && !fight.board[i].bounty && !isSlotOrchard(fight.board[i])
-              ),
-              rng
-            )[0];
-            if (rehang !== undefined) {
-              const hits = 2 + sapCount;
-              fight.board[rehang] = { ...fight.board[rehang], health: hits, stickyCharges: hits, bounty: 110 * pinCopies };
-            }
-          }
-          pushStep({
-            kind: 'pinata',
-            sourceRef: 'weapon:pinata',
-            sourceName: weaponStepName(run, 'pinata'),
-            icon: 'delapouite/pinata',
-            accent: '#DB2777',
-            causeText: pinBranch === 'A' ? 'Piñata popped! The cards next to it are Holo & a new one is up!' : 'Piñata popped!',
-            badge: `+${pDmg} · +${pCoins}¢`,
-            damageDelta: pDmg,
-            coinsDelta: pCoins,
-            affectedSlots: [s],
-            vfx: 'explosion',
-            weaponVoiceId: 'pinata',
-            highlightAttr: 'coins',
-            sound: 'pinataBreak',
-          });
-        }
-
-        // Manual Orchard Harvests (ONLY manual match can harvest or break Orchard toys!)
+        // Manual Orchard Harvests (ONLY manual match can harvest or break Orchard toys — honors effectiveWeaponTriggers `#18 C8`!)
         if (!isEcho && (card.orchardKind === 'greedy_chest' || (card.chest ?? 0) > 0)) {
           const chestBranch = getLabWeaponEvoBranch(run, 'greedy-chest');
-          const times = scytheCount > 0 ? LAB_SCYTHE_MULT : 1;
+          const chestTrigMult = hasLabWeapon(run, 'greedy-chest')
+            ? Math.max(1, effectiveWeaponTriggers(run, 'greedy-chest', weaponTrigOpts) / Math.max(1, labWeaponCount(run, 'greedy-chest')))
+            : 1;
+          const times = (scytheCount > 0 ? LAB_SCYTHE_MULT : 1) * chestTrigMult;
           const chestDmg = scaleDmg(Math.round((card.chest ?? 15) * times), 'weapon');
           const chestCoins = awardCoins(Math.round((card.bonusMoney ?? 5) * times));
           addWeaponMastery('greedy-chest', 1);
           if (chestBranch === 'A') {
             orchardReplants.push('greedy_chest', 'greedy_chest');
-          } else if (scytheCount > 0) {
+          } else if (chestBranch === 'B' || scytheCount > 0) {
             orchardReplants.push('greedy_chest');
           }
           pushStep({
@@ -6182,13 +6817,13 @@ export const resolveLabMatch = (
 
         if (!isEcho && card.orchardKind === 'bonsai') {
           const bonsaiBranch = getLabWeaponEvoBranch(run, 'bonsai-sapling');
-          const bonsaiCopies = Math.max(1, labWeaponCount(run, 'bonsai-sapling'));
+          const bonsaiCopies = Math.max(1, effectiveWeaponTriggers(run, 'bonsai-sapling', weaponTrigOpts));
           const ripeGoal = bonsaiBranch === 'A' ? 2 : 3;
           const stacks = card.orchardStacks ?? 0;
           if (stacks >= ripeGoal) {
             const times = scytheCount > 0 ? LAB_SCYTHE_MULT : 1;
-            const dmgBoost = Math.round((bonsaiBranch === 'B' ? 30 : 15) * bonsaiCopies * times);
-            const bonusC = bonsaiBranch === 'B' ? awardCoins(Math.round(15 * bonsaiCopies * times)) : 0;
+            const dmgBoost = Math.round((bonsaiBranch === 'B' ? 38 : bonsaiBranch === 'A' ? 32 : 15) * bonsaiCopies * times);
+            const bonusC = bonsaiBranch === 'B' ? awardCoins(Math.round(25 * bonsaiCopies * times)) : 0;
             run.attrs.bonusMatchDmgPct = (run.attrs.bonusMatchDmgPct ?? 0) + dmgBoost;
             addWeaponMastery('bonsai-sapling', 1);
             if (bonsaiBranch === 'A' || scytheCount > 0) orchardReplants.push('bonsai');
@@ -6275,15 +6910,14 @@ export const resolveLabMatch = (
 
         if (!isEcho && (card.orchardKind === 'golden_egg' || card.goldenEgg)) {
           const gooseBranch = getLabWeaponEvoBranch(run, 'golden-goose');
-          const gooseCopiesB = Math.max(1, labWeaponCount(run, 'golden-goose'));
+          const gooseCopiesB = Math.max(1, effectiveWeaponTriggers(run, 'golden-goose', weaponTrigOpts));
           fight.goldenEggSlot = null;
           fight.goldenEggCardId = null;
-          if (scytheCount > 0) orchardReplants.push('golden_egg');
+          if (gooseBranch === 'B' || scytheCount > 0) orchardReplants.push('golden_egg');
           if (gooseBranch === 'B' && (card.orchardStacks ?? 0) > 0) {
-            const storedPct = (card.orchardStacks ?? 0) * 40;
+            const storedRaw = (card.orchardStacks ?? 0) * 80;
             const times = scytheCount > 0 ? LAB_SCYTHE_MULT : 1;
-            // Single-scaled from unscaled `rawBaseCore` (fixes ×64 double-scaling on 4T AND 0-dmg on Crafty Platypus!)
-            const releaseDmg = scaleDmg(rawBaseCore * (storedPct / 100) * times * gooseCopiesB, 'weapon');
+            const releaseDmg = scaleDmg(storedRaw * times * gooseCopiesB, 'weapon');
             pushStep({
               kind: 'luck',
               sourceRef: 'weapon:golden-goose',
@@ -6393,14 +7027,14 @@ export const resolveLabMatch = (
 
         if (card.orchardKind === 'greedy_chest' || (card.chest ?? 0) > 0) {
           const chestBranch = getLabWeaponEvoBranch(run, 'greedy-chest');
-          const chestCopies = Math.max(1, labWeaponCount(run, 'greedy-chest'));
+          const chestCopies = Math.max(1, effectiveWeaponTriggers(run, 'greedy-chest', weaponTrigOpts));
           const evoBDouble = Math.pow(2, fertilizerMult);
           const nextChest = chestBranch === 'B'
-            ? (card.chest ?? 20 * chestCopies) * evoBDouble
-            : (card.chest ?? 20 * chestCopies) + 20 * chestCopies * fertilizerMult;
+            ? (card.chest ?? 38 * chestCopies) * evoBDouble
+            : (card.chest ?? 38 * chestCopies) + 38 * chestCopies * fertilizerMult;
           const nextMoney = chestBranch === 'B'
-            ? (card.bonusMoney ?? 5 * chestCopies) * evoBDouble
-            : (card.bonusMoney ?? 5 * chestCopies) + 5 * chestCopies * fertilizerMult;
+            ? (card.bonusMoney ?? 6 * chestCopies) * evoBDouble
+            : (card.bonusMoney ?? 6 * chestCopies) + 6 * chestCopies * fertilizerMult;
           fight.board[i] = { ...card, chest: nextChest, bonusMoney: nextMoney, orchardStacks: (card.orchardStacks ?? 0) + fertilizerMult };
         } else if (card.orchardKind === 'bonsai') {
           fight.board[i] = { ...card, orchardStacks: Math.min(3, (card.orchardStacks ?? 0) + fertilizerMult) };
@@ -6459,7 +7093,7 @@ export const resolveLabMatch = (
             hatched.push(target);
           }
           if (hatched.length > 0) {
-            const gooseDmg = scaleDmg((gooseBranch === 'A' ? 38 : 30) * hatched.length, 'weapon');
+            const gooseDmg = scaleDmg((gooseBranch === 'A' ? 55 : 45) * hatched.length, 'weapon');
             pushStep({
               kind: 'luck',
               sourceRef: 'weapon:golden-goose',
@@ -6481,9 +7115,8 @@ export const resolveLabMatch = (
       }
     }
 
-    // Piñata Evo B (Powder Keg): matching 2+ Piñatas wipes the whole board and adds +50% damage!
+    // Piñata Evo B (Powder Keg): matching 2+ Piñatas pops both & wipes the whole board!
     if (getLabWeaponEvoBranch(run, 'pinata') === 'B' && liveCards.filter(c => Boolean(c.bounty)).length >= 2) {
-      run.attrs.bonusMatchDmgPct = (run.attrs.bonusMatchDmgPct ?? 0) + 50;
       waveQueue.push({
         kind: 'wipe',
         originSlot: matchedSlots[0],
@@ -6495,17 +7128,17 @@ export const resolveLabMatch = (
       });
     }
 
-    // ── Magnet Marks, Links Snap, Spatial Board Weapons & Holo Converters ────
+    // ── Magnet Marks, New Marks Relics, Links Snap, Spatial Board Weapons & Holo Converters ────
     if (matchedMarkedSlots.length > 0 && hasLabWeapon(run, 'magnet')) {
       const magCopies = effectiveWeaponTriggers(run, 'magnet', weaponTrigOpts);
       const magBranch = getLabWeaponEvoBranch(run, 'magnet');
       const mDmg = scaleDmg((magBranch === 'B' ? 65 : 38) * matchedMarkedSlots.length * magCopies, 'weapon');
       addWeaponMastery('magnet', matchedMarkedSlots.length);
       if (magBranch === 'A') {
-        freeLasers += magCopies;
+        freeLasers += matchedMarkedSlots.length * magCopies;
         forcedLaserColSlot = matchedMarkedSlots[0];
       } else if (magBranch === 'B') {
-        bonusEchoPctThisMatch += 25 * magCopies;
+        bonusEchoPctThisMatch += 25 * matchedMarkedSlots.length * magCopies;
       }
       pushStep({
         kind: 'mark',
@@ -6513,7 +7146,7 @@ export const resolveLabMatch = (
         sourceName: magBranch === 'B' ? 'Polar Pull' : magBranch === 'A' ? 'Lodestone Beam' : 'Magnet',
         icon: 'lorc/magnet',
         accent: '#BE123C',
-        causeText: `Matched ${matchedMarkedSlots.length} Mark${matchedMarkedSlots.length === 1 ? '' : 's'} → +${mDmg} damage${magBranch === 'B' ? ' & +25% Echo' : ''}!`,
+        causeText: `Matched ${matchedMarkedSlots.length} Mark${matchedMarkedSlots.length === 1 ? '' : 's'} → +${mDmg} damage${magBranch === 'B' ? ` & +${25 * matchedMarkedSlots.length * magCopies}% Echo` : ''}!`,
         badge: `+${mDmg} damage`,
         damageDelta: mDmg,
         coinsDelta: 0,
@@ -6525,7 +7158,151 @@ export const resolveLabMatch = (
       });
     }
 
-    // Snap Connected Links (1-hop base/Evo B; 2-hop ONLY on Evo A Neural Web; +45 pop dmg ONLY on Evo B!)
+    // New Blueprint Marks Relics (`mark-spread`, `bounty-mint`, `marked-column`, `target-surge`, `lightning-rod`, `chain-bounty`)
+    if (matchedMarkedSlots.length > 0) {
+      const msCnt = relicCount(run, 'mark-spread');
+      if (msCnt > 0) {
+        pendingMarkSpreadCount += 2 * msCnt;
+        pushStep({
+          kind: 'mark',
+          sourceRef: 'relic:mark-spread',
+          sourceName: 'Ink Blotter',
+          icon: 'lorc/magnet-blast',
+          accent: '#BE123C',
+          causeText: `Matched a Mark → Marks ${2 * msCnt} more cards!`,
+          badge: `+${2 * msCnt} Marks`,
+          say: `+${2 * msCnt} Marks`,
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: matchedMarkedSlots,
+          vfx: 'sparkle',
+          highlightAttr: 'marks',
+          sound: 'stamp',
+        });
+      }
+
+      const bmCnt = relicCount(run, 'bounty-mint');
+      if (bmCnt > 0) {
+        const bmCoins = awardCoins(6 * matchedMarkedSlots.length * bmCnt);
+        pushStep({
+          kind: 'coin',
+          sourceRef: 'relic:bounty-mint',
+          sourceName: 'Bounty Tag',
+          icon: 'delapouite/wanted-reward',
+          accent: '#B45309',
+          causeText: `Matched ${matchedMarkedSlots.length} Mark${matchedMarkedSlots.length === 1 ? '' : 's'} → +${bmCoins} coins!`,
+          badge: `+${bmCoins}¢`,
+          damageDelta: 0,
+          coinsDelta: bmCoins,
+          affectedSlots: matchedMarkedSlots,
+          vfx: 'coin',
+          highlightAttr: 'coins',
+          sound: 'coin',
+        });
+      }
+
+      if (relicCount(run, 'marked-column') > 0 && !pureOpticsLocked) {
+        const distinctCols = new Set<number>();
+        for (const ms of matchedMarkedSlots) {
+          const cIdx = ms % LAB_GRID_COLS;
+          if (!distinctCols.has(cIdx)) {
+            distinctCols.add(cIdx);
+            waveQueue.push({
+              kind: 'blast',
+              originSlot: ms,
+              forcedCol: true,
+              overchargeMult: 1,
+              hopDepth: 0,
+              provenance: 'marked-column',
+              sourceRefOverride: 'relic:marked-column',
+              sourceNameOverride: 'Marked Column',
+            });
+          }
+        }
+      }
+
+      const tsCnt = relicCount(run, 'target-surge');
+      if (tsCnt > 0 && matchedMarkedSlots.length >= 2) {
+        run.attrs.bonusMatchDmgPct = (run.attrs.bonusMatchDmgPct ?? 0) + 10 * tsCnt;
+        pushStep({
+          kind: 'mark',
+          sourceRef: 'relic:target-surge',
+          sourceName: 'Bullseye Tally',
+          icon: 'lorc/archery-target',
+          accent: '#BE123C',
+          causeText: `Matched ${matchedMarkedSlots.length} Marks → +${10 * tsCnt}% damage all climb!`,
+          badge: `+${10 * tsCnt}% CLIMB!`,
+          say: `+${10 * tsCnt}% damage`,
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: matchedMarkedSlots,
+          vfx: 'starburst',
+          highlightAttr: 'marks',
+          sound: 'grow',
+        });
+      }
+
+      const lrCnt = relicCount(run, 'lightning-rod');
+      if (lrCnt > 0) {
+        run.attrs.boltCharge += 3 * lrCnt;
+        const boardBolts = t.shapeActive
+          ? Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i => fight.board[i]?.shape === 'squiggle'
+            )
+          : [];
+        const perBolt = Math.max(3, run.attrs.boltCharge) * lrCnt * allBoltDamageMult;
+        const lrDmg = boardBolts.length > 0 ? scaleDmg(boardBolts.length * perBolt, 'relic') : 0;
+        pushStep({
+          kind: 'bolt',
+          sourceRef: 'relic:lightning-rod',
+          sourceName: 'Lightning Rod',
+          icon: 'lorc/lightning-helix',
+          accent: '#CA8A04',
+          causeText: `Matched a Mark → zapped ${boardBolts.length} bolt cards & +${3 * lrCnt} Bolt damage!`,
+          badge: lrDmg > 0 ? `ZAP +${lrDmg}` : `+${3 * lrCnt}⚡`,
+          ...(lrDmg > 0 ? {} : { say: `+${3 * lrCnt} Bolt` }),
+          damageDelta: lrDmg,
+          coinsDelta: 0,
+          affectedSlots: boardBolts.length > 0 ? boardBolts : matchedMarkedSlots,
+          vfx: 'zap',
+          highlightAttr: 'bolts',
+          sound: 'ricochet',
+        });
+      }
+
+      const cbCnt = relicCount(run, 'chain-bounty');
+      if (cbCnt > 0 && matchedMarkedSlots.length >= 2) {
+        const otherMarks = Array.from({ length: fight.board.length }, (_, i) => i).filter(
+          i => !matchedSlots.includes(i) && !wave0ClearedSlots.has(i) && isLabCardMarked(fight.board[i]) && !isSlotAoEImmune(fight.board[i], false)
+        );
+        let cbGold = 0;
+        for (const om of otherMarks) {
+          const res = clearSlotByWave0Secondary(om);
+          cbGold += res.gold;
+        }
+        const cbDmg = otherMarks.length > 0 ? scaleDmg(otherMarks.length * 45 * cbCnt, 'relic') : 0;
+        const cbCoins = cbGold > 0 ? awardCoins(cbGold) : 0;
+        extraEchoesThisSet += cbCnt;
+        pushStep({
+          kind: 'mark',
+          sourceRef: 'relic:chain-bounty',
+          sourceName: 'Mark Detonator',
+          icon: 'lorc/target-dummy',
+          accent: '#BE123C',
+          causeText: `Matched ${matchedMarkedSlots.length} Marks → popped ${otherMarks.length} more Marks & free Echo!`,
+          badge: cbDmg > 0 ? `+${cbDmg} · Echo!` : 'Free Echo!',
+          ...(cbDmg > 0 ? {} : { say: 'Free Echo!' }),
+          damageDelta: cbDmg,
+          coinsDelta: cbCoins,
+          affectedSlots: otherMarks.length > 0 ? otherMarks : matchedMarkedSlots,
+          vfx: 'explosion',
+          highlightAttr: 'marks',
+          sound: 'blast',
+        });
+      }
+    }
+
+    // Snap Connected Links (1-hop base/Evo B; 2-hop ONLY on Evo A Neural Web; honors effectiveWeaponTriggers `#18 C2` & Wave-0 secondary clear `#18 B3/B4`!)
     const linkBranch = hasLabWeapon(run, 'link-stone') ? getLabWeaponEvoBranch(run, 'link-stone') : null;
     const linkHops = linkBranch === 'A' ? 2 : 1;
     const snapped = snapConnectedComponents(fight.connections, matchedSlots, linkHops);
@@ -6533,11 +7310,19 @@ export const resolveLabMatch = (
       fight.connections = snapped.remaining;
       fight.linksSnappedThisFight += snapped.snappedEdgeCount;
       run.stats.totalLinksSnapped += snapped.snappedEdgeCount;
-      const perLink = linkBranch === 'B' ? 45 : 15;
-      const linkDmg = scaleDmg(Math.max(1, snapped.extraSlots.length || snapped.snappedEdgeCount) * perLink, 'weapon');
+      const linkSnapTriggers = hasLabWeapon(run, 'link-stone')
+        ? Math.max(1, effectiveWeaponTriggers(run, 'link-stone', weaponTrigOpts))
+        : 1;
+      const perLink = (linkBranch === 'B' ? 52 : linkBranch === 'A' ? 30 : 22) * linkSnapTriggers;
+      let linkGold = 0;
+      let linkGlassBonus = 0;
       for (const es of snapped.extraSlots) {
-        if (!isSlotAoEImmune(fight.board[es], false)) wave0ClearedSlots.add(es);
+        const res = clearSlotByWave0Secondary(es);
+        linkGold += res.gold;
+        if (res.glassX > 1) linkGlassBonus += perLink;
       }
+      const linkDmg = scaleDmg(Math.max(1, snapped.extraSlots.length || snapped.snappedEdgeCount) * perLink + linkGlassBonus, 'weapon');
+      const linkCoins = linkGold > 0 ? awardCoins(linkGold) : 0;
       tryCollectHiddenChest(snapped.extraSlots);
       pushStep({
         kind: 'link',
@@ -6546,15 +7331,36 @@ export const resolveLabMatch = (
         icon: 'lorc/linked-rings',
         accent: '#0D9488',
         causeText: `${snapped.snappedEdgeCount} Link${snapped.snappedEdgeCount === 1 ? '' : 's'} popped!`,
-        badge: `+${linkDmg} damage`,
+        badge: `+${linkDmg} damage${linkCoins > 0 ? ` · +${linkCoins}¢` : ''}`,
         damageDelta: linkDmg,
-        coinsDelta: 0,
+        coinsDelta: linkCoins,
         affectedSlots: [...matchedSlots, ...snapped.extraSlots],
         vfx: 'zap',
         weaponVoiceId: 'connector',
         highlightAttr: 'links',
         sound: 'link',
       });
+
+      // Live Wire (`web-conductor`): Pop a Link -> +50% damage on that Set (in wholeChainBaseMult) & fires a free Bounce!
+      if (relicCount(run, 'web-conductor') > 0) {
+        freeRicochets += 1;
+        pushStep({
+          kind: 'ricochet',
+          sourceRef: 'relic:web-conductor',
+          sourceName: 'Live Wire',
+          icon: 'lorc/cobweb',
+          accent: '#0F766E',
+          causeText: 'Popped a Link → +50% Set damage & a free Bounce!',
+          badge: '+50% · Free Bounce!',
+          say: 'Free Bounce!',
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: snapped.extraSlots.length > 0 ? snapped.extraSlots : matchedSlots,
+          vfx: 'zap',
+          highlightAttr: 'ricochet',
+          sound: 'free',
+        });
+      }
 
       const vt = relicCount(run, 'volatile-tethers');
       if (vt > 0 && snapped.snappedEdgeCount >= 2) {
@@ -6626,7 +7432,7 @@ export const resolveLabMatch = (
           }
         }
         const targetArr = [...targets];
-        const addAmt = (mBranch === 'B' ? 12 : 6) * mirrorCopies;
+        const addAmt = (mBranch === 'B' ? 30 : mBranch === 'A' ? 18 : 10) * mirrorCopies;
         for (const tSlot of targetArr) addSlotPower(tSlot, addAmt);
         pushStep({
           kind: 'slot_power',
@@ -6672,20 +7478,25 @@ export const resolveLabMatch = (
       const completedLines = lines.filter(line => line.every(s => stamped.has(s)));
       if (completedLines.length > 0) {
         let totalBingoRaw = 0;
+        let bingoGold = 0;
         const allLineSlots = new Set<number>();
         for (const line of completedLines) {
           fight.bingoCount = (fight.bingoCount ?? 0) + 1;
           const idxNum = fight.bingoCount - 1;
-          totalBingoRaw += (25 + 15 * idxNum) * bingoCount;
+          totalBingoRaw += (30 + 15 * idxNum) * bingoCount;
           for (const s of line) {
             allLineSlots.add(s);
-            if (!isSlotAoEImmune(fight.board[s], false)) wave0ClearedSlots.add(s);
+            if (!matchedSlots.includes(s)) {
+              const res = clearSlotByWave0Secondary(s);
+              bingoGold += res.gold;
+            }
             stamped.delete(s);
           }
         }
         const affected = [...allLineSlots];
         tryCollectHiddenChest(affected);
         const totalBingoDmg = scaleDmg(totalBingoRaw, 'relic');
+        const bingoCoins = bingoGold > 0 ? awardCoins(bingoGold) : 0;
         pushStep({
           kind: 'blast',
           sourceRef: 'relic:bingo-card',
@@ -6693,9 +7504,9 @@ export const resolveLabMatch = (
           icon: 'delapouite/bingo',
           accent: '#EA580C',
           causeText: `BINGO #${fight.bingoCount}! Blasted line for +${totalBingoDmg} damage!`,
-          badge: `BINGO! +${totalBingoDmg}`,
+          badge: `BINGO! +${totalBingoDmg}${bingoCoins > 0 ? ` · +${bingoCoins}¢` : ''}`,
           damageDelta: totalBingoDmg,
-          coinsDelta: 0,
+          coinsDelta: bingoCoins,
           affectedSlots: affected,
           vfx: 'explosion',
           weaponVoiceId: 'bingo-card',
@@ -6717,12 +7528,17 @@ export const resolveLabMatch = (
       const allCol = mCols[0] === mCols[1] && mCols[1] === mCols[2];
       if (allRow || allCol) {
         const line = allRow ? rowSlotsOf(matchedSlots[0], boardLen) : colSlotsOf(matchedSlots[0], boardLen);
+        let strikeGold = 0;
         for (const s of line) {
-          if (!isSlotAoEImmune(fight.board[s], false)) wave0ClearedSlots.add(s);
-          if (bowlBranch === 'A') addSlotPower(s, 5);
+          if (!matchedSlots.includes(s)) {
+            const res = clearSlotByWave0Secondary(s);
+            strikeGold += res.gold;
+          }
+          if (bowlBranch === 'A') addSlotPower(s, 5 * bowlCopies);
         }
         tryCollectHiddenChest(line);
         const strikeDmg = scaleDmg((bowlBranch === 'B' ? 120 : 60) * bowlCopies, 'weapon');
+        const strikeCoins = strikeGold > 0 ? awardCoins(strikeGold) : 0;
         addWeaponMastery('bowling-ball', 1);
         pushStep({
           kind: 'laser',
@@ -6731,9 +7547,9 @@ export const resolveLabMatch = (
           icon: 'delapouite/bowling-strike',
           accent: '#B91C1C',
           causeText: `3-in-a-line STRIKE → +${strikeDmg} damage!`,
-          badge: `STRIKE! +${strikeDmg}`,
+          badge: `STRIKE! +${strikeDmg}${strikeCoins > 0 ? ` · +${strikeCoins}¢` : ''}`,
           damageDelta: strikeDmg,
-          coinsDelta: 0,
+          coinsDelta: strikeCoins,
           affectedSlots: line,
           vfx: 'explosion',
           weaponVoiceId: 'bowling-ball',
@@ -6747,12 +7563,17 @@ export const resolveLabMatch = (
         const colLine = sharedCol >= 0 ? colSlotsOf(sharedCol, boardLen) : [];
         const bowlLine = colLine.length >= rowLine.length ? colLine : rowLine;
         if (bowlLine.length > 0) {
+          let bowlGold = 0;
           for (const s of bowlLine) {
-            if (!isSlotAoEImmune(fight.board[s], false)) wave0ClearedSlots.add(s);
-            if (bowlBranch === 'A') addSlotPower(s, 5);
+            if (!matchedSlots.includes(s)) {
+              const res = clearSlotByWave0Secondary(s);
+              bowlGold += res.gold;
+            }
+            if (bowlBranch === 'A') addSlotPower(s, 5 * bowlCopies);
           }
           tryCollectHiddenChest(bowlLine);
           const bowlDmg = scaleDmg(bowlLine.length * (bowlBranch === 'B' ? 28 : 14) * bowlCopies, 'weapon');
+          const bowlCoins = bowlGold > 0 ? awardCoins(bowlGold) : 0;
           pushStep({
             kind: 'board',
             sourceRef: 'weapon:bowling-ball',
@@ -6760,9 +7581,9 @@ export const resolveLabMatch = (
             icon: 'delapouite/bowling-strike',
             accent: '#B91C1C',
             causeText: `Bowled ${bowlLine.length} cards in line for +${bowlDmg} damage!`,
-            badge: `BOWL +${bowlDmg}`,
+            badge: `BOWL +${bowlDmg}${bowlCoins > 0 ? ` · +${bowlCoins}¢` : ''}`,
             damageDelta: bowlDmg,
-            coinsDelta: 0,
+            coinsDelta: bowlCoins,
             affectedSlots: bowlLine,
             vfx: 'ring',
             weaponVoiceId: 'bowling-ball',
@@ -6792,11 +7613,11 @@ export const resolveLabMatch = (
         }
       }
       if (trapped.length > 0) {
-        const pwrAdd = lassoBranch === 'A' ? 8 * lassoCopies : 0;
+        const pwrAdd = lassoBranch === 'A' ? 16 * lassoCopies : 0;
         if (pwrAdd > 0) for (const ts of trapped) {
           fight.board[ts] = { ...fight.board[ts], bonusPoints: (fight.board[ts].bonusPoints ?? 0) + pwrAdd };
         }
-        const lassoDmg = scaleDmg(trapped.length * (lassoBranch === 'B' ? 30 : 18) * lassoCopies, 'weapon');
+        const lassoDmg = scaleDmg(trapped.length * (lassoBranch === 'B' ? 38 : lassoBranch === 'A' ? 28 : 11) * lassoCopies, 'weapon');
         addWeaponMastery('card-lasso', trapped.length);
         pushStep({
           kind: 'board',
@@ -6840,11 +7661,16 @@ export const resolveLabMatch = (
         if (foundIdx >= 0) poppedTwins.push(foundIdx);
       }
       if (poppedTwins.length > 0) {
-        for (const ps of poppedTwins) wave0ClearedSlots.add(ps);
+        let twinGold = 0;
+        for (const ps of poppedTwins) {
+          const res = clearSlotByWave0Secondary(ps);
+          twinGold += res.gold;
+        }
         tryCollectHiddenChest(poppedTwins);
-        const twinDmg = scaleDmg(poppedTwins.length * (twinBranch === 'B' ? 60 : 32) * twinCopies, 'weapon');
+        const twinDmg = scaleDmg(poppedTwins.length * (twinBranch === 'B' ? 85 : 50) * twinCopies, 'weapon');
+        const twinCoins = twinGold > 0 ? awardCoins(twinGold) : 0;
         addWeaponMastery('twin-seed', poppedTwins.length);
-        if (twinBranch === 'A') bonusEchoPctThisMatch += 10 * twinCopies;
+        if (twinBranch === 'A') bonusEchoPctThisMatch += 10 * poppedTwins.length * twinCopies;
         pushStep({
           kind: 'echo',
           sourceRef: 'weapon:twin-seed',
@@ -6852,9 +7678,9 @@ export const resolveLabMatch = (
           icon: 'delapouite/gemini',
           accent: '#0D9488',
           causeText: `Popped ${poppedTwins.length} Twin${poppedTwins.length === 1 ? '' : 's'} for +${twinDmg} damage!`,
-          badge: `TWIN +${twinDmg}`,
+          badge: `TWIN +${twinDmg}${twinCoins > 0 ? ` · +${twinCoins}¢` : ''}`,
           damageDelta: twinDmg,
-          coinsDelta: 0,
+          coinsDelta: twinCoins,
           affectedSlots: poppedTwins,
           vfx: 'sparkle',
           weaponVoiceId: 'twin-seed',
@@ -6864,10 +7690,10 @@ export const resolveLabMatch = (
       }
     }
 
-    // Holo Converters (Holo Fuse & Holo Mint)
+    // Holo Converters (Holo Fuse & Holo Mint — `#18 D2` fixed: both work on Echoes!)
     if (holoCount > 0) {
       const hf = relicCount(run, 'holo-fuse');
-      if (hf > 0 && !pureOpticsLocked && !isEcho) {
+      if (hf > 0 && !pureOpticsLocked) {
         freeBlasts += hf;
         pushStep({
           kind: 'blast',
@@ -6942,7 +7768,17 @@ export const resolveLabMatch = (
           break;
         case 'union-solar-refinery': {
           hasSolarRefineryUnion = true;
-          const oilSlot = shuffle(Array.from({ length: fight.board.length }, (_, i) => i).filter(i => !isSlotOrchard(fight.board[i])), rng)[0];
+          const oilSlot = shuffle(
+            Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i =>
+                !matchedSlots.includes(i) &&
+                !wave0ClearedSlots.has(i) &&
+                !isSlotOrchard(fight.board[i]) &&
+                fight.board[i].material !== 'steel' &&
+                !isCardUnmatchable(fight.board[i])
+            ),
+            rng
+          )[0];
           if (oilSlot !== undefined) {
             fight.board[oilSlot] = { ...fight.board[oilSlot], stamps: [...new Set([...(fight.board[oilSlot].stamps ?? []), 'oil' as const])] };
             if (!fight.oiledSlots?.includes(oilSlot)) fight.oiledSlots = [...(fight.oiledSlots ?? []), oilSlot];
@@ -6951,7 +7787,18 @@ export const resolveLabMatch = (
         }
         case 'union-chain-crater': {
           hasChainCraterUnion = true;
-          const mSlot = shuffle(Array.from({ length: fight.board.length }, (_, i) => i).filter(i => !isSlotOrchard(fight.board[i]) && !fight.board[i].stamps?.includes('powder')), rng)[0];
+          const mSlot = shuffle(
+            Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i =>
+                !matchedSlots.includes(i) &&
+                !wave0ClearedSlots.has(i) &&
+                !isSlotOrchard(fight.board[i]) &&
+                fight.board[i].material !== 'steel' &&
+                !isCardUnmatchable(fight.board[i]) &&
+                !fight.board[i].stamps?.includes('powder')
+            ),
+            rng
+          )[0];
           if (mSlot !== undefined) {
             fight.board[mSlot] = { ...fight.board[mSlot], stamps: [...(fight.board[mSlot].stamps ?? []), 'powder'] };
           }
@@ -6965,24 +7812,34 @@ export const resolveLabMatch = (
           break;
         case 'union-gilded-dragon': {
           if (!isEcho) {
-            const pick = shuffle(Array.from({ length: fight.board.length }, (_, i) => i).filter(i => !matchedSlots.includes(i) && !isSlotOrchard(fight.board[i])), rng)[0];
-            if (pick !== undefined) fight.board[pick] = { ...fight.board[pick], holo: true };
+            const picks = shuffle(
+              Array.from({ length: fight.board.length }, (_, i) => i).filter(
+                i =>
+                  !matchedSlots.includes(i) &&
+                  !wave0ClearedSlots.has(i) &&
+                  !isSlotOrchard(fight.board[i]) &&
+                  !isCardUnmatchable(fight.board[i])
+              ),
+              rng
+            ).slice(0, 2);
+            for (const p of picks) fight.board[p] = { ...fight.board[p], holo: true };
             for (let i = 0; i < fight.board.length; i++) {
               if (fight.board[i].orchardKind === 'greedy_chest' || (fight.board[i].chest ?? 0) > 0) {
-                fight.board[i] = { ...fight.board[i], chest: (fight.board[i].chest ?? 15) + 15, bonusMoney: (fight.board[i].bonusMoney ?? 5) + 6 };
+                fight.board[i] = { ...fight.board[i], chest: (fight.board[i].chest ?? 20) + 35 };
               }
             }
+            const dragonDmg = scaleDmg(35, 'weapon');
             pushStep({
               kind: 'luck',
               sourceRef: uRef,
               sourceName: uName,
               icon: 'delapouite/golden-egg',
               accent: '#CA8A04',
-              causeText: '1 card turned Holo & the Chest grew by +15 damage and +6 coins!',
-              badge: 'DRAGON +15',
-              damageDelta: 0,
+              causeText: `+${dragonDmg} damage, 2 Holo cards & Chest grew +35!`,
+              badge: `DRAGON +${dragonDmg}`,
+              damageDelta: dragonDmg,
               coinsDelta: 0,
-              affectedSlots: pick !== undefined ? [pick] : matchedSlots,
+              affectedSlots: picks.length > 0 ? picks : matchedSlots,
               vfx: 'sparkle',
               highlightAttr: 'coins',
               sound: 'coin',
@@ -7014,7 +7871,17 @@ export const resolveLabMatch = (
         }
         case 'union-twin-kaleidoscope': {
           const anchor = liveCards[2] ?? liveCards[0];
-          const targets = shuffle(Array.from({ length: fight.board.length }, (_, i) => i).filter(i => !matchedSlots.includes(i) && !isSlotOrchard(fight.board[i]) && fight.board[i].material !== 'steel'), rng).slice(0, 2);
+          const targets = shuffle(
+            Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i =>
+                !matchedSlots.includes(i) &&
+                !wave0ClearedSlots.has(i) &&
+                !isSlotOrchard(fight.board[i]) &&
+                fight.board[i].material !== 'steel' &&
+                !isCardUnmatchable(fight.board[i])
+            ),
+            rng
+          ).slice(0, 2);
           for (const ts of targets) {
             fight.board[ts] = { ...fight.board[ts], shape: anchor.shape, color: anchor.color, number: anchor.number, shading: anchor.shading };
           }
@@ -7116,10 +7983,8 @@ export const resolveLabMatch = (
         }
         case 'union-mural-master': {
           const row = rowSlotsOf(matchedSlots[0], fight.board.length);
+          deferredMuralRows.push({ row, color: liveCards[0].color });
           for (const rs of row) {
-            if (!isSlotOrchard(fight.board[rs]) && fight.board[rs].material !== 'steel') {
-              fight.board[rs] = { ...fight.board[rs], color: liveCards[0].color };
-            }
             addSlotPower(rs, 4);
           }
           pushStep({
@@ -7154,25 +8019,24 @@ export const resolveLabMatch = (
           break;
         }
         case 'union-bounty-corral': {
-          const newlyMarked = stampFreshMarks(fight.board, 2, rng);
+          // Deferred post-Wave-0 refill so newly stamped Marks NEVER land on discarded slots (`#18 D4`)!
+          pendingBountyCorralMarks += 2;
           const bcDmg = matchedMarkedSlots.length > 0 ? scaleDmg(25 * matchedMarkedSlots.length, 'weapon') : 0;
-          if (bcDmg > 0 || newlyMarked.length > 0) {
-            pushStep({
-              kind: 'mark',
-              sourceRef: uRef,
-              sourceName: uName,
-              icon: 'delapouite/lasso',
-              accent: '#BE123C',
-              causeText: bcDmg > 0 ? `Matched a Mark → +${bcDmg} damage!` : 'Marked 2 more cards!',
-              badge: bcDmg > 0 ? `+${bcDmg}` : '+2 Marks',
-              damageDelta: bcDmg,
-              coinsDelta: 0,
-              affectedSlots: newlyMarked.length > 0 ? newlyMarked : matchedSlots,
-              vfx: 'starburst',
-              highlightAttr: 'marks',
-              sound: 'anvil',
-            });
-          }
+          pushStep({
+            kind: 'mark',
+            sourceRef: uRef,
+            sourceName: uName,
+            icon: 'delapouite/lasso',
+            accent: '#BE123C',
+            causeText: bcDmg > 0 ? `Matched a Mark → +${bcDmg} damage & 2 more Marks!` : 'Marked 2 more cards!',
+            badge: bcDmg > 0 ? `+${bcDmg}` : '+2 Marks',
+            damageDelta: bcDmg,
+            coinsDelta: 0,
+            affectedSlots: matchedSlots,
+            vfx: 'starburst',
+            highlightAttr: 'marks',
+            sound: 'anvil',
+          });
           break;
         }
         case 'union-deadeye-scope': {
@@ -7202,9 +8066,10 @@ export const resolveLabMatch = (
           const reused = matchedSlots.some(s => fight.lastMatchedSlots.includes(s));
           if (reused) {
             for (const s of matchedSlots) addSlotPower(s, 6);
+            const bonsaiGoalUnion = getLabWeaponEvoBranch(run, 'bonsai-sapling') === 'A' ? 2 : 3;
             for (let i = 0; i < fight.board.length; i++) {
               if (fight.board[i].orchardKind === 'bonsai') {
-                fight.board[i] = { ...fight.board[i], orchardStacks: Math.min(3, (fight.board[i].orchardStacks ?? 0) + 1) };
+                fight.board[i] = { ...fight.board[i], orchardStacks: Math.min(bonsaiGoalUnion, (fight.board[i].orchardStacks ?? 0) + 1) };
               }
             }
             pushStep({
@@ -7334,29 +8199,140 @@ export const resolveLabMatch = (
         }
         case 'union-gilded-canvas': {
           if (!isEcho) {
-            const painted = shuffle(Array.from({ length: fight.board.length }, (_, i) => i).filter(i => !matchedSlots.includes(i) && !isSlotOrchard(fight.board[i])), rng).slice(0, 3);
+            const painted = shuffle(
+              Array.from({ length: fight.board.length }, (_, i) => i).filter(
+                i =>
+                  !matchedSlots.includes(i) &&
+                  !wave0ClearedSlots.has(i) &&
+                  !isSlotOrchard(fight.board[i]) &&
+                  !isCardUnmatchable(fight.board[i]) &&
+                  fight.board[i].material !== 'steel'
+              ),
+              rng
+            ).slice(0, 3);
             for (let k = 0; k < painted.length; k++) {
               const s = painted[k];
               fight.board[s] = {
                 ...fight.board[s],
                 color: liveCards[0].color,
-                ...(k === 0 ? { material: 'gold' as const, bonusMoney: (fight.board[s].bonusMoney ?? 0) + 4 } : {}),
+                ...(k < 2 ? { material: 'gold' as const, bonusMoney: (fight.board[s].bonusMoney ?? 0) + 6 } : {}),
               };
             }
+            const canvasDmg = scaleDmg(30, 'weapon');
             pushStep({
               kind: 'board',
               sourceRef: uRef,
               sourceName: uName,
               icon: 'delapouite/paint-roller',
               accent: '#CA8A04',
-              causeText: `Gilded Canvas painted ${painted.length} cards & gilded 1!`,
-              badge: '1 Gold card!',
-              damageDelta: 0,
+              causeText: `Gilded Canvas dealt +${canvasDmg}, painted ${painted.length} & gilded 2!`,
+              badge: `+${canvasDmg} · 2 Gold!`,
+              damageDelta: canvasDmg,
               coinsDelta: 0,
               affectedSlots: painted.length > 0 ? painted : matchedSlots,
               vfx: 'sparkle',
               highlightAttr: 'coins',
               sound: 'holo',
+            });
+          }
+          break;
+        }
+        // 6 New Curated Phase-1 Cross-Unions (Blueprint §D.2)
+        case 'union-storm-magnet': {
+          if (matchedMarkedSlots.length > 0 && t.shapeActive) {
+            const boardBolts = Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i => fight.board[i]?.shape === 'squiggle'
+            );
+            const smDmg = boardBolts.length > 0 ? scaleDmg(boardBolts.length * Math.max(5, run.attrs.boltCharge) * allBoltDamageMult, 'weapon') : 0;
+            boltRefillCount = Math.max(boltRefillCount, 2);
+            pushStep({
+              kind: 'bolt',
+              sourceRef: uRef,
+              sourceName: uName,
+              icon: 'lorc/lightning-branches',
+              accent: '#CA8A04',
+              causeText: `Matched a Mark → zapped ${boardBolts.length} bolt cards & brings back 2 bolts!`,
+              badge: smDmg > 0 ? `STORM +${smDmg}` : '+2⚡',
+              damageDelta: smDmg,
+              coinsDelta: 0,
+              affectedSlots: boardBolts.length > 0 ? boardBolts : matchedMarkedSlots,
+              vfx: 'zap',
+              highlightAttr: 'bolts',
+              sound: 'ricochet',
+            });
+          }
+          break;
+        }
+        case 'union-confetti-keg':
+          // Wired in Phase B `wave.kind === 'blast'` via `hasConfettiKegUnion`!
+          break;
+        case 'union-painted-pinata':
+          // Wired in `resolveStickyAndPinataBreak` via `hasPaintedPinataUnion`!
+          break;
+        case 'union-voltaic-tether': {
+          if (allBolts) {
+            const added = weaveLabLinks(3, true);
+            run.attrs.boltCharge += 6;
+            pushStep({
+              kind: 'bolt',
+              sourceRef: uRef,
+              sourceName: uName,
+              icon: 'lorc/tesla-coil',
+              accent: '#0F766E',
+              causeText: '3 bolts → linked 3 cards & +6 Bolt damage all climb!',
+              badge: '+3 Links · +6⚡',
+              damageDelta: 0,
+              coinsDelta: 0,
+              affectedSlots: added.length > 0 ? added : matchedSlots,
+              vfx: 'zap',
+              highlightAttr: 'bolts',
+              sound: 'link',
+            });
+          }
+          break;
+        }
+        case 'union-pinball-tether': {
+          if (snapped.snappedEdgeCount > 0) {
+            freeRicochets += 1;
+            const added = weaveLabLinks(2, true);
+            pushStep({
+              kind: 'ricochet',
+              sourceRef: uRef,
+              sourceName: uName,
+              icon: 'lorc/chained-arrow-heads',
+              accent: '#4F46E5',
+              causeText: 'Popped a Link → free Bounce & 2 more Links!',
+              badge: 'Bounce · +2 Links',
+              damageDelta: 0,
+              coinsDelta: 0,
+              affectedSlots: added.length > 0 ? added : matchedSlots,
+              vfx: 'zap',
+              highlightAttr: 'ricochet',
+              sound: 'free',
+            });
+          }
+          break;
+        }
+        case 'union-crushed-bulwark': {
+          if (!isEcho && !glassVowNoShields && fight.matches % 3 === 0) {
+            fight.shields = Math.min(5, fight.shields + 1);
+          }
+          if (fight.shields > 0) {
+            const cbDmg = scaleDmg(35 * fight.shields, 'weapon');
+            pushStep({
+              kind: 'shield',
+              sourceRef: uRef,
+              sourceName: uName,
+              icon: 'lorc/checked-shield',
+              accent: '#334155',
+              causeText: `${fight.shields} Shields → +${cbDmg} Iron Press damage!`,
+              badge: `PRESS +${cbDmg}`,
+              damageDelta: cbDmg,
+              coinsDelta: 0,
+              affectedSlots: matchedSlots,
+              vfx: 'shield',
+              highlightAttr: 'shields',
+              sound: 'shield',
             });
           }
           break;
@@ -7462,6 +8438,15 @@ export const resolveLabMatch = (
       refillClearedSlots(wave0ClearedSlots, { isWave0: true, allowGravityStep: true });
     }
 
+    // Apply deferred post-Wave-0 Mural rows so NOTHING ever writes onto discarded slots (`#18 D4/D5`)!
+    for (const mr of deferredMuralRows) {
+      for (const rs of mr.row) {
+        if (fight.board[rs] && !isSlotOrchard(fight.board[rs]) && fight.board[rs].material !== 'steel' && !fight.board[rs].isWild) {
+          fight.board[rs] = { ...fight.board[rs], color: mr.color };
+        }
+      }
+    }
+
     // Bounce Corgi's Golden Ball AFTER Wave 0 clear/refill so Wave 0 AoE/Link/Twin can NEVER erase it & it never lands on locked/frozen/steel!
     if (pendingCorgiBallBounce) {
       pendingCorgiBallBounce = false;
@@ -7493,8 +8478,8 @@ export const resolveLabMatch = (
             ...fight.board[slot],
             orchardKind: 'greedy_chest',
             orchardStacks: 0,
-            chest: 20 * chestCopiesReplant,
-            bonusMoney: (fight.board[slot].bonusMoney ?? 0) + 5 * chestCopiesReplant,
+            chest: 38 * chestCopiesReplant,
+            bonusMoney: (fight.board[slot].bonusMoney ?? 0) + 6 * chestCopiesReplant,
           };
         } else if (kind === 'golden_egg') {
           fight.board[slot] = { ...fight.board[slot], goldenEgg: true, orchardKind: 'golden_egg', orchardStacks: 0 };
@@ -7572,7 +8557,7 @@ export const resolveLabMatch = (
             hopDepth: wave.hopDepth + 1,
             provenance: 'mine-chain',
             crater8: true,
-            bonusDmgMult: ownsMine && getLabWeaponEvoBranch(run, 'proximity-mine') === 'B' ? 2 : 1,
+            bonusDmgMult: ownsMine && getLabWeaponEvoBranch(run, 'proximity-mine') === 'B' ? 1.7 : 0.85,
             sourceRefOverride: ownsMine ? 'weapon:proximity-mine' : 'card:mine',
             sourceNameOverride: ownsMine ? weaponStepName(run, 'proximity-mine') : 'Chain Mine Crater',
           });
@@ -7616,9 +8601,9 @@ export const resolveLabMatch = (
       });
     };
 
-    /** Items that make a Laser or a Bounce stronger are told on the first one of the Set. */
-    const helpersTold = new Set<'laser' | 'bounce'>();
-    const tellHelpers = (kind: 'laser' | 'bounce', by: string, base: number, parts: readonly StoryPart[], crit: { isCrit: boolean; isSuperCrit: boolean; mult: number }) => {
+    /** Items that make a Laser, Bounce or Blast stronger are told on the first one of the Set. */
+    const helpersTold = new Set<'laser' | 'bounce' | 'blast'>();
+    const tellHelpers = (kind: 'laser' | 'bounce' | 'blast', by: string, base: number, parts: readonly StoryPart[], crit: { isCrit: boolean; isSuperCrit: boolean; mult: number }) => {
       if (helpersTold.has(kind) || !parts.some(p => (p.add ?? 0) > 0 || (p.mult ?? 1) > 1)) return undefined;
       helpersTold.add(kind);
       return { tell: { base, parts: crit.isCrit ? [...parts, { ref: by, mult: crit.mult, say: crit.isSuperCrit ? 'SUPER CRIT' : 'CRIT' }] : [...parts] } };
@@ -7727,6 +8712,7 @@ export const resolveLabMatch = (
             fight.board[s] = { ...c, stickyCharges: left, health: left };
           } else {
             toClear.add(s);
+            resolveStickyAndPinataBreak(s, c, { inPhaseB: true, hopDepth: wave.hopDepth });
           }
         }
         enqueuePopOffStampsForWave(slicedSlots, wave);
@@ -7805,7 +8791,9 @@ export const resolveLabMatch = (
         let tileRaw = 0;
         let shimmerGold = 0;
         const toClear = new Set<number>();
-        const perBounceBase = (chaosBranch === 'B' ? 26 : 13) * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
+        const kineticMult = 1 + (run.attrs.bonusRicochetDmgPct ?? 0) / 100;
+        const ricPrismMult = relicCount(run, 'ricochet-prism') > 0 ? 2 : 1;
+        const perBounceBase = (chaosBranch === 'B' ? 36 : 18) * kineticMult * ricPrismMult * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
 
         for (const s of bounceSlots) {
           const c = fight.board[s];
@@ -7817,6 +8805,7 @@ export const resolveLabMatch = (
             fight.board[s] = { ...c, stickyCharges: left, health: left };
           } else {
             toClear.add(s);
+            resolveStickyAndPinataBreak(s, c, { inPhaseB: true, hopDepth: wave.hopDepth });
           }
         }
         if (chaosBranch === 'A' && bounceSlots.length > 0) {
@@ -7863,6 +8852,41 @@ export const resolveLabMatch = (
 
         if (ricCrit.isCrit) triggerOnCritPayoffs(bounceSlots, wave.hopDepth + 1);
 
+        // Pinball Bumper (`kinetic-coil`): Every Bounce -> +5% Bounce damage all climb & +6 coins!
+        const kcCnt = relicCount(run, 'kinetic-coil');
+        if (kcCnt > 0) {
+          run.attrs.bonusRicochetDmgPct = (run.attrs.bonusRicochetDmgPct ?? 0) + 5 * kcCnt;
+          const kcCoins = awardCoins(6 * kcCnt);
+          pushStep({
+            kind: 'ricochet',
+            sourceRef: 'relic:kinetic-coil',
+            sourceName: 'Pinball Bumper',
+            icon: 'delapouite/boomerang',
+            accent: '#4F46E5',
+            causeText: `Bounce → +${5 * kcCnt}% Bounce damage all climb & +${kcCoins} coins!`,
+            badge: `+${5 * kcCnt}% · +${kcCoins}¢`,
+            damageDelta: 0,
+            coinsDelta: kcCoins,
+            affectedSlots: bounceSlots,
+            vfx: 'coin',
+            highlightAttr: 'ricochet',
+            sound: 'coin',
+          });
+        }
+
+        // Prism Pinball (`ricochet-prism`): Every Bounce -> fires a free Laser!
+        if (relicCount(run, 'ricochet-prism') > 0 && wave.provenance !== 'ricochet-prism' && wave.hopDepth < LAB_MAX_WAVE_HOP_DEPTH) {
+          waveQueue.push({
+            kind: 'laser',
+            originSlot: bounceSlots[0] ?? matchedSlots[0],
+            overchargeMult: 1,
+            hopDepth: wave.hopDepth + 1,
+            provenance: 'ricochet-prism',
+            sourceRefOverride: 'relic:ricochet-prism',
+            sourceNameOverride: 'Prism Pinball Laser',
+          });
+        }
+
         // Pinball Bombs (every 4 Bounce hits -> free fresh-card Blast!)
         const pb = relicCount(run, 'pinball-bombs');
         if (pb > 0 && !pureOpticsLocked) {
@@ -7892,20 +8916,24 @@ export const resolveLabMatch = (
         }
       } else if (wave.kind === 'blast') {
         const blastBranch = hasLabWeapon(run, 'blast-powder') ? getLabWeaponEvoBranch(run, 'blast-powder') : null;
-        // Anchor Mine waves directly on their matched/chained origin slot (never hijack to another Mine on the board!)
+        // Anchor Mine / Marked Column waves directly on their origin slot!
         const pinnedOrigin =
           Boolean(wave.crater8) ||
+          Boolean(wave.forcedCol) ||
           wave.provenance === 'mine-match' ||
           wave.provenance === 'mine-chain' ||
           wave.provenance === 'union-chain-crater' ||
-          wave.provenance === 'mirror-mine';
+          wave.provenance === 'mirror-mine' ||
+          wave.provenance === 'marked-column';
         const origin = pinnedOrigin
           ? Math.max(0, Math.min(fight.board.length - 1, wave.originSlot))
           : chooseTargetOrigin(wave.originSlot, s => Boolean(fight.board[s]?.stamps?.includes('powder')));
         let rawTargets: number[];
-        // Supernova Core: every Blast hits all 8 cards around it, like a Mine.
-        const wideBlast = Boolean(wave.crater8) || blastBranch === 'B';
-        if (wideBlast) {
+        // Supernova Core: every Blast hits all 8 cards around it, like a Mine (Marked Column targets its full column!).
+        const wideBlast = !wave.forcedCol && (Boolean(wave.crater8) || blastBranch === 'B');
+        if (wave.forcedCol) {
+          rawTargets = colSlotsOf(origin, fight.board.length);
+        } else if (wideBlast) {
           rawTargets = [...new Set([origin, ...crater8Of(origin, fight.board.length)])];
         } else if (blastBranch === 'A') {
           rawTargets = colSlotsOf(origin, fight.board.length);
@@ -7935,6 +8963,7 @@ export const resolveLabMatch = (
                 hopDepth: wave.hopDepth + 1,
                 provenance: 'union-chain-crater',
                 crater8: true,
+                bonusDmgMult: 0.85,
                 sourceRefOverride: 'weapon:proximity-mine',
                 sourceNameOverride: 'Chain Crater',
               });
@@ -7945,7 +8974,7 @@ export const resolveLabMatch = (
         let tileRaw = 0;
         let shimmerGold = 0;
         const toClear = new Set<number>();
-        const basePerCard = 13 * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
+        const basePerCard = 16 * liveStats.blastDamageMult * (wave.bonusDmgMult ?? 1) * wave.overchargeMult;
 
         for (const s of blastedSlots) {
           const c = fight.board[s];
@@ -7953,13 +8982,14 @@ export const resolveLabMatch = (
           tileRaw += basePerCard * glassX;
           if (c.material === 'gold') shimmerGold += 4;
           if (wave.crater8 && hasLabWeapon(run, 'proximity-mine') && getLabWeaponEvoBranch(run, 'proximity-mine') === 'B') {
-            addSlotPower(s, 4);
+            addSlotPower(s, 4 * Math.max(1, effectivePassiveWeaponCount(run, 'proximity-mine')));
           }
           if ((c.stickyCharges ?? c.health ?? 1) > 1) {
             const left = (c.stickyCharges ?? c.health ?? 2) - 1;
             fight.board[s] = { ...c, stickyCharges: left, health: left };
           } else {
             toClear.add(s);
+            resolveStickyAndPinataBreak(s, c, { inPhaseB: true, hopDepth: wave.hopDepth });
           }
         }
         enqueuePopOffStampsForWave(blastedSlots, wave);
@@ -7992,11 +9022,46 @@ export const resolveLabMatch = (
           weaponVoiceId: 'blast-powder',
           highlightAttr: 'blast',
           sound: 'blast',
-        });
+        }, tellHelpers('blast', blastOwnerRef, preCritDmg / liveStats.blastDamageMult, liveStats.blastParts, blastCrit));
 
         if (blastCrit.isCrit) triggerOnCritPayoffs(blastedSlots, wave.hopDepth + 1);
 
         if (steelBlasted > 0) payForSmeltedSteel(steelBlasted, smeltCount, blastedSlots);
+
+        // Confetti Keg (`union-confetti-keg`): Every Blast -> adds +40 damage to the Piñata & makes 1 card Sticky!
+        if (hasConfettiKegUnion) {
+          fight.pinataBonusDmg = (fight.pinataBonusDmg ?? 0) + 40;
+          const stickTarget = shuffle(
+            Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i =>
+                !toClear.has(i) &&
+                !isSlotOrchard(fight.board[i]) &&
+                fight.board[i].material !== 'steel' &&
+                !isCardUnmatchable(fight.board[i]) &&
+                (fight.board[i].stickyCharges ?? 0) === 0
+            ),
+            rng
+          )[0];
+          if (stickTarget !== undefined) {
+            const hits = 2 + sapCount;
+            fight.board[stickTarget] = { ...fight.board[stickTarget], stickyCharges: hits, health: hits };
+          }
+          pushStep({
+            kind: 'pinata',
+            sourceRef: 'weapon:pinata',
+            sourceName: 'Confetti Keg',
+            icon: 'lorc/bright-explosion',
+            accent: '#DB2777',
+            causeText: 'Blast → +40 Piñata damage & 1 Sticky card!',
+            badge: '+40 Piñata · Sticky',
+            damageDelta: 0,
+            coinsDelta: 0,
+            affectedSlots: stickTarget !== undefined ? [stickTarget] : blastedSlots,
+            vfx: 'sparkle',
+            highlightAttr: 'blast',
+            sound: 'grow',
+          });
+        }
 
         // Pyro Mortar (Blast Powder Evo A): ignites on primary Blast (clean attribution to blast-powder!)
         if (blastBranch === 'A' && wave.provenance !== 'pyro-mortar-fire' && wave.hopDepth === 0) {
@@ -8073,9 +9138,8 @@ export const resolveLabMatch = (
             }
           }
           rawTargets = [...oilAll];
-          fight.oiledSlots = [];
         } else {
-          const cardsPerFire = flintBranch === 'A' ? 6 : 2;
+          const cardsPerFire = flintBranch === 'A' ? 5 : 2;
           rawTargets = shuffle(Array.from({ length: fight.board.length }, (_, i) => i), rng).slice(0, cardsPerFire);
         }
 
@@ -8120,7 +9184,12 @@ export const resolveLabMatch = (
             fight.board[s] = { ...c, stickyCharges: left, health: left };
           } else {
             toClear.add(s);
+            resolveStickyAndPinataBreak(s, c, { inPhaseB: true, hopDepth: wave.hopDepth });
           }
+        }
+        // Bug B6 FIXED: only remove actually cleared slots from `fight.oiledSlots`!
+        if (hitOil && fight.oiledSlots && fight.oiledSlots.length > 0) {
+          fight.oiledSlots = fight.oiledSlots.filter(slotIdx => !toClear.has(slotIdx));
         }
         enqueuePopOffStampsForWave(burnedSlots, wave, { skipOil: hitOil });
         if (hitOil) {
@@ -8162,8 +9231,8 @@ export const resolveLabMatch = (
 
         if (burnCrit.isCrit) triggerOnCritPayoffs(burnedSlots, wave.hopDepth + 1);
 
-        // Inferno Core: every Fire triggers 1 free fresh-card Blast (provenance-guarded against Fire <-> Blast loops!)
-        if (relicCount(run, 'inferno-core') > 0 && wave.provenance !== 'inferno-core' && wave.hopDepth < LAB_MAX_WAVE_HOP_DEPTH) {
+        // Inferno Core: every primary Fire triggers 1 free fresh-card Blast (hopDepth === 0 stops infinite Fire <-> Blast loops!)
+        if (relicCount(run, 'inferno-core') > 0 && wave.provenance !== 'inferno-core' && wave.hopDepth === 0) {
           waveQueue.push({
             kind: 'blast',
             originSlot: burnedSlots[0] ?? origin,
@@ -8236,21 +9305,33 @@ export const resolveLabMatch = (
           }
         }
       } else if (wave.kind === 'wipe') {
-        // Board Wipe: respects Universal Orchard Immunity + protects armed Bombs & Brain Cards; settles wiped Crystal rewards BEFORE refill!
+        // Board Wipe (`#18 B2/B5/F4a` FIXED): settles Piñata/Sticky, Glass ×2, Gold shimmer, Pop-Off stamps, oiledSlots & Co-op crystalDmg `/ partySize`!
         totalWipesThisSet += 1;
         const wipeable = Array.from({ length: fight.board.length }, (_, i) => i).filter(i => !isSlotAoEImmune(fight.board[i], true));
         recordAoEHitSlots(wipeable);
         tryCollectHiddenChest(wipeable);
         const smeltCount = relicCount(run, 'smelt-hammer');
         let steelWiped = 0;
+        let wipeRaw = 0;
+        let wipeGold = 0;
         const wipedCrystalSlots: number[] = [];
         const toClear = new Set<number>();
         for (const s of wipeable) {
-          if (fight.board[s].material === 'steel') steelWiped += 1;
-          if (fight.board[s].isCrystalLocked) wipedCrystalSlots.push(s);
+          const c = fight.board[s];
+          const glassX = c.material === 'glass' ? 2 : 1;
+          wipeRaw += 9 * wave.overchargeMult * glassX;
+          if (c.material === 'gold') wipeGold += 4;
+          if (c.material === 'steel') steelWiped += 1;
+          if (c.isCrystalLocked) wipedCrystalSlots.push(s);
           toClear.add(s);
+          resolveStickyAndPinataBreak(s, c, { inPhaseB: true, hopDepth: wave.hopDepth, forceCleared: true });
         }
-        const wipeDmg = scaleDmg(wipeable.length * 9 * wave.overchargeMult, 'proc');
+        enqueuePopOffStampsForWave(wipeable, wave);
+        if (fight.oiledSlots && fight.oiledSlots.length > 0) {
+          fight.oiledSlots = fight.oiledSlots.filter(slotIdx => !toClear.has(slotIdx));
+        }
+        const wipeDmg = scaleDmg(wipeRaw, 'proc');
+        const wipeCoins = wipeGold > 0 ? awardCoins(wipeGold) : 0;
         pushStep({
           kind: 'blast',
           sourceRef: wave.sourceRefOverride ?? 'board',
@@ -8258,9 +9339,9 @@ export const resolveLabMatch = (
           icon: 'lorc/gear-hammer',
           accent: '#475569',
           causeText: `Board Wipe cleared ${wipeable.length} cards!`,
-          badge: `WIPE +${wipeDmg}`,
+          badge: `WIPE +${wipeDmg}${wipeCoins > 0 ? ` · +${wipeCoins}¢` : ''}`,
           damageDelta: wipeDmg,
-          coinsDelta: 0,
+          coinsDelta: wipeCoins,
           waveIndex: waveCounter,
           affectedSlots: wipeable,
           vfx: 'explosion',
@@ -8269,12 +9350,13 @@ export const resolveLabMatch = (
           sound: 'blast',
         });
 
-        // Settle crystal-shatter burst & coin rewards BEFORE Board Wipe refills those crystal slots!
+        // Settle crystal-shatter burst & coin rewards BEFORE Board Wipe refills those crystal slots (`#18 F4a`: `/ partySize` in Co-op!)
         if (wipedCrystalSlots.length > 0) {
           const isQuillBoss = Boolean(fight.enemyRuntime?.activeAbilities.includes('boss_quill_star'));
           const burstPct = isQuillBoss ? 0.10 : 0.15;
           const coinEach = isQuillBoss ? 15 : 10;
-          const crystalDmg = Math.max(1, Math.round(fight.foeMaxHp * burstPct)) * wipedCrystalSlots.length;
+          const partyDiv = Math.max(1, opts?.partySize ?? 1);
+          const crystalDmg = Math.max(1, Math.round((fight.foeMaxHp * burstPct) / partyDiv)) * wipedCrystalSlots.length;
           const crystalCoins = awardCoins(coinEach * wipedCrystalSlots.length);
           if (fight.enemyRuntime && isQuillBoss) {
             fight.enemyRuntime.activeCrystalQuills = Math.max(0, fight.enemyRuntime.activeCrystalQuills - wipedCrystalSlots.length);
@@ -8337,25 +9419,31 @@ export const resolveLabMatch = (
       );
     }
 
-    // Money Cannon: every coin earned on this Set deals 1 damage (scaled cleanly through whole-chain!)
+    // Money Cannon: every 4 coins earned in a fight deals 1 damage (exact integer carry!)
     const coinsThisSet = fight.coinsEarnedThisFight - coinsBeforeSet;
-    if (coinsThisSet > 0 && relicCount(run, 'money-cannon') > 0) {
-      const cannonDmg = scaleDmg(coinsThisSet * relicCount(run, 'money-cannon'), 'relic');
-      pushStep({
-        kind: 'coin',
-        sourceRef: 'relic:money-cannon',
-        sourceName: 'Money Cannon',
-        icon: 'delapouite/gold-stack',
-        accent: '#B45309',
-        causeText: `${coinsThisSet} coins earned → +${cannonDmg} Money Cannon damage!`,
-        badge: `+${cannonDmg} CANNON`,
-        damageDelta: cannonDmg,
-        coinsDelta: 0,
-        affectedSlots: matchedSlots,
-        vfx: 'coin',
-        highlightAttr: 'coins',
-        sound: 'coin',
-      });
+    const mcCount = relicCount(run, 'money-cannon');
+    if (coinsThisSet > 0 && mcCount > 0) {
+      const totalC = (fight.moneyCannonCarry ?? 0) + coinsThisSet;
+      const chunks = Math.floor(totalC / 4);
+      fight.moneyCannonCarry = totalC % 4;
+      if (chunks > 0) {
+        const cannonDmg = scaleDmg(chunks * mcCount, 'relic');
+        pushStep({
+          kind: 'coin',
+          sourceRef: 'relic:money-cannon',
+          sourceName: 'Money Cannon',
+          icon: 'delapouite/gold-stack',
+          accent: '#B45309',
+          causeText: `${chunks * 4} coins earned → +${cannonDmg} Money Cannon damage!`,
+          badge: `+${cannonDmg} CANNON`,
+          damageDelta: cannonDmg,
+          coinsDelta: 0,
+          affectedSlots: matchedSlots,
+          vfx: 'coin',
+          highlightAttr: 'coins',
+          sound: 'coin',
+        });
+      }
     }
 
     // Post-refill board manipulators (World Brush, Clone Mirror, Paint Roller, Clarity Lens!)
@@ -8365,32 +9453,30 @@ export const resolveLabMatch = (
       );
       const anchor = liveCards[2] ?? liveCards[0];
 
-      // World Brush (25% shift board toward 3rd card trait + +3 Spot Power; Evo A: 40% color+shape + 2 Holo; Evo B: +3 Gold & +50% burst!)
+      // World Brush (25% shift board 1 color; Evo A: 40% 1 color + 3 Holo + 35% burst; Evo B: 40% 1 color + 3 Gold + 100% burst!)
       const brushCopies = effectiveWeaponTriggers(run, 'world-brush', weaponTrigOpts);
       if (brushCopies > 0 && allNonOrchard.length > 0) {
         const brushBranch = getLabWeaponEvoBranch(run, 'world-brush');
-        const chance = Math.min(0.85, (brushBranch === 'A' ? 0.4 : 0.25) * brushCopies);
+        const chance = Math.min(0.85, (brushBranch ? 0.4 : 0.25) * brushCopies);
         if (rng() < chance) {
           for (const s of allNonOrchard) {
             if (fight.board[s].isWild) continue;
             fight.board[s] = {
               ...fight.board[s],
               ...(colorActive ? { color: anchor.color } : {}),
-              ...(brushBranch === 'A' && t.shapeActive ? { shape: anchor.shape } : {}),
             };
           }
+          let brushBurst = 0;
           if (brushBranch === 'A') {
-            for (const hs of shuffle(allNonOrchard, rng).slice(0, 2)) {
+            for (const hs of shuffle(allNonOrchard, rng).slice(0, 3 * brushCopies)) {
               fight.board[hs] = { ...fight.board[hs], holo: true };
             }
-          }
-          let brushBurst = 0;
-          if (brushBranch === 'B') {
-            for (const gs of shuffle(allNonOrchard, rng).slice(0, 3)) {
+            brushBurst = scaleDmg(rawBaseCore * 0.55 * brushCopies, 'weapon');
+          } else if (brushBranch === 'B') {
+            for (const gs of shuffle(allNonOrchard, rng).slice(0, 3 * brushCopies)) {
               fight.board[gs] = { ...fight.board[gs], material: 'gold', bonusMoney: (fight.board[gs].bonusMoney ?? 0) + 4 };
             }
-            // Scaled through 'weapon' channel so Crafty Platypus gets ×3 instead of 0!
-            brushBurst = scaleDmg(rawBaseCore * 0.5, 'weapon');
+            brushBurst = scaleDmg(rawBaseCore * 0.75 * brushCopies, 'weapon');
           }
           addWeaponMastery('world-brush', 1);
           pushStep({
@@ -8414,15 +9500,11 @@ export const resolveLabMatch = (
         }
       }
 
-      // Clone Mirror (2 spots; 15% chance 6 spots; Evo A: 3 spots & 25% whole board; Evo B: Identical ×2 & 2 Holo!)
+      // Clone Mirror (2 spots with +10 damage; Evo A: 3 spots with +15 damage & Holo!; Evo B: Identical ×2 & 2 Holo!)
       const cloneCopies = effectiveWeaponTriggers(run, 'clone-mirror', weaponTrigOpts);
       if (cloneCopies > 0 && allNonOrchard.length > 0) {
         const cloneBranch = getLabWeaponEvoBranch(run, 'clone-mirror');
-        const megaOdds = cloneBranch === 'A' ? 0.25 : 0;
-        const megaHit = rng() < Math.min(0.75, megaOdds * cloneCopies);
-        const count = megaHit
-          ? allNonOrchard.length
-          : Math.min(allNonOrchard.length, (cloneBranch === 'A' ? 3 : 2) * cloneCopies);
+        const count = Math.min(allNonOrchard.length, (cloneBranch === 'A' ? 3 : 2) * cloneCopies);
         const targets = shuffle(allNonOrchard, rng).slice(0, count);
         for (const s of targets) {
           if (fight.board[s].isWild) continue;
@@ -8432,6 +9514,8 @@ export const resolveLabMatch = (
             color: anchor.color,
             number: anchor.number,
             shading: anchor.shading,
+            bonusPoints: (fight.board[s].bonusPoints ?? 0) + (cloneBranch === 'A' ? 15 : 10),
+            ...(cloneBranch === 'A' ? { holo: true } : {}),
           };
         }
         if (cloneBranch === 'B' && t.isAllSameEverything) {
@@ -8451,20 +9535,20 @@ export const resolveLabMatch = (
           damageDelta: 0,
           coinsDelta: 0,
           affectedSlots: targets,
-          vfx: megaHit ? 'starburst' : 'sparkle',
+          vfx: cloneBranch === 'A' ? 'starburst' : 'sparkle',
           weaponVoiceId: 'twin-seed',
           highlightAttr: 'clones',
           sound: 'holo',
         });
       }
 
-      // Paint Roller (Evo A: 4 touching cards for +12; Evo B: One-color Sets turn 2 painted cards Holo & ×2 damage!)
+      // Paint Roller (Evo A: 4 touching cards for +30 & 2 Holo; Evo B: One-color Sets turn 2 painted cards Holo & ×1.6 damage!)
       const paintCopies = effectiveWeaponTriggers(run, 'paint-roller', weaponTrigOpts);
       if (paintCopies > 0 && colorActive) {
         const paintBranch = getLabWeaponEvoBranch(run, 'paint-roller');
         const splashColor = liveCards[0].color;
         const paintCount = paintBranch === 'A' ? 4 : 2;
-        const powerAdd = (paintBranch === 'A' ? 12 : 6) * paintCopies;
+        const powerAdd = (paintBranch === 'A' ? 30 : 6) * paintCopies;
         const targets = shuffle(
           [...new Set(matchedSlots.flatMap(s => neighborsOf(s, fight.board.length)))].filter(
             s => !isSlotOrchard(fight.board[s]) && fight.board[s].material !== 'steel'
@@ -8473,7 +9557,7 @@ export const resolveLabMatch = (
         ).slice(0, paintCount);
         for (let ti = 0; ti < targets.length; ti++) {
           const pt = targets[ti];
-          const makeHolo = paintBranch === 'B' && allSameColor && ti < 2;
+          const makeHolo = (paintBranch === 'A' && ti < 2) || (paintBranch === 'B' && allSameColor && ti < 2);
           fight.board[pt] = {
             ...fight.board[pt],
             color: splashColor,
@@ -8543,109 +9627,6 @@ export const resolveLabMatch = (
           });
         }
       }
-
-      // Replenish Magnet Marks, Crossbow Sight Marks, Piñata, Mirror Splitter, Proximity Mine, Oil Canister, Link Stone!
-      if (hasLabWeapon(run, 'magnet')) {
-        const wantMarks = (getLabWeaponEvoBranch(run, 'magnet') === 'A' ? 3 : 2) * Math.max(1, labWeaponCount(run, 'magnet'));
-        const liveMarks = fight.board.filter(c => Boolean(c.marked || c.magnet)).length;
-        if (liveMarks < wantMarks) stampFreshMarks(fight.board, Math.min(fight.board.length, wantMarks - liveMarks), rng);
-      }
-      if (hasLabWeapon(run, 'pinata')) {
-        const pinCopies = Math.max(1, labWeaponCount(run, 'pinata'));
-        const wantPinatas = getLabWeaponEvoBranch(run, 'pinata') === 'B' ? 2 : 1;
-        const curPinatas = fight.board.filter(c => Boolean(c.bounty)).length;
-        if (curPinatas < wantPinatas) {
-          const avail = shuffle(
-            Array.from({ length: fight.board.length }, (_, i) => i).filter(
-              i => !isSlotOrchard(fight.board[i]) && !isLabCardMarked(fight.board[i]) && !isCardUnmatchable(fight.board[i])
-            ),
-            rng
-          ).slice(0, wantPinatas - curPinatas);
-          for (const slotIdx of avail) {
-            const hits = 2 + sapCount;
-            fight.board[slotIdx] = { ...fight.board[slotIdx], health: hits, stickyCharges: hits, bounty: 110 * pinCopies };
-          }
-        }
-      }
-      // Keep Crossbow Sight target refreshed independently of Magnet & ignoring chest/bounty!
-      if (hasLabWeapon(run, 'crossbow-sight')) {
-        const wantXbowMarks = (getLabWeaponEvoBranch(run, 'crossbow-sight') === 'A' ? 2 : 1) * Math.max(1, labWeaponCount(run, 'crossbow-sight'));
-        const curMarks = fight.board.filter(c => Boolean(c.marked || c.magnet)).length;
-        if (curMarks < wantXbowMarks) {
-          stampFreshMarks(fight.board, Math.min(fight.board.length, wantXbowMarks - curMarks), rng);
-        }
-      }
-
-      if (hasLabWeapon(run, 'mirror-splitter')) {
-        const msCopies = Math.max(1, labWeaponCount(run, 'mirror-splitter'));
-        const wantMirrors = Math.min(fight.board.length, (getLabWeaponEvoBranch(run, 'mirror-splitter') === 'A' ? 3 : 2) * msCopies);
-        const curMirrors = fight.board.filter(c => isMirrorSplitterCard(c)).length;
-        if (curMirrors < wantMirrors) {
-          const avail = shuffle(
-            Array.from({ length: fight.board.length }, (_, i) => i).filter(
-              i => !isSlotOrchard(fight.board[i]) && !isMirrorSplitterCard(fight.board[i]) && !isCardUnmatchable(fight.board[i])
-            ),
-            rng
-          ).slice(0, wantMirrors - curMirrors);
-          for (const s of avail) fight.board[s] = { ...fight.board[s], isMirrorSplitter: true } as LabBoardCard;
-        }
-      }
-      if (hasLabWeapon(run, 'proximity-mine')) {
-        const pmCopies = Math.max(1, labWeaponCount(run, 'proximity-mine'));
-        const wantMines = Math.min(fight.board.length, (getLabWeaponEvoBranch(run, 'proximity-mine') === 'A' ? 3 : 2) * pmCopies);
-        const curMines = fight.board.filter(c => Boolean(c.stamps?.includes('powder'))).length;
-        if (curMines < wantMines) {
-          const avail = shuffle(
-            Array.from({ length: fight.board.length }, (_, i) => i).filter(
-              i => !isSlotOrchard(fight.board[i]) && !fight.board[i].stamps?.includes('powder') && !isCardUnmatchable(fight.board[i])
-            ),
-            rng
-          ).slice(0, wantMines - curMines);
-          for (const s of avail) fight.board[s] = { ...fight.board[s], stamps: [...(fight.board[s].stamps ?? []), 'powder'] };
-        }
-      }
-      if (hasLabWeapon(run, 'oil-canister')) {
-        const oilCopies = Math.max(1, labWeaponCount(run, 'oil-canister'));
-        const wantOil = Math.min(fight.board.length, (getLabWeaponEvoBranch(run, 'oil-canister') === 'A' ? 3 : 2) * oilCopies);
-        const curOil = fight.board.filter((c, i) => Boolean(c.stamps?.includes('oil') || fight.oiledSlots?.includes(i))).length;
-        if (curOil < wantOil) {
-          const avail = shuffle(
-            Array.from({ length: fight.board.length }, (_, i) => i).filter(
-              i => !isSlotOrchard(fight.board[i]) && !fight.board[i].stamps?.includes('oil')
-            ),
-            rng
-          ).slice(0, wantOil - curOil);
-          for (const s of avail) {
-            fight.board[s] = { ...fight.board[s], stamps: [...(fight.board[s].stamps ?? []), 'oil'] };
-            if (!fight.oiledSlots?.includes(s)) fight.oiledSlots = [...(fight.oiledSlots ?? []), s];
-          }
-        }
-      }
-
-      const linkCopies = effectiveWeaponTriggers(run, 'link-stone', weaponTrigOpts);
-      if (linkCopies > 0) {
-        const isLinkEvoA = getLabWeaponEvoBranch(run, 'link-stone') === 'A';
-        const weaveCount = (isLinkEvoA ? 2 : 1) * linkCopies;
-        const addedSlots = weaveLabLinks(weaveCount, isLinkEvoA);
-        if (addedSlots.length > 0) {
-          pushStep({
-            kind: 'link',
-            sourceRef: 'weapon:link-stone',
-            sourceName: weaponStepName(run, 'link-stone'),
-            icon: 'lorc/linked-rings',
-            accent: '#0D9488',
-            causeText: `${weaveCount} new Link${weaveCount === 1 ? '' : 's'}!`,
-            badge: `+${weaveCount} Link${weaveCount === 1 ? '' : 's'}`,
-            damageDelta: 0,
-            coinsDelta: 0,
-            affectedSlots: addedSlots,
-            vfx: 'ring',
-            weaponVoiceId: 'connector',
-            highlightAttr: 'links',
-            sound: 'link',
-          });
-        }
-      }
     }
 
     if (hasLabWeapon(run, 'neat-freak')) {
@@ -8692,6 +9673,236 @@ export const resolveLabMatch = (
         fight.echoesThisFight += 1;
         run.stats.totalEchoes += 1;
         executeSingleSet(fallback[0], echoesFired, overflowEchoMult);
+      }
+
+      // ════════════════════════════════════════════════════════════════════════
+      // PHASE E: POST-ECHO BOARD-SPAWNER REPLENISHMENT & CORGI BALL CONSERVATION
+      // (`#18 D1`/`A1`/`A3`/`B7`/`D3` FIXED: runs ONCE after all Echoes finish!)
+      // ════════════════════════════════════════════════════════════════════════
+      if (fight.foeHp - totalDamage > 0) {
+        // Stack Magnet + Crossbow Sight target marks additively (`#18 A1`)
+        const wantMagnetRep = hasLabWeapon(run, 'magnet')
+          ? (getLabWeaponEvoBranch(run, 'magnet') === 'A' ? 3 : 2) * Math.max(1, effectivePassiveWeaponCount(run, 'magnet'))
+          : 0;
+        const wantXbowRep = hasLabWeapon(run, 'crossbow-sight')
+          ? (getLabWeaponEvoBranch(run, 'crossbow-sight') === 'A' ? 3 : 1) * Math.max(1, effectivePassiveWeaponCount(run, 'crossbow-sight'))
+          : 0;
+        const totalWantTargetMarks = Math.min(fight.board.length, wantMagnetRep + wantXbowRep);
+        if (totalWantTargetMarks > 0) {
+          const liveTargetMarks = fight.board.filter(c => Boolean(c.marked || c.magnet)).length;
+          if (liveTargetMarks < totalWantTargetMarks) {
+            stampFreshMarks(fight.board, Math.min(fight.board.length, totalWantTargetMarks - liveTargetMarks), rng);
+          }
+        }
+
+        if (hasLabWeapon(run, 'pinata')) {
+          const pinCopiesRep = Math.max(1, effectivePassiveWeaponCount(run, 'pinata'));
+          const wantPinatas = getLabWeaponEvoBranch(run, 'pinata') === 'B' ? 2 : 1;
+          const curPinatas = fight.board.filter(c => Boolean(c.bounty)).length;
+          if (curPinatas < wantPinatas) {
+            const avail = shuffle(
+              Array.from({ length: fight.board.length }, (_, i) => i).filter(
+                i =>
+                  !isSlotOrchard(fight.board[i]) &&
+                  !isLabCardMarked(fight.board[i]) &&
+                  !isCardUnmatchable(fight.board[i]) &&
+                  fight.board[i].material !== 'steel'
+              ),
+              rng
+            ).slice(0, wantPinatas - curPinatas);
+            for (const slotIdx of avail) {
+              const hits = 2 + sapCount;
+              fight.board[slotIdx] = { ...fight.board[slotIdx], health: hits, stickyCharges: hits, bounty: 110 * pinCopiesRep };
+            }
+          }
+        }
+
+        if (hasLabWeapon(run, 'mirror-splitter')) {
+          const msCopiesRep = Math.max(1, effectivePassiveWeaponCount(run, 'mirror-splitter'));
+          const wantMirrors = Math.min(fight.board.length, (getLabWeaponEvoBranch(run, 'mirror-splitter') === 'A' ? 4 : 2) * msCopiesRep);
+          const curMirrors = fight.board.filter(c => isMirrorSplitterCard(c)).length;
+          if (curMirrors < wantMirrors) {
+            const avail = shuffle(
+              Array.from({ length: fight.board.length }, (_, i) => i).filter(
+                i =>
+                  !isSlotOrchard(fight.board[i]) &&
+                  !isMirrorSplitterCard(fight.board[i]) &&
+                  !isCardUnmatchable(fight.board[i]) &&
+                  fight.board[i].material !== 'steel'
+              ),
+              rng
+            ).slice(0, wantMirrors - curMirrors);
+            for (const s of avail) fight.board[s] = { ...fight.board[s], isMirrorSplitter: true } as LabBoardCard;
+          }
+        }
+
+        if (hasLabWeapon(run, 'proximity-mine')) {
+          const pmCopiesRep = Math.max(1, effectivePassiveWeaponCount(run, 'proximity-mine'));
+          const wantMines = Math.min(fight.board.length, (getLabWeaponEvoBranch(run, 'proximity-mine') === 'A' ? 4 : 2) * pmCopiesRep);
+          const curMines = fight.board.filter(c => Boolean(c.stamps?.includes('powder'))).length;
+          if (curMines < wantMines) {
+            const mineCand = Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i =>
+                !isSlotOrchard(fight.board[i]) &&
+                !fight.board[i].stamps?.includes('powder') &&
+                !isCardUnmatchable(fight.board[i]) &&
+                fight.board[i].material !== 'steel'
+            );
+            const avail = [
+              ...shuffle(mineCand.filter(i => !isLabCardMarked(fight.board[i])), rng),
+              ...shuffle(mineCand.filter(i => isLabCardMarked(fight.board[i])), rng),
+            ].slice(0, wantMines - curMines);
+            for (const s of avail) fight.board[s] = { ...fight.board[s], stamps: [...(fight.board[s].stamps ?? []), 'powder'] };
+          }
+        }
+
+        if (hasLabWeapon(run, 'oil-canister')) {
+          const oilCopiesRep = Math.max(1, effectivePassiveWeaponCount(run, 'oil-canister'));
+          const wantOil = Math.min(fight.board.length, (getLabWeaponEvoBranch(run, 'oil-canister') === 'A' ? 3 : 2) * oilCopiesRep);
+          const curOil = fight.board.filter((c, i) => Boolean(c.stamps?.includes('oil') || fight.oiledSlots?.includes(i))).length;
+          if (curOil < wantOil) {
+            const avail = shuffle(
+              Array.from({ length: fight.board.length }, (_, i) => i).filter(
+                i =>
+                  !isSlotOrchard(fight.board[i]) &&
+                  !fight.board[i].stamps?.includes('oil') &&
+                  !isCardUnmatchable(fight.board[i]) &&
+                  fight.board[i].material !== 'steel'
+              ),
+              rng
+            ).slice(0, wantOil - curOil);
+            for (const s of avail) {
+              fight.board[s] = { ...fight.board[s], stamps: [...(fight.board[s].stamps ?? []), 'oil'] };
+              if (!fight.oiledSlots?.includes(s)) fight.oiledSlots = [...(fight.oiledSlots ?? []), s];
+            }
+          }
+        }
+
+        const linkCopies = effectiveWeaponTriggers(run, 'link-stone', weaponTrigOpts);
+        if (linkCopies > 0) {
+          const isLinkEvoA = getLabWeaponEvoBranch(run, 'link-stone') === 'A';
+          const weaveCount = (isLinkEvoA ? 2 : 1) * linkCopies;
+          const addedSlots = weaveLabLinks(weaveCount, isLinkEvoA);
+          if (addedSlots.length > 0) {
+            pushStep({
+              kind: 'link',
+              sourceRef: 'weapon:link-stone',
+              sourceName: weaponStepName(run, 'link-stone'),
+              icon: 'lorc/linked-rings',
+              accent: '#0D9488',
+              causeText: `${weaveCount} new Link${weaveCount === 1 ? '' : 's'}!`,
+              badge: `+${weaveCount} Link${weaveCount === 1 ? '' : 's'}`,
+              damageDelta: 0,
+              coinsDelta: 0,
+              affectedSlots: addedSlots,
+              vfx: 'ring',
+              weaponVoiceId: 'connector',
+              highlightAttr: 'links',
+              sound: 'link',
+            });
+          }
+        }
+
+        // Post-Phase-E bonus Marks / Sticky / Holo stack ON TOP of base replenishment (never erased by Phase B Waves!)
+        const extraMarksToStamp = pendingMarkSpreadCount + pendingCrossbowAMarks + pendingBountyCorralMarks;
+        if (extraMarksToStamp > 0) {
+          stampFreshMarks(fight.board, Math.min(fight.board.length, extraMarksToStamp), rng);
+          pendingMarkSpreadCount = 0;
+          pendingCrossbowAMarks = 0;
+          pendingBountyCorralMarks = 0;
+        }
+        if (pendingTarDetonatorSticky > 0) {
+          const stickTargets = shuffle(
+            Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i =>
+                !isSlotOrchard(fight.board[i]) &&
+                fight.board[i].material !== 'steel' &&
+                !isCardUnmatchable(fight.board[i]) &&
+                (fight.board[i].stickyCharges ?? 0) === 0
+            ),
+            rng
+          ).slice(0, pendingTarDetonatorSticky);
+          for (const stSlot of stickTargets) {
+            const hits = 2 + sapCount;
+            fight.board[stSlot] = { ...fight.board[stSlot], stickyCharges: hits, health: hits };
+          }
+          pendingTarDetonatorSticky = 0;
+        }
+        if (pendingTwinMintHolo > 0) {
+          const holoTargets = shuffle(
+            Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i]) && !fight.board[i].holo
+            ),
+            rng
+          ).slice(0, pendingTwinMintHolo);
+          for (const hs of holoTargets) {
+            fight.board[hs] = { ...fight.board[hs], holo: true };
+          }
+          pendingTwinMintHolo = 0;
+        }
+        if (deferredPinataACraters.length > 0) {
+          for (const craterOrigin of deferredPinataACraters) {
+            for (const nb of crater8Of(craterOrigin, fight.board.length)) {
+              if (fight.board[nb] && !isSlotOrchard(fight.board[nb]) && fight.board[nb].material !== 'steel') {
+                fight.board[nb] = { ...fight.board[nb], holo: true };
+              }
+            }
+          }
+          deferredPinataACraters.length = 0;
+        }
+        if (pendingConfettiNovaHolos > 0) {
+          const cnTargets = shuffle(
+            Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i]) && !fight.board[i].holo
+            ),
+            rng
+          ).slice(0, pendingConfettiNovaHolos);
+          for (const hs of cnTargets) {
+            fight.board[hs] = { ...fight.board[hs], holo: true };
+          }
+          pendingConfettiNovaHolos = 0;
+        }
+        if (pendingPaintedPinataHolos > 0 || pendingPaintedPinataColor !== null) {
+          const nonOrch = Array.from({ length: fight.board.length }, (_, i) => i).filter(
+            i => !isSlotOrchard(fight.board[i]) && fight.board[i].material !== 'steel' && !fight.board[i].isWild
+          );
+          if (pendingPaintedPinataColorActive && pendingPaintedPinataColor) {
+            for (const i of nonOrch) {
+              fight.board[i] = { ...fight.board[i], color: pendingPaintedPinataColor };
+            }
+          }
+          if (pendingPaintedPinataHolos > 0) {
+            const pHolos = shuffle(nonOrch.filter(i => !fight.board[i].holo), rng).slice(0, pendingPaintedPinataHolos);
+            for (const hs of pHolos) {
+              fight.board[hs] = { ...fight.board[hs], holo: true };
+            }
+          }
+          pendingPaintedPinataColor = null;
+          pendingPaintedPinataColorActive = false;
+          pendingPaintedPinataHolos = 0;
+        }
+
+        // Corgi Golden Ball unconditional conservation invariant (`#18 B7/D3`)!
+        if (run.fighter === 'Corgi' && !fight.board.some(c => Boolean(c.isGoldenBall))) {
+          const openBall = shuffle(
+            Array.from({ length: fight.board.length }, (_, i) => i).filter(
+              i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i]) && fight.board[i].material !== 'steel'
+            ),
+            rng
+          )[0];
+          if (openBall !== undefined) {
+            fight.board[openBall] = { ...fight.board[openBall], isGoldenBall: true };
+            fight.goldenBallSlot = openBall;
+            fight.goldenBallCardId = fight.board[openBall].id;
+          }
+        }
+
+        if (hasLabWeapon(run, 'neat-freak')) {
+          fight.board = sortBoardNeatFreak(fight.board);
+        }
+        fight.deckState = deckState;
+        finalizeLabBoardState(fight, run, rng);
+        deckState = fight.deckState!;
       }
     }
 
@@ -8817,7 +10028,7 @@ export const resolveLabMatch = (
     resyncBoardMetadataSlots(fight);
   }
 
-  // ── Post-Set Crimson Dare Resolution (`bigBrainEngine.ts`) ─────────────────
+  // ── Post-Set Crimson Dare Resolution (`bigBrainEngine.ts` — `#18 D8` FIXED: passes & syncs `deckState`!) ─
   const activeDareRt = fight.dareRuntime ?? run.dareRuntime ?? createCrimsonDareRuntimeState();
   const dareRes = resolveCrimsonDareOnMatch(
     run,
@@ -8832,8 +10043,13 @@ export const resolveLabMatch = (
     },
     run.difficulty,
     rng,
-    { coopMode: opts?.coopMode }
+    { coopMode: opts?.coopMode, deckState }
   );
+  if (dareRes.deckState) {
+    deckState = dareRes.deckState;
+  } else if (dareRes.run.deck) {
+    deckState = { ...deckState, deck: dareRes.run.deck };
+  }
   run.coins = dareRes.run.coins;
   run.hearts = dareRes.run.hearts;
   run.attrs = { ...dareRes.run.attrs };
@@ -8975,6 +10191,24 @@ export const resolveLabMatch = (
   finalizeLabBoardState(fight, run, rng);
   seqRef.cardSeq = fight.cardSeq;
 
+  // Final Corgi Golden Ball guarantee after enemyPost / dareRes / Trait Shift (`#18 B7/D3`)
+  if (run.fighter === 'Corgi' && fight.foeHp > 0 && !fight.board.some(c => Boolean(c.isGoldenBall))) {
+    const openBall = shuffle(
+      Array.from({ length: fight.board.length }, (_, i) => i).filter(
+        i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i]) && fight.board[i].material !== 'steel'
+      ),
+      rng
+    )[0];
+    if (openBall !== undefined) {
+      fight.board[openBall] = { ...fight.board[openBall], isGoldenBall: true };
+      fight.goldenBallSlot = openBall;
+      fight.goldenBallCardId = fight.board[openBall].id;
+    }
+  }
+
+  // Gate D: track peak simultaneous board Marks observed this floor
+  fight.peakBoardMarks = Math.max(fight.peakBoardMarks ?? 0, fight.board.filter(isLabCardMarked).length);
+
   const late = takeGains();
   if (late.length > 0 && steps.length > 0) {
     const last = steps[steps.length - 1];
@@ -9063,6 +10297,99 @@ export const resolveLabMatch = (
 
 // ─── Shop Synergy, Soft 3-Path Affinity, Global Signatures & Blood Shop ──────
 
+const HARD_DEP_SHOP_ATTRS: ReadonlySet<LabAttrId> = new Set([
+  'links',
+  'ricochet',
+  'bolts',
+  'fire',
+  'blast',
+  'laser',
+  'echo',
+  'shields',
+  'marks',
+  'clones',
+]);
+
+const STICKY_RELIC_IDS: ReadonlySet<string> = new Set([
+  'sticky-shrapnel',
+  'amber-hammer',
+  'double-dip-sap',
+  'candy-cannon',
+  'tar-detonator',
+  'confetti-nova',
+]);
+
+const SELF_ENABLING_RELIC_IDS: ReadonlySet<string> = new Set([
+  'copper-coil',
+  'prism-shard',
+  'bouncer-pin',
+  'shield-mint',
+  'sharp-whetstone',
+  'medic-pouch',
+  'speed-sparks',
+  'cramped-dynamite',
+  'tardigrade-shell',
+  'glass-lance',
+  'heart-siphon',
+  'static-mint',
+  'arc-conductor',
+  'tar-detonator',
+  'bulwark-bash',
+  'aegis-nova',
+  'blood-pact',
+  'hot-spot',
+  'tempo-engine',
+  'gilded-deck',
+  'pure-optics-rig',
+  'chroma-supernova',
+  'jackpot-crown',
+  'thunderhead',
+]);
+
+const hasStickyBuild = (run: LabRunState): boolean =>
+  hasLabWeapon(run, 'pinata') ||
+  (hasLabWeapon(run, 'field-stone') && getLabWeaponEvoBranch(run, 'field-stone') === 'B') ||
+  run.relics.some(rid => STICKY_RELIC_IDS.has(rid)) ||
+  Boolean(run.deck?.some(c => (c.stickyCharges ?? 0) > 0 || Boolean(c.stamps?.includes('sticky'))));
+
+const isRelicDeadForBuild = (
+  r: { id: string; from: readonly LabAttrId[] },
+  produced: ReadonlySet<LabAttrId>,
+  hasSticky: boolean,
+  boardSize = 12
+): boolean => {
+  if (STICKY_RELIC_IDS.has(r.id) && r.id !== 'tar-detonator' && !hasSticky) return true;
+  // Primary-trigger dual-dep / compact-board guards (`#44-8`): never boost relics whose primary trigger is absent!
+  if (r.id === 'lightning-rod' && !produced.has('marks')) return true;
+  if (r.id === 'ricochet-prism' && !produced.has('ricochet')) return true;
+  if (r.id === 'pressure-cooker' && boardSize >= 12) return true;
+  if (r.from.length === 0 || SELF_ENABLING_RELIC_IDS.has(r.id)) return false;
+  const hardFrom = r.from.filter(a => HARD_DEP_SHOP_ATTRS.has(a));
+  if (hardFrom.length === 0) return false;
+  return !hardFrom.some(a => produced.has(a));
+};
+
+const ensureShopFunnel = (stats: LabRunState['stats']): import('./types').LabShopFunnelStats => ({
+  visits: stats.shopFunnel?.visits ?? 0,
+  offersSeen: stats.shopFunnel?.offersSeen ?? 0,
+  archOffersSeen: stats.shopFunnel?.archOffersSeen ?? 0,
+  nonSigRelicsSeen: stats.shopFunnel?.nonSigRelicsSeen ?? 0,
+  craftsSeen: stats.shopFunnel?.craftsSeen ?? 0,
+  buys: stats.shopFunnel?.buys ?? stats.shopBuys,
+  archBuys: stats.shopFunnel?.archBuys ?? 0,
+  rerolls: stats.shopFunnel?.rerolls ?? stats.shopRerolls,
+  freeRerolls: stats.shopFunnel?.freeRerolls ?? 0,
+  whiffShops: stats.shopFunnel?.whiffShops ?? 0,
+  chestsOpened: stats.shopFunnel?.chestsOpened ?? (stats.chestsOpened ?? 0),
+  _sawArchThisVisit: stats.shopFunnel?._sawArchThisVisit ?? false,
+});
+
+const ensureShopOffers = (stats: LabRunState['stats']): import('./types').LabShopOfferLedger => ({
+  lastShop: [...(stats.shopOffers?.lastShop ?? [])],
+  lastChest: [...(stats.shopOffers?.lastChest ?? [])],
+  offeredRunItems: [...(stats.shopOffers?.offeredRunItems ?? [])],
+});
+
 const buildCurrentProfile = (run: LabRunState) => {
   const produced = new Set<LabAttrId>();
   const consumed = new Set<LabAttrId>();
@@ -9079,9 +10406,22 @@ const buildCurrentProfile = (run: LabRunState) => {
     r?.from.forEach(a => consumed.add(a));
     r?.to.forEach(a => produced.add(a));
   }
+  // Innate hero productions (zero static bias for `__neutral__`)
+  if (run.fighter === 'Chill Capybara') produced.add('bolts');
+  else if (run.fighter === 'Ember Tiger') produced.add('fire');
+  else if (run.fighter === 'Emperor Penguin') { produced.add('rainbow'); produced.add('laser'); }
+  else if (run.fighter === 'Axolotl') { produced.add('echo'); produced.add('vitality'); }
+  else if (run.fighter === 'Cairn Turtle') produced.add('slot_power');
+  else if (run.fighter === 'Orange Tabby') { produced.add('vitality'); produced.add('links'); }
+  else if (run.fighter === 'Corgi') produced.add('holo');
+  else if (run.fighter === 'Sly Fox') produced.add('streak');
+  else if (run.fighter === 'March Hare') produced.add('crit');
+  else if (run.fighter === 'Monkey') { produced.add('clones'); produced.add('marks'); }
+
   if (run.attrs.startingLinks > 0) produced.add('links');
   if (run.slotPower.some(v => v > 0)) produced.add('slot_power');
-  if (run.coins >= 20) produced.add('coins');
+  // Fix #3 (`#18 F3`): removed universal `run.coins >= 20` coin dilution!
+  if (getLabFighterPassive(run.fighter).synergies.includes('coins') || run.coins >= 100) produced.add('coins');
   if (run.attrs.boltCharge > 0) produced.add('bolts');
   if (run.attrs.rainbowCount > 0) produced.add('rainbow');
   if (run.attrs.uniqueCount > 0) produced.add('prism');
@@ -9090,6 +10430,7 @@ const buildCurrentProfile = (run: LabRunState) => {
   if ((run.attrs.bonusCritPct ?? 0) > 0) produced.add('crit');
   if ((run.attrs.cloneCount ?? 0) > 0) produced.add('clones');
   if (run.maxHearts > 8) produced.add('vitality');
+  if (run.deck?.some(c => Boolean(c.marked) || c.stamps?.includes('powder'))) produced.add('marks');
   return { produced, consumed };
 };
 
@@ -9119,7 +10460,7 @@ export const computeShopSynergyCallout = (
   }
   const w = LAB_WEAPON_MAP.get(itemId);
   if (!w) return undefined;
-  if (run.weapons.includes(itemId)) return `STACK ${w.name.toUpperCase()}!`;
+  if (hasLabWeapon(run, itemId)) return `STACK ${w.name.toUpperCase()}!`;
   const hitTo = w.produces.find(a => consumed.has(a));
   if (hitTo) return `FUELS YOUR ${LAB_ATTR_MAP[hitTo].label.toUpperCase()} RELICS!`;
   return undefined;
@@ -9189,6 +10530,10 @@ const craftDefToAction = (
       return { kind: 'remove_5_trait', count: def.craftCount ?? 5, usesSoFar: rtRun.craftRemove5Uses ?? 0 };
     case 'repaint_8_trait':
       return { kind: 'repaint_8_trait', trait: 'color', count: def.craftCount ?? 8 };
+    case 'repaint_8_bolts':
+      return { kind: 'repaint_8_bolts', count: def.craftCount ?? 8 };
+    case 'mark_coat':
+      return { kind: 'mark_coat', count: def.craftCount ?? 6 };
     case 'glass_coat':
       return { kind: 'glass_coat', count: def.craftCount ?? 6 };
     case 'gold_dip':
@@ -9227,6 +10572,13 @@ const canOfferCraft = (run: LabRunState, craftId: string): boolean => {
   const def = LAB_SHOP_CRAFT_MAP.get(craftId);
   if (!def) return false;
   if (def.craftKind === 'remove_5_trait' && (run.deck?.length ?? 81) <= DECK_MIN_CARDS) return false;
+  if (def.startingLinksGain && run.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return false;
+  if (def.craftKind === 'mark_coat' && run.deck && !run.deck.some(c => c.material !== 'steel' && !c.marked)) {
+    return false;
+  }
+  if (def.craftKind === 'repaint_8_bolts' && run.deck && !run.deck.some(c => c.shape !== 'squiggle')) {
+    return false;
+  }
   // Keep board-tile pickers off Floor 2 Shop 1 when 0 buys have happened so first-shop tutorials stay 1-tap!
   if (def.boardTileStamp && run.floor <= 2 && run.stats.shopBuys === 0) return false;
   return true;
@@ -9312,7 +10664,11 @@ export const generateLabShop = (
   ).length;
 
   // Bug B14 FIXED: Current hero's own Signature is ALWAYS unlocked Run 1 & guaranteed Shop 2 (Floor 3)!
-  const ownItem = LAB_SIGNATURE_ITEM[nextRun.fighter];
+  const isNeutralHero = (nextRun.fighter as string) === '__neutral__';
+  const ownItem = isNeutralHero ? undefined : LAB_SIGNATURE_ITEM[nextRun.fighter];
+  const hasSticky = hasStickyBuild(nextRun);
+  const heroSyn = getLabFighterPassive(nextRun.fighter).synergies;
+  const activeBuildAttrs = new Set<LabAttrId>([...produced, ...heroSyn]);
   if (
     ownItem &&
     nextRun.floor === LAB_SIGNATURE_SHOP_FLOOR &&
@@ -9340,18 +10696,44 @@ export const generateLabShop = (
   const openSlots = Math.max(0, 4 - offers.length);
   const canTakeWeapons = nextRun.weapons.length < maxWeapons;
   const lockedWeaponCount = offers.filter(o => o.kind === 'weapon').length;
-  const targetWeapons = !canTakeWeapons
-    ? 0
-    : nextRun.floor <= 3
-      ? Math.max(0, Math.min(openSlots, 2 - lockedWeaponCount))
-      : Math.max(0, Math.min(openSlots, (rng() < 0.45 ? 2 : 1) - lockedWeaponCount));
+  // Fix #5 (`#18 F1`): Full-belt `Buy & Fuse` eligibility! Offer fusable weapons when belt is full!
+  const fusableFullBeltWeapons = !canTakeWeapons
+    ? LAB_WEAPONS.filter(w => !usedWeaponIds.has(w.id) && canBuyAndFuse(syncedForLockCheck, w.id, 0).matches.length > 0)
+    : [];
+  const hasSigInShop = offers.some(o => Boolean(o.signature));
+  let targetWeapons = 0;
+  if (!canTakeWeapons) {
+    if (fusableFullBeltWeapons.length > 0 && lockedWeaponCount === 0 && openSlots > 0) {
+      const fuseRollChance = maxWeapons <= 3 ? 0.6 : 0.35;
+      targetWeapons = rng() < fuseRollChance ? 1 : 0;
+    }
+  } else if (nextRun.floor === LAB_SIGNATURE_SHOP_FLOOR && hasSigInShop) {
+    // Fix #1: Shop 2 Signature slot caps weapons to 1 so non-sig relics stay guaranteed!
+    targetWeapons = Math.max(0, Math.min(openSlots, 1 - lockedWeaponCount));
+  } else if (nextRun.floor <= 3 && nextRun.weapons.length < 3) {
+    targetWeapons = Math.max(0, Math.min(openSlots, 2 - lockedWeaponCount));
+  } else {
+    const desired = nextRun.weapons.length >= 3 ? 1 : rng() < 0.45 ? 2 : 1;
+    targetWeapons = Math.max(0, Math.min(openSlots, desired - lockedWeaponCount));
+  }
 
   const heroFit = (kind: LabShopOfferKind, itemId: string) => fitsLabHero(nextRun.fighter, kind, itemId);
+  const buildFitRelic = (r: (typeof LAB_RELICS)[number]): boolean => {
+    if (r.signatureOf && r.signatureOf === nextRun.fighter) return true;
+    if (hasSticky && STICKY_RELIC_IDS.has(r.id)) return true;
+    const touches =
+      r.from.some(a => activeBuildAttrs.has(a)) ||
+      (r.from.length === 0 && r.to.some(a => activeBuildAttrs.has(a)));
+    if (!touches) return false;
+    return !isRelicDeadForBuild(r, produced, hasSticky, liveStats.boardSize);
+  };
 
-  // Duplicate Weapon Stacking supported in Shop (20% owned bias, max 1 same-ID weapon per roll, NO targetTier cap at 3!)
+  // Duplicate Weapon Stacking & Full-Belt `Buy & Fuse` supported in Shop
   const pickWeaponForSlot = (offerPos: number): string | null => {
     const targetTier = rollLabRarity(rarityOdds, rng);
-    const candidates = LAB_WEAPONS.filter(w => !usedWeaponIds.has(w.id));
+    const candidates = canTakeWeapons
+      ? LAB_WEAPONS.filter(w => !usedWeaponIds.has(w.id))
+      : fusableFullBeltWeapons.filter(w => !usedWeaponIds.has(w.id));
     if (candidates.length === 0) return null;
     const exactTier = candidates.filter(w => w.rarity === targetTier);
     const inTier = candidates.filter(w => w.rarity <= targetTier);
@@ -9359,8 +10741,15 @@ export const generateLabShop = (
 
     // Offer #1 (60%): softly bias directly toward Hero/owned-tag weapons so every hero finds synergistic gear!
     if (offerPos === 0 && rng() < 0.6) {
-      const heroWeapons = pool.filter(w => heroFit('weapon', w.id) || w.produces.some(a => produced.has(a)));
-      const fallbackHero = heroWeapons.length > 0 ? heroWeapons : candidates.filter(w => heroFit('weapon', w.id));
+      const heroOnly = pool.filter(w => heroFit('weapon', w.id));
+      const heroWeapons =
+        heroOnly.length > 0
+          ? heroOnly
+          : pool.filter(w => w.produces.some(a => a !== 'board' && produced.has(a)));
+      const fallbackHero =
+        heroWeapons.length > 0
+          ? heroWeapons
+          : candidates.filter(w => heroFit('weapon', w.id) || w.produces.some(a => a !== 'board' && produced.has(a)));
       if (fallbackHero.length > 0) {
         return pickOne(fallbackHero, rng).id;
       }
@@ -9368,17 +10757,18 @@ export const generateLabShop = (
 
     const picked = pickWeighted(pool, w => {
       let weight = 1.0;
-      const owned = nextRun.weapons.includes(w.id);
-      if (owned) weight *= 1.2; // 20% owned bias for stacking!
-      if (heroFit('weapon', w.id)) weight *= 1.6;
-      if (w.produces.some(a => produced.has(a))) weight *= 1.6;
+      const owned = hasLabWeapon(nextRun, w.id);
+      if (owned) weight *= 1.3; // Stacking & Self-Fuse bias!
+      if (heroFit('weapon', w.id)) weight *= 2.0;
+      if (w.produces.some(a => a !== 'board' && produced.has(a))) weight *= 2.0;
+      else if (w.produces.some(a => produced.has(a))) weight *= 1.4;
       if (offerPos === 0 && nextRun.floor <= 4 && w.isBoardShaper) weight *= 1.5;
       return weight;
     }, rng);
     return picked?.id ?? null;
   };
 
-  // Balanced 3-Path Soft Shop Affinity (Offer #1 60% Hero/owned; Offers #2-4 1.6× owned tags + bridges, 0.5× cameo max 1/Shop, ZERO locks!)
+  // Dynamic Build-Aware Shop Affinity (Fix #2: specific weapon tags 3.2×, passive 2.4×, board/hero 1.8×, dead-dep 0.35×, 0.5× cameo max 1/Shop)
   const pickRelicForSlot = (offerPos: number): string | null => {
     const targetTier = rollLabRarity(rarityOdds, rng);
     const eligible = LAB_RELICS.filter(r => {
@@ -9392,15 +10782,35 @@ export const generateLabShop = (
     const fallbackTier = eligible.filter(r => r.rarity <= targetTier);
     const pool = exactTier.length > 0 ? exactTier : fallbackTier.length > 0 ? fallbackTier : eligible;
 
-    // Guarantee strong hero-tag visibility if no prior offer in this Shop fits the hero yet
-    const alreadyHasHeroFit = offers.some(o => Boolean(o.fitsHero));
-    if ((offerPos === 0 && rng() < 0.6) || (!alreadyHasHeroFit && offerPos >= 2 && rng() < 0.9)) {
-      const heroRelics = pool.filter(r => heroFit('relic', r.id));
-      const fallbackHero = heroRelics.length > 0 ? heroRelics : eligible.filter(r => heroFit('relic', r.id) && r.rarity <= Math.max(2, targetTier));
-      if (fallbackHero.length > 0) {
-        const chosen = pickOne(fallbackHero, rng);
-        if (chosen.signatureOf && chosen.signatureOf !== nextRun.fighter) cameosInShop += 1;
-        return chosen.id;
+    // Guarantee strong Hero/build-tag visibility if no prior NON-signature offer in this Shop fits yet
+    const isNeutralHero = (nextRun.fighter as string) === '__neutral__';
+    const alreadyHasPriorityFit = isNeutralHero
+      ? offers.some(o => !o.signature && Boolean(o.synergyCallout))
+      : offers.some(o => !o.signature && Boolean(o.fitsHero));
+    if ((offerPos === 0 && rng() < 0.6) || (!alreadyHasPriorityFit && offerPos >= 2 && rng() < 0.92)) {
+      const liveHeroRelics = isNeutralHero
+        ? []
+        : pool.filter(r => heroFit('relic', r.id) && !isRelicDeadForBuild(r, produced, hasSticky, liveStats.boardSize));
+      const liveHeroFallback =
+        !isNeutralHero && liveHeroRelics.length === 0
+          ? eligible.filter(r => heroFit('relic', r.id) && !isRelicDeadForBuild(r, produced, hasSticky, liveStats.boardSize) && r.rarity <= Math.max(2, targetTier))
+          : liveHeroRelics;
+      const fitRelics = liveHeroFallback.length > 0 ? liveHeroFallback : pool.filter(buildFitRelic);
+      const fallbackFit =
+        fitRelics.length > 0
+          ? fitRelics
+          : eligible.filter(r => buildFitRelic(r) && r.rarity <= Math.max(2, targetTier));
+      if (fallbackFit.length > 0) {
+        const chosen = pickWeighted(fallbackFit, r => {
+          const stickyDirect = hasSticky && STICKY_RELIC_IDS.has(r.id);
+          const specificDirect = stickyDirect || r.from.some(a => a !== 'board' && produced.has(a));
+          const boardDirect = r.from.some(a => a === 'board' && produced.has(a));
+          return specificDirect ? 3.2 : boardDirect ? 1.5 : 1.0;
+        }, rng);
+        if (chosen) {
+          if (chosen.signatureOf && chosen.signatureOf !== nextRun.fighter) cameosInShop += 1;
+          return chosen.id;
+        }
       }
     }
 
@@ -9408,10 +10818,15 @@ export const generateLabShop = (
       let weight = 1.0;
       const isCameo = Boolean(r.signatureOf && r.signatureOf !== nextRun.fighter);
       if (isCameo) weight *= LAB_SIGNATURE_CAMEO_WEIGHT; // 0.5× cameo weight
-      const fits = heroFit('relic', r.id);
-      const connectsBridge = r.from.some(a => produced.has(a));
-      const passiveTagMatch = r.from.length === 0 && r.to.some(a => produced.has(a));
-      if (fits || connectsBridge || passiveTagMatch) weight *= 1.6;
+      const stickyDirect = hasSticky && STICKY_RELIC_IDS.has(r.id);
+      const specificFrom = stickyDirect || r.from.some(a => a !== 'board' && produced.has(a));
+      const passiveTagMatch = r.from.length === 0 && r.to.some(a => a !== 'board' && produced.has(a));
+      const boardOnlyFrom = !specificFrom && r.from.some(a => a === 'board' && produced.has(a));
+      const fits = buildFitRelic(r);
+      if (specificFrom) weight *= 3.2;
+      else if (passiveTagMatch) weight *= 2.4;
+      else if (boardOnlyFrom || fits) weight *= 1.8;
+      else if (isRelicDeadForBuild(r, produced, hasSticky, liveStats.boardSize)) weight *= 0.35;
       return weight;
     }, rng);
 
@@ -9442,18 +10857,24 @@ export const generateLabShop = (
     });
   }
 
-  // Unified 4-card Shop: Deck/Tile upgrades (`craft`) and Risk/Dare items (`dare`) roll directly
-  // inside the regular 4 Shop cards alongside Weapons & Relics — zero separate Forge/Craft/Dare strips!
+  // Unified 4-card Shop — Fix #4 (`#18 F2`): exactTier first so T3/T4 crafts actually appear!
   const pickCraftForSlot = (): string | null => {
     const targetTier = rollLabRarity(rarityOdds, rng);
     const eligible = LAB_SHOP_CRAFTS.filter(c => !usedCraftIds.has(c.id) && canOfferCraft(nextRun, c.id));
     if (eligible.length === 0) return null;
-    const inTier = eligible.filter(c => c.rarity <= Math.max(2, targetTier));
-    const pool = inTier.length > 0 ? inTier : eligible;
+    const exactTier = eligible.filter(c => c.rarity === targetTier);
+    const inTier = eligible.filter(c => c.rarity <= targetTier);
+    const pool = exactTier.length > 0 ? exactTier : inTier.length > 0 ? inTier : eligible;
     const picked = pickWeighted(pool, c => {
       let weight = 1.0;
-      if (heroFit('craft', c.id)) weight *= 1.6;
-      if (c.tags?.some(a => produced.has(a))) weight *= 1.4;
+      const matchesSticky = hasSticky && c.id === 'craft-sticky-7';
+      const matchesBuild = matchesSticky || Boolean(c.tags?.some(a => a !== 'board' && produced.has(a)));
+      const matchesHero = heroFit('craft', c.id);
+      if (matchesBuild) weight *= 2.4;
+      else if (matchesHero) weight *= 1.6;
+      else if (c.tags && c.tags.length > 0 && c.tags.every(a => HARD_DEP_SHOP_ATTRS.has(a) && !activeBuildAttrs.has(a))) {
+        weight *= 0.35;
+      }
       return weight;
     }, rng);
     return picked?.id ?? null;
@@ -9461,7 +10882,7 @@ export const generateLabShop = (
 
   let craftsInShop = offers.filter(o => o.kind === 'craft').length;
   let daresInShop = offers.filter(o => o.kind === 'dare').length;
-  const wantCraftSlot = craftsInShop === 0 && offers.length < 4 && rng() < 0.45;
+  let wantCraftSlot = craftsInShop === 0 && offers.length < 4 && rng() < (nextRun.floor >= 3 ? 0.62 : 0.45);
   const validDares =
     nextRun.floor >= 2 && nextRun.floor <= 5
       ? getAvailableCrimsonDares(nextRun, nextRun.difficulty, { shopFloor: nextRun.floor }).filter(
@@ -9469,12 +10890,23 @@ export const generateLabShop = (
         )
       : [];
   // Keep Shop 1 guided tutorial clean (weapons/relics/crafts); Dare items roll on Shops 1–4 when unlocked!
-  const wantDareSlot =
+  let wantDareSlot =
     daresInShop === 0 &&
     validDares.length > 0 &&
     offers.length < 4 &&
     !(nextRun.floor === 2 && nextRun.stats.shopBuys === 0) &&
     rng() < 0.28;
+
+  // Fix #1: Cap `Craft + Dare <= 1` per 4-card roll AND guarantee `>= 1` non-sig Relic slot!
+  if (wantCraftSlot && wantDareSlot) {
+    if (rng() < 0.62) wantDareSlot = false;
+    else wantCraftSlot = false;
+  }
+  const hasNonSigRelicCarried = offers.some(o => o.kind === 'relic' && !o.signature);
+  if (4 - offers.length <= 1 && !hasNonSigRelicCarried) {
+    wantCraftSlot = false;
+    wantDareSlot = false;
+  }
 
   let rIdx = 0;
   let cIdx = 0;
@@ -9554,6 +10986,41 @@ export const generateLabShop = (
     rIdx += 1;
   }
 
+  // Gate D: record freshly generated (non-locked-carry) Shop offers into funnel & bounded ledger!
+  const funnel = ensureShopFunnel(nextRun.stats);
+  const ledger = ensureShopOffers(nextRun.stats);
+  const freshOffers = offers.slice(lockedCarry.length);
+  for (const fo of freshOffers) {
+    funnel.offersSeen += 1;
+    const relDef = fo.kind === 'relic' ? LAB_RELIC_MAP.get(fo.itemId) : undefined;
+    const wepDef = fo.kind === 'weapon' ? LAB_WEAPON_MAP.get(fo.itemId) : undefined;
+    const isArch = Boolean(
+      fo.fitsHero ||
+        fo.synergyCallout ||
+        (relDef && buildFitRelic(relDef)) ||
+        (wepDef && wepDef.produces.some(a => a !== 'board' && produced.has(a)))
+    );
+    if (isArch) {
+      funnel.archOffersSeen += 1;
+      if (fo.kind === 'weapon' || (fo.kind === 'relic' && !fo.signature)) {
+        funnel._sawArchThisVisit = true;
+      }
+    }
+    if (fo.kind === 'relic' && !fo.signature) funnel.nonSigRelicsSeen += 1;
+    if (fo.kind === 'craft') funnel.craftsSeen += 1;
+    if (!ledger.lastShop.includes(fo.itemId) && ledger.lastShop.length < 32) {
+      ledger.lastShop.push(fo.itemId);
+    }
+    if (
+      ((fo.kind === 'relic' && !fo.signature) || fo.kind === 'craft') &&
+      !ledger.offeredRunItems.includes(fo.itemId) &&
+      ledger.offeredRunItems.length < 48
+    ) {
+      ledger.offeredRunItems.push(fo.itemId);
+    }
+  }
+  nextRun.stats = { ...nextRun.stats, shopFunnel: funnel, shopOffers: ledger };
+
   // Black Market (T3 Raccoon Signature): 1 random paid Shop item is FREE every visit (`rerolls === 0`)!
   if (rerolls === 0 && relicCount(nextRun, 'black-market') > 0 && offers.length > 0) {
     const paidIdx = offers.map((o, idx) => (o.price > 0 ? idx : -1)).filter(idx => idx >= 0);
@@ -9609,6 +11076,16 @@ export const enterLabShop = (run: LabRunState): LabRunState => {
       };
     }
   }
+  // Gate D: start a new Shop visit ledger when entering Shop (after pending treasure or immediately)
+  const enterFunnel = ensureShopFunnel(next.stats);
+  const enterLedger = ensureShopOffers(next.stats);
+  enterFunnel.visits += 1;
+  enterFunnel._sawArchThisVisit = false;
+  enterLedger.lastShop = [];
+  next = {
+    ...next,
+    stats: { ...next.stats, shopFunnel: enterFunnel, shopOffers: enterLedger },
+  };
   return next.pendingTreasure ? { ...next, shop: null } : generateLabShop(next, 0, next.lockedShopOffers).run;
 };
 
@@ -9766,7 +11243,7 @@ const applyLabItemHeartDelta = (
   return { hearts: nextHearts, maxHearts: nextMaxHearts };
 };
 
-/** Treasure Chest: 3 distinct items you can use (boosted rarity odds). */
+/** Treasure Chest (Fix #6): 3 distinct items you can use — honors fixed build profile, dead-dep filter, <=1 cameo & full-belt fuse! */
 const buildLabPendingTreasure = (
   run: LabRunState,
   floor: number,
@@ -9779,8 +11256,12 @@ const buildLabPendingTreasure = (
   const maxWeapons = maxLabWeaponsFor(run);
   const usedWeapons = new Set<string>();
   const usedRelics = new Set<string>();
+  const { produced } = buildCurrentProfile(run);
+  const hasSticky = hasStickyBuild(run);
+  let chestCameos = 0;
 
-  const wantWeapon = run.weapons.length < maxWeapons && rng() < 0.6;
+  const canTakeWeapon = run.weapons.length < maxWeapons;
+  const wantWeapon = canTakeWeapon && rng() < 0.6;
   if (wantWeapon) {
     const targetTier = rollLabRarity(chestOdds, rng);
     const poolBase = shuffle(LAB_WEAPONS.filter(w => !usedWeapons.has(w.id)), rng);
@@ -9806,16 +11287,24 @@ const buildLabPendingTreasure = (
   while (choices.length < 3) {
     const targetTier = rollLabRarity(chestOdds, rng);
     const eligible = shuffle(
-      LAB_RELICS.filter(r => !usedRelics.has(r.id) && canOfferRelic(run, r.id)),
+      LAB_RELICS.filter(r => {
+        if (usedRelics.has(r.id) || !canOfferRelic(run, r.id)) return false;
+        const isCameo = Boolean(r.signatureOf && r.signatureOf !== run.fighter);
+        if (isCameo && chestCameos >= 1) return false;
+        return true;
+      }),
       rng
     );
     if (eligible.length === 0) break;
     const exact = eligible.filter(r => r.rarity === targetTier);
     const fallback = eligible.filter(r => r.rarity <= targetTier);
     const pool = exact.length > 0 ? exact : fallback.length > 0 ? fallback : eligible;
-    const syn = pool.find(r => Boolean(computeShopSynergyCallout(run, 'relic', r.id)));
-    const pick = syn && (rIdx === 0 || rng() < 0.65) ? syn : pool[0];
+    const livePool = pool.filter(r => !isRelicDeadForBuild(r, produced, hasSticky, targetLabBoardSize(run)));
+    const pickFrom = livePool.length > 0 ? livePool : pool;
+    const syn = pickFrom.find(r => Boolean(computeShopSynergyCallout(run, 'relic', r.id)) || (hasSticky && STICKY_RELIC_IDS.has(r.id)));
+    const pick = syn && (rIdx === 0 || rng() < 0.65) ? syn : pickFrom[0];
     usedRelics.add(pick.id);
+    if (pick.signatureOf && pick.signatureOf !== run.fighter) chestCameos += 1;
     choices.push({
       id: `chest-${floor}-${slotIndex}-r${rIdx}`,
       kind: 'relic',
@@ -9826,6 +11315,11 @@ const buildLabPendingTreasure = (
     });
     rIdx += 1;
   }
+
+  // Gate D: record Treasure Chest choices into `run.stats.shopOffers.lastChest`!
+  const chestLedger = ensureShopOffers(run.stats);
+  chestLedger.lastChest = choices.map(c => c.itemId).slice(0, 6);
+  run.stats.shopOffers = chestLedger;
 
   const peakRarity = choices.reduce<LabRarity>((best, c) => (c.rarity > best ? c.rarity : best), 1);
   return {
@@ -9843,7 +11337,7 @@ export const createLabTreasurePreview = (
   floor = run.floor,
   slotIndex = 4
 ): LabPendingTreasureChest => {
-  const scratch: LabRunState = { ...run };
+  const scratch: LabRunState = { ...run, stats: { ...run.stats } };
   const rng = () => nextLabRand(scratch);
   return buildLabPendingTreasure(scratch, floor, slotIndex, rng);
 };
@@ -9880,12 +11374,14 @@ export const claimLabTreasureChoice = (
 const openLabChest = (run: LabRunState, coins: number): LabRunState => {
   const maps = relicCount(run, 'treasure-map');
   const paid = coins + maps * 20;
+  const nextFunnel = ensureShopFunnel(run.stats);
+  nextFunnel.chestsOpened += 1;
   return {
     ...run,
     coins: run.coins + paid,
     pendingTreasure: null,
     attrs: { ...run.attrs, totalCoinsEarned: run.attrs.totalCoinsEarned + paid },
-    stats: { ...run.stats, chestsOpened: (run.stats.chestsOpened ?? 0) + 1 },
+    stats: { ...run.stats, chestsOpened: (run.stats.chestsOpened ?? 0) + 1, shopFunnel: nextFunnel },
   };
 };
 
@@ -9970,6 +11466,12 @@ export const buyLabShopOffer = (
         nextRun.boardSlotStamps = stamped2.boardSlotStamps;
         duplicatedCraft = true;
       }
+    } else if (def.startingLinksGain && def.startingLinksGain > 0) {
+      // 1-tap Link Spool craft (`craft-links-2`) — zero slot picker, Duplicator Mirror doubles it, blocked at cap!
+      if (nextRun.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return run;
+      const gain = def.startingLinksGain * (hasDuplicateCharge ? 2 : 1);
+      nextRun.attrs.startingLinks = Math.min(LAB_MAX_ACTIVE_LINKS, nextRun.attrs.startingLinks + gain);
+      if (hasDuplicateCharge) duplicatedCraft = true;
     } else {
       const action = craftDefToAction(nextRun, def);
       if (!action) return run;
@@ -10023,7 +11525,10 @@ export const buyLabShopOffer = (
     const nextOffers = run.shop.offers.map((o, idx) =>
       idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined } : o
     );
-    nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1 };
+    const craftFunnel = ensureShopFunnel(run.stats);
+    craftFunnel.buys = run.stats.shopBuys + 1;
+    if (offer.fitsHero || offer.synergyCallout) craftFunnel.archBuys += 1;
+    nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: craftFunnel };
     nextRun.shop = {
       ...run.shop,
       offers: nextOffers.map(o => (o.sold ? o : { ...o, synergyCallout: computeShopSynergyCallout(nextRun, o.kind, o.itemId) })),
@@ -10181,6 +11686,9 @@ export const buyLabShopOffer = (
     baseFreeRerolls: nextBaseFreeRerolls,
     rerollCost: nextFreeRerollsLeft > 0 ? 0 : nextRerollCost,
   };
+  const buyFunnel = ensureShopFunnel(run.stats);
+  buyFunnel.buys = run.stats.shopBuys + 1;
+  if (offer.fitsHero || offer.synergyCallout) buyFunnel.archBuys += 1;
   const updated: LabRunState = {
     ...run,
     coins: canPayWithHeart ? run.coins : run.coins - offer.price,
@@ -10191,7 +11699,7 @@ export const buyLabShopOffer = (
     relics: nextRelics,
     freeEvoTokens: nextFreeEvoTokens,
     attrs: nextAttrs,
-    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1 },
+    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: buyFunnel },
     shop: nextShop,
   };
   const nextLive = computeLabLiveStats(updated);
@@ -10219,16 +11727,19 @@ export const rerollLabShop = (run: LabRunState): LabRunState => {
   const prevBaseFree =
     run.shop.baseFreeRerolls ??
     ((getLabFighterPassive(run.fighter).freeShopRolls ?? 0) + relicCount(run, 'lucky-bunny') * 2);
+  const rerollFunnel = ensureShopFunnel(run.stats);
+  rerollFunnel.rerolls = run.stats.shopRerolls + 1;
+  if (run.shop.freeRerollsLeft > 0) rerollFunnel.freeRerolls += 1;
   const paid: LabRunState = {
     ...run,
     attrs: { ...run.attrs },
     coins: run.coins - cost,
-    stats: { ...run.stats, shopRerolls: run.stats.shopRerolls + 1 },
+    stats: { ...run.stats, shopRerolls: run.stats.shopRerolls + 1, shopFunnel: rerollFunnel },
   };
   if (boneCount > 0 && paid.hearts > 1) {
     const paidHearts = Math.min(boneCount, paid.hearts - 1);
     paid.hearts -= paidHearts;
-    paid.attrs.bonusMatchDmgPct = (paid.attrs.bonusMatchDmgPct ?? 0) + 15 * paidHearts;
+    paid.attrs.bonusMatchDmgPct = (paid.attrs.bonusMatchDmgPct ?? 0) + 10 * paidHearts;
   }
 
   const { run: refreshed, shop } = generateLabShop(paid, nextRerolls, lockedOffers, {
@@ -10252,7 +11763,11 @@ export const rerollLabShop = (run: LabRunState): LabRunState => {
 };
 
 export const forgeLabBoardSlot = (run: LabRunState, slotIndex: number): LabRunState => {
-  if (!run.shop || run.coins < LAB_SLOT_FORGE_COST) return run;
+  const cost = Math.max(
+    1,
+    Math.round(LAB_SLOT_FORGE_COST * (getLabFighterPassive(run.fighter).shopPriceMult ?? 1) * Math.pow(0.9, relicCount(run, 'coupon-clip')))
+  );
+  if (!run.shop || run.coins < cost) return run;
   const size = targetLabBoardSize(run);
   if (slotIndex < 0 || slotIndex >= size) return run;
   const nextSlotPower = [...run.slotPower];
@@ -10260,17 +11775,21 @@ export const forgeLabBoardSlot = (run: LabRunState, slotIndex: number): LabRunSt
   nextSlotPower[slotIndex] = (nextSlotPower[slotIndex] ?? 0) + 8;
   return {
     ...run,
-    coins: run.coins - LAB_SLOT_FORGE_COST,
+    coins: run.coins - cost,
     slotPower: nextSlotPower,
     shop: { ...run.shop, slotForgeCount: run.shop.slotForgeCount + 1 },
   };
 };
 
 export const forgeLabStartingLink = (run: LabRunState): LabRunState => {
-  if (!run.shop || run.coins < LAB_LINK_FORGE_COST || run.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return run;
+  const cost = Math.max(
+    1,
+    Math.round(LAB_LINK_FORGE_COST * (getLabFighterPassive(run.fighter).shopPriceMult ?? 1) * Math.pow(0.9, relicCount(run, 'coupon-clip')))
+  );
+  if (!run.shop || run.coins < cost || run.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return run;
   return {
     ...run,
-    coins: run.coins - LAB_LINK_FORGE_COST,
+    coins: run.coins - cost,
     attrs: { ...run.attrs, startingLinks: run.attrs.startingLinks + 1 },
     shop: { ...run.shop, linkForgeCount: run.shop.linkForgeCount + 1 },
   };
@@ -10291,9 +11810,14 @@ export const evolveLabWeapon = (
   if (run.freeEvoTokens <= 0) return run;
 
   const nextBranches = { ...(run.evolvedBranches ?? {}), [weaponId]: branch };
-  const nextSlots = syncWeaponSlots(run).map(s =>
-    s.id === weaponId || s.unionPartnerId === weaponId ? { ...s, evolvedBranch: s.id === weaponId ? branch : (s.evolvedBranch ?? branch) } : s
-  );
+  const nextSlots = syncWeaponSlots(run).map(s => {
+    if (s.id === weaponId && s.unionPartnerId === weaponId) {
+      return { ...s, evolvedBranch: branch, partnerEvolvedBranch: branch };
+    }
+    if (s.id === weaponId) return { ...s, evolvedBranch: branch };
+    if (s.unionPartnerId === weaponId) return { ...s, partnerEvolvedBranch: branch };
+    return s;
+  });
   return {
     ...run,
     freeEvoTokens: run.freeEvoTokens - 1,
@@ -10303,12 +11827,19 @@ export const evolveLabWeapon = (
   };
 };
 
+export const computeLabHealCost = (run: Pick<LabRunState, 'fighter' | 'relics'>): number =>
+  Math.max(
+    1,
+    Math.round(LAB_HEAL_COST * (getLabFighterPassive(run.fighter).shopPriceMult ?? 1) * Math.pow(0.9, relicCount(run, 'coupon-clip')))
+  );
+
 export const healLabRun = (run: LabRunState): LabRunState => {
-  if (!run.shop || run.shop.healed || run.coins < LAB_HEAL_COST || run.hearts >= run.maxHearts) return run;
+  const cost = computeLabHealCost(run);
+  if (!run.shop || run.shop.healed || run.coins < cost || run.hearts >= run.maxHearts) return run;
   const healAmt = 2;
   return {
     ...run,
-    coins: run.coins - LAB_HEAL_COST,
+    coins: run.coins - cost,
     hearts: Math.min(run.maxHearts, run.hearts + healAmt),
     shop: { ...run.shop, healed: true },
   };
@@ -10364,11 +11895,16 @@ export const buyAndFuseLabShopOffer = (
   const nextOffers = run.shop.offers.map((o, idx) =>
     idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined } : o
   );
+  const fuseFunnel = ensureShopFunnel(run.stats);
+  fuseFunnel.buys = run.stats.shopBuys + 1;
+  if (offer.fitsHero || offer.synergyCallout) fuseFunnel.archBuys += 1;
+  const fusedLive = computeLabLiveStats(fused.run);
   return {
     ...fused.run,
-    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1 },
+    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: fuseFunnel },
     shop: {
       ...run.shop,
+      rarityOdds: computeLabRarityOdds(fused.run.floor, fusedLive.luck),
       offers: nextOffers.map(o => (o.sold ? o : { ...o, synergyCallout: computeShopSynergyCallout(fused.run, o.kind, o.itemId) })),
     },
   };
@@ -10707,7 +12243,12 @@ export const summarizeLabBuild = (
   const rarityCounts: Record<LabRarity, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
 
   const weapons: { id: string; def: LabWeaponDef; evolved: boolean; branch?: 'A' | 'B' }[] = [];
-  for (const wid of run.weapons) {
+  const allOwnedWeaponIds: string[] = [];
+  for (const sl of syncWeaponSlots(run)) {
+    allOwnedWeaponIds.push(sl.id);
+    if (sl.unionPartnerId) allOwnedWeaponIds.push(sl.unionPartnerId);
+  }
+  for (const wid of allOwnedWeaponIds) {
     const def = LAB_WEAPON_MAP.get(wid);
     if (!def) continue;
     const branch = getLabWeaponEvoBranch(run, wid) ?? undefined;

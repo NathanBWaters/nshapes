@@ -716,23 +716,21 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(pips).toHaveLength(2);
     const chamPip = pips.find(p => p.id === 'chameleon_crown')!;
     expect(chamPip.progress).toBe(3);
-    expect(chamPip.target).toBe(6);
+    expect(chamPip.target).toBe(4);
     expect(chamPip.earnsHint).toBe(true);
-    expect(chamPip.pips).toEqual(['filled', 'filled', 'filled', 'next', 'empty', 'empty']);
+    expect(chamPip.pips).toEqual(['filled', 'filled', 'filled', 'next']);
     expect(LAB_BIG_BRAIN_CHALLENGES).toHaveLength(8);
 
-    // Finish Chameleon Crown (3 more distinct patterns -> 6/6 grants +1 Hint & +40% dmg, auto-reading persisted pattern!)
+    // Finish Chameleon Crown (1 more distinct pattern -> 4/4 grants +1 Hint & +25% dmg -> 45% total!)
     const purpleCards = [
       makeCard('p1', 'oval', 'purple', 1, 'solid'),
       makeCard('p2', 'oval', 'purple', 2, 'solid'),
       makeCard('p3', 'oval', 'purple', 3, 'solid'),
     ];
-    let rDone = advanceBigBrainChallenges(run, fight, { matchedCards: purpleCards, activeAttributes: attrs, usedSingleTraitWild: true });
-    rDone = advanceBigBrainChallenges(rDone.run, rDone.fight, { matchedCards: d1, activeAttributes: attrs });
-    rDone = advanceBigBrainChallenges(rDone.run, rDone.fight, { matchedCards: d2, activeAttributes: attrs });
+    const rDone = advanceBigBrainChallenges(run, fight, { matchedCards: purpleCards, activeAttributes: attrs, usedSingleTraitWild: true });
     expect(rDone.completions.map(c => c.challengeId)).toContain('chameleon_crown');
     expect(rDone.run.hints).toBe(3); // 2 -> 3!
-    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(40); // 20 (Ladder) + 20 (Chameleon)
+    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(45); // 20 (Ladder) + 25 (Chameleon)
   });
 });
 
@@ -868,17 +866,17 @@ describe('bigBrainEngine: 6 Green + / Red − Crimson Dares & Standard 0-Trap Ga
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 3. COMPOSABLE WEAPON × WEAPON UNION ENGINE TESTS (`36 + 24 = 60` & ALL `666`)
+// 3. COMPOSABLE WEAPON × WEAPON UNION ENGINE TESTS (`36 + 30 = 66` & ALL `666`)
 // ═════════════════════════════════════════════════════════════════════════════
 
-describe('unions: 36 Self-Fuses, 24 Iconic Cross-Unions & ALL 666 Composable Unions', () => {
-  it('defaults Phase 1 toggle to false (60 curated: 36 Self + 24 Iconic) and generates all 666 unique pairs', () => {
+describe('unions: 36 Self-Fuses, 30 Iconic Cross-Unions & ALL 666 Composable Unions', () => {
+  it('defaults Phase 1 toggle to false (66 curated: 36 Self + 30 Iconic) and generates all 666 unique pairs', () => {
     expect(ENABLE_ALL_666_UNIONS).toBe(false);
     expect(LAB_WEAPONS).toHaveLength(36);
     expect(LAB_SELF_UNIONS).toHaveLength(36);
-    expect(LAB_ICONIC_CROSS_UNIONS).toHaveLength(24);
-    expect(LAB_WEAPON_UNIONS).toHaveLength(24);
-    expect(getPhase1Unions()).toHaveLength(60);
+    expect(LAB_ICONIC_CROSS_UNIONS).toHaveLength(30);
+    expect(LAB_WEAPON_UNIONS).toHaveLength(30);
+    expect(getPhase1Unions()).toHaveLength(66);
 
     const all666 = getAll666Unions();
     expect(all666).toHaveLength(666); // C(36,2) + 36 = 630 + 36 = 666!

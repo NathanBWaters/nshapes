@@ -110,6 +110,12 @@ export interface LabHumanCalibrationProfile {
   readonly fourTraitHintTendency: number;
   /** Whether this player knows to respect Sloth's 4s wait window & Fox's fast blitz cadence. */
   readonly honorsHeroCadence: boolean;
+  /**
+   * Bounded visual scan budget `K` for spotting target-habit Sets (`P(spot) = 1 - (1 - p)^(K * S)`).
+   * Prevents 64-Set superhuman omniscience on sparse Floor 1–2 boards while preserving ~99% spotting
+   * on late-run flooded boards (e.g., Capybara `boltChg = 188`).
+   */
+  readonly habitScanBudget: number;
 }
 
 export const LAB_CALIBRATED_PROFILES: Readonly<
@@ -129,6 +135,7 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
     hintEagerness: 0.24,
     fourTraitHintTendency: 0.08,
     honorsHeroCadence: true,
+    habitScanBudget: 3.5,
   },
   focused_expert: {
     id: 'focused_expert',
@@ -144,6 +151,7 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
     hintEagerness: 0.16,
     fourTraitHintTendency: 0.02,
     honorsHeroCadence: true,
+    habitScanBudget: 5.0,
   },
   veteran_expert: {
     id: 'veteran_expert',
@@ -159,6 +167,7 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
     hintEagerness: 0.05,
     fourTraitHintTendency: 0.0,
     honorsHeroCadence: true,
+    habitScanBudget: 7.0,
   },
   slow_accurate: {
     id: 'slow_accurate',
@@ -174,6 +183,7 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
     hintEagerness: 0.4,
     fourTraitHintTendency: 0.14,
     honorsHeroCadence: true,
+    habitScanBudget: 4.5,
   },
   fast_sloppy: {
     id: 'fast_sloppy',
@@ -189,6 +199,7 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
     hintEagerness: 0.08,
     fourTraitHintTendency: 0.04,
     honorsHeroCadence: false,
+    habitScanBudget: 2.0,
   },
   zero_reroll_casual: {
     id: 'zero_reroll_casual',
@@ -204,6 +215,7 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
     hintEagerness: 0.28,
     fourTraitHintTendency: 0.12,
     honorsHeroCadence: true,
+    habitScanBudget: 3.0,
   },
   blind_soup: {
     id: 'blind_soup',
@@ -219,6 +231,7 @@ export const LAB_CALIBRATED_PROFILES: Readonly<
     hintEagerness: 0.55,
     fourTraitHintTendency: 0.65,
     honorsHeroCadence: false,
+    habitScanBudget: 1.0,
   },
 } as const;
 
@@ -249,6 +262,8 @@ const clampPostHogTraitBucket = (traits: number): 2 | 3 | 4 => {
   return 4;
 };
 
+export type HabitHuntKind = 'bolts' | 'orange' | 'rainbow' | 'unique' | 'pinata_pair' | 'marks' | 'none';
+
 export interface SampleFindTimeOptions {
   profile: LabHumanCalibrationProfile;
   activeTraitCount: number;
@@ -261,8 +276,86 @@ export interface SampleFindTimeOptions {
   paceMult?: number;
   /** Remaining floor clock ms (prevents Sloth from suiciding by waiting past clock 0). */
   timeLeftMs?: number;
+  /** Optional board trait density (0..1) for density-aware human trait-hunt scanning. */
+  habitHunt?: HabitHuntKind;
+  habitDensity?: number;
   rng: () => number;
 }
+
+const clampNum = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+
+/**
+ * Computes board density (0..1) for a build's primary target habit:
+ *  - `bolts`: fraction of cards on board with shape `'squiggle'`
+ *  - `orange`: fraction of cards on board with color `'red'`
+ *  - `rainbow`: color balance `min(red, green, purple) / (boardSize / 3)` clamped to `0..1`
+ *  - `marks` / `pinata_pair`: fraction of visually-badged anchor cards on board
+ */
+export const computeBoardHabitDensity = (
+  board: readonly { color?: string; shape?: string; marked?: boolean; magnet?: boolean; bounty?: number; chest?: number; stamps?: readonly string[] }[],
+  habit: HabitHuntKind
+): number => {
+  const n = Math.max(1, board.length);
+  if (habit === 'bolts') {
+    return board.filter(c => c.shape === 'squiggle').length / n;
+  }
+  if (habit === 'orange') {
+    return board.filter(c => c.color === 'red').length / n;
+  }
+  if (habit === 'rainbow') {
+    let r = 0;
+    let g = 0;
+    let p = 0;
+    for (const c of board) {
+      if (c.color === 'red') r += 1;
+      else if (c.color === 'green') g += 1;
+      else if (c.color === 'purple') p += 1;
+    }
+    return clampNum(Math.min(r, g, p) / Math.max(1, n / 3), 0, 1);
+  }
+  if (habit === 'pinata_pair') {
+    return board.filter(c => Boolean(c.bounty)).length / n;
+  }
+  if (habit === 'marks') {
+    return board.filter(c => Boolean(c.marked || c.magnet || c.bounty || c.chest || c.stamps?.includes('mark') || c.stamps?.includes('powder'))).length / n;
+  }
+  return 0.33;
+};
+
+/**
+ * Bounded human attention window for spotting target-habit Sets on a live board:
+ *  - Models `P(spot) = 1 - (1 - p)^(K * S)` where `p = habitSets / totalSets`, `K = profile.habitScanBudget`,
+ *    and `S` is visual salience (`1.0` shape/color mono-hunt, `1.25` rainbow, `1.65` glowing board badge).
+ *  - On sparse F1 boards (`p ≈ 0.12`), `calibrated_human` (`K=3.5`) spots `~36%` of All-Bolt Sets (matching PostHog!).
+ *  - On flooded F4–F6 Capybara boards (`p ≈ 0.75`), spots `~99.2%` (matching live `boltChg = 188`!).
+ *  - NEVER filters out Sets when all Sets are target Sets, or when `sets.length <= 1`.
+ */
+export const filterHumanVisibleSets = <T>(opts: {
+  profile: LabHumanCalibrationProfile;
+  allSets: readonly T[];
+  isHabitSet: (trio: T) => boolean;
+  habit: HabitHuntKind;
+  rng: () => number;
+}): readonly T[] => {
+  const { profile, allSets, isHabitSet, habit, rng } = opts;
+  if (habit === 'none' || allSets.length <= 1) return allSets;
+  const habitSets: T[] = [];
+  const otherSets: T[] = [];
+  for (const s of allSets) {
+    if (isHabitSet(s)) habitSets.push(s);
+    else otherSets.push(s);
+  }
+  if (habitSets.length === 0 || otherSets.length === 0) return allSets;
+  const p = habitSets.length / allSets.length;
+  const salience =
+    habit === 'pinata_pair' || habit === 'marks'
+      ? 1.65
+      : habit === 'rainbow'
+        ? 1.25
+        : 1.0;
+  const spotProb = 1 - Math.pow(1 - p, Math.max(0.5, profile.habitScanBudget * salience));
+  return rng() <= spotProb ? allSets : otherSets;
+};
 
 /**
  * Samples a realistic PostHog-calibrated Lognormal Set find time (ms):
@@ -281,6 +374,8 @@ export const sampleLognormalFindTimeMs = (opts: SampleFindTimeOptions): number =
     wildsOnBoard,
     paceMult = 1.0,
     timeLeftMs,
+    habitHunt,
+    habitDensity,
     rng,
   } = opts;
 
@@ -294,16 +389,30 @@ export const sampleLognormalFindTimeMs = (opts: SampleFindTimeOptions): number =
   // Wildcards on board make Sets slightly quicker to spot (bounded floor 0.78x)
   const wildEaseMult = wildsOnBoard > 0 ? Math.max(0.78, Math.pow(0.92, Math.min(3, wildsOnBoard))) : 1.0;
 
-  // Hero & weapon rhythm/cognitive adjustment
+  // Density-aware hero & habit cognitive scan adjustment
   let heroCogMult = 1.0;
   if (profile.honorsHeroCadence) {
+    const inferredHabit: HabitHuntKind =
+      habitHunt ??
+      (fighter === 'Chill Capybara'
+        ? 'bolts'
+        : fighter === 'Ember Tiger'
+          ? 'orange'
+          : fighter === 'Emperor Penguin'
+            ? 'rainbow'
+            : fighter === 'Corgi' || fighter === 'Cairn Turtle'
+              ? 'marks'
+              : 'none');
+    const density = habitDensity ?? 0.33;
     if (fighter === 'Sly Fox' || weapons.includes('war-drum')) {
       heroCogMult = 0.84;
-    } else if (fighter === 'Emperor Penguin' || fighter === 'Chill Capybara' || fighter === 'Ember Tiger') {
-      // Slight selective scan cost when specifically hunting Rainbows / Bolts / Orange
-      heroCogMult = 1.04;
-    } else if (fighter === 'Cairn Turtle' || fighter === 'Corgi') {
-      // Anchoring onto slot 4 or Golden Ball actually narrows search space slightly
+    } else if (inferredHabit === 'bolts' || inferredHabit === 'orange') {
+      // Sparse F1 board (d=0.33) costs ~1.12x scan time; flooded F4-F6 board (d>=0.75) speeds to ~0.94x!
+      heroCogMult = clampNum(1.26 - 0.42 * density, 0.92, 1.24);
+    } else if (inferredHabit === 'rainbow') {
+      heroCogMult = clampNum(1.10 - 0.12 * density, 0.98, 1.12);
+    } else if (inferredHabit === 'marks' || inferredHabit === 'pinata_pair' || fighter === 'Cairn Turtle' || fighter === 'Corgi') {
+      // Anchoring onto visually badged cards / Middle Spot / Golden Ball narrows search space slightly
       heroCogMult = 0.96;
     }
   }
@@ -361,6 +470,7 @@ export const shouldUseHumanHint = (opts: {
   activeTraitCount: number;
   findMs: number;
   timeLeftMs: number;
+  clockSpeedMult?: number;
   hintsLeft: number;
   hasUrgentBomb: boolean;
   lethalTrapArmed: boolean;
@@ -368,6 +478,13 @@ export const shouldUseHumanHint = (opts: {
 }): boolean => {
   if (opts.hintsLeft <= 0 || opts.lethalTrapArmed) return false;
   if (opts.hasUrgentBomb && opts.findMs >= 9000) return true;
+
+  // Imminent-timeout rescue: a real player with Hints left taps the glowing Hint button before letting a long drought expire the floor clock to 0s!
+  const effectiveDrainMs = opts.findMs * (opts.clockSpeedMult ?? 1);
+  if (effectiveDrainMs >= Math.max(3000, opts.timeLeftMs - 2500)) {
+    const rescueProb = opts.profile.honorsHeroCadence ? 0.92 : 0.45;
+    if (opts.rng() < rescueProb) return true;
+  }
 
   // Low-clock rescue cue (matches §5.3 calm golden Hint ring at < 25s left)
   if (opts.timeLeftMs <= 22_000 && opts.findMs >= 9000) {
@@ -478,6 +595,16 @@ export const evaluateCalibrationDrift = (
     observed.totalSets > 0
       ? Math.round((observed.totalHintedMatches / observed.totalSets) * 1000) / 1000
       : 0;
+
+  if (observed.habitRates && observed.totalSets >= 100) {
+    const { rainbowRate, allBoltsRate } = observed.habitRates;
+    if (rainbowRate > 0 && (rainbowRate < 0.18 || rainbowRate > 0.92)) {
+      notes.push(`Observed rainbow rate ${(rainbowRate * 100).toFixed(1)}% outside human plausibility band.`);
+    }
+    if (allBoltsRate > 0.96) {
+      notes.push(`Observed All-Bolt rate ${(allBoltsRate * 100).toFixed(1)}% suggests superhuman scanning.`);
+    }
+  }
 
   const passed = traitChecks.every(c => c.withinBudget);
 

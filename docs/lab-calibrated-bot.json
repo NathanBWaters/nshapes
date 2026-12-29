@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "generatedAt": "2026-12-29T00:56:48.567Z",
+  "generatedAt": "2026-12-29T09:15:18.622Z",
   "groundTruth": {
     "source": "PostHog Project 738615 (912 prod fights / 9,437 human Sets)",
     "findTimeSigma": 0.73,
@@ -94,7 +94,8 @@
       "droughtHintThresholdMs": 14500,
       "hintEagerness": 0.24,
       "fourTraitHintTendency": 0.08,
-      "honorsHeroCadence": true
+      "honorsHeroCadence": true,
+      "habitScanBudget": 3.5
     },
     "focused_expert": {
       "id": "focused_expert",
@@ -119,7 +120,8 @@
       "droughtHintThresholdMs": 17500,
       "hintEagerness": 0.16,
       "fourTraitHintTendency": 0.02,
-      "honorsHeroCadence": true
+      "honorsHeroCadence": true,
+      "habitScanBudget": 5
     },
     "veteran_expert": {
       "id": "veteran_expert",
@@ -144,7 +146,8 @@
       "droughtHintThresholdMs": 22000,
       "hintEagerness": 0.05,
       "fourTraitHintTendency": 0,
-      "honorsHeroCadence": true
+      "honorsHeroCadence": true,
+      "habitScanBudget": 7
     },
     "slow_accurate": {
       "id": "slow_accurate",
@@ -169,7 +172,8 @@
       "droughtHintThresholdMs": 13000,
       "hintEagerness": 0.4,
       "fourTraitHintTendency": 0.14,
-      "honorsHeroCadence": true
+      "honorsHeroCadence": true,
+      "habitScanBudget": 4.5
     },
     "fast_sloppy": {
       "id": "fast_sloppy",
@@ -194,7 +198,8 @@
       "droughtHintThresholdMs": 16000,
       "hintEagerness": 0.08,
       "fourTraitHintTendency": 0.04,
-      "honorsHeroCadence": false
+      "honorsHeroCadence": false,
+      "habitScanBudget": 2
     },
     "zero_reroll_casual": {
       "id": "zero_reroll_casual",
@@ -219,7 +224,8 @@
       "droughtHintThresholdMs": 13500,
       "hintEagerness": 0.28,
       "fourTraitHintTendency": 0.12,
-      "honorsHeroCadence": true
+      "honorsHeroCadence": true,
+      "habitScanBudget": 3
     },
     "blind_soup": {
       "id": "blind_soup",
@@ -244,7 +250,8 @@
       "droughtHintThresholdMs": 10500,
       "hintEagerness": 0.55,
       "fourTraitHintTendency": 0.65,
-      "honorsHeroCadence": false
+      "honorsHeroCadence": false,
+      "habitScanBudget": 1
     }
   }
 }
