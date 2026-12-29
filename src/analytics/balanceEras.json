@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E108",
-  "currentAppVersion": "0.1.497",
+  "currentEraId": "E109",
+  "currentAppVersion": "0.1.498",
   "eras": [
     {
       "id": "E0",
@@ -2068,11 +2068,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E109",
+      "minVersion": "0.1.498",
+      "date": "2026-12-29",
+      "commit": "941fcde5",
+      "summary": "Address 4 TrioEvo Card Studio items: Midas Debt (+30% coins / -20% damage), Prism Veil moved to Uncommon (26c) adding +1 extra trait with live Shop preview badge, Razor Links (-30% Laser damage con), Shield Bash reworked to 3+ Shields deal double damage",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "dcb405d791f77d4f",
+      "src/lab/engine.ts": "02a6fa9f5611e68a",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "53e09f26622f03d0",
       "src/lab/difficulty.ts": "1b46cdaad78c25ad",
@@ -2249,12 +2262,12 @@
         "pressure-cooker": "476881bf5944b021",
         "prism-chrysalis": "1c35842c46a18e18",
         "prism-shard": "de6d109c163c23e3",
-        "prism-veil": "c6cc4f2c2645a6db",
+        "prism-veil": "562fa4bb6c6c6160",
         "pure-optics-rig": "ab9d7180d14428fd",
         "pyro-mint": "e16abc25566f3a56",
         "rainbow-focus": "61e4aebdeb0823e0",
         "rainbow-mint": "133e466a80de8c03",
-        "razor-links": "7026c623fbed7f0b",
+        "razor-links": "93c3f6a4a1057004",
         "ricochet-prism": "99a3c00b02fddc95",
         "shading-sage": "6286c1017628dda3",
         "shape-carousel": "4d98d5a286a4f969",

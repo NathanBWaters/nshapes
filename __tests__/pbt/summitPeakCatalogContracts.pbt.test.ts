@@ -1640,8 +1640,9 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   },
   'trait-sculptor': id => expect(LAB_RELIC_MAP.get(id)).toBeDefined(),
   'prism-veil': id => {
+    const bare = startLabFloor(makeFreshRun('Corgi', 3025, { floor: 1, relics: [] }));
     const started = startLabFloor(makeFreshRun('Corgi', 3025, { floor: 1, relics: [id] }));
-    expect(started.fight.activeAttributes).toContain('shading');
+    expect(started.fight.activeAttributes.length).toBe(Math.min(4, bare.fight.activeAttributes.length + 1));
   },
   'miracle-fertilizer': id =>
     expectMatchDelta(id, {
@@ -1967,7 +1968,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     const started = startLabFloor(deepFreeze(r0), { foeMaxHpOverride: 500_000 });
     expect(started.fight.shields).toBeGreaterThanOrEqual(1);
     expectMatchDelta(id, {
-      fightOver: { shields: 2 },
+      fightOver: { shields: 3 },
       check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
     });
   },

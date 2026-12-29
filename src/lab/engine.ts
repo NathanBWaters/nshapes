@@ -294,7 +294,7 @@ const MAX_HEART_GRANTING_RELICS: ReadonlySet<string> = new Set([
   'high-tide',
 ]);
 
-/** Relics that actively turn Shading ON as an active board trait on every floor. */
+/** Relics that add +1 extra active board trait on floors under 4 traits. */
 export const SHADING_ENABLING_RELIC_IDS: ReadonlySet<string> = new Set([
   'prism-veil',
   'obsidian-seal',
@@ -369,14 +369,16 @@ export const hasLabShadingEnabler = (
 ): boolean =>
   hasLabWeapon(run, 'prism-veil') || run.relics.some(rid => SHADING_ENABLING_RELIC_IDS.has(rid));
 
-/** The traits a floor counts: the foe's, and Shading when your gear needs it. */
+/** The traits a floor counts: the foe's, plus 1 extra missing trait when your gear adds one. */
+const EXTRA_TRAIT_ORDER: readonly AttributeName[] = ['number', 'shape', 'color', 'shading'];
 export const resolveFloorBaseAttributes = (
   run: Pick<LabRunState, 'weapons' | 'relics'> & { weaponSlots?: readonly LabWeaponSlot[] },
   enemyTraits: readonly AttributeName[]
 ): AttributeName[] => {
   const out = [...enemyTraits];
-  if (hasLabShadingEnabler(run) && !out.includes('shading')) {
-    out.push('shading');
+  if (hasLabShadingEnabler(run)) {
+    const nextTrait = EXTRA_TRAIT_ORDER.find(tr => !out.includes(tr));
+    if (nextTrait) out.push(nextTrait);
   }
   return out;
 };
@@ -1144,13 +1146,16 @@ export const computeLabLiveStats = (
     0
   );
   const opticMult = 1 + opticFocusCount * laserWeaponCount * 0.35;
+  const razorLaserMult = Math.pow(0.7, razorLinksCount);
   const laserDamageMult =
     (opticMult + pureOpticsCount * 1.05) *
-    (northernLightsCount > 0 ? 1.6 : 1);
+    (northernLightsCount > 0 ? 1.6 : 1) *
+    razorLaserMult;
   const laserParts: StoryPart[] = [
     { ref: 'relic:optic-focus', mult: opticMult },
     { ref: 'relic:pure-optics-rig', mult: (opticMult + pureOpticsCount * 1.05) / opticMult },
     { ref: 'relic:northern-lights', mult: northernLightsCount > 0 ? 1.6 : 1 },
+    ...(razorLinksCount > 0 ? [{ ref: 'relic:razor-links', mult: razorLaserMult }] : []),
   ];
 
   // ── RICOCHET / BOUNCE % (Uncapped!) ───────────────────────────────────────
@@ -1192,7 +1197,7 @@ export const computeLabLiveStats = (
     0.25,
     tabbyCoinMult *
       glassVowCoinMult *
-      Math.pow(1.15, relicCount(run, 'midas-debt')) *
+      Math.pow(1.3, relicCount(run, 'midas-debt')) *
       Math.pow(1.5, dreadBannerCount)
   );
 
@@ -1222,7 +1227,7 @@ export const computeLabLiveStats = (
   // New Blueprint Archetype Live Multipliers (Full Board Bounty, Pressure Cooker, Shield Bash, Scarred Crown, Overclock Drum, Foil Collector)
   const markDominionMult = 1 + relicCount(run, 'mark-dominion') * marksCount * 0.15;
   const pressureCookerMult = 1 + relicCount(run, 'pressure-cooker') * Math.max(0, 12 - boardSize) * 0.08;
-  const bulwarkBashMult = 1 + bulwarkBashCount * shields * 0.06;
+  const bulwarkBashMult = bulwarkBashCount > 0 && shields >= 3 ? Math.pow(2, bulwarkBashCount) : 1;
   const bloodPactDmgMult = 1 + bloodPactCount * heartDeficitFrom8 * 0.15;
   const tempoEngineMult = 1 + (fight?.tempMatchDmgPct ?? 0) / 100;
   const gildedDeckCount = relicCount(run, 'gilded-deck');
@@ -1260,7 +1265,7 @@ export const computeLabLiveStats = (
       tempoEngineMult *
       gildedDeckMult *
       Math.pow(0.8, chainReactionCount) *
-      Math.pow(0.9, relicCount(run, 'midas-debt'))
+      Math.pow(0.8, relicCount(run, 'midas-debt'))
   );
 
   // The same multiplier, by who gives it: the Set tells each of them (`story.ts`).
@@ -1283,7 +1288,7 @@ export const computeLabLiveStats = (
   part('relic:tempo-engine', tempoEngineMult);
   part('relic:gilded-deck', gildedDeckMult);
   part('relic:chain-reaction', Math.pow(0.8, chainReactionCount));
-  part('relic:midas-debt', Math.pow(0.9, relicCount(run, 'midas-debt')));
+  part('relic:midas-debt', Math.pow(0.8, relicCount(run, 'midas-debt')));
 
   // Unified procDamageMult matches baseDamageMult for HUD consistency (no hidden split!)
   const procDamageMult = baseDamageMult;
@@ -12383,6 +12388,8 @@ export const summarizeLabBuild = (
   });
   if (stats.laserDamageMult > 1.01) {
     modifiers.push({ id: 'laser-mult', label: 'Laser damage', value: fmtMult(stats.laserDamageMult), tone: 'good' });
+  } else if (stats.laserDamageMult < 0.99) {
+    modifiers.push({ id: 'laser-dn', label: 'Laser damage', value: fmtMult(stats.laserDamageMult), tone: 'tradeoff' });
   }
   if (stats.baseDamageMult > 1.01) {
     modifiers.push({ id: 'dmg-up', label: 'Total damage', value: fmtMult(stats.baseDamageMult), tone: 'good' });

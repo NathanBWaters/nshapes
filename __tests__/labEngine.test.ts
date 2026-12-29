@@ -1191,11 +1191,12 @@ describe('Summit Peak Engine', () => {
   });
 
   it('keeps unique card.ids & valid Sets across Clone Trios, Whole-Board Morphs, and Shading-enabling relics', () => {
-    // 1. Shading-enabling relics turn Shading ON cleanly from Floor 1!
+    // 1. Extra-trait relics (Prism Veil) add +1 extra active trait on floors under 4 traits!
     for (const rid of SHADING_ENABLING_RELIC_IDS) {
+      const bare = startLabFloor({ ...createLabRunForFighter('Corgi', 7200), relics: [] });
       const r0 = { ...createLabRunForFighter('Corgi', 7200), relics: [rid] };
       const st = startLabFloor(r0);
-      expect(st.fight.activeAttributes).toContain('shading');
+      expect(st.fight.activeAttributes.length).toBe(Math.min(4, bare.fight.activeAttributes.length + 1));
       expect(allSets(st.fight.board, st.fight.activeAttributes).length).toBeGreaterThan(0);
     }
 

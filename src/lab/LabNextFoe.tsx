@@ -57,8 +57,9 @@ const FoeBubble: React.FC<{ text: string }> = ({ text }) => {
 };
 
 /** What counts in the coming fight, as cards. */
-export const LabFoeSets: React.FC<{ first: readonly AttributeName[]; then?: readonly AttributeName[]; height?: number }> = memo(function LabFoeSets({ first, then, height = 32 }) {
-  const says = `You match ${names(first)}${then ? `. Later in the fight: ${names(then)}` : ''}`;
+export const LabFoeSets: React.FC<{ first: readonly AttributeName[]; then?: readonly AttributeName[]; extraTraits?: number; height?: number }> = memo(function LabFoeSets({ first, then, extraTraits = 0, height = 32 }) {
+  const textScale = useTextScale();
+  const says = `You match ${names(first)}${extraTraits > 0 ? ` (+${extraTraits} extra trait)` : ''}${then ? `. Later in the fight: ${names(then)}` : ''}`;
   return (
     <View style={s.sets} testID="lab-shop-foe-sets" accessible accessibilityLabel={says}>
       <LabMiniCards cards={allDifferent(first)} height={height} />
@@ -69,6 +70,11 @@ export const LabFoeSets: React.FC<{ first: readonly AttributeName[]; then?: read
           </Svg>
           <LabMiniCards cards={allDifferent(then)} height={height} />
         </>
+      )}
+      {extraTraits > 0 && (
+        <View style={s.extraBadge} testID="lab-shop-extra-trait">
+          <Text style={[s.extraText, { fontSize: scaleText(10.5, textScale) }]}>{`+${extraTraits} trait`}</Text>
+        </View>
       )}
     </View>
   );
@@ -94,7 +100,7 @@ export const LabNextFoe: React.FC<{ run: LabRunState; foe: LabEnemyDef; short: b
           <Text style={[s.name, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.2) }]} numberOfLines={2}>{foe.name}</Text>
         </View>
         {foe.abilityId && <FoeBubble text={[labFoeSays(foe.abilityId, { traits: first, difficulty: run.difficulty, fighter: run.fighter, foe, coop }), also].filter(Boolean).join(' ')} />}
-        <LabFoeSets first={first} then={then} height={!then ? 38 : narrow ? 27 : 32} />
+        <LabFoeSets first={first} then={then} extraTraits={Math.max(0, first.length - foe.startTraits.length)} height={!then ? 38 : narrow ? 27 : 32} />
       </View>
       <EnemyAvatar enemy={foe.enemy} size={short || narrow ? 74 : 92} mood="idle" animate={false} lightweight paperCutout showStandeeBase />
     </View>
@@ -112,5 +118,7 @@ const s = StyleSheet.create({
   number: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#B42318' },
   numberGood: { color: '#1C6B43' },
   tail: { position: 'absolute', right: -14.5, top: '50%', marginTop: -6 },
-  sets: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 11, backgroundColor: SCENE_CREAM },
+  sets: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 5, paddingHorizontal: 7, paddingVertical: 4, borderRadius: 11, backgroundColor: SCENE_CREAM },
+  extraBadge: { backgroundColor: '#FEE4E2', borderColor: '#B42318', borderWidth: 1.5, borderRadius: 7, paddingHorizontal: 5, paddingVertical: 1 },
+  extraText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#B42318' },
 });
