@@ -1682,8 +1682,9 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   'count-cadence': id => expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('count_cadence'),
   'chameleon-crown': id => expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('chameleon_crown'),
   'shading-sage': id => {
+    expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('shading_sage');
     const started = startLabFloor(makeFreshRun('Corgi', 3026, { floor: 1, relics: [id] }));
-    expect(started.fight.activeAttributes).toContain('shading');
+    expect(started.fight.activeAttributes).not.toContain('shading');
   },
   'living-mountain': id =>
     expectMatchDelta(id, {

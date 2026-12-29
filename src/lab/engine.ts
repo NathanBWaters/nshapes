@@ -297,7 +297,6 @@ const MAX_HEART_GRANTING_RELICS: ReadonlySet<string> = new Set([
 /** Relics that actively turn Shading ON as an active board trait on every floor. */
 export const SHADING_ENABLING_RELIC_IDS: ReadonlySet<string> = new Set([
   'prism-veil',
-  'shading-sage',
   'obsidian-seal',
   'stripe-loom',
   'chalk-etcher',
@@ -5190,6 +5189,25 @@ export const resolveLabMatch = (
       if (bbRes.replaysGranted > 0) {
         countCadenceTriggered = true;
         extraRetriggersThisSet += bbRes.replaysGranted;
+      }
+
+      if ((bbRes.shadingSageHintsLost ?? 0) > 0) {
+        const meta = BIG_BRAIN_RELIC_STEP_META['shading-sage'];
+        pushStep({
+          kind: meta.kind,
+          sourceRef: 'relic:shading-sage',
+          sourceName: 'Shading Sage',
+          icon: meta.icon,
+          accent: '#B42318',
+          causeText: '7 Sets without an all-different Set! Lost 1 Hint.',
+          badge: '−1 HINT',
+          damageDelta: 0,
+          coinsDelta: 0,
+          affectedSlots: matchedSlots,
+          vfx: 'sparkle',
+          highlightAttr: meta.attr,
+          sound: 'clarity',
+        });
       }
 
       for (const comp of bbRes.completions) {

@@ -544,6 +544,8 @@ export interface LabRunAttributes {
   highTide?: number;
   /** Completed Bingo Card lines across the whole climb (+15 damage per line, persistent). */
   bingoCount?: number;
+  /** Consecutive non-all-different manual Sets while holding Shading Sage (at 7: lose 1 Hint & reset). */
+  shadingSageDryStreak?: number;
   /** Independent Smelter's Echo contribution (fixes Bug B11 global cap lockout). */
   smeltersEchoPct?: number;
   /** Pending Shop Mirror relic duplications (each duplicates the next Shop Relic bought for free!). */

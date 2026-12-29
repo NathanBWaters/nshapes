@@ -651,7 +651,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(rEcho.run.challengeProgress?.five_star_genius).toBe(4);
     expect(rEcho.completions).toHaveLength(0);
 
-    // 5th clean Set (killing foe with 0 mistakes/hints) completes Five-Star Genius (+1), Shading Sage (+2), AND Clean Floor (+1) -> 4 overflow Hints!
+    // 5th clean Set (killing foe with 0 mistakes/hints) completes Five-Star Genius (+1) AND Clean Floor (+1) -> 2 overflow Hints; Shading Sage at 5/7!
     const rFinal = advanceBigBrainChallenges(run, fight, {
       matchedCards: uniqueCards,
       activeAttributes: attrs4,
@@ -659,15 +659,32 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     });
     expect(rFinal.run.hints).toBe(LAB_MAX_HINTS); // Capped strictly at 5!
     expect(rFinal.completions.map(c => c.challengeId)).toEqual(
-      expect.arrayContaining(['five_star_genius', 'shading_sage', 'clean_floor'])
+      expect.arrayContaining(['five_star_genius', 'clean_floor'])
     );
-    // 4 Hint overflows -> +100 coins & +40% overflow dmg + (+30% Five-Star + +20% Clean Floor) = +90% dmg!
-    expect(rFinal.run.coins).toBe(100 + 4 * BIG_BRAIN_HINT_OVERFLOW_COINS);
-    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(30 + 20 + 4 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
+    expect(rFinal.run.challengeProgress?.shading_sage).toBe(5);
+    // 2 Hint overflows -> +50 coins & +20% overflow dmg + (+30% Five-Star + +20% Clean Floor) = +70% dmg!
+    expect(rFinal.run.coins).toBe(100 + 2 * BIG_BRAIN_HINT_OVERFLOW_COINS);
+    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(30 + 20 + 2 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
 
-    // Non-unique 4-trait Set neither advances nor resets Shading Sage (anytime counter!)
+    // 2 more all-different Sets complete Shading Sage (7/7 -> +1 Hint overflow)
+    const rSage6 = advanceBigBrainChallenges(rFinal.run, rFinal.fight, { matchedCards: uniqueCards, activeAttributes: attrs4 });
+    const rSage7 = advanceBigBrainChallenges(rSage6.run, rSage6.fight, { matchedCards: uniqueCards, activeAttributes: attrs4 });
+    expect(rSage7.completions.map(c => c.challengeId)).toContain('shading_sage');
+    expect(rSage7.run.challengeProgress?.shading_sage).toBe(0);
+
+    // Non-unique Set keeps Shading Sage progress (4/7), and 7 non-unique Sets in a row lose 1 Hint!
     const rKeep = advanceBigBrainChallenges(run, fight, { matchedCards: nonUnique, activeAttributes: attrs4 });
     expect(rKeep.run.challengeProgress?.shading_sage).toBe(4);
+    expect(rKeep.run.attrs.shadingSageDryStreak).toBe(1);
+    let dryRun = rKeep.run;
+    let dryFight = rKeep.fight;
+    for (let i = 1; i < 7; i++) {
+      const dr = advanceBigBrainChallenges(dryRun, dryFight, { matchedCards: nonUnique, activeAttributes: attrs4 });
+      dryRun = dr.run;
+      dryFight = dr.fight;
+    }
+    expect(dryRun.hints).toBe(LAB_MAX_HINTS - 1);
+    expect(dryRun.attrs.shadingSageDryStreak).toBe(0);
 
     // Direct helper test: 4 -> 5 grants 1 Hint; 5 -> 5 overflows +25c & +10% dmg
     const g1 = grantLabHintWithOverflow(makeRun({ hints: 4, coins: 0 }), 2);

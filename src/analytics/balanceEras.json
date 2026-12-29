@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E105",
-  "currentAppVersion": "0.1.494",
+  "currentEraId": "E106",
+  "currentAppVersion": "0.1.495",
   "eras": [
     {
       "id": "E0",
@@ -2029,11 +2029,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E106",
+      "minVersion": "0.1.495",
+      "date": "2026-12-29",
+      "commit": "cfe850f6",
+      "summary": "Address 2 TrioEvo Card Studio follow-ups: Bingo Card clearer wording ('Each clear adds +15 damage all climb'), Shading Sage reworked to 7 all-different Sets add +1 Hint / 7 others in a row lose 1 Hint (no longer turns Shading on)",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "0d63d6ad610aac30",
+      "src/lab/engine.ts": "4c83a5d041e75f24",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "53e09f26622f03d0",
       "src/lab/difficulty.ts": "1b46cdaad78c25ad",
@@ -2217,7 +2230,7 @@
         "rainbow-mint": "133e466a80de8c03",
         "razor-links": "7026c623fbed7f0b",
         "ricochet-prism": "99a3c00b02fddc95",
-        "shading-sage": "f682c3804403199e",
+        "shading-sage": "6286c1017628dda3",
         "shape-carousel": "4d98d5a286a4f969",
         "sharp-whetstone": "f5064b616262ee3a",
         "shield-mint": "acc4b9a4fa6e1b99",

@@ -2150,8 +2150,8 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     rarity: 3,
     price: 34,
     scope: 'run_grow',
-    from: ['board'],
-    to: ['prism', 'slot_power'],
+    from: ['prism'],
+    to: ['prism'],
     maxStacks: 1,
     bigBrainId: 'shading_sage',
     earnsHint: true,
@@ -2662,7 +2662,7 @@ export const LAB_BIG_BRAIN_CHALLENGES: readonly BigBrainChallengeDef[] = [
   { id: 'five_star_genius', relicId: 'five-star-genius', name: 'Five-Star Genius', targetSteps: 5, earnsHint: true, ruleStamp: 'Make 5 all-different Sets in a row.' },
   { id: 'clean_floor', relicId: 'clean-floor', name: 'Clean Floor', targetSteps: 1, earnsHint: true, ruleStamp: 'Win a floor with no mistake and no Hint.' },
   { id: 'chameleon_crown', relicId: 'chameleon-crown', name: 'Chameleon Crown', targetSteps: 4, earnsHint: true, ruleStamp: 'Make 4 Sets with new colors each time.' },
-  { id: 'shading_sage', relicId: 'shading-sage', name: 'Shading Sage', targetSteps: 5, earnsHint: true, ruleStamp: 'Make 5 all-different Sets anytime (with Shading on).' },
+  { id: 'shading_sage', relicId: 'shading-sage', name: 'Shading Sage', targetSteps: 7, earnsHint: true, ruleStamp: '7 all-different Sets add +1 Hint; 7 others in a row lose 1 Hint.' },
 ];
 
 const DARES: readonly Omit<CrimsonDareDef, 'summary'>[] = [
