@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.505",
+  "version": "0.1.506",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -29,7 +29,13 @@
     "test:e2e:coop": "playwright test e2e/summit-coop.spec.ts --project=chromium --reporter=list",
     "test:coop:worker": "npm --prefix workers/coop-room test",
     "test:e2e:perf": "playwright test e2e/interaction-snappiness.spec.ts --project=chromium --reporter=list",
+    "test:e2e:crazygames": "playwright test e2e/crazygames.spec.ts --project=chromium --reporter=list",
     "test:e2e:ci": "playwright test e2e/battery-budget.spec.ts e2e/interaction-snappiness.spec.ts e2e/layout-text-visibility.spec.ts e2e/orientation-rotation.spec.ts e2e/card-badges.spec.ts e2e/summit.spec.ts --project=chromium",
+    "crazygames:build": "node scripts/crazygames/build.mjs",
+    "crazygames:validate": "node scripts/crazygames/validate.mjs --check-assets",
+    "crazygames:covers": "node scripts/crazygames/generate-covers.mjs",
+    "crazygames:videos": "node scripts/crazygames/generate-preview-videos.mjs",
+    "crazygames:assets": "npm run crazygames:covers && npm run crazygames:videos",
     "verify:guardrails": "npm run typecheck && npm run lint && npm run validate:icons && npm run validate:assets && npm run validate:summit-peak && npm run test:fuzz:summit-peak && npm run verify:invariants && npm run validate:balance-eras && npm run validate:store && npm run test:perf",
     "clip-renderer:mac": "CLIP_RENDER_MODE=mac CLIP_ALLOW_LOCAL_APP=true node workers/clip-renderer/container/server.mjs",
     "director:bundle": "npm --prefix remotion run bundle",

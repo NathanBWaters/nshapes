@@ -36,11 +36,18 @@ import {
   getLocalWardrobeSafe,
   loadDefaultCoopClient,
   mapCoopConnectionStatus,
+  resolveDefaultCoopDisplayName,
   toCoopEmoteKind,
   useCoopRoomSessionCore,
   type SharedTimerSync,
   type StoredCoopSessionBase,
 } from '@/coop/useCoopRoomSession';
+import {
+  getCrazyGamesUsername,
+  isCrazyGamesChatDisabled,
+  notifyCrazyGamesLeftRoom,
+  updateCrazyGamesRoom,
+} from '@/platform/crazygames';
 import { serializeLoadoutForCoop } from '@/rig/wardrobeStore';
 import { useSocialProfile } from '@/social/profile';
 import type { CoopClientOptions } from '@/coop/client';
@@ -570,10 +577,7 @@ export const useCoopLab = ({
 
   const fighterRef = useRef<CharacterName>(fighter);
   fighterRef.current = fighter;
-  const resolvedPlayerName =
-    playerName?.trim() ||
-    (socialProfile?.hasCustomName ? socialProfile.displayName?.trim() : '') ||
-    fighter;
+  const resolvedPlayerName = resolveDefaultCoopDisplayName(playerName, socialProfile, fighter);
   const playerNameRef = useRef<string>(resolvedPlayerName);
   playerNameRef.current = resolvedPlayerName;
 
@@ -847,7 +851,7 @@ export const useCoopLab = ({
           return;
         }
         case 'EMOTE_RECEIVED': {
-          if (msg.fromPlayerId === localPid) return;
+          if (msg.fromPlayerId === localPid || isCrazyGamesChatDisabled()) return;
           const fromName = resolveActorName(msg.fromPlayerId);
           const text = msg.text?.trim() || LAB_EMOTE_LABELS[msg.emote] || msg.emote;
           pushRecentEmote({
@@ -1236,10 +1240,11 @@ export const useCoopLab = ({
       const client = ensureClient(saved?.playerId);
       clientStatusRef.current = 'connecting';
       const useFighter = saved?.fighter ?? fighterRef.current;
-      const joinName =
-        playerName?.trim() ||
-        (socialProfile?.hasCustomName ? socialProfile.displayName?.trim() : '') ||
-        useFighter;
+      const joinName = resolveDefaultCoopDisplayName(
+        playerName,
+        { hasCustomName: socialProfile?.hasCustomName, displayName: socialProfile?.displayName },
+        useFighter,
+      );
       client.connect(normalized, {
         mode: 'lab',
         playerId: saved?.playerId,
@@ -1297,7 +1302,28 @@ export const useCoopLab = ({
     resetCoreState();
     resetLabTelemetry();
     setNotice(null);
+    notifyCrazyGamesLeftRoom();
   }, [clientRef, disposeClient, resetCoreState, resetLabTelemetry, roomCode, setNotice, snapshotRef]);
+
+  // Sync CrazyGames room joinability whenever roomCode, phase, or party size changes.
+  const activeCrazyGamesRoomCode = roomCode ?? snapshot?.code ?? null;
+  const activeCrazyGamesPhase = snapshot?.phase ?? 'lobby';
+  const activeCrazyGamesPlayerCount = snapshot?.players?.length ?? 1;
+  useEffect(() => {
+    if (!activeCrazyGamesRoomCode) return;
+    const isJoinable = activeCrazyGamesPhase === 'lobby' && activeCrazyGamesPlayerCount < COOP_MAX_PLAYERS;
+    updateCrazyGamesRoom({
+      roomId: activeCrazyGamesRoomCode,
+      isJoinable,
+      inviteParams: isJoinable ? { coop: activeCrazyGamesRoomCode } : null,
+    });
+  }, [activeCrazyGamesRoomCode, activeCrazyGamesPhase, activeCrazyGamesPlayerCount]);
+
+  useEffect(() => () => {
+    if (snapshotRef.current?.code) {
+      notifyCrazyGamesLeftRoom();
+    }
+  }, [snapshotRef]);
 
   const toggleReady = useCallback(() => {
     const c = clientRef.current;
@@ -1310,7 +1336,7 @@ export const useCoopLab = ({
       const localWardrobe = getLocalWardrobeSafe(nextFighter);
       const wireWardrobe = localWardrobe ? serializeLoadoutForCoop(localWardrobe) : undefined;
       const hasCustomProfileName = Boolean(
-        playerName?.trim() || (socialProfile?.hasCustomName && socialProfile.displayName?.trim()),
+        playerName?.trim() || (socialProfile?.hasCustomName && socialProfile.displayName?.trim()) || getCrazyGamesUsername(),
       );
       const nextName = hasCustomProfileName ? playerNameRef.current : nextFighter;
       playerNameRef.current = nextName;
@@ -1507,6 +1533,7 @@ export const useCoopLab = ({
 
   const sendEmote = useCallback(
     (emote: CoopEmoteKind | string, text?: string): boolean => {
+      if (isCrazyGamesChatDisabled()) return false;
       const client = clientRef.current;
       if (!client) return false;
       const kind = isCoopEmoteKind(emote) ? emote : toCoopEmoteKind(emote);

@@ -42,12 +42,12 @@ function useDockPress(disabled: boolean, sinkY: number) {
 }
 
 /** The octagon back arrow. 44 px of touch, always top left. */
-export const ModeBackButton: React.FC<{ onPress: () => void; accessibilityLabel?: string; testID?: string }> = ({
-  onPress, accessibilityLabel = 'Back to menu', testID,
+export const ModeBackButton: React.FC<{ onPress: () => void; accessibilityLabel?: string; testID?: string; compact?: boolean }> = ({
+  onPress, accessibilityLabel = 'Back to menu', testID, compact = false,
 }) => (
-  <TactilePressable onPress={onPress} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }} style={s.backBtn} accessibilityRole="button" accessibilityLabel={accessibilityLabel} testID={testID}>
+  <TactilePressable onPress={onPress} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} style={[s.backBtn, compact && s.backBtnCompact]} accessibilityRole="button" accessibilityLabel={accessibilityLabel} testID={testID}>
     <View pointerEvents="none" accessibilityLabel="icon-ui/back-arrow" style={s.backArrowSlot}>
-      <Image source={NB3_ASSETS.mapIconBack} resizeMode="contain" accessibilityIgnoresInvertColors style={s.octagonImg} />
+      <Image source={NB3_ASSETS.mapIconBack} resizeMode="contain" accessibilityIgnoresInvertColors style={[s.octagonImg, compact && s.octagonImgCompact]} />
     </View>
   </TactilePressable>
 );
@@ -72,16 +72,16 @@ export const ModeDock: React.FC<{
 /** The gold plate: the one big thing to press. `leading` pokes out over its top edge. */
 export const GoldPlayPlate: React.FC<{
   label: string; sub?: string; leading?: React.ReactNode; trailing?: React.ReactNode;
-  onPress: () => void; narrow?: boolean; labelLines?: number;
+  onPress: () => void; disabled?: boolean; narrow?: boolean; labelLines?: number;
   accessibilityLabel?: string; selected?: boolean; testID?: string;
-}> = ({ label, sub, leading, trailing, onPress, narrow = false, labelLines = 1, accessibilityLabel, selected, testID }) => {
+}> = ({ label, sub, leading, trailing, onPress, disabled = false, narrow = false, labelLines = 1, accessibilityLabel, selected, testID }) => {
   const textScale = useTextScale();
-  const { pressStyle, onPressIn, onPressOut } = useDockPress(false, BTN_PRESS.translateY);
+  const { pressStyle, onPressIn, onPressOut } = useDockPress(disabled, BTN_PRESS.translateY);
   return (
     <AnimatedPressable
-      testID={testID} onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut}
+      testID={testID} onPress={onPress} disabled={disabled} onPressIn={onPressIn} onPressOut={onPressOut}
       accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-      accessibilityState={selected === undefined ? undefined : { selected }}
+      accessibilityState={selected === undefined ? { disabled } : { selected, disabled }}
       style={[s.plateOuter, pressStyle]}
     >
       <NineSlicePlate source={NB3_ASSETS.mapPlayBtnGold} slice={NB3_SLICES.mapPlayBtnGold.slice} edgeWidth={NB3_SLICES.mapPlayBtnGold.edgeWidth} style={s.plateArt} />
@@ -131,8 +131,10 @@ const s = StyleSheet.create({
   textureClip: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   centerText: { textAlign: 'center' },
   backBtn: { position: 'relative', minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', zIndex: 3 },
+  backBtnCompact: { minWidth: 36, minHeight: 36 },
   backArrowSlot: { alignItems: 'center', justifyContent: 'center' },
   octagonImg: { width: 39, height: 39 },
+  octagonImgCompact: { width: 33, height: 33 },
 
   dock: { position: 'relative', paddingHorizontal: 14, paddingTop: 10, backgroundColor: PAPER.cream, borderTopWidth: 1.5, borderTopColor: '#C8B290', zIndex: 12 },
   dockNarrow: { paddingHorizontal: 8 },

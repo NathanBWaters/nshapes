@@ -11,6 +11,8 @@ node_modules/
 # Expo
 .expo/
 dist/
+dist-crazygames/
+dist-crazygames-submission/
 web-build/
 
 e2e-screenshots/

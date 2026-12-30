@@ -14,6 +14,7 @@ import type { CharacterName } from '@/types';
 import { sfx } from '@/audio';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { isCrazyGamesOfflineMode } from '@/platform/crazygames';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, SCALE, SPRING } from '@/utils/motion';
@@ -214,19 +215,24 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
     </View>
   );
 
+  const offlineMode = isCrazyGamesOfflineMode();
+  const visibleModes = offlineMode ? MODES.filter(m => m.id !== 'coop') : MODES;
+
   return (
     <View style={s.root} testID="lab-setup-screen">
       <LabPlace place="camp" topInset={topInset} onBack={onExit} backLabel="Main menu" backTestID="lab-back-menu"
         right={
-          <View style={s.modes} testID="lab-mode-tabs" accessibilityRole="tablist">
-            {MODES.map(m => (
-              <TactilePressable key={m.id} testID={`lab-mode-${m.id}`} onPress={() => onMode(m.id)} translateY={0} hitSlop={{ top: 4, bottom: 4 }}
-                style={[s.mode, mode === m.id && s.modeOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m.id }}>
-                <CraftIcon name={m.icon} size={18} />
-                <Text style={[s.modeText, { fontSize: scaleText(13.5, textScale) }]}>{m.label}</Text>
-              </TactilePressable>
-            ))}
-          </View>
+          visibleModes.length > 1 ? (
+            <View style={s.modes} testID="lab-mode-tabs" accessibilityRole="tablist">
+              {visibleModes.map(m => (
+                <TactilePressable key={m.id} testID={`lab-mode-${m.id}`} onPress={() => onMode(m.id)} translateY={0} hitSlop={{ top: 4, bottom: 4 }}
+                  style={[s.mode, mode === m.id && s.modeOn]} accessibilityRole="tab" accessibilityState={{ selected: mode === m.id }}>
+                  <CraftIcon name={m.icon} size={18} />
+                  <Text style={[s.modeText, { fontSize: scaleText(13.5, textScale) }]}>{m.label}</Text>
+                </TactilePressable>
+              ))}
+            </View>
+          ) : undefined
         }>
         <View style={[s.heroStage, coop && s.heroStageCoop]}>
           <Text style={[s.logo, { fontSize: short || coop ? 25 : 32, lineHeight: short || coop ? 29 : 37 }]}>SUMMIT PEAK</Text>

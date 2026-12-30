@@ -1,5 +1,8 @@
 # Exclude heavy source/dev/test/web-export artifacts from EAS mobile cloud build archives
 dist/
+dist-crazygames/
+dist-crazygames-submission/
+store-assets/
 web-build/
 docs/
 e2e/

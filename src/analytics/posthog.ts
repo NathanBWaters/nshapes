@@ -4,6 +4,7 @@ import { fnv1a32 } from '@/utils/prng';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
 import { subscribeAppActive } from '@/utils/appLifecycle';
+import { isCrazyGamesBuild } from '@/platform/crazygames';
 import { version as APP_VERSION } from '../../package.json';
 import { CURRENT_BALANCE_ERA_ID } from './currentBalanceEra';
 import { POSTHOG_HOST, POSTHOG_PROJECT_ID, POSTHOG_PROJECT_KEY, SESSION_TIMEOUT_MS } from './config';
@@ -72,7 +73,7 @@ const uuid = (): string => {
 
 const isAutoBrowser = () => typeof navigator !== 'undefined' && (navigator as { webdriver?: boolean }).webdriver === true;
 export const analyticsOptedOut = (): boolean => readKey(KEYS.optOut) === '1';
-export const analyticsEnabled = (): boolean => !isTest && !isAutoBrowser() && !analyticsOptedOut();
+export const analyticsEnabled = (): boolean => !isTest && !isCrazyGamesBuild() && !isAutoBrowser() && !analyticsOptedOut();
 
 export const installId = (): string => {
   if (isTest) return TEST_UUID;

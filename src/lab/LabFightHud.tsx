@@ -319,6 +319,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const heroSize = short ? 62 : wide ? 84 : 76;
   const foeSize = short ? 68 : wide ? 96 : 88;
   const narrowLine = slim || winW < 360;
+  const compactTop = slim || (wide && winW < 980) || winW < 410;
   const tell = demo ? null : heroTell(run.fighter, fight);
 
   // Honest manual Active Trait Multiplier (×1 / ×2 / ×8, crediting baseAttributes so Clarity Lens never nerfs!)
@@ -354,15 +355,15 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           <View pointerEvents="none" style={s.sceneShade} />
         </View>
 
-        <LabTopRow onBack={onExit} backLabel={demo ? 'Main menu' : 'Leave the climb'} backTestID="lab-fight-exit" floor={demo ? undefined : run.floor} slim={slim}>
+        <LabTopRow onBack={onExit} backLabel={demo ? 'Main menu' : 'Leave the climb'} backTestID="lab-fight-exit" floor={demo ? undefined : run.floor} slim={compactTop}>
           {demo ? (
             <TactilePressable testID="lab-demo-skip" onPress={onSkipDemo} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8 }} style={s.skipDemo} accessibilityRole="button" accessibilityLabel="Skip the demo">
               <Text style={[s.skipDemoText, { fontSize: scaleText(14, textScale) }]}>Skip</Text>
             </TactilePressable>
           ) : (
             <>
-            <View ref={anchors.ref('coins')} collapsable={false}><LabTag icon="coin" value={run.coins} label={`${run.coins} coins`} testID="lab-hud-coins" /></View>
-            <View ref={anchors.ref('clock')} collapsable={false}><LabTag icon="stopwatch" value={secs} label={`${secs} seconds left`} hot={secs <= 15} /></View>
+            <View ref={anchors.ref('coins')} collapsable={false}><LabTag icon="coin" value={run.coins} label={`${run.coins} coins`} size={compactTop ? 'slim' : 'normal'} testID="lab-hud-coins" /></View>
+            <View ref={anchors.ref('clock')} collapsable={false}><LabTag icon="stopwatch" value={secs} label={`${secs} seconds left`} size={compactTop ? 'slim' : 'normal'} hot={secs <= 15} /></View>
             <TactilePressable
               testID="lab-hint-btn"
               onPress={onHint}
@@ -372,10 +373,10 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               accessibilityRole="button"
               accessibilityState={{ disabled: hintDisabled }}
               accessibilityLabel={!hintAllowedByDare ? 'Hints locked while lethal trap is armed' : `Hint, ${run.hints} left`}
-              style={[s.hint, hintNudge && s.hintNudge, hintDisabled && s.off, !hintAllowedByDare && s.hintLocked]}
+              style={[s.hint, compactTop && s.hintSlim, hintNudge && s.hintNudge, hintDisabled && s.off, !hintAllowedByDare && s.hintLocked]}
             >
-              <CraftIcon name={hintAllowedByDare ? 'lightbulb' : 'lock'} size={18} />
-              <Text style={[s.hintText, { fontSize: scaleText(14, textScale) }]}>{run.hints}</Text>
+              <CraftIcon name={hintAllowedByDare ? 'lightbulb' : 'lock'} size={compactTop ? 15 : 18} />
+              <Text style={[s.hintText, { fontSize: scaleText(compactTop ? 12.5 : 14, textScale) }]}>{run.hints}</Text>
             </TactilePressable>
             </>
           )}
@@ -667,6 +668,7 @@ const s = StyleSheet.create({
   sceneArt: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   sceneShade: { position: 'absolute', left: 0, right: 0, top: 0, height: 64, backgroundColor: 'rgba(255, 246, 224, 0.2)' },
   hint: { height: 42, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, paddingHorizontal: 8, borderRadius: 13, backgroundColor: PAPER.goldLight, borderWidth: 2, borderBottomWidth: 4, borderColor: '#8A5A0B' },
+  hintSlim: { height: 32, minWidth: 38, paddingHorizontal: 5, borderRadius: 10, borderBottomWidth: 3 },
   hintNudge: { backgroundColor: '#FDE047', borderColor: '#B45309' },
   hintLocked: { backgroundColor: '#E7DDD0', borderColor: '#8C7355' },
   skipDemo: { height: 38, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 13, backgroundColor: 'rgba(255, 250, 238, 0.86)', borderWidth: 1.75, borderColor: '#B98B58' },

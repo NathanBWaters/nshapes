@@ -3,8 +3,9 @@
  * Everything is synthesized by the chip (src/audio/chip.ts) — no audio files.
  */
 import { Platform } from 'react-native';
-import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
+import { getIsForegroundActive, subscribeForegroundActive } from '@/utils/appLifecycle';
 import { registerAudioInspector } from '@/utils/perfWatchdog';
+import { MusicStorage, SoundStorage } from '@/utils/storage';
 import { ambience } from './ambience';
 import { band, chordConsonantLadderDegree, CUE_NAMES } from './band';
 import { chip, foldFreq, type SfxTier, type Space } from './chip';
@@ -35,8 +36,17 @@ const setAudioSessionType = (type: 'ambient') => {
   if (nav.audioSession && nav.audioSession.type !== type) { try { nav.audioSession.type = type; } catch { /* unsupported */ } }
 };
 
+const muteStateListeners = new Set<() => void>();
+const notifyMuteStateListeners = () => {
+  muteStateListeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } });
+};
+
+let lastUnmutedPrefs = { music: true, sfx: true };
+
+const isPlatformOrAdMuted = (): boolean => chip.isSdkAudioMuted || chip.isAdAudioMuted;
+
 const suspendIfSilent = () => {
-  if (!audioFlags.music && !audioFlags.sfx) {
+  if (isPlatformOrAdMuted() || (!audioFlags.music && !audioFlags.sfx)) {
     band.halt(); ambience.suspend(); chip.suspend(); unlockedLiveCtx = null; setAudioSessionType('ambient');
   } else {
     const ctx = chip.liveContext;
@@ -45,10 +55,74 @@ const suspendIfSilent = () => {
   }
 };
 
+export const isSdkAudioMuted = (): boolean => chip.isSdkAudioMuted;
+
+export const isAudioEffectivelyMuted = (): boolean =>
+  chip.isSdkAudioMuted || chip.isAdAudioMuted || (!audioFlags.music && !audioFlags.sfx);
+
+export const subscribeAudioMuteState = (listener: () => void): (() => void) => {
+  muteStateListeners.add(listener);
+  return () => { muteStateListeners.delete(listener); };
+};
+
+export const setSdkAudioMuted = (muted: boolean): void => {
+  const next = Boolean(muted);
+  if (chip.isSdkAudioMuted === next) return;
+  chip.setSdkAudioMuted(next);
+  if (next) {
+    band.halt();
+    ambience.suspend();
+    chip.suspend();
+    unlockedLiveCtx = null;
+    setAudioSessionType('ambient');
+  } else if (getIsForegroundActive() && !chip.isAdAudioMuted && (audioFlags.music || audioFlags.sfx)) {
+    const ctx = chip.liveContext;
+    if (ctx && ctx.state === 'running') {
+      startPendingPlayback(ctx, 1.6);
+    } else if (ctx && ctx.state !== 'closed') {
+      attachGestureListeners();
+      resumeAndStart(ctx, 1.6);
+    } else {
+      attachGestureListeners();
+      if (band.current && audioFlags.music && !band.isPlaying) band.play(band.current);
+      else ambience.sync();
+    }
+  }
+  notifyMuteStateListeners();
+  notifyAudioUnlockListeners();
+};
+
+export const setAdAudioMuted = (muted: boolean): void => {
+  const next = Boolean(muted);
+  if (chip.isAdAudioMuted === next) return;
+  chip.setAdAudioMuted(next);
+  if (next) {
+    band.halt();
+    ambience.suspend();
+    chip.suspend();
+    unlockedLiveCtx = null;
+    setAudioSessionType('ambient');
+  } else if (getIsForegroundActive() && !chip.isSdkAudioMuted && (audioFlags.music || audioFlags.sfx)) {
+    const ctx = chip.liveContext;
+    if (ctx && ctx.state === 'running') {
+      startPendingPlayback(ctx, 1.6);
+    } else if (ctx && ctx.state !== 'closed') {
+      attachGestureListeners();
+      resumeAndStart(ctx, 1.6);
+    } else {
+      attachGestureListeners();
+      if (band.current && audioFlags.music && !band.isPlaying) band.play(band.current);
+      else ambience.sync();
+    }
+  }
+  notifyMuteStateListeners();
+  notifyAudioUnlockListeners();
+};
+
 export const setMusicEnabled = (on: boolean) => {
   const prev = audioFlags.music;
   audioFlags.music = on;
-  if (!on) {
+  if (!on || isPlatformOrAdMuted()) {
     band.halt();
     if (band.current === 'title') ambience.stop();
     suspendIfSilent();
@@ -61,15 +135,44 @@ export const setMusicEnabled = (on: boolean) => {
       const ua = typeof navigator !== 'undefined' ? (navigator as unknown as { userActivation?: { isActive?: boolean } }).userActivation : undefined;
       if (Platform.OS !== 'web' || ua?.isActive === true) unlockAudio();
     }
-    if (prev && band.isPlaying) { notifyAudioUnlockListeners(); return; }
+    if (prev && band.isPlaying) { notifyMuteStateListeners(); notifyAudioUnlockListeners(); return; }
     if (band.current) band.play(band.current); else { chip.setMusicDspActive(true); ambience.sync(); }
   }
+  notifyMuteStateListeners();
   notifyAudioUnlockListeners();
 };
 
 let sfxSetting = true, sfxOverride: boolean | null = null;
-export const setSfxEnabled = (on: boolean) => { sfxSetting = on; audioFlags.sfx = sfxOverride ?? sfxSetting; suspendIfSilent(); };
-export const setSfxOverride = (on: boolean | null) => { sfxOverride = on; audioFlags.sfx = sfxOverride ?? sfxSetting; suspendIfSilent(); };
+export const setSfxEnabled = (on: boolean) => { sfxSetting = on; audioFlags.sfx = sfxOverride ?? sfxSetting; suspendIfSilent(); notifyMuteStateListeners(); };
+export const setSfxOverride = (on: boolean | null) => { sfxOverride = on; audioFlags.sfx = sfxOverride ?? sfxSetting; suspendIfSilent(); notifyMuteStateListeners(); };
+
+/**
+ * Toggle both music and SFX from a visible quick-mute icon button.
+ * Strictly honors `SDK.game.settings.muteAudio` priority (cannot unmute while platform-muted).
+ * Returns the resulting effective muted state (`true` = muted, `false` = unmuted).
+ */
+export const toggleQuickMute = (): boolean => {
+  if (chip.isSdkAudioMuted) return true;
+  if (audioFlags.music || audioFlags.sfx) {
+    lastUnmutedPrefs = { music: audioFlags.music, sfx: audioFlags.sfx };
+    MusicStorage?.set?.(false);
+    SoundStorage?.set?.(false);
+    setSfxOverride(null);
+    setMusicEnabled(false);
+    setSfxEnabled(false);
+    return true;
+  }
+  const restoreBoth = !lastUnmutedPrefs.music && !lastUnmutedPrefs.sfx;
+  const nextMusic = restoreBoth ? true : lastUnmutedPrefs.music;
+  const nextSfx = restoreBoth ? true : lastUnmutedPrefs.sfx;
+  MusicStorage?.set?.(nextMusic);
+  SoundStorage?.set?.(nextSfx);
+  setSfxOverride(null);
+  setMusicEnabled(nextMusic);
+  setSfxEnabled(nextSfx);
+  if (getIsForegroundActive()) unlockAudio();
+  return isAudioEffectivelyMuted();
+};
 
 let unlockedLiveCtx: AudioContext | null = null, syncingPlayback = false, gestureListenersAttached = false;
 const audioUnlockListeners = new Set<() => void>();
@@ -88,7 +191,7 @@ const attachGestureListeners = () => {
 };
 
 function gestureUnlockHandler() {
-  if (!getIsAppActive() || (!audioFlags.music && !audioFlags.sfx)) return;
+  if (!getIsForegroundActive() || isPlatformOrAdMuted() || (!audioFlags.music && !audioFlags.sfx)) return;
   const ctx = chip.liveContext;
   if (ctx && unlockedLiveCtx === ctx && ctx.state === 'running') {
     detachGestureListeners();
@@ -99,11 +202,11 @@ function gestureUnlockHandler() {
 }
 
 const notifyAudioUnlockListeners = () => { audioUnlockListeners.forEach((fn) => { try { fn(); } catch { /* ignore */ } }); };
-export const isAudioAwaitingGesture = (): boolean => Platform.OS === 'web' && audioFlags.music && chip.isAwaitingUserGesture;
+export const isAudioAwaitingGesture = (): boolean => Platform.OS === 'web' && !isPlatformOrAdMuted() && audioFlags.music && chip.isAwaitingUserGesture;
 export const subscribeAudioUnlock = (listener: () => void): (() => void) => { audioUnlockListeners.add(listener); return () => { audioUnlockListeners.delete(listener); }; };
 
 const startPendingPlayback = (ctx: AudioContext, cushionSec = 2.2) => {
-  if (syncingPlayback || !getIsAppActive() || ctx.state !== 'running') return;
+  if (syncingPlayback || !getIsForegroundActive() || isPlatformOrAdMuted() || ctx.state !== 'running') return;
   syncingPlayback = true;
   try {
     setAudioSessionType('ambient');
@@ -119,12 +222,12 @@ const startPendingPlayback = (ctx: AudioContext, cushionSec = 2.2) => {
 const resumeAndStart = (ctx: AudioContext, cushionSec: number) => {
   unlockedLiveCtx = null;
   void Promise.resolve(ctx.resume())
-    .then(() => { if (getIsAppActive() && ctx.state === 'running') startPendingPlayback(ctx, cushionSec); })
-    .catch(() => undefined);
+    .then(() => { if (getIsForegroundActive() && !isPlatformOrAdMuted() && ctx.state === 'running') startPendingPlayback(ctx, cushionSec); })
+    .catch(() => { attachGestureListeners(); });
 };
 
 export const probeAutoplay = (): boolean => {
-  if (!getIsAppActive() || (!audioFlags.music && !audioFlags.sfx)) return false;
+  if (!getIsForegroundActive() || isPlatformOrAdMuted() || (!audioFlags.music && !audioFlags.sfx)) return false;
   if (!chip.ensure(false, false)) { notifyAudioUnlockListeners(); return false; }
   const ctx = chip.liveContext;
   if (ctx && ctx.state === 'running') { startPendingPlayback(ctx, 2.2); return true; }
@@ -132,7 +235,7 @@ export const probeAutoplay = (): boolean => {
 };
 
 export const unlockAudio = () => {
-  if (!getIsAppActive() || (!audioFlags.music && !audioFlags.sfx)) return;
+  if (!getIsForegroundActive() || isPlatformOrAdMuted() || (!audioFlags.music && !audioFlags.sfx)) return;
   const existing = chip.liveContext;
   if (existing && unlockedLiveCtx === existing && existing.state === 'running') {
     detachGestureListeners();
@@ -159,29 +262,38 @@ const installGestureUnlock = () => {
   );
   chip.subscribeAutoplayState(() => {
     const ctx = chip.liveContext;
-    if (ctx && ctx.state === 'running') { if (getIsAppActive() && (audioFlags.music || audioFlags.sfx)) startPendingPlayback(ctx, 1.8); }
-    else if (ctx && ctx.state !== 'running' && !chip.isIdleSuspended) {
+    const state = ctx?.state as string | undefined;
+    if (ctx && state === 'running') {
+      if (getIsForegroundActive() && !isPlatformOrAdMuted() && (audioFlags.music || audioFlags.sfx)) {
+        startPendingPlayback(ctx, 1.8);
+      }
+    } else if (ctx && state !== 'running' && (state === 'interrupted' || !chip.isIdleSuspended)) {
+      // iOS Safari / Capacitor interruptions transition to `'interrupted'` or `'suspended'`
+      // without firing `visibilitychange`; re-attach `click`/`touchend` unlock listeners until running.
       unlockedLiveCtx = null;
-      if (getIsAppActive() && (audioFlags.music || audioFlags.sfx)) attachGestureListeners();
+      if (getIsForegroundActive() && !isPlatformOrAdMuted() && (audioFlags.music || audioFlags.sfx)) {
+        attachGestureListeners();
+      }
     }
     notifyAudioUnlockListeners();
   });
-  subscribeAppActive((active) => {
+  subscribeForegroundActive((active) => {
     if (!active) { band.halt(); ambience.suspend(); chip.suspend(); unlockedLiveCtx = null; setAudioSessionType('ambient'); return; }
-    if (!audioFlags.music && !audioFlags.sfx) return;
+    if (isPlatformOrAdMuted() || (!audioFlags.music && !audioFlags.sfx)) return;
     const ctx = chip.liveContext;
     const needsActivePlayback = Boolean(
       (audioFlags.music && band.current) ||
         (ambience.biome && getActiveAudioConfig().ambience.enabled)
     );
     if (ctx && ctx.state !== 'closed') {
-      if (!needsActivePlayback && ctx.state === 'suspended') {
+      const state = ctx.state as string;
+      if (!needsActivePlayback && state === 'suspended') {
         chip.markIdleSuspended();
         setAudioSessionType('ambient');
         return;
       }
       setAudioSessionType('ambient');
-      if (ctx.state === 'running') startPendingPlayback(ctx, 1.6); else { attachGestureListeners(); resumeAndStart(ctx, 1.6); }
+      if (state === 'running') startPendingPlayback(ctx, 1.6); else { attachGestureListeners(); resumeAndStart(ctx, 1.6); }
     } else { attachGestureListeners(); if (chip.ctx) ambience.sync(); }
   });
   registerAudioInspector(() => {
@@ -226,7 +338,7 @@ export type SfxName =
 let lastPlayed: Partial<Record<SfxName, number>> = {};
 
 export const sfx = (name: SfxName) => {
-  if (!audioFlags.sfx || (nowOverride === null && !getIsAppActive())) return;
+  if (!audioFlags.sfx || isPlatformOrAdMuted() || (nowOverride === null && !getIsForegroundActive())) return;
   const sfxCfg = getActiveAudioConfig().legacySfx[name];
   if (sfxCfg && (!sfxCfg.enabled || sfxCfg.gain <= 0)) return;
   const gainScale = sfxCfg?.gain ?? 1;

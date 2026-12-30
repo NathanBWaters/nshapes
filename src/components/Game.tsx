@@ -11,25 +11,61 @@ import { COLORS } from '@/utils/colors';
 import { LazyLabMode, LazySettingsSheet, LazyStyleStoreModal } from '@/utils/lazyRegistry';
 import { LazyModalBoundary, LazyScreenBoundary, prefetchOnIdle } from '@/utils/lazySplit';
 import { MS } from '@/utils/motion';
+import {
+  isCrazyGamesOfflineMode,
+  markLoadingStopped,
+  setGameplayActive,
+} from '@/platform/crazygames';
 import MainMenu from './MainMenu';
 
 type Way = 'demo' | 'pick' | 'resume' | 'party';
-interface Climb { way: Way; coopCode?: string; coopServer?: string; fighter?: CharacterName }
+interface Climb {
+  way: Way;
+  coopCode?: string;
+  coopServer?: string;
+  fighter?: CharacterName;
+  instantMultiplayer?: boolean;
+}
 
 interface GameProps {
   /** From a party link. */
   initialCoopCode?: string;
   initialCoopServer?: string;
   initialFighter?: CharacterName;
+  /** From CrazyGames `SDK.game.isInstantMultiplayer`. */
+  initialInstantMultiplayer?: boolean;
 }
 
-const Game: React.FC<GameProps> = ({ initialCoopCode, initialCoopServer, initialFighter }) => {
-  const invite = (): Climb | null => (initialCoopCode ? { way: 'party', coopCode: initialCoopCode, coopServer: initialCoopServer, fighter: initialFighter } : null);
+const Game: React.FC<GameProps> = ({
+  initialCoopCode,
+  initialCoopServer,
+  initialFighter,
+  initialInstantMultiplayer = false,
+}) => {
+  const invite = (): Climb | null => {
+    if (initialCoopCode) {
+      return { way: 'party', coopCode: initialCoopCode, coopServer: initialCoopServer, fighter: initialFighter };
+    }
+    if (initialInstantMultiplayer && !isCrazyGamesOfflineMode()) {
+      return {
+        way: 'party',
+        coopServer: initialCoopServer,
+        fighter: initialFighter,
+        instantMultiplayer: true,
+      };
+    }
+    return null;
+  };
   const [climb, setClimb] = useState<Climb | null>(invite);
   const answeredRef = useRef(initialCoopCode);
   const [options, setOptions] = useState<'never' | 'open' | 'closed'>('never');
   const [resets, setResets] = useState(0);
   const transition = useScreenTransition({ enterOnMount: false, axis: 'y', durationMs: MS.quick });
+
+  // Signal CrazyGames `SDK.game.loadingStop()` once the initial screen mounts.
+  useEffect(() => {
+    markLoadingStopped();
+  }, []);
 
   const go = useCallback((next: Climb | null, direction: ScreenDirection) => {
     if (typeof band?.cushion === 'function') band.cushion(3.2);
@@ -48,6 +84,10 @@ const Game: React.FC<GameProps> = ({ initialCoopCode, initialCoopServer, initial
   useEffect(() => { giveWonLooks(); }, [resets]);
 
   const atMenu = climb === null;
+  useEffect(() => {
+    if (atMenu) setGameplayActive(false);
+  }, [atMenu]);
+
   useEffect(() => {
     if (!atMenu) return;
     return prefetchOnIdle([LazyLabMode.preload, LazySettingsSheet.preload, LazyStyleStoreModal.preload], 1800, 450);
@@ -68,6 +108,7 @@ const Game: React.FC<GameProps> = ({ initialCoopCode, initialCoopServer, initial
           <LazyScreenBoundary>
             <LazyLabMode key={`${climb.way}-${climb.coopCode ?? ''}`} onExit={() => go(null, -1)}
               demo={climb.way === 'demo'} resume={climb.way === 'resume'} party={climb.way === 'party'}
+              instantMultiplayer={climb.instantMultiplayer}
               initialCoopCode={climb.coopCode} initialCoopServer={climb.coopServer} initialFighter={climb.fighter} />
           </LazyScreenBoundary>
         ) : (

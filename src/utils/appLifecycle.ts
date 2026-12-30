@@ -16,11 +16,15 @@ const readInitialActive = (): boolean => {
   return true;
 };
 
-let isAppActive = readInitialActive();
+let rawActive = readInitialActive();
+let externallyPaused = false;
+let isAppActive = rawActive && !externallyPaused;
 const listeners = new Set<Listener>();
+const foregroundListeners = new Set<Listener>();
 let initialized = false;
 
-const setActive = (next: boolean) => {
+const recomputeActive = () => {
+  const next = rawActive && !externallyPaused;
   if (isAppActive === next) return;
   isAppActive = next;
   listeners.forEach(fn => {
@@ -30,6 +34,21 @@ const setActive = (next: boolean) => {
       /* listener errors shouldn't break lifecycle broadcast */
     }
   });
+};
+
+const setActive = (next: boolean) => {
+  const changed = rawActive !== next;
+  rawActive = next;
+  if (changed) {
+    foregroundListeners.forEach(fn => {
+      try {
+        fn(next);
+      } catch {
+        /* listener errors shouldn't break foreground broadcast */
+      }
+    });
+  }
+  recomputeActive();
 };
 
 const installListeners = () => {
@@ -67,15 +86,42 @@ const installListeners = () => {
 
 installListeners();
 
-/** Returns true when the app or browser tab is actively in the foreground. */
+/** Returns true when the app or browser tab is actively in the foreground and not externally paused (e.g. by an ad). */
 export const getIsAppActive = (): boolean => isAppActive;
 
-/** Subscribe to foreground/background transitions; returns an unsubscribe callback. */
+/** Returns true when the browser tab / OS app is in the foreground (ignores external ad pauses). */
+export const getIsForegroundActive = (): boolean => rawActive;
+
+/** Returns true when paused externally (e.g. while a CrazyGames video ad is loading or playing). */
+export const getIsExternallyPaused = (): boolean => externallyPaused;
+
+/**
+ * Pause or resume app-wide active state independently of tab/OS visibility (e.g. during CrazyGames ads).
+ * Pauses LabMode battle timers and Reanimated loops via `useAppActive()` while letting audio stay controlled
+ * independently by `setAdAudioMuted` strictly on `adStarted` / `adFinished` / `adError`.
+ */
+export const setExternalPause = (paused: boolean): void => {
+  const next = Boolean(paused);
+  if (externallyPaused === next) return;
+  externallyPaused = next;
+  recomputeActive();
+};
+
+/** Subscribe to app active transitions (foreground AND not externally paused); returns an unsubscribe callback. */
 export const subscribeAppActive = (listener: Listener): (() => void) => {
   installListeners();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+  };
+};
+
+/** Subscribe strictly to OS/tab foreground visibility transitions (ignores external ad pauses). */
+export const subscribeForegroundActive = (listener: Listener): (() => void) => {
+  installListeners();
+  foregroundListeners.add(listener);
+  return () => {
+    foregroundListeners.delete(listener);
   };
 };
 

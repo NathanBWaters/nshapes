@@ -4,12 +4,18 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import Icon from '@/components/Icon';
 import { CraftIcon, StitchedButton, type CraftIconName } from '@/components/papercraft';
 import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
 import { INK } from '@/components/ui';
+import {
+  areRewardedAdsAvailable,
+  isCrazyGamesBuild,
+  subscribeAdsAvailability,
+} from '@/platform/crazygames';
 import { SpotlightTarget } from '@/spotlight';
 import { copyToClipboard } from '@/utils/clipboard';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -40,12 +46,25 @@ export interface LabEndScreenProps {
   topInset: number;
   bottomInset: number;
   onRetry: () => void;
+  /** Opt-in CrazyGames rewarded video retry when solo retries are exhausted (hidden when ads disabled/blocked). */
+  onRewardedRetry?: () => void;
+  /** Optional inline feedback when a rewarded ad request returns unfilled/cooldown (also hides button for this defeat). */
+  rewardedAdNotice?: string | null;
+  /** True while a CrazyGames video ad is loading or playing (blocks duplicate clicks). */
+  adBusy?: boolean;
   onEndless: () => void;
   onRematch: () => void;
   onNewClimb: () => void;
   onExit: () => void;
   onBuild: () => void;
 }
+
+const VideoPlayBadge: React.FC<{ size?: number }> = ({ size = 18 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24">
+    <Rect x={2} y={4} width={20} height={16} rx={4} fill="#2A1D14" />
+    <Path d="M10 8.5 L16.5 12 L10 15.5 Z" fill="#FFFDF7" />
+  </Svg>
+);
 
 const Fact: React.FC<{ icon: CraftIconName; value: number; label: string }> = ({ icon, value, label }) => {
   const textScale = useTextScale();
@@ -59,7 +78,8 @@ const Fact: React.FC<{ icon: CraftIconName; value: number; label: string }> = ({
 };
 
 export const LabEndScreen: React.FC<LabEndScreenProps> = ({
-  run, foeHpLeft, fightId, coop, crew, children, topInset, bottomInset, onRetry, onEndless, onRematch, onNewClimb, onExit, onBuild,
+  run, foeHpLeft, fightId, coop, crew, children, topInset, bottomInset,
+  onRetry, onRewardedRetry, rewardedAdNotice = null, adBusy = false, onEndless, onRematch, onNewClimb, onExit, onBuild,
 }) => {
   const { width, height } = useWindowDimensions();
   const textScale = useTextScale();
@@ -69,6 +89,14 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   const foe = labEnemyFor(run.floor, run.difficulty);
   const retries = run.retriesLeft ?? 0;
   const canRetry = !won && !coop.on && retries > 0;
+  const [rewardedAvail, setRewardedAvail] = useState<boolean>(() => areRewardedAdsAvailable());
+  useEffect(() => {
+    setRewardedAvail(areRewardedAdsAvailable());
+    return subscribeAdsAvailability(setRewardedAvail);
+  }, []);
+  const showRewardedRetry = Boolean(
+    isCrazyGamesBuild() && !won && !coop.on && retries <= 0 && onRewardedRetry && rewardedAvail && !rewardedAdNotice
+  );
   /** Dressed in something new: the hero hops. */
   const [hops, setHops] = useState(0);
   const heroSize = short ? 104 : 136;
@@ -102,7 +130,17 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
     : coop.on && coop.host ? { id: 'lab-coop-rematch', label: 'Party lobby', sub: 'Climb again together', go: onRematch }
     : { id: 'lab-play-again', label: coop.on ? 'Leave the party' : 'New climb', sub: 'Pick a hero', go: onNewClimb };
 
-  const plate = <GoldPlayPlate testID={primary.id} label={primary.label} sub={primary.sub} onPress={primary.go} narrow={narrow} accessibilityLabel={`${primary.label}. ${primary.sub}`} />;
+  const plate = (
+    <GoldPlayPlate
+      testID={primary.id}
+      label={primary.label}
+      sub={primary.sub}
+      onPress={primary.go}
+      disabled={adBusy}
+      narrow={narrow}
+      accessibilityLabel={`${primary.label}. ${primary.sub}`}
+    />
+  );
 
   return (
     <View style={s.root} testID={`lab-${run.phase}-screen`}>
@@ -131,6 +169,9 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
             <Fact icon="mountain-comet" value={run.stats.floorsCleared} label="Floors" />
           </View>
           {!won && !coop.on && retries <= 0 && <Text testID="lab-no-retries" style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>No tries left on this climb</Text>}
+          {!won && !coop.on && Boolean(rewardedAdNotice) && (
+            <Text testID="lab-rewarded-ad-notice" style={[s.note, { fontSize: scaleText(13, textScale) }]}>{rewardedAdNotice}</Text>
+          )}
           {coop.on && !coop.host && <Text style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>{won ? 'Your host can keep climbing or go back to the lobby' : 'Your host can start a rematch'}</Text>}
           {children}
           <View style={s.gameIdRow}>
@@ -154,14 +195,50 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
       </ScrollView>
 
       <ModeDock bottomInset={bottomInset} narrow={narrow} centered
-        above={primary.id !== 'lab-play-again' || (coop.on && coop.host && won) ? (
+        above={!showRewardedRetry && (primary.id !== 'lab-play-again' || (coop.on && coop.host && won)) ? (
           <View style={s.more}>
-            {coop.on && coop.host && won && <StitchedButton testID="lab-coop-rematch" variant="cream" size="sm" label="Party lobby" onPress={onRematch} />}
-            {primary.id !== 'lab-play-again' && <StitchedButton testID="lab-play-again" variant="cream" size="sm" label={coop.on ? 'Leave the party' : 'New climb'} onPress={onNewClimb} />}
+            {coop.on && coop.host && won && <StitchedButton testID="lab-coop-rematch" variant="cream" size="sm" label="Party lobby" disabled={adBusy} onPress={onRematch} />}
+            {primary.id !== 'lab-play-again' && <StitchedButton testID="lab-play-again" variant="cream" size="sm" label={coop.on ? 'Leave the party' : 'New climb'} disabled={adBusy} onPress={onNewClimb} />}
           </View>
         ) : undefined}>
         <DockButton testID="lab-end-build-btn" craftIcon="briefcase" label="Build" onPress={onBuild} />
-        <View style={s.plate}>{canRetry ? <SpotlightTarget id="lab:retry-floor">{plate}</SpotlightTarget> : plate}</View>
+        {showRewardedRetry && onRewardedRetry ? (
+          <View style={s.equalChoiceRow} testID="lab-rewarded-choice-row">
+            <StitchedButton
+              testID="lab-rewarded-retry"
+              variant="gold"
+              size="md"
+              fullWidth
+              disabled={adBusy}
+              onPress={onRewardedRetry}
+              accessibilityLabel="Watch Ad: +1 Retry"
+              style={s.equalChoiceBtn}
+            >
+              <View style={s.adBtnContent}>
+                <VideoPlayBadge size={18} />
+                <Text style={[s.equalChoiceText, { fontSize: scaleText(narrow ? 12.5 : 14, textScale) }]} numberOfLines={1}>
+                  Watch Ad: +1 Retry
+                </Text>
+              </View>
+            </StitchedButton>
+            <StitchedButton
+              testID="lab-play-again"
+              variant="gold"
+              size="md"
+              fullWidth
+              disabled={adBusy}
+              onPress={onNewClimb}
+              accessibilityLabel="New climb"
+              style={s.equalChoiceBtn}
+            >
+              <Text style={[s.equalChoiceText, { fontSize: scaleText(narrow ? 12.5 : 14, textScale) }]} numberOfLines={1}>
+                New climb
+              </Text>
+            </StitchedButton>
+          </View>
+        ) : (
+          <View style={s.plate}>{canRetry ? <SpotlightTarget id="lab:retry-floor">{plate}</SpotlightTarget> : plate}</View>
+        )}
       </ModeDock>
       <LabGroupPhoto visible={photoOpen} stories={stories} won={won} topInset={topInset} bottomInset={bottomInset} onClose={() => setPhotoOpen(false)}
         subtitle={`${labDifficulty(run.difficulty).name} climb · Floor ${run.floor}`} />
@@ -185,6 +262,10 @@ const s = StyleSheet.create({
   note: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744', textAlign: 'center' },
   more: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   plate: { flex: 1, minWidth: 0, maxWidth: 420 },
+  equalChoiceRow: { flex: 1, minWidth: 0, maxWidth: 460, flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  equalChoiceBtn: { flex: 1, minWidth: 0 },
+  adBtnContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, flexShrink: 1 },
+  equalChoiceText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center', flexShrink: 1 },
   gameIdRow: { alignItems: 'center', marginTop: 2 },
   gameIdBtn: {
     flexDirection: 'row',

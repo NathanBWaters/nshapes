@@ -22,13 +22,21 @@ const ALLOWED_CORS_ORIGINS = new Set([
   'https://trioevo.com',
   'https://www.trioevo.com',
   'https://nathanbwaters.github.io',
+  'https://app.crazygames.com',
+  'capacitor://app.crazygames.com',
 ]);
 const LOCAL_CORS_ORIGIN_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?$/i;
+const CRAZYGAMES_CORS_ORIGIN_RE =
+  /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)*(?:game-files\.crazygames\.com|crazygames\.com|crazygames\.net|1001juegos\.com)$/i;
 
-function isAllowedCorsOrigin(origin: string | null | undefined): boolean {
+export function isAllowedCorsOrigin(origin: string | null | undefined): boolean {
   if (!origin) return false;
   const trimmed = origin.trim();
-  return ALLOWED_CORS_ORIGINS.has(trimmed) || LOCAL_CORS_ORIGIN_RE.test(trimmed);
+  return (
+    ALLOWED_CORS_ORIGINS.has(trimmed) ||
+    LOCAL_CORS_ORIGIN_RE.test(trimmed) ||
+    CRAZYGAMES_CORS_ORIGIN_RE.test(trimmed)
+  );
 }
 
 /**

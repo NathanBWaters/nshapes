@@ -9,6 +9,7 @@ import { hasCustomWardrobeStyle, WardrobeStorage } from '@/rig/wardrobeStore';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { storage } from '@/utils/storage';
+import { getCrazyGamesUsername } from '@/platform/crazygames';
 import type { CoopClientLike, CoopConnectionState, CoopDamageComparison, CoopInboundEvent, CoopPlayerDamageSeries } from './types';
 import { CoopClient, type CoopClientOptions, type CoopConnectionStatus } from './client';
 import {
@@ -114,6 +115,20 @@ export function createCoopSessionStorage<TSession extends StoredCoopSessionBase>
 export const getLocalWardrobeSafe = (fighter: CharacterName): WardrobeLoadout | undefined => {
   try { const loadout = WardrobeStorage.get(fighter); return hasCustomWardrobeStyle(loadout) ? loadout : undefined; } catch { return undefined; }
 };
+
+/**
+ * Resolve default Co-Op display name: explicit prop -> custom social profile name ->
+ * CrazyGames `SDK.user.getUser().username` (when available) -> fighter name.
+ */
+export const resolveDefaultCoopDisplayName = (
+  explicitName: string | undefined,
+  socialProfile: { hasCustomName?: boolean; displayName?: string | null } | null | undefined,
+  fallbackFighter: CharacterName,
+): string =>
+  explicitName?.trim() ||
+  (socialProfile?.hasCustomName ? socialProfile.displayName?.trim() : '') ||
+  getCrazyGamesUsername() ||
+  fallbackFighter;
 
 export const loadDefaultCoopClient = (opts: CoopClientOptions): CoopClientLike => new CoopClient(opts);
 

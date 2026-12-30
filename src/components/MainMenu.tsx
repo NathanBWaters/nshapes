@@ -25,6 +25,8 @@ import { LivingBreath } from './LivingBreath';
 import { TactilePressable } from './ui';
 import { CraftIcon, NB3_ASSETS, NB3_METRICS, NB3_SLICES, NineSlicePlate, PaperTextureLayer, WashiTape } from '@/components/papercraft';
 import Icon from './Icon';
+import { QuickMuteButton } from './QuickMuteButton';
+import { isCrazyGamesOfflineMode } from '@/platform/crazygames';
 import type { BiomeId } from '@/utils/biomes';
 import { FighterAvatar } from './fighters';
 import type { FighterReactionEvent } from '@/utils/fighterAnimations';
@@ -55,11 +57,16 @@ const START_HERE_QUIPS: readonly string[] = [
 const HOME_CANVAS_CREAM = '#F7EFD8';
 const HIT_SLOP_6 = { top: 6, bottom: 6, left: 6, right: 6 } as const;
 
-const LEGAL_PAGES = [
-  { id: 'menu-about-link', label: 'About', a11y: 'About PlayAid LLC', webPath: '/about', publicUrl: 'https://trioevo.com/about' },
-  { id: 'menu-support-link', label: 'Support', a11y: 'Player Support and FAQ', webPath: '/support', publicUrl: 'https://trioevo.com/support' },
-  { id: 'menu-privacy-link', label: 'Privacy', a11y: 'Privacy Policy', webPath: '/privacy', publicUrl: 'https://trioevo.com/privacy' },
-] as const;
+// Compile-time literal checks (`process.env.EXPO_PUBLIC_DISTRIBUTION !== 'crazygames'`)
+// allow Expo/Metro + Terser to dead-code-eliminate external trioevo.com route strings in CrazyGames builds.
+const getLegalPages = () =>
+  process.env.EXPO_PUBLIC_DISTRIBUTION === 'crazygames'
+    ? ([] as const)
+    : ([
+        { id: 'menu-about-link', label: 'About', a11y: 'About PlayAid LLC', webPath: '/about', publicUrl: 'https://trioevo.com/about' },
+        { id: 'menu-support-link', label: 'Support', a11y: 'Player Support and FAQ', webPath: '/support', publicUrl: 'https://trioevo.com/support' },
+        { id: 'menu-privacy-link', label: 'Privacy', a11y: 'Privacy Policy', webPath: '/privacy', publicUrl: 'https://trioevo.com/privacy' },
+      ] as const);
 
 const resolveStaticSiteUrl = (webPath: string, publicUrl: string, pathname?: string): string => {
   if (Platform.OS !== 'web') return publicUrl;
@@ -68,7 +75,9 @@ const resolveStaticSiteUrl = (webPath: string, publicUrl: string, pathname?: str
 };
 
 export const resolveDojoUrl = (pathname?: string): string =>
-  resolveStaticSiteUrl('/guide', 'https://trioevo.com/guide', pathname);
+  process.env.EXPO_PUBLIC_DISTRIBUTION === 'crazygames'
+    ? ''
+    : resolveStaticSiteUrl('/guide', 'https://trioevo.com/guide', pathname);
 
 const tapFeedback = (fn?: () => void) => {
   triggerHaptic('light');
@@ -205,6 +214,8 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const { width: winW, height: winH } = useWindowDimensions();
   const isNarrow = winW < 365;
   const isShort = winH <= 600;
+  const isVeryShort = winH <= 480;
+  const offlineMode = isCrazyGamesOfflineMode();
   const reducedMotion = useReducedMotion();
   const textScale = useTextScale();
   const { openStyleStore, getLoadout, isStoreOpen } = useWardrobe();
@@ -382,10 +393,10 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
   const handleOpenDojo = () => tapFeedback(() => openUrlSafe(resolveDojoUrl()));
   const insets = usePWASafeAreaInsets();
-  const tileSize = isShort ? 42 : isNarrow ? 44 : 49;
-  const fighterSize = isShort ? 76 : isNarrow ? 84 : 98;
-  const foeSize = isShort ? 76 : isNarrow ? 86 : 100;
-  const swordsSize = isShort ? 38 : isNarrow ? 44 : 52;
+  const tileSize = isVeryShort ? 38 : isShort ? 42 : isNarrow ? 44 : 49;
+  const fighterSize = isVeryShort ? 68 : isShort ? 76 : isNarrow ? 84 : 98;
+  const foeSize = isVeryShort ? 68 : isShort ? 76 : isNarrow ? 86 : 100;
+  const swordsSize = isVeryShort ? 34 : isShort ? 38 : isNarrow ? 44 : 52;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -395,10 +406,11 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
         <View style={styles.topUtilityBar}>
           <View style={styles.utilityGroup}>
-            {home.kind !== 'new' && (
+            {process.env.EXPO_PUBLIC_DISTRIBUTION !== 'crazygames' && home.kind !== 'new' && (
               <UtilityTile testID="menu-dojo-link" source={NB3_ASSETS.homeTileBook} size={tileSize}
                 label="Open TrioEvo Guide" role="link" onPress={handleOpenDojo} />
             )}
+            <QuickMuteButton testID="menu-quick-mute" size={tileSize} compact={isVeryShort} />
           </View>
 
           {Platform.OS === 'web' && awaitingAudioGesture && (
@@ -425,10 +437,14 @@ const MainMenu: React.FC<MainMenuProps> = ({
         </View>
 
         <Animated.View style={[styles.titleSection, isShort && styles.titleSectionShort, titleStyle]}>
-          <View style={[styles.logoFrame, { maxWidth: isShort ? 236 : isNarrow ? 286 : 344 }]} accessibilityLabel="TrioEvo">
+          <View style={[styles.logoFrame, { maxWidth: isVeryShort ? 204 : isShort ? 236 : isNarrow ? 286 : 344 }]} accessibilityLabel="TrioEvo">
             <Image source={NB3_ASSETS.homeTitleLogo} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.fullImg} />
           </View>
-          <View style={[styles.subtitleRibbonWrap, { maxWidth: isShort ? 304 : isNarrow ? 314 : 362 }]}>
+          <View style={[
+            styles.subtitleRibbonWrap,
+            isShort && styles.subtitleRibbonWrapShort,
+            { maxWidth: isShort ? Math.min(358, winW - 24) : isNarrow ? 314 : 362 },
+          ]}>
             <Image source={NB3_ASSETS.homeSubtitleRibbon} resizeMode="contain" accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
             <Text style={[styles.pitch, isNarrow && styles.pitchNarrow, isShort && styles.pitchShort,
               { fontSize: scaleText(isShort || isNarrow ? 11 : 11.5, textScale) },
@@ -459,7 +475,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
               </Pressable>
             )}
 
-            <View testID="menu-hero-surface" style={[styles.nb3Shadowbox, isShort && styles.nb3ShadowboxShort]}>
+            <View testID="menu-hero-surface" style={[styles.nb3Shadowbox, isShort && styles.nb3ShadowboxShort, isVeryShort && styles.nb3ShadowboxVeryShort]}>
               <Image source={NB3_ASSETS.homeShadowboxDiorama} resizeMode="stretch" accessibilityIgnoresInvertColors style={styles.nb3ShadowboxLayer} />
 
               <View style={styles.heroWindowStage} testID="menu-hero-stage">
@@ -522,10 +538,10 @@ const MainMenu: React.FC<MainMenuProps> = ({
             </View>
           </Animated.View>
 
-          {home.kind !== 'new' && (
+          {home.kind !== 'new' && (home.kind === 'resume' || !offlineMode) && (
             <Animated.View style={shelfStyle}>
               {home.kind === 'resume'
-                ? <ModeCard testID="menu-new-climb" title="New climb" subtitle="Pick a hero, alone or with friends" onPress={onStart} textScale={textScale} />
+                ? <ModeCard testID="menu-new-climb" title="New climb" subtitle={offlineMode ? 'Pick a hero and climb Summit Peak' : 'Pick a hero, alone or with friends'} onPress={onStart} textScale={textScale} />
                 : <ModeCard testID="menu-party" title="Climb with friends" subtitle="2 to 8 players, one summit" onPress={onParty} textScale={textScale} />}
             </Animated.View>
           )}
@@ -533,31 +549,35 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
         <View style={styles.bottomSection}>
           <View style={styles.footerActionRow}>
-            <Pressable onPress={() => tapFeedback(() => openUrlSafe(DISCORD_URL))} hitSlop={HIT_SLOP_6}
-              style={({ pressed }) => [styles.quietFooterLink, pressed && { opacity: 0.65 }, WEB_POINTER]}
-              accessibilityLabel="Join Discord" accessibilityRole="link">
-              <View style={styles.discordDot}><Icon name="discord-symbol" size={11} color={COLORS.canvasWhite} noShadow /></View>
-              <Text style={styles.quietDiscordText}>Discord</Text>
-            </Pressable>
-            {home.kind === 'new' && (
+            {process.env.EXPO_PUBLIC_DISTRIBUTION !== 'crazygames' && (
               <>
-                <Text style={styles.footerDot}>·</Text>
-                <Pressable testID="menu-dojo-link" onPress={handleOpenDojo} hitSlop={HIT_SLOP_6}
-                  accessibilityRole="link" accessibilityLabel="Open TrioEvo Guide"
-                  style={({ pressed }) => [styles.quietFooterLink, pressed && { opacity: 0.65 }, WEB_POINTER]}>
-                  <CraftIcon name="book" size={15} />
-                  <Text style={styles.quietGuideText}>Guide</Text>
+                <Pressable onPress={() => tapFeedback(() => openUrlSafe(DISCORD_URL))} hitSlop={HIT_SLOP_6}
+                  style={({ pressed }) => [styles.quietFooterLink, pressed && { opacity: 0.65 }, WEB_POINTER]}
+                  accessibilityLabel="Join Discord" accessibilityRole="link">
+                  <View style={styles.discordDot}><Icon name="discord-symbol" size={11} color={COLORS.canvasWhite} noShadow /></View>
+                  <Text style={styles.quietDiscordText}>Discord</Text>
                 </Pressable>
+                {home.kind === 'new' && (
+                  <>
+                    <Text style={styles.footerDot}>·</Text>
+                    <Pressable testID="menu-dojo-link" onPress={handleOpenDojo} hitSlop={HIT_SLOP_6}
+                      accessibilityRole="link" accessibilityLabel="Open TrioEvo Guide"
+                      style={({ pressed }) => [styles.quietFooterLink, pressed && { opacity: 0.65 }, WEB_POINTER]}>
+                      <CraftIcon name="book" size={15} />
+                      <Text style={styles.quietGuideText}>Guide</Text>
+                    </Pressable>
+                  </>
+                )}
+                <Text style={styles.footerDot}>·</Text>
               </>
             )}
-            <Text style={styles.footerDot}>·</Text>
             <Text style={styles.footerText}>v{version}</Text>
           </View>
 
-          {Platform.OS === 'web' && (
+          {Platform.OS === 'web' && process.env.EXPO_PUBLIC_DISTRIBUTION !== 'crazygames' && (
             <View style={styles.footerLegalRow} testID="menu-web-legal-footer">
               <Text style={styles.footerLegalText}>© 2026 PlayAid LLC</Text>
-              {LEGAL_PAGES.map(pg => (
+              {getLegalPages().map(pg => (
                 <React.Fragment key={pg.id}>
                   <Text style={styles.footerDot}>·</Text>
                   <Pressable testID={pg.id} onPress={() => tapFeedback(() => openUrlSafe(resolveStaticSiteUrl(pg.webPath, pg.publicUrl)))}
@@ -597,9 +617,10 @@ const styles = StyleSheet.create({
   titleSectionShort: { marginTop: 0, marginBottom: 0 },
   logoFrame: { width: '92%', aspectRatio: NB3_METRICS.homeTitleAspect, ...CENTER },
   subtitleRibbonWrap: { position: 'relative', width: '100%', aspectRatio: NB3_METRICS.homeRibbonAspect, ...CENTER, marginTop: -6, paddingHorizontal: '7.5%', paddingBottom: '4.5%' },
+  subtitleRibbonWrapShort: { paddingHorizontal: '4.5%', paddingBottom: '3.5%' },
   pitch: { fontFamily: BODY_FONT, fontSize: 11.5, lineHeight: 15, fontWeight: '800', color: '#2F261D', textAlign: 'center', letterSpacing: -0.1, flexShrink: 1, zIndex: 2 },
   pitchNarrow: { fontSize: 11, letterSpacing: -0.25 },
-  pitchShort: { fontSize: 11 },
+  pitchShort: { fontSize: 11, letterSpacing: -0.2 },
   menuSection: { position: 'relative', zIndex: 3, gap: 11, width: '100%', maxWidth: 440, alignSelf: 'center' },
   menuSectionShort: { gap: 6 },
   heroStack: { width: '100%', alignItems: 'center' },
@@ -613,6 +634,7 @@ const styles = StyleSheet.create({
   startHereTail: { position: 'absolute', left: 44, bottom: -5, width: 11, height: 11, backgroundColor: PAPER.cream, borderRightWidth: 1.5, borderBottomWidth: 1.5, borderColor: PAPER.kraftRim, transform: [{ rotate: '45deg' }] },
   nb3Shadowbox: { position: 'relative', width: '100%', aspectRatio: NB3_METRICS.homeShadowboxAspect, overflow: 'visible' },
   nb3ShadowboxShort: { maxWidth: 332 },
+  nb3ShadowboxVeryShort: { maxWidth: 296 },
   nb3ShadowboxLayer: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%', zIndex: 1 },
   nb3ShadowboxGrassLayer: { zIndex: 3 },
   nb3ShadowboxFrameLayer: { zIndex: 4 },

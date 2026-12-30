@@ -40,6 +40,9 @@ describe('Starfall Summit 2P Co-Op Combat Engine', () => {
       fireEvent.press(view.getByTestId('coop-cage-cheer-btn'));
       expect(onCheer).toHaveBeenCalledWith('Go! Go! Go!');
 
+      view.rerender(el(CoopCageOverlay, { visible: true, allyName: 'Penguin', rescueProgress: 2, rescueNeeded: 3, effects: false }));
+      expect(view.queryByTestId('coop-cage-cheer-btn')).toBeNull();
+
       view.rerender(el(CoopCageOverlay, { visible: false, allyName: 'Penguin', rescueProgress: 3, rescueNeeded: 3, effects: false, onCheer }));
       expect(view.queryByTestId('coop-cage-overlay')).toBeNull();
     });

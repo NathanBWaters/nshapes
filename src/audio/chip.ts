@@ -357,6 +357,8 @@ export class Chip {
   private lastEchoSeconds = 0.28;
   private _monitorMode: MonitorMode = 'flat';
   private speakerOutputMuteOverride: boolean | null = null;
+  private sdkAudioMuted = false;
+  private adAudioMuted = false;
   private gestureUnlocked = false;
   private autoplayBlocked = false;
   private lastAwaitingGesture = false;
@@ -374,7 +376,10 @@ export class Chip {
   get isOffline(): boolean { return Boolean(this.ctx && typeof (this.ctx as { startRendering?: unknown }).startRendering === 'function'); }
   get available(): boolean { return getAudioContextCtor() !== null; }
   get monitorMode(): MonitorMode { return this._monitorMode; }
+  get isSdkAudioMuted(): boolean { return this.sdkAudioMuted; }
+  get isAdAudioMuted(): boolean { return this.adAudioMuted; }
   get isSpeakerOutputMuted(): boolean {
+    if (this.sdkAudioMuted || this.adAudioMuted) return true;
     if (this.speakerOutputMuteOverride !== null) return this.speakerOutputMuteOverride;
     return shouldMuteLiveSpeakerOutput();
   }
@@ -533,6 +538,18 @@ export class Chip {
 
   setSpeakerOutputMuted(muted: boolean | null): void {
     this.speakerOutputMuteOverride = muted;
+    this.syncSpeakerOutput();
+  }
+
+  /** Top-priority platform mute (e.g. CrazyGames `SDK.game.settings.muteAudio`), overriding user toggles and headless overrides. */
+  setSdkAudioMuted(muted: boolean): void {
+    this.sdkAudioMuted = Boolean(muted);
+    this.syncSpeakerOutput();
+  }
+
+  /** Video-ad mute layer (active between `adStarted` and `adFinished`/`adError`), preserving platform `sdkAudioMuted` priority. */
+  setAdAudioMuted(muted: boolean): void {
+    this.adAudioMuted = Boolean(muted);
     this.syncSpeakerOutput();
   }
 

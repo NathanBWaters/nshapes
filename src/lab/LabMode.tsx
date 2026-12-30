@@ -64,6 +64,15 @@ import { PAPER } from '@/utils/colors';
 import type { Rect } from '@/fx/types';
 import { BIG_NUMBER, CHEST_FLY, EASE, MS, exitMs } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
+import {
+  isCrazyGamesBuild,
+  isCrazyGamesChatDisabled,
+  requestMidgameAd,
+  requestRewardedAd,
+  setGameplayActive,
+  subscribeCrazyGamesChatDisabled,
+  triggerHappytime,
+} from '@/platform/crazygames';
 import type { AttributeName, Card, CharacterName } from '@/types';
 import {
   commitLabFight,
@@ -274,6 +283,8 @@ export interface LabModeProps {
   resume?: boolean;
   /** Open on the party tab. */
   party?: boolean;
+  /** From CrazyGames `SDK.game.isInstantMultiplayer`: auto-open a joinable room. */
+  instantMultiplayer?: boolean;
   /** A new player's first minutes: the guided fight, and then the hero pick. */
   demo?: boolean;
   /** Dev pages teach nobody, unless asked to. */
@@ -344,6 +355,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   devBoot,
   resume,
   party = false,
+  instantMultiplayer = false,
   demo: opensDemo = false,
 }) => {
   const insets = usePWASafeAreaInsets();
@@ -408,6 +420,16 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [coopToast, setCoopToast] = useState<string | null>(null);
   const [manualEvoOpen, setManualEvoOpen] = useState(false);
   const [dismissedFreeEvoFloor, setDismissedFreeEvoFloor] = useState<number | null>(null);
+  const [adBusy, setAdBusy] = useState(false);
+  const adBusyRef = useRef(false);
+  const rewardedRetryUsedRef = useRef(false);
+  const [rewardedRetryUsedRunId, setRewardedRetryUsedRunId] = useState<string | null>(null);
+  const [rewardedAdNotice, setRewardedAdNotice] = useState<string | null>(null);
+  const [chatDisabled, setChatDisabled] = useState<boolean>(() => isCrazyGamesChatDisabled());
+  useEffect(() => {
+    setChatDisabled(isCrazyGamesChatDisabled());
+    return subscribeCrazyGamesChatDisabled(setChatDisabled);
+  }, []);
   const [defeatFreeze, setDefeatFreeze] = useState<{
     fatal: FatalSourceInfo;
     nextRun: LabRunState;
@@ -689,6 +711,9 @@ export const LabMode: React.FC<LabModeProps> = ({
       setFunTags([]);
 
       const nextAfterWin = advanceAfterLabFloorWin(res.run, res.fight);
+      if (nextAfterWin.phase === 'victory' || res.fight.enemy.isBoss || res.fight.enemy.isElite) {
+        triggerHappytime();
+      }
       // The prizes and the climb are safe before the slow motion ends, so closing the app here loses nothing.
       if (keepsRef.current && nextAfterWin.phase === 'victory') winSummit(nextAfterWin);
       if (keepsRef.current && !coopRef.current?.isCoop) saveLabRun(nextAfterWin, null);
@@ -1213,6 +1238,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     killCamRef.current = null;
     setKillCam(null);
     setDrawerTab(null);
+    setRewardedAdNotice(null);
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
     const curRun = runRef.current;
@@ -1259,6 +1285,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     killCamRef.current = null;
     setKillCam(null);
     setDrawerTab(null);
+    rewardedRetryUsedRef.current = false;
+    setRewardedAdNotice(null);
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
     settleActionRef.current = null;
@@ -1401,6 +1429,21 @@ export const LabMode: React.FC<LabModeProps> = ({
   // Countdown timer + enemy ability / trap engine (`tickLabFightEnemy`):
   // Paused during chain/KillCam/drawer/Spotlight in Solo; anchored to server clock in Co-Op!
   const spotlightFrozen = Boolean(spotlight?.isBlockingActive);
+  // Report CrazyGames live gameplay state (never fires on tab blur/focus; idempotent).
+  const isLiveGameplay = Boolean(
+    run?.phase === 'fight' &&
+      fight?.status === 'playing' &&
+      !isKillCamActive &&
+      !defeatFreeze &&
+      !drawerTab &&
+      !lesson &&
+      !spotlightFrozen
+  );
+  useEffect(() => {
+    setGameplayActive(isLiveGameplay);
+  }, [isLiveGameplay]);
+  useEffect(() => () => { setGameplayActive(false); }, []);
+
   const isClockRunning = Boolean(
     appActive &&
       run?.phase === 'fight' &&
@@ -1696,7 +1739,10 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (total <= 0) return;
       const share = total / myFoeHp;
       const heat = bigHeat(share);
-      if (final) triggerHaptic(heat >= 3 ? 'heavy' : 'medium');
+      if (final) {
+        triggerHaptic(heat >= 3 ? 'heavy' : 'medium');
+        if (heat >= 3 && !lesson) triggerHappytime();
+      }
       else if (idx > 0 && steps[idx].damageDelta !== 0) triggerHaptic('light');
       setBigNumber({
         id: bigId, beat: idx, total, coins, combo: comboAt(steps, idx), share, final, best: !lesson && total > bestBefore, ko: effectiveFoeDefeated, leaving: false,
@@ -1999,6 +2045,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDrawerTab(null);
     setManualEvoOpen(false);
     setDismissedFreeEvoFloor(null);
+    rewardedRetryUsedRef.current = false;
+    setRewardedAdNotice(null);
     const startOpts: LabReplayStartOpts = {
       forceHiddenChestSlot: devForceHiddenChestSlot,
     };
@@ -2031,9 +2079,10 @@ export const LabMode: React.FC<LabModeProps> = ({
     else withLesson(floorTraits(run.floor, run.difficulty, run.floorTraitPlan), run.floor, climbOn);
   }, [run, climbOn, withLesson]);
 
-  const handleRetryFloor = useCallback(() => {
+  const executeRetryFloor = useCallback((grantExtraRetry = false) => {
     if (!run || coopRef.current?.isCoop) return;
-    const retryPreRun = prepareRetryLabFloorRun(run);
+    const retrySource = grantExtraRetry ? { ...run, retriesLeft: (run.retriesLeft ?? 0) + 1 } : run;
+    const retryPreRun = prepareRetryLabFloorRun(retrySource);
     if (!retryPreRun) return;
     const startOpts: LabReplayStartOpts = { preserveEntrySnapshot: true };
     const retried = startLabFloor(retryPreRun, startOpts);
@@ -2051,6 +2100,10 @@ export const LabMode: React.FC<LabModeProps> = ({
     setKillCam(null);
     setDrawerTab(null);
     setManualEvoOpen(false);
+    // Keep `rewardedRetryUsedRef` set across a rewarded retry floor so dying or tapping
+    // "New climb" right after never stacks a midgame ad between the same two floors.
+    if (!grantExtraRetry) rewardedRetryUsedRef.current = false;
+    setRewardedAdNotice(null);
     if (keepsRef.current) saveLabRun(retried.run, retried.fight);
     setRun(retried.run);
     setFight(retried.fight);
@@ -2070,6 +2123,47 @@ export const LabMode: React.FC<LabModeProps> = ({
     setImpactStamps([]);
     setTraitShiftNotice(null);
   }, [run, spotlight, clearChainTimers, clearKillCamTimer, startFloorRecorder, victoryZoom]);
+
+  const runWithOptionalMidgameAd = useCallback((action: () => void, opts?: { skipAd?: boolean }) => {
+    if (!isCrazyGamesBuild() || coopRef.current?.isCoop || demoRef.current || opts?.skipAd || rewardedRetryUsedRef.current) {
+      rewardedRetryUsedRef.current = false;
+      action();
+      return;
+    }
+    if (adBusyRef.current) return;
+    adBusyRef.current = true;
+    setAdBusy(true);
+    void requestMidgameAd().finally(() => {
+      adBusyRef.current = false;
+      setAdBusy(false);
+      rewardedRetryUsedRef.current = false;
+      action();
+    });
+  }, []);
+
+  const handleRetryFloor = useCallback(() => {
+    runWithOptionalMidgameAd(() => executeRetryFloor(false));
+  }, [executeRetryFloor, runWithOptionalMidgameAd]);
+
+  const handleRewardedRetryFloor = useCallback(() => {
+    if (!isCrazyGamesBuild() || !run || coopRef.current?.isCoop || demoRef.current || adBusyRef.current) return;
+    if (rewardedRetryUsedRunId === run.runId) return;
+    adBusyRef.current = true;
+    setAdBusy(true);
+    setRewardedAdNotice(null);
+    void requestRewardedAd().then((outcome) => {
+      adBusyRef.current = false;
+      setAdBusy(false);
+      // Grant +1 retry strictly in `adFinished` (`outcome.completed === true`), NEVER in `adError`.
+      if (outcome.completed) {
+        rewardedRetryUsedRef.current = true;
+        setRewardedRetryUsedRunId(run.runId);
+        executeRetryFloor(true);
+      } else if (outcome.errorCode && outcome.errorCode !== 'adsDisabled' && outcome.errorCode !== 'adblock') {
+        setRewardedAdNotice('No ad available right now');
+      }
+    });
+  }, [executeRetryFloor, rewardedRetryUsedRunId, run]);
 
   /** Who climbed and what they did, for the end screen. Your own numbers include the floor you fell on. */
   const endCrew = useMemo<readonly CrewClimber[]>(() => {
@@ -2416,6 +2510,7 @@ export const LabMode: React.FC<LabModeProps> = ({
               selectedFighter={selectedFighter}
               initialCoopCode={initialCoopCode}
               coopServer={initialCoopServer}
+              instantMultiplayer={instantMultiplayer}
               canStartClimb={coop.canStartClimb}
               startingClimb={coop.startingClimb}
               onCreateRoom={() => { void coop.createRoom(); }}
@@ -2648,12 +2743,17 @@ export const LabMode: React.FC<LabModeProps> = ({
           crew={endCrew}
           topInset={insets.top}
           bottomInset={insets.bottom}
+          adBusy={adBusy}
+          rewardedAdNotice={rewardedAdNotice}
           onRetry={handleRetryFloor}
+          onRewardedRetry={!coop.isCoop && !demo && rewardedRetryUsedRunId !== run.runId ? handleRewardedRetryFloor : undefined}
           onEndless={() => {
-            commitLabFight('lab_endless');
-            sfx('confirm');
-            if (coop.isCoop) coop.startEndlessShop(run.floor + 1);
-            setRun(prev => (prev ? continueLabEndless(prev) : prev));
+            runWithOptionalMidgameAd(() => {
+              commitLabFight('lab_endless');
+              sfx('confirm');
+              if (coop.isCoop) coop.startEndlessShop(run.floor + 1);
+              setRun(prev => (prev ? continueLabEndless(prev) : prev));
+            });
           }}
           onRematch={() => {
             commitLabFight('lab_coop_rematch');
@@ -2661,12 +2761,14 @@ export const LabMode: React.FC<LabModeProps> = ({
             coop.returnToLobby();
           }}
           onNewClimb={() => {
-            commitLabFight('lab_play_again');
-            if (coop.isCoop) coop.leaveRoom();
-            launchedFightIdRef.current = null;
-            if (keepsRef.current && !coop.isCoop) clearLabRun();
-            setRun(null);
-            setFight(null);
+            runWithOptionalMidgameAd(() => {
+              commitLabFight('lab_play_again');
+              if (coop.isCoop) coop.leaveRoom();
+              launchedFightIdRef.current = null;
+              if (keepsRef.current && !coop.isCoop) clearLabRun();
+              setRun(null);
+              setFight(null);
+            });
           }}
           onExit={leaveToMenu}
           onBuild={() => handleOpenDrawer('build')}
@@ -2882,7 +2984,7 @@ export const LabMode: React.FC<LabModeProps> = ({
                 <CoopCageOverlay
                   visible={Boolean(fight.caged)}
                   allyName={coop.allyPlayers.length > 1 ? 'your allies' : (coop.allyPlayer?.name ?? 'your ally')}
-                  onCheer={msg => coop.sendEmote('cheer', msg)}
+                  onCheer={chatDisabled ? undefined : (msg => coop.sendEmote('cheer', msg))}
                 />
               )}
             </Animated.View>

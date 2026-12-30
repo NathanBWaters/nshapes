@@ -100,13 +100,15 @@ const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({ visible, allyName, ef
             <Text style={st.title}>Hang in there!</Text>
             <Text testID="coop-cage-status-text" style={st.subtitle}>If {targetSubject} wins this fight, you&apos;ll return with 1 ♥!</Text>
           </ScrollView>
-          <Animated.View style={[st.cheerWrap, cheerBtnAnimStyle]}>
-            <StitchedButton
-              testID="coop-cage-cheer-btn" variant="gold" size="md" icon="delapouite/party-popper"
-              label={cheerFlash ? `Sent "${cheerFlash}"` : `Cheer for ${allyName}!`}
-              onPress={handleCheer} accessibilityLabel={`Send cheer emote to ${allyName}`}
-            />
-          </Animated.View>
+          {onCheer && (
+            <Animated.View style={[st.cheerWrap, cheerBtnAnimStyle]}>
+              <StitchedButton
+                testID="coop-cage-cheer-btn" variant="gold" size="md" icon="delapouite/party-popper"
+                label={cheerFlash ? `Sent "${cheerFlash}"` : `Cheer for ${allyName}!`}
+                onPress={handleCheer} accessibilityLabel={`Send cheer emote to ${allyName}`}
+              />
+            </Animated.View>
+          )}
           <View style={st.footerHint}>
             <Icon name="lorc/shining-heart" size={12} color={PAPER.goldDark} noShadow />
             <Text style={st.footerHintText}>Survive the fight with any teammate to revive at 1 ♥</Text>

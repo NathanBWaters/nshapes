@@ -8,6 +8,8 @@ module.exports = defineConfig([
   {
     ignores: [
       'dist/*',
+      'dist-crazygames/**',
+      'dist-crazygames-submission/**',
       'web-build/*',
       '.expo/*',
       'playwright-report/*',

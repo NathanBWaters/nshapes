@@ -15,6 +15,41 @@ import { installPerfWatchdog } from "@/utils/perfWatchdog";
 import { useAppFonts } from "@/utils/fonts";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { startAnalytics } from "@/analytics/posthog";
+import { initCrazyGamesSdk, isCrazyGamesBuild } from "@/platform/crazygames";
+
+const BLOCKED_SCROLL_KEYS = new Set([
+  " ",
+  "Spacebar",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+]);
+
+const isEditableTarget = (target: EventTarget | null): boolean => {
+  if (!target || typeof (target as { tagName?: unknown }).tagName !== "string") return false;
+  const el = target as HTMLElement;
+  const tag = el.tagName.toUpperCase();
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(el.isContentEditable);
+};
+
+const isInsideScrollableContainer = (target: EventTarget | null): boolean => {
+  if (typeof window === "undefined" || typeof document === "undefined" || typeof window.getComputedStyle !== "function") {
+    return false;
+  }
+  let node = target as HTMLElement | null;
+  while (node && node !== document.body && node !== document.documentElement) {
+    if (node.nodeType === 1) {
+      const cs = window.getComputedStyle(node);
+      const oy = cs.overflowY;
+      const ox = cs.overflowX;
+      if ((oy === "auto" || oy === "scroll") && node.scrollHeight > node.clientHeight + 1) return true;
+      if ((ox === "auto" || ox === "scroll") && node.scrollWidth > node.clientWidth + 1) return true;
+    }
+    node = node.parentElement;
+  }
+  return false;
+};
 
 const IS_DEV = typeof __DEV__ !== "undefined" && __DEV__;
 
@@ -108,21 +143,72 @@ export default function RootLayout() {
     };
   }, []);
 
+  // Web UX compliance guards: prevent Space/Arrow browser page scrolling,
+  // right-click context menu, and outer-page wheel scrolling outside scrollable containers.
+  useEffect(() => {
+    if (Platform.OS !== "web" || typeof window === "undefined" || typeof document === "undefined") return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!BLOCKED_SCROLL_KEYS.has(e.key)) return;
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+    };
+    const handleContextMenu = (e: MouseEvent) => {
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+    };
+    const handleWheel = (e: WheelEvent) => {
+      if (isInsideScrollableContainer(e.target)) return;
+      e.preventDefault();
+    };
+    const hasWin = typeof window.addEventListener === "function" && typeof window.removeEventListener === "function";
+    const hasDoc = typeof document.addEventListener === "function" && typeof document.removeEventListener === "function";
+    const blockContextMenu = isCrazyGamesBuild();
+    if (hasWin) {
+      window.addEventListener("keydown", handleKeyDown, { passive: false });
+      window.addEventListener("wheel", handleWheel, { passive: false });
+    }
+    if (hasDoc && blockContextMenu) {
+      document.addEventListener("contextmenu", handleContextMenu);
+    }
+    return () => {
+      if (hasWin) {
+        window.removeEventListener("keydown", handleKeyDown);
+        window.removeEventListener("wheel", handleWheel);
+      }
+      if (hasDoc && blockContextMenu) {
+        document.removeEventListener("contextmenu", handleContextMenu);
+      }
+    };
+  }, []);
+
   // Expo Router static web export renders HTML in Node where localStorage/MMKV
   // does not exist, then hydrates via `hydrateRoot` (`__EXPO_ROUTER_HYDRATE__=true`).
   // Match the SSR warm shell on hydration Pass 1 (zero React #418 hydration error!)
-  // then immediately mount the live client tree on commit. On native, Jest, and dev
-  // (`__EXPO_ROUTER_HYDRATE__` unset), `clientReady` starts `true` synchronously.
+  // then immediately mount the live client tree on commit. On CrazyGames web builds,
+  // await `initCrazyGamesSdk()` first so cloud saves hydrate before mounting Game.
+  const needsCrazyGamesBoot = Platform.OS === "web" && isCrazyGamesBuild();
   const [clientReady, setClientReady] = useState(
     () =>
-      Platform.OS !== "web" ||
-      (typeof window !== "undefined" &&
-        !(globalThis as { __EXPO_ROUTER_HYDRATE__?: unknown })
-          .__EXPO_ROUTER_HYDRATE__)
+      !needsCrazyGamesBoot &&
+      (Platform.OS !== "web" ||
+        (typeof window !== "undefined" &&
+          !(globalThis as { __EXPO_ROUTER_HYDRATE__?: unknown })
+            .__EXPO_ROUTER_HYDRATE__))
   );
   useEffect(() => {
-    if (!clientReady) setClientReady(true);
-  }, [clientReady]);
+    if (clientReady) return;
+    if (!needsCrazyGamesBoot) {
+      setClientReady(true);
+      return;
+    }
+    let cancelled = false;
+    void initCrazyGamesSdk().finally(() => {
+      if (!cancelled) setClientReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [clientReady, needsCrazyGamesBoot]);
 
   return (
     <SafeAreaProvider>

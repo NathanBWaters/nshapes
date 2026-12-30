@@ -7,6 +7,7 @@ import React, { memo } from 'react';
 import { Image, StyleSheet, Text, View, type ImageSourcePropType, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import { CraftIcon, NB3_ENV_ASSETS, NB3_HUB_ASSETS, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
 import { ModeBackButton } from '@/components/ModeChrome';
+import { QuickMuteButton } from '@/components/QuickMuteButton';
 import { INK } from '@/components/ui';
 import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
@@ -41,12 +42,13 @@ export const LabTag: React.FC<{
 
 /** The row along the top of every place. */
 export const LabTopRow: React.FC<{ onBack: () => void; backLabel: string; backTestID: string; floor?: number; slim?: boolean; children?: React.ReactNode }> = ({ onBack, backLabel, backTestID, floor, slim: slimColumn = false, children }) => {
-  const slim = useWindowDimensions().width < 350 || slimColumn;
+  const slim = useWindowDimensions().width < 410 || slimColumn;
   return (
-    <View style={s.top}>
-      <ModeBackButton onPress={onBack} accessibilityLabel={backLabel} testID={backTestID} />
-      {floor !== undefined && <View style={[s.trailPlate, slim && s.trailSlim]}><LabClimbDots floor={floor} size={slim ? 6 : 10} /></View>}
-      <View style={s.topRight}>{children}</View>
+    <View style={[s.top, slim && s.topSlim]}>
+      <ModeBackButton onPress={onBack} accessibilityLabel={backLabel} testID={backTestID} compact={slim} />
+      <QuickMuteButton testID="lab-quick-mute" size={slim ? 26 : 32} compact={slim} />
+      {floor !== undefined && <View style={[s.trailPlate, slim && s.trailSlim]}><LabClimbDots floor={floor} size={slim ? 5 : 10} /></View>}
+      <View style={[s.topRight, slim && s.topRightSlim]}>{children}</View>
     </View>
   );
 };
@@ -88,9 +90,11 @@ const s = StyleSheet.create({
   image: { position: 'absolute', width: '100%', height: '100%' },
   ledge: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 9, backgroundColor: '#8A6239', borderTopWidth: 2.5, borderTopColor: '#B98B58', borderBottomWidth: 3, borderBottomColor: '#5B3E20', overflow: 'hidden' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, zIndex: 3 },
+  topSlim: { gap: 3 },
   topRight: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5 },
+  topRightSlim: { gap: 3 },
   trailPlate: { height: 30, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 15, backgroundColor: SCENE_CREAM, borderWidth: 1.5, borderColor: '#CBB89A' },
-  trailSlim: { paddingHorizontal: 5 },
+  trailSlim: { height: 26, paddingHorizontal: 5 },
   tag: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 5, paddingRight: 8, borderRadius: 16, backgroundColor: SCENE_CREAM, borderWidth: 1.5, borderColor: '#CBB89A' },
   tagBig: { height: 40, paddingLeft: 7, borderRadius: 13 },
   tagSlim: { height: 23, gap: 3, paddingLeft: 5, paddingRight: 7, borderRadius: 11.5 },

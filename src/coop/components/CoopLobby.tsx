@@ -11,6 +11,7 @@ import { PAPER,PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT,DISPLAY_FONT,MONO_FONT } from '@/utils/fonts';
 import type { CharacterName } from '@/types';
 import { coopInviteUrl,readRoomCode,SHARE_BASE_URL } from '@/utils/shareLink';
+import { createCrazyGamesInviteLink,isCrazyGamesBuild } from '@/platform/crazygames';
 import { AnimatedDisclosure } from '@/components/ui';
 import { sfx } from '@/audio';
 import { COOP_MAX_PLAYERS } from '@/coop/protocol';
@@ -29,6 +30,8 @@ export interface CoopLobbyProps {
   selectedFighter: CharacterName;
   initialCoopCode?: string;
   coopServer?: string;
+  /** From CrazyGames `SDK.game.isInstantMultiplayer`: auto-create a joinable room once on entry. */
+  instantMultiplayer?: boolean;
   canStartClimb: boolean;
   startingClimb?: boolean;
   title: string;
@@ -157,6 +160,7 @@ const CoopLobby: React.FC<CoopLobbyProps> = ({
   selectedFighter,
   initialCoopCode,
   coopServer,
+  instantMultiplayer = false,
   canStartClimb,
   startingClimb = false,
   title,
@@ -175,6 +179,7 @@ const CoopLobby: React.FC<CoopLobbyProps> = ({
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [confirmKickId, setConfirmKickId] = useState<string | null>(null);
   const didAutoJoinRef = useRef<string | null>(null);
+  const didInstantCreateRef = useRef(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -187,11 +192,22 @@ const CoopLobby: React.FC<CoopLobbyProps> = ({
     }
   }, [initialCoopCode, roomCode, connectionState, onJoinRoom]);
 
+  useEffect(() => {
+    if (!instantMultiplayer || initialCoopCode || roomCode || connectionState !== 'idle' || didInstantCreateRef.current) {
+      return;
+    }
+    didInstantCreateRef.current = true;
+    onCreateRoom();
+  }, [instantMultiplayer, initialCoopCode, roomCode, connectionState, onCreateRoom]);
+
   useEffect(() => { setCopiedInvite(false); setConfirmKickId(null); }, [roomCode]);
   useEffect(() => () => { if (copyTimerRef.current) clearTimeout(copyTimerRef.current); }, []);
 
   const inviteUrl = useMemo(() => {
     if (!roomCode) return '';
+    if (isCrazyGamesBuild()) {
+      return createCrazyGamesInviteLink({ coop: roomCode }) ?? '';
+    }
     return coopInviteUrl(roomCode, resolveInviteBaseUrl(), coopServer);
   }, [roomCode, coopServer]);
 
@@ -308,13 +324,17 @@ const CoopLobby: React.FC<CoopLobbyProps> = ({
                     <StatPop value={roomCode}><Text testID="coop-room-code" style={st.codeBig}>{roomCode}</Text></StatPop>
                   </View>
                   <View style={st.codeActions}>
-                    <StitchedButton testID="coop-copy-invite-btn" variant="gold" size="sm" icon="lorc/scroll-unfurled" label={copiedInvite ? 'Copied ✓' : 'Copy Invite Link'} onPress={() => void handleCopyInvite()} />
+                    {Boolean(inviteUrl) && (
+                      <StitchedButton testID="coop-copy-invite-btn" variant="gold" size="sm" icon="lorc/scroll-unfurled" label={copiedInvite ? 'Copied ✓' : 'Copy Invite Link'} onPress={() => void handleCopyInvite()} />
+                    )}
                     <StitchedButton testID="coop-leave-btn" variant="crimson" size="sm" label="Leave Party" onPress={() => { sfx('click'); onLeaveRoom(); }} />
                   </View>
                 </PaperSurface>
               </View>
 
-              <Text testID="coop-invite-url" style={st.invitePreview} numberOfLines={1} selectable>{inviteUrl}</Text>
+              {Boolean(inviteUrl) && (
+                <Text testID="coop-invite-url" style={st.invitePreview} numberOfLines={1} selectable>{inviteUrl}</Text>
+              )}
 
               <View style={st.partyGrid} testID="coop-party-grid">
                 <PartySlotCard
@@ -428,7 +448,7 @@ const st = StyleSheet.create({
   title: { fontFamily: DISPLAY_FONT, fontSize: 19, fontWeight: '900', color: PAPER.ink, marginTop: 2 },
   sub: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '600', color: PAPER.inkMuted, lineHeight: 16 },
   connBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, borderWidth: 1.5, borderStyle: 'dashed', paddingHorizontal: 8, paddingVertical: 4 },
-  connText: { fontFamily: BODY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
+  connText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.6 },
   errorText: { flex: 1, fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '800', color: PAPER.crimsonDark },
   entryWrap: { gap: 10 },
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -441,10 +461,10 @@ const st = StyleSheet.create({
   codeTapeHost: { position: 'relative', paddingTop: 6 },
   codeTape: { position: 'absolute', top: 0, alignSelf: 'center', zIndex: 8 },
   codeBannerInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingHorizontal: 13, paddingVertical: 10 },
-  codeEyebrow: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', letterSpacing: 1.2, color: '#7C510C' },
+  codeEyebrow: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 1.2, color: '#7C510C' },
   codeBig: { fontFamily: MONO_FONT, fontSize: 26, fontWeight: '900', letterSpacing: 4, color: PAPER.ink },
   codeActions: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  invitePreview: { fontSize: 10, fontFamily: MONO_FONT, color: PAPER.inkMuted, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderStyle: 'dashed', borderColor: PAPER.kraftDark, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
+  invitePreview: { fontSize: 11, fontFamily: MONO_FONT, color: PAPER.inkMuted, backgroundColor: PAPER.creamDeep, borderWidth: 1, borderStyle: 'dashed', borderColor: PAPER.kraftDark, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
   partyGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   playerSlot: { flexBasis: '47%', flexGrow: 1, minWidth: 132, alignItems: 'center', gap: 4, backgroundColor: PAPER.creamDeep, borderRadius: 12, borderWidth: 2, borderBottomWidth: 3, borderColor: PAPER.kraftDark, padding: 9, ...PAPER_SHADOW.sm },
   playerSlotCompact: { padding: 7, gap: 3 },
@@ -454,22 +474,22 @@ const st = StyleSheet.create({
   playerSlotEmpty: { borderStyle: 'dashed', borderBottomWidth: 2 },
   roleRow: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   roleRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  roleTag: { fontFamily: DISPLAY_FONT, fontSize: 9, fontWeight: '900', letterSpacing: 0.7, color: PAPER.inkMuted },
+  roleTag: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', letterSpacing: 0.5, color: PAPER.inkMuted },
   readyMiniBadge: { backgroundColor: PAPER.teal, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-  readyMiniText: { fontFamily: BODY_FONT, fontSize: 8, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.4 },
+  readyMiniText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.4 },
   kickChipBtn: { flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1, borderRadius: 999, paddingHorizontal: 5, paddingVertical: 1.5 },
-  kickChipText: { fontFamily: DISPLAY_FONT, fontSize: 8.5, fontWeight: '900', color: PAPER.crimsonDark },
+  kickChipText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.crimsonDark },
   kickConfirmBox: { width: '100%', backgroundColor: PAPER.roseBanner, borderColor: PAPER.crimson, borderWidth: 1.25, borderRadius: 8, padding: 6, gap: 4, marginTop: 2 },
-  kickConfirmTitle: { fontFamily: BODY_FONT, fontSize: 10, fontWeight: '900', color: PAPER.crimsonDark, textAlign: 'center' },
+  kickConfirmTitle: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.crimsonDark, textAlign: 'center' },
   kickConfirmActions: { flexDirection: 'row', justifyContent: 'center', gap: 5 },
   kickCancelBtn: { backgroundColor: PAPER.cream, borderColor: PAPER.kraftRim, borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2.5 },
-  kickCancelText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: PAPER.ink },
+  kickCancelText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: PAPER.ink },
   kickConfirmBtn: { backgroundColor: PAPER.crimson, borderColor: PAPER.crimsonDark, borderWidth: 1, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2.5 },
-  kickConfirmText: { fontFamily: DISPLAY_FONT, fontSize: 9.5, fontWeight: '900', color: '#FFFFFF' },
+  kickConfirmText: { fontFamily: DISPLAY_FONT, fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
   emptyAvatar: { width: 54, height: 54, borderRadius: 27, borderWidth: 2, borderStyle: 'dashed', borderColor: PAPER.kraftDark, backgroundColor: PAPER.cream, alignItems: 'center', justifyContent: 'center' },
   emptyAvatarCompact: { width: 46, height: 46, borderRadius: 23 },
   slotName: { fontFamily: DISPLAY_FONT, fontSize: 13, fontWeight: '900', color: PAPER.ink, textAlign: 'center' },
-  slotStatus: { fontFamily: BODY_FONT, fontSize: 10.5, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center' },
+  slotStatus: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center' },
   actionRow: { flexDirection: 'row', gap: 8 },
   guestHint: { fontFamily: BODY_FONT, fontSize: 11.5, fontWeight: '700', color: PAPER.inkMuted, textAlign: 'center' },
 });

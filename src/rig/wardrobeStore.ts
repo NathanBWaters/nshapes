@@ -74,13 +74,22 @@ interface CachedWardrobeSnapshot {
 
 let cachedSnapshot: CachedWardrobeSnapshot | null = null;
 
+function safeLocalStorage(): Storage | null {
+  try {
+    return typeof window !== 'undefined' && window.localStorage ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 function readRawStorage(): string | undefined {
   try {
     const val = storage.getString(WARDROBE_STORAGE_KEY);
     if (typeof val === 'string') return val;
   } catch { /* fallback to localStorage */ }
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try { return window.localStorage.getItem(WARDROBE_STORAGE_KEY) ?? undefined; } catch { return undefined; }
+  const ls = safeLocalStorage();
+  if (ls) {
+    try { return ls.getItem(WARDROBE_STORAGE_KEY) ?? undefined; } catch { return undefined; }
   }
   return undefined;
 }
@@ -90,16 +99,18 @@ function writeRawStorage(serialized: string): void {
     storage.set(WARDROBE_STORAGE_KEY, serialized);
     return;
   } catch { /* fall back to localStorage only when primary storage fails */ }
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try { window.localStorage.setItem(WARDROBE_STORAGE_KEY, serialized); } catch { /* ignore web storage */ }
+  const ls = safeLocalStorage();
+  if (ls) {
+    try { ls.setItem(WARDROBE_STORAGE_KEY, serialized); } catch { /* ignore web storage */ }
   }
 }
 
 function clearRawStorage(): void {
   cachedSnapshot = null;
   safeStorageRemove(storage, WARDROBE_STORAGE_KEY);
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try { window.localStorage.removeItem(WARDROBE_STORAGE_KEY); } catch { /* ignore web storage */ }
+  const ls = safeLocalStorage();
+  if (ls) {
+    try { ls.removeItem(WARDROBE_STORAGE_KEY); } catch { /* ignore web storage */ }
   }
 }
 

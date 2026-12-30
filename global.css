@@ -10,7 +10,7 @@
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
 }
 
-/* Mobile browser compatibility — avoid `body { position: fixed }` and `-webkit-fill-available`,
+/* Mobile & embedded iframe browser compatibility — avoid `body { position: fixed }` and `-webkit-fill-available`,
  * which desync iOS Safari / WebKit hit-testing after portrait <-> landscape rotation. */
 html, body, #root {
   width: 100%;
@@ -21,6 +21,19 @@ html, body, #root {
   padding: 0;
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+/* Prevent accidental text selection & long-press callouts across desktop and mobile gameplay */
+html, body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input, textarea, [contenteditable="true"], [data-selectable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 #root {
@@ -43,19 +56,5 @@ html, body, #root {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
-  }
-}
-
-/* Disable text selection on mobile to prevent accidental selection during gameplay */
-@media screen and (max-width: 768px) {
-  body {
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
-  }
-
-  input, textarea {
-    -webkit-user-select: text;
-    user-select: text;
   }
 }

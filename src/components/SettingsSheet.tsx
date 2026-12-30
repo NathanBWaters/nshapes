@@ -21,7 +21,7 @@ import { BTN_PRESS, EASE, MS, SCALE, SPRING } from '@/utils/motion';
 import { getStoreConfig } from '@/utils/storeUrls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
-import { setMusicEnabled, setSfxOverride, unlockAudio } from '@/audio';
+import { isSdkAudioMuted, setMusicEnabled, setSfxOverride, subscribeAudioMuteState, unlockAudio } from '@/audio';
 import { AudioConfigStore, SONG_CATALOG, SONG_IDS, useAudioConfig } from '@/audio/config';
 import type { SongId } from '@/audio/types';
 import { setAudioEnabled } from '@/utils/sounds';
@@ -446,6 +446,16 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const liveTextScale = useTextScale();
   const wardrobe = useWardrobe();
   const devEnabled = isDevBuild();
+  const [sdkMuted, setSdkMuted] = useState(() => (typeof isSdkAudioMuted === 'function' ? isSdkAudioMuted() : false));
+
+  useEffect(() => {
+    if (!visible) return;
+    const sync = () => {
+      if (typeof isSdkAudioMuted === 'function') setSdkMuted(isSdkAudioMuted());
+    };
+    sync();
+    return typeof subscribeAudioMuteState === 'function' ? subscribeAudioMuteState(sync) : undefined;
+  }, [visible]);
 
   const [showKeybindings, setShowKeybindings] = useState(false);
   const [showAudioStudio, setShowAudioStudio] = useState(false);
@@ -599,6 +609,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               <Animated.View style={[{ flexShrink: 1, minHeight: 0 }, contentStyle]}>
                 <ScrollView style={styles.scrollArea} contentContainerStyle={styles.content} bounces={false}>
                   <Text style={[styles.groupHeading, styles.groupHeadingFirst, { fontSize: scaleText(11, textScale) }]}>AUDIO &amp; TOUCH</Text>
+                  {sdkMuted && (
+                    <Text testID="options-sdk-muted-note" style={[styles.settingSubtext, { fontSize: scaleText(11.5, textScale), marginBottom: 4 }]}>
+                      Audio is currently muted by CrazyGames settings.
+                    </Text>
+                  )}
                   <View style={styles.quickToggleGrid}>
                     <ToggleChip testID="options-music-toggle" icon="delapouite/harp" label="Music" textScale={textScale}
                       a11yLabel={`Music ${musicEnabled ? 'on' : 'off'}`} active={musicEnabled} onPress={toggleMusic} />
@@ -829,14 +844,16 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                           onPress={() => { onClose(); openFeedbackDeck(); }} />} />
                     </>
                   )}
-                  <SettingRow icon="delapouite/chart" iconSize={20} title="Gameplay Analytics" textScale={textScale}
-                    right={<ToggleBtn testID="options-analytics-toggle" on={analyticsOn} textScale={textScale}
-                      onPress={() => {
-                        const next = !analyticsOn;
-                        setAnalyticsEnabled(next);
-                        if (next) startAnalytics();
-                        setAnalyticsOn(next);
-                      }} />} />
+                  {process.env.EXPO_PUBLIC_DISTRIBUTION !== 'crazygames' && (
+                    <SettingRow icon="delapouite/chart" iconSize={20} title="Gameplay Analytics" textScale={textScale}
+                      right={<ToggleBtn testID="options-analytics-toggle" on={analyticsOn} textScale={textScale}
+                        onPress={() => {
+                          const next = !analyticsOn;
+                          setAnalyticsEnabled(next);
+                          if (next) startAnalytics();
+                          setAnalyticsOn(next);
+                        }} />} />
+                  )}
                   <SettingRow rowTestID="options-username-row" icon="delapouite/scroll-quill" iconSize={20} title="Player Username" textScale={textScale}
                     titleBadge={!socialProfile?.hasCustomName ? 'Default' : undefined}
                     subtitle={socialProfile?.displayName ?? 'Not set yet'} subtitleTestID="options-username-value"
@@ -852,17 +869,21 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       onPress={async () => { if (await copyToClipboard(code)) setCopiedCode(true); }} />
                   </View>
 
-                  <View style={styles.legalLinksRow}>
-                    <TouchableOpacity testID="options-privacy-link" accessibilityRole="link" style={styles.legalLinkButton}
-                      onPress={() => openExternalUrl(storeConfig.privacyPolicyUrl)}>
-                      <Text style={[styles.legalLinkText, { fontSize: scaleText(12, textScale) }]}>Privacy Policy</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity testID="options-support-link" accessibilityRole="link" style={styles.legalLinkButton}
-                      onPress={() => openExternalUrl(storeConfig.supportUrl)}>
-                      <Text style={[styles.legalLinkText, { fontSize: scaleText(12, textScale) }]}>Support &amp; FAQ</Text>
-                    </TouchableOpacity>
-                  </View>
-                  {linkNotice && <Text style={[styles.linkNoticeText, { fontSize: scaleText(12, textScale) }]} testID="options-link-notice">{linkNotice}</Text>}
+                  {process.env.EXPO_PUBLIC_DISTRIBUTION !== 'crazygames' && (
+                    <>
+                      <View style={styles.legalLinksRow}>
+                        <TouchableOpacity testID="options-privacy-link" accessibilityRole="link" style={styles.legalLinkButton}
+                          onPress={() => openExternalUrl(storeConfig.privacyPolicyUrl)}>
+                          <Text style={[styles.legalLinkText, { fontSize: scaleText(12, textScale) }]}>Privacy Policy</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity testID="options-support-link" accessibilityRole="link" style={styles.legalLinkButton}
+                          onPress={() => openExternalUrl(storeConfig.supportUrl)}>
+                          <Text style={[styles.legalLinkText, { fontSize: scaleText(12, textScale) }]}>Support &amp; FAQ</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {linkNotice && <Text style={[styles.linkNoticeText, { fontSize: scaleText(12, textScale) }]} testID="options-link-notice">{linkNotice}</Text>}
+                    </>
+                  )}
 
                   {showReset && (
                     <View style={styles.resetBlock}>

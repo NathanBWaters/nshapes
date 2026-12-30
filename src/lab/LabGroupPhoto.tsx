@@ -163,7 +163,9 @@ export const LabGroupPhoto: React.FC<{
                 </View>
               ))}
             </View>
-            <Text style={[s.site, { fontSize: Math.round(stageW * 0.036) }]}>trioevo.com</Text>
+            {process.env.EXPO_PUBLIC_DISTRIBUTION !== 'crazygames' && (
+              <Text style={[s.site, { fontSize: Math.round(stageW * 0.036) }]}>trioevo.com</Text>
+            )}
           </View>
           {/* What you see after the flash is the picture itself. */}
           {url && <Image testID="lab-photo-picture" source={{ uri: url }} style={[s.art, s.picture]} resizeMode="contain" accessibilityLabel="Your photo" />}

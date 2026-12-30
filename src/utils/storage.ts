@@ -1,10 +1,47 @@
 import { createMMKV } from 'react-native-mmkv';
+import {
+  notifyCrazyGamesStorageRemove,
+  notifyCrazyGamesStorageWrite,
+} from '@/platform/crazygames/dataSync';
 import { createBoolPref, type BoolPrefListener, type BoolPrefStore } from './storageHelpers';
 import { LEGACY_STORAGE_ID, runLegacyStorageMigration } from './storageMigration';
 
-export const storage = createMMKV({
+const rawStorage = createMMKV({
   id: 'trioevo-storage',
 });
+
+// Hook canonical key writes/deletes into CrazyGames `SDK.data` cloud sync when active.
+// Outside CrazyGames builds `notifyCrazyGamesStorage*` returns immediately with zero cost.
+try {
+  const origSet = rawStorage.set.bind(rawStorage);
+  rawStorage.set = (key: string, value: string | number | boolean | ArrayBuffer) => {
+    origSet(key, value as never);
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      notifyCrazyGamesStorageWrite(key, value);
+    }
+  };
+  if (typeof rawStorage.remove === 'function') {
+    const origRemove = rawStorage.remove.bind(rawStorage);
+    rawStorage.remove = (key: string) => {
+      const res = origRemove(key);
+      notifyCrazyGamesStorageRemove(key);
+      return res;
+    };
+  }
+  const maybeDelete = (rawStorage as unknown as { delete?: (key: string) => unknown }).delete;
+  if (typeof maybeDelete === 'function') {
+    const origDelete = maybeDelete.bind(rawStorage);
+    (rawStorage as unknown as { delete?: (key: string) => unknown }).delete = (key: string) => {
+      const res = origDelete(key);
+      notifyCrazyGamesStorageRemove(key);
+      return res;
+    };
+  }
+} catch {
+  /* frozen native JSI HostObject on iOS/Android never runs CrazyGames */
+}
+
+export const storage = rawStorage;
 
 /** One-time quota-safe, recovery-aware migration from pre-rebrand MMKV/localStorage keys. */
 export function migrateLegacyStorage(): void {
