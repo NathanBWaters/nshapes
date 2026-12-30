@@ -8,10 +8,11 @@
  *   - Non-finite / NaN chain explosions
  * are caught immediately on every local commit & PR before shipping!
  */
-import { LAB_FIGHTER_PASSIVES } from '../src/lab/catalog';
+import { LAB_ENEMIES, LAB_FIGHTER_PASSIVES } from '../src/lab/catalog';
 import {
   simulateSummitPeakRun,
 } from '../src/lab/balance/simBot';
+import { configForStyle, playStyle } from '../src/lab/balance/styles';
 import type { CharacterName } from '../src/types';
 
 const CANARY_HEROES: readonly CharacterName[] = [
@@ -29,12 +30,14 @@ describe('Summit Peak Fast CI Balance Canary', () => {
     const bossSets: number[] = [];
     let clears = 0;
 
-    for (let i = 0; i < CANARY_HEROES.length; i++) {
+    // Six climbs swing 8 points on their seeds alone, so every hero climbs twice, with Retries.
+    for (let climb = 0; climb < CANARY_HEROES.length * 2; climb++) {
+      const i = climb % CANARY_HEROES.length;
       const hero = CANARY_HEROES[i];
-      const sim = simulateSummitPeakRun(hero, 4100 + i * 37, {
+      // The player fitted on real fights and Shops (`npm run balance:fit-player`), as in the lab.
+      const sim = simulateSummitPeakRun(hero, 4100 + i * 37 + Math.floor(climb / CANARY_HEROES.length) * 1009, {
         difficulty: 'standard',
-        persona: i % 2 === 0 ? 'Dual2Bot' : 'Pure1Bot',
-        calibrationProfileId: 'calibrated_human',
+        ...configForStyle(playStyle('typical'), climb),
       });
       expect(Number.isFinite(sim.biggestChainDamage)).toBe(true);
       if (sim.clearedMainClimb) clears += 1;
@@ -78,6 +81,8 @@ describe('Summit Peak Fast CI Balance Canary', () => {
     expect(avgF6Sets).toBeGreaterThanOrEqual(4.0);
   });
 
+  // An older bot that also fights badly and has no Retries. What random buying costs a real player is a goal of the lab
+  // (`npm run balance`, "What you buy matters"), and it is far less than this.
   it('prevents BlindSoupBot from cruising through Standard (< 30% clear rate)', () => {
     let clears = 0;
     // 3 climbs with every hero: 8 climbs swing 12 points on one lucky shop.
@@ -110,8 +115,10 @@ describe('Summit Peak Fast CI Balance Canary', () => {
     expect(medianMatches).toBeGreaterThanOrEqual(4);
     expect(axoWins.filter(r => r.floors.find(f => f.floor === 6)!.matches >= 4).length / axoWins.length).toBeGreaterThanOrEqual(0.75);
     const sortedPeak = axo.map(r => r.biggestChainDamage).sort((a, b) => a - b);
-    expect(sortedPeak[Math.floor(sortedPeak.length / 2)]).toBeLessThan(90_000);
-    for (const r of axo) expect(r.biggestChainDamage).toBeLessThan(250_000);
+    // As shares of the last boss: its health changes with the balance, what a hit may take from it does not.
+    const boss = LAB_ENEMIES[5].hp;
+    expect(sortedPeak[Math.floor(sortedPeak.length / 2)] / boss).toBeLessThan(0.6);
+    for (const r of axo) expect(r.biggestChainDamage / boss).toBeLessThan(1.7);
 
     // 2. Big Brain Penguin, 66294: a focused build gets there, within 10 minutes.
     const peng = around('Emperor Penguin', 66294, {

@@ -11,7 +11,7 @@ TrioEvo targets PostHog project `738615` (`https://us.i.posthog.com`) through a 
 | Event | When it is sent | Why |
 |---|---|---|
 | `app_opened` | Launch, or a new session after 30 idle minutes | Sessions, retention, journey stage |
-| `fight_ended` | **Once** per finished floor of Summit Peak (`mode: 'lab'`) | Outcome, pace, build, choices, difficulty, rating |
+| `fight_ended` | **Once** per finished floor of Summit Peak (`mode: 'lab'`) | Outcome, pace, clock left (`lab_clock_left_share`, `lab_clock_ms`), build, choices, difficulty, rating |
 | `fight_rated` *(rare)* | Only when a floor is rated after its event has already left the phone | Joins the floor through `fight_id` |
 
 There are no per-move events, and there should not be any.

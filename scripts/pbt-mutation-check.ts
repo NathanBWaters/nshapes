@@ -218,9 +218,9 @@ export const MUTANTS: readonly MutantSpec[] = [
     id: 19,
     name: 'Panda damage passive zeroed to 1.0x',
     subsystem: 'Heroes',
-    file: 'src/lab/heroRules.ts',
+    file: 'src/lab/heroNumbers.ts',
     testFile: '__tests__/pbt/summitPeakCatalogContracts.pbt.test.ts',
-    patches: [{ find: 'pandaAllDmgMult: 1.92,', replace: 'pandaAllDmgMult: 1.0,' }],
+    patches: [{ find: 'pandaAllDmgMult: 2.6,', replace: 'pandaAllDmgMult: 1.0,' }],
   },
   {
     id: 20,

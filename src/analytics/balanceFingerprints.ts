@@ -19,6 +19,8 @@ export const WATCHED_ENGINE_FILES: readonly string[] = [
   'src/lab/engine.ts',
   'src/lab/signatures.ts',
   'src/lab/heroRules.ts',
+  'src/lab/heroNumbers.ts',
+  'src/lab/prices.ts',
   'src/lab/difficulty.ts',
   'src/lab/deckEngine.ts',
   'src/lab/enemyEngine.ts',

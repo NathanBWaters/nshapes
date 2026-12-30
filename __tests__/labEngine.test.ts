@@ -62,6 +62,7 @@ getVisibleLabAttributes,
 healLabRun,
 LAB_MAX_ACTIVE_LINKS,
 LAB_MAX_RETRIES,
+LAB_SPOT_UPGRADE,
 labWeaponCount,
 reorderLabWeapon,
 rerollLabShop,
@@ -207,13 +208,14 @@ describe('Summit Peak Engine', () => {
   });
 
   it('enforces arena-roguelike +/- trade-offs & Lane Specialists (Copper Fuse, Pure Optics Rig, Rainbow Focus)', () => {
-    // Copper Fuse boosts Blast % (+45%) and touches nothing else
+    // Copper Fuse makes Blasts hit harder, more so with every Blast card you hold, and touches nothing else
     const base = createLabRun('wildfire_smelter', 601);
     const before = computeLabLiveStats(base, null);
     const withFuse = { ...base, relics: [...base.relics, 'copper-coil'] };
     const after = computeLabLiveStats(withFuse, null);
-    expect(after.blastPct).toBe(before.blastPct + 45);
-    expect(after.firePct).toBe(before.firePct);
+    expect(after.blastPct).toBe(before.blastPct);
+    expect(after.blastDamageMult).toBeGreaterThan(before.blastDamageMult * 1.3);
+    expect(after.fireDamageMult).toBe(before.fireDamageMult);
 
     // Pure Optics Rig (opt-in Path A): boosts Laser damage (+120%) while turning Blasts and Fires OFF!
     const withOptics = { ...base, relics: [...base.relics, 'pure-optics-rig'] };
@@ -302,7 +304,7 @@ describe('Summit Peak Engine', () => {
     const startRun = createLabRun('wildfire_smelter', 808);
     let { run, fight } = startLabFloor(startRun);
     let moves = 0;
-    while (fight.status === 'playing' && moves < 12) {
+    while (fight.status === 'playing' && moves < 20) {
       const sets = allSets(fight.board, fight.activeAttributes);
       const res = resolveLabMatch(run, fight, sets[0]);
       run = res.run;
@@ -335,9 +337,9 @@ describe('Summit Peak Engine', () => {
     expect(richShop.slotPower[0]).toBeGreaterThanOrEqual(50);
     expect(richShop.lastVictory?.gainedStartingLinks).toBe(0);
 
-    // Shop Blueprint forging works cleanly past +25, +30, and +100 (+8 Spot Power per v3 forge)!
+    // Shop Blueprint forging works cleanly past +25, +30, and +100 (`LAB_SPOT_UPGRADE` each)!
     const uncappedForge = forgeLabBoardSlot({ ...richShop, coins: 200, slotPower: [40] }, 0);
-    expect(uncappedForge.slotPower[0]).toBe(48);
+    expect(uncappedForge.slotPower[0]).toBe(40 + LAB_SPOT_UPGRADE);
 
     // Starting Links remain bounded to keep Link snaps readable
     const cappedLink = forgeLabStartingLink({ ...richShop, coins: 200, attrs: { ...richShop.attrs, startingLinks: LAB_MAX_ACTIVE_LINKS } });
@@ -712,7 +714,7 @@ describe('Summit Peak Engine', () => {
     expect(llRes.fight.slotPower[0]).toBeGreaterThanOrEqual(3);
   });
 
-  it('executes Medic Pouch (every 5th Set, -15% dmg), Heart Siphon (folded relic), Overheal Cannon & Phoenix Feather', () => {
+  it('executes Medic Pouch (every 5th Set, -10% dmg), Heart Siphon (folded relic), Overheal Cannon & Phoenix Feather', () => {
     const base = createLabRun('fresh', 2026, 'Corgi');
 
     // 1. Medic Pouch: heals on every 5th Set (and carries -15% damage tradeoff); at full Hearts it sets off Overheal Cannon
@@ -724,7 +726,7 @@ describe('Summit Peak Engine', () => {
       maxHearts: 8,
     };
     const bStart = startLabFloor(medicRun);
-    expect(computeLabLiveStats(bStart.run, bStart.fight).baseDamageMult).toBeCloseTo(0.85, 5);
+    expect(computeLabLiveStats(bStart.run, bStart.fight).baseDamageMult).toBeCloseTo(0.9, 5);
     const injuredFight = { ...bStart.fight, matches: 4, foeHp: 999, foeMaxHp: 999 };
     const bHealRes = resolveLabMatch(bStart.run, injuredFight, allSets(injuredFight.board, injuredFight.activeAttributes)[0]);
     expect(bHealRes.run.hearts).toBe(7);
@@ -1155,7 +1157,7 @@ describe('Summit Peak Engine', () => {
     expect(pRes.steps.some(s => s.sourceRef === 'weapon:prism-compass')).toBe(true);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:rainbow-mint')).toBe(true);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:chroma-supernova')).toBe(true);
-    expect(computeLabLiveStats(patternRun, null).uniqueDmgMult).toBeCloseTo(1.6);
+    expect(computeLabLiveStats(patternRun, null).uniqueDmgMult).toBeCloseTo(2.5);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:unique-snowball')).toBe(true);
     expect(pRes.run.attrs.bonusBlastDmgPct ?? 0).toBeGreaterThan(0);
     expect(computeLabLiveStats(pRes.run, null).blastDamageMult).toBeGreaterThan(1);
@@ -1234,15 +1236,15 @@ describe('Summit Peak Engine', () => {
   it('executes Adventure weapons & folded relics (Bingo, Bowling, Lasso, Twin Seed, Polar, Goose, Snowball, Wild) & economy/curse relics', () => {
     const base = createLabRunForFighter('Orange Tabby', 7300);
 
-    // 1. Snowball grows every clean match (+8 base) and halves on unshielded mistake
+    // 1. Snowball grows every clean match (+5 base) and halves on unshielded mistake
     const snowRun = { ...base, weapons: ['snowball'], relics: [] };
     const sStart = startLabFloor(snowRun);
     const sRes1 = resolveLabMatch(sStart.run, { ...sStart.fight, foeHp: 999, foeMaxHp: 999 }, allSets(sStart.fight.board, sStart.fight.activeAttributes)[0]);
-    expect(sRes1.run.attrs.snowballDmg).toBe(8);
+    expect(sRes1.run.attrs.snowballDmg).toBe(5);
     const sRes2 = resolveLabMatch(sRes1.run, sRes1.fight, allSets(sRes1.fight.board, sRes1.fight.activeAttributes)[0]);
-    expect(sRes2.run.attrs.snowballDmg).toBe(16);
+    expect(sRes2.run.attrs.snowballDmg).toBe(10);
     const afterMistake = applyLabMistake(sRes2.run, { ...sRes2.fight, shields: 0 });
-    expect(afterMistake.run.attrs.snowballDmg).toBe(8);
+    expect(afterMistake.run.attrs.snowballDmg).toBe(5);
 
     // 1b. Devil's Bargain gives +12 damage for the heart it takes, and +12 more for each lost heart
     const cleanStats = computeLabLiveStats({ ...base, weapons: [], relics: [] });
@@ -1285,7 +1287,7 @@ describe('Summit Peak Engine', () => {
     const plainShop = generateLabShop({ ...base, floor: 3, coins: 200, relics: [] }, 0).run;
     expect(couponShop.shop!.rerollCost).toBeLessThan(plainShop.shop!.rerollCost);
 
-    // Abyssal Hook does NOT discount same-shop lock; wait a battle into the next Shop for -35% + +10% dmg all climb!
+    // Abyssal Hook does NOT discount same-shop lock; wait a battle into the next Shop for -35% + +30% dmg all climb!
     const hookBase = generateLabShop({ ...base, floor: 3, coins: 200, relics: ['cursed-hook'] }, 0).run;
     const prePrice = hookBase.shop!.offers[0].price;
     const hookedLock = toggleLabShopLock(hookBase, 0);
@@ -1297,7 +1299,7 @@ describe('Summit Peak Engine', () => {
     expect(carriedOffer.lockedFromPrevShop).toBe(true);
     expect(carriedOffer.price).toBeLessThan(prePrice);
     const hookedBought = buyLabShopOffer(hookedNextShop, 0);
-    expect(hookedBought.attrs.bonusMatchDmgPct).toBe(10);
+    expect(hookedBought.attrs.bonusMatchDmgPct).toBe(30);
 
     // Shop Mirror (duplicator-mirror) duplicates the next Shop Relic bought for free!
     const mirrorShopBase = generateLabShop({ ...base, floor: 3, coins: 300, relics: [] }, 0).run;

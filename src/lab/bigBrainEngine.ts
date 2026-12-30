@@ -470,7 +470,7 @@ export const advanceBigBrainChallenges = (
       const next = step + 1;
       if (next >= 3) {
         setProg('ascending_ladder', 0);
-        awardCompletion('ascending_ladder', { dmgPct: 40 });
+        awardCompletion('ascending_ladder', { dmgPct: 70 });
       } else {
         setProg('ascending_ladder', next);
       }
@@ -494,7 +494,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('color_waltz', 0);
-          awardCompletion('color_waltz', { dmgPct: 20 });
+          awardCompletion('color_waltz', { dmgPct: 100 });
         } else {
           setProg('color_waltz', next);
         }
@@ -518,7 +518,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('count_cadence', 0);
-          awardCompletion('count_cadence', { replays: 2 });
+          awardCompletion('count_cadence', { replays: 4 });
         } else {
           setProg('count_cadence', next);
         }
@@ -558,7 +558,7 @@ export const advanceBigBrainChallenges = (
       const next = getProg('five_star_genius') + 1;
       if (next >= 5) {
         setProg('five_star_genius', 0);
-        awardCompletion('five_star_genius', { dmgPct: 30, hint: true });
+        awardCompletion('five_star_genius', { dmgPct: 60, hint: true });
       } else {
         setProg('five_star_genius', next);
       }
@@ -575,7 +575,7 @@ export const advanceBigBrainChallenges = (
       !setInfo.hinted;
     if (setInfo.foeDefeated && stillClean) {
       setProg('clean_floor', 0);
-      awardCompletion('clean_floor', { dmgPct: 20, hint: true });
+      awardCompletion('clean_floor', { dmgPct: 30, hint: true });
     } else {
       setProg('clean_floor', stillClean ? 1 : 0);
     }
@@ -588,7 +588,7 @@ export const advanceBigBrainChallenges = (
       const next = getProg('chameleon_crown') + 1;
       if (next >= 4) {
         setProg('chameleon_crown', 0);
-        awardCompletion('chameleon_crown', { dmgPct: 25, hint: true });
+        awardCompletion('chameleon_crown', { dmgPct: 60, hint: true });
       } else {
         setProg('chameleon_crown', next);
       }

@@ -569,8 +569,8 @@ async function main(): Promise<void> {
     const sets2 = engine.findValidLabSets(st2.fight.board, st2.fight.activeAttributes);
     const res2 = engine.resolveLabMatch(st2.run, st2.fight, sets2[0]);
     const sbDmg = res2.steps.filter(s => s.sourceRef === 'weapon:snowball').reduce((s, x) => s + x.damageDelta, 0);
-    // 2x Snowball adds +16 linear growth (+8 × 2), NEVER quadratic 4x (+32)! (Allow 1.25x if Corgi Ball matched.)
-    if (res2.run.attrs.snowballDmg !== 16 || sbDmg > 22) {
+    // 2x Snowball adds +10 linear growth (+5 × 2), NEVER quadratic 4x (+20)! (Allow 1.25x if Corgi Ball matched.)
+    if (res2.run.attrs.snowballDmg !== 10 || sbDmg > 14) {
       return { refuted: `2x snowball dealt ${sbDmg} / growth=${res2.run.attrs.snowballDmg} (quadratic 4x bug!)` };
     }
     return { verdict: 'PROVED (Bounded)', detail: `overvolt-coil refilled ${refilledBolts} bolts; 2x snowball linear dmg=${sbDmg}` };
@@ -925,9 +925,11 @@ async function main(): Promise<void> {
 
   check('INV-SP-036', 'TagHonesty', 'Semantic Tag Truth (Optic Focus × Bowling Ball, Mines=Marks, Full-Belt Buy&Fuse)', 'Catalog tags + Shop full-belt', 'P1', () => {
     const rOptic = { ...engine.createLabRunForFighter('Cairn Turtle', 505), weapons: ['bowling-ball'], weaponSlots: [{ uid: 'bb', id: 'bowling-ball' }], relics: ['optic-focus'] };
+    // Optic Focus counts every Laser weapon and item, itself too. Bowling Ball is neither.
     const stats = engine.computeLabLiveStats(rOptic, null);
-    if (stats.laserDamageMult > 1.001) {
-      return { refuted: `Optic Focus falsely buffed laserDamageMult=${stats.laserDamageMult} from bowling-ball!` };
+    const alone = engine.computeLabLiveStats({ ...rOptic, weapons: [], weaponSlots: [] }, null);
+    if (stats.laserDamageMult > alone.laserDamageMult + 0.001) {
+      return { refuted: `Optic Focus falsely buffed laserDamageMult=${stats.laserDamageMult} (alone ${alone.laserDamageMult}) from bowling-ball!` };
     }
     if (!engine.isLabCardMarked({ id: 'pm', shape: 'oval', color: 'red', number: 1, shading: 'solid', selected: false, stamps: ['powder'] })) {
       return { refuted: 'isLabCardMarked failed to recognize powder (Proximity Mine) cards!' };

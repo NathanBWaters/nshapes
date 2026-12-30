@@ -580,7 +580,7 @@ const stripRunForInitial = (run: LabRunState): { stripped: Record<string, unknow
   };
 };
 
-const restoreRunFromInitial = (initial: CompactInitialState): LabRunRuntimeState | null => {
+export const restoreRunFromInitial = (initial: CompactInitialState): LabRunRuntimeState | null => {
   if (!isObject(initial.run)) return null;
   const base = stripProto(initial.run);
   const deck = initial.deck ? decodeCompactDeck(initial.deck) : undefined;

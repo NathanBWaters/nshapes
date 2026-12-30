@@ -68,7 +68,7 @@ export function labFoeAlso(foe: Pick<LabEnemyDef, 'abilityId' | 'ability' | 'isB
     case 'spike_trapper': return `And spikes on ${getSpikeCount(difficulty)} cards!`;
     case 'bomb_trapper': return 'And a bomb!';
     case 'frost_locker': return 'And I freeze 2 cards!';
-    case 'thick_shell': return `And hits under ${getThickShellSize(foe)} deal half!`;
+    case 'thick_shell': return `Hits under ${getThickShellSize(foe)} deal half!`;
     default: return null;
   }
 }

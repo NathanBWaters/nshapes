@@ -1,0 +1,7494 @@
+{
+ "version": "0.1.513",
+ "era": "E116",
+ "size": "normal",
+ "seconds": 330,
+ "score": 15,
+ "goals": [
+  {
+   "id": "close-wins",
+   "title": "Wins are close",
+   "now": "55% of the clock left on a normal win (floors 3 to 6); the average fight of the typical player, won or lost, is worth 42%",
+   "target": "about 20% (15 to 30%)",
+   "value": 0.55,
+   "verdict": "off"
+  },
+  {
+   "id": "good-shopper",
+   "title": "A good shopper usually gets to the top",
+   "now": "clears 96% (94% to 98%)",
+   "target": "75 to 93%",
+   "value": 0.964,
+   "verdict": "close"
+  },
+  {
+   "id": "heroes",
+   "title": "No hero is a dud or a free win",
+   "now": "Sly Fox is ×1.40 as strong as Cairn Turtle; clears differ by 0 points (luck taken out)",
+   "target": "at most ×1.35 and 20 points",
+   "value": 1.403,
+   "verdict": "close"
+  },
+  {
+   "id": "shop",
+   "title": "What you buy matters",
+   "now": "buying at random loses 21% (16% to 26%) of the clears",
+   "target": "40 to 60%",
+   "value": 0.207,
+   "verdict": "off"
+  },
+  {
+   "id": "build",
+   "title": "Buying for your build matters",
+   "now": "buying the best cards whatever the build loses 2% (-1% to 5%) of the clears",
+   "target": "15% or more",
+   "value": 0.017,
+   "verdict": "off"
+  },
+  {
+   "id": "speed",
+   "title": "Speed matters, but is no cliff",
+   "now": "a slow player loses 48% (41% to 54%) of the clears",
+   "target": "about 20% (10 to 30%)",
+   "value": 0.477,
+   "verdict": "off"
+  },
+  {
+   "id": "build-over-speed",
+   "title": "A good build lets you be slow",
+   "now": "slow with a good build clears 74%, quick with a random one 95%",
+   "target": "the good build wins",
+   "value": -0.208,
+   "verdict": "off"
+  },
+  {
+   "id": "earned-blowouts",
+   "title": "Total destruction is earned",
+   "now": "a master blows 58% of the foes away, a random shopper 12%",
+   "target": "master 15 to 50%, random at most 5%",
+   "value": 0.461,
+   "verdict": "off"
+  },
+  {
+   "id": "smart-sets",
+   "title": "Which Set you play matters",
+   "now": "the best Set on the board hits ×1.57 an average one",
+   "target": "×1.8 or more, with a good build",
+   "value": 1.566,
+   "verdict": "close"
+  },
+  {
+   "id": "items",
+   "title": "Items are real choices",
+   "now": "7 of 251 are right for every build, 0 decide the climb, 11 do nothing, 1 make you weaker",
+   "target": "at most 10% right for every build; the rest 0",
+   "value": 0.028,
+   "verdict": "off"
+  }
+ ],
+ "styles": [
+  {
+   "style": "typical",
+   "label": "Typical",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.856,
+    "low": 0.815,
+    "high": 0.888,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.839,
+     "low": 0.82,
+     "high": 0.856,
+     "n": 1595
+    },
+    "power": {
+     "value": 1.738,
+     "low": 1.679,
+     "high": 1.799,
+     "n": 1595
+    },
+    "clockLeft": 0.484,
+    "blowouts": {
+     "value": 0.136,
+     "low": 0.12,
+     "high": 0.154,
+     "n": 1595
+    },
+    "spread": 0.702,
+    "sets": 9,
+    "seconds": 55
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 4.807,
+      "low": 4.449,
+      "high": 5.193,
+      "n": 360
+     },
+     "clockLeft": 0.766,
+     "blowouts": {
+      "value": 0.639,
+      "low": 0.588,
+      "high": 0.687,
+      "n": 360
+     },
+     "spread": 0.749,
+     "sets": 4,
+     "seconds": 13.4
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 4.391,
+      "low": 4.078,
+      "high": 4.729,
+      "n": 360
+     },
+     "clockLeft": 0.754,
+     "blowouts": {
+      "value": 0.633,
+      "low": 0.582,
+      "high": 0.681,
+      "n": 360
+     },
+     "spread": 0.717,
+     "sets": 4,
+     "seconds": 15.8
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.912,
+      "low": 0.88,
+      "high": 0.937,
+      "n": 388
+     },
+     "power": {
+      "value": 1.939,
+      "low": 1.833,
+      "high": 2.052,
+      "n": 388
+     },
+     "clockLeft": 0.51,
+     "blowouts": {
+      "value": 0.16,
+      "low": 0.127,
+      "high": 0.2,
+      "n": 388
+     },
+     "spread": 0.569,
+     "sets": 7.5,
+     "seconds": 39.8
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.856,
+      "low": 0.818,
+      "high": 0.887,
+      "n": 402
+     },
+     "power": {
+      "value": 1.81,
+      "low": 1.707,
+      "high": 1.919,
+      "n": 402
+     },
+     "clockLeft": 0.49,
+     "blowouts": {
+      "value": 0.119,
+      "low": 0.091,
+      "high": 0.155,
+      "n": 402
+     },
+     "spread": 0.6,
+     "sets": 8,
+     "seconds": 49.9
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.856,
+      "low": 0.817,
+      "high": 0.887,
+      "n": 388
+     },
+     "power": {
+      "value": 1.761,
+      "low": 1.639,
+      "high": 1.891,
+      "n": 388
+     },
+     "clockLeft": 0.479,
+     "blowouts": {
+      "value": 0.134,
+      "low": 0.104,
+      "high": 0.172,
+      "n": 388
+     },
+     "spread": 0.719,
+     "sets": 9,
+     "seconds": 57.65
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.739,
+      "low": 0.694,
+      "high": 0.778,
+      "n": 417
+     },
+     "power": {
+      "value": 1.491,
+      "low": 1.374,
+      "high": 1.618,
+      "n": 417
+     },
+     "clockLeft": 0.433,
+     "blowouts": {
+      "value": 0.132,
+      "low": 0.103,
+      "high": 0.168,
+      "n": 417
+     },
+     "spread": 0.851,
+     "sets": 11,
+     "seconds": 89.8
+    }
+   ]
+  },
+  {
+   "style": "quick",
+   "label": "Quick",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.964,
+    "low": 0.939,
+    "high": 0.979,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.95,
+     "low": 0.938,
+     "high": 0.96,
+     "n": 1487
+    },
+    "power": {
+     "value": 2.667,
+     "low": 2.578,
+     "high": 2.758,
+     "n": 1487
+    },
+    "clockLeft": 0.63,
+    "blowouts": {
+     "value": 0.336,
+     "low": 0.312,
+     "high": 0.36,
+     "n": 1487
+    },
+    "spread": 0.664,
+    "sets": 8,
+    "seconds": 36.8
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 7.008,
+      "low": 6.468,
+      "high": 7.593,
+      "n": 360
+     },
+     "clockLeft": 0.843,
+     "blowouts": {
+      "value": 0.825,
+      "low": 0.782,
+      "high": 0.861,
+      "n": 360
+     },
+     "spread": 0.777,
+     "sets": 4,
+     "seconds": 9.4
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 6.506,
+      "low": 6.029,
+      "high": 7.019,
+      "n": 360
+     },
+     "clockLeft": 0.833,
+     "blowouts": {
+      "value": 0.831,
+      "low": 0.788,
+      "high": 0.866,
+      "n": 360
+     },
+     "spread": 0.736,
+     "sets": 4,
+     "seconds": 10.9
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.978,
+      "low": 0.958,
+      "high": 0.989,
+      "n": 367
+     },
+     "power": {
+      "value": 2.989,
+      "low": 2.805,
+      "high": 3.185,
+      "n": 367
+     },
+     "clockLeft": 0.67,
+     "blowouts": {
+      "value": 0.406,
+      "low": 0.357,
+      "high": 0.457,
+      "n": 367
+     },
+     "spread": 0.621,
+     "sets": 7,
+     "seconds": 26
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.952,
+      "low": 0.925,
+      "high": 0.969,
+      "n": 373
+     },
+     "power": {
+      "value": 2.745,
+      "low": 2.571,
+      "high": 2.931,
+      "n": 373
+     },
+     "clockLeft": 0.635,
+     "blowouts": {
+      "value": 0.346,
+      "low": 0.299,
+      "high": 0.395,
+      "n": 373
+     },
+     "spread": 0.645,
+     "sets": 8,
+     "seconds": 35
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.954,
+      "low": 0.927,
+      "high": 0.971,
+      "n": 369
+     },
+     "power": {
+      "value": 2.6,
+      "low": 2.435,
+      "high": 2.775,
+      "n": 369
+     },
+     "clockLeft": 0.621,
+     "blowouts": {
+      "value": 0.306,
+      "low": 0.261,
+      "high": 0.355,
+      "n": 369
+     },
+     "spread": 0.641,
+     "sets": 9,
+     "seconds": 38.5
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.918,
+      "low": 0.886,
+      "high": 0.942,
+      "n": 378
+     },
+     "power": {
+      "value": 2.379,
+      "low": 2.211,
+      "high": 2.559,
+      "n": 378
+     },
+     "clockLeft": 0.59,
+     "blowouts": {
+      "value": 0.286,
+      "low": 0.243,
+      "high": 0.333,
+      "n": 378
+     },
+     "spread": 0.724,
+     "sets": 11,
+     "seconds": 55.65
+    }
+   ]
+  },
+  {
+   "style": "slow",
+   "label": "Slow",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.447,
+    "low": 0.397,
+    "high": 0.499,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.58,
+     "low": 0.555,
+     "high": 0.604,
+     "n": 1604
+    },
+    "power": {
+     "value": 1.091,
+     "low": 1.054,
+     "high": 1.129,
+     "n": 1604
+    },
+    "clockLeft": 0.35,
+    "blowouts": {
+     "value": 0.05,
+     "low": 0.04,
+     "high": 0.062,
+     "n": 1604
+    },
+    "spread": 0.704,
+    "sets": 8,
+    "seconds": 77.5
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.973,
+      "low": 0.951,
+      "high": 0.985,
+      "n": 370
+     },
+     "power": {
+      "value": 3.012,
+      "low": 2.812,
+      "high": 3.227,
+      "n": 370
+     },
+     "clockLeft": 0.648,
+     "blowouts": {
+      "value": 0.414,
+      "low": 0.364,
+      "high": 0.464,
+      "n": 370
+     },
+     "spread": 0.674,
+     "sets": 4,
+     "seconds": 20.9
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.968,
+      "low": 0.944,
+      "high": 0.981,
+      "n": 371
+     },
+     "power": {
+      "value": 2.733,
+      "low": 2.566,
+      "high": 2.912,
+      "n": 371
+     },
+     "clockLeft": 0.633,
+     "blowouts": {
+      "value": 0.348,
+      "low": 0.301,
+      "high": 0.398,
+      "n": 371
+     },
+     "spread": 0.622,
+     "sets": 4,
+     "seconds": 23.8
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.602,
+      "low": 0.559,
+      "high": 0.643,
+      "n": 522
+     },
+     "power": {
+      "value": 1.122,
+      "low": 1.068,
+      "high": 1.179,
+      "n": 522
+     },
+     "clockLeft": 0.345,
+     "blowouts": {
+      "value": 0.029,
+      "low": 0.017,
+      "high": 0.047,
+      "n": 522
+     },
+     "spread": 0.575,
+     "sets": 7,
+     "seconds": 66.9
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.544,
+      "low": 0.499,
+      "high": 0.589,
+      "n": 461
+     },
+     "power": {
+      "value": 1.118,
+      "low": 1.055,
+      "high": 1.185,
+      "n": 461
+     },
+     "clockLeft": 0.329,
+     "blowouts": {
+      "value": 0.054,
+      "low": 0.037,
+      "high": 0.079,
+      "n": 461
+     },
+     "spread": 0.638,
+     "sets": 7,
+     "seconds": 79.8
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.624,
+      "low": 0.57,
+      "high": 0.675,
+      "n": 327
+     },
+     "power": {
+      "value": 1.153,
+      "low": 1.068,
+      "high": 1.243,
+      "n": 327
+     },
+     "clockLeft": 0.351,
+     "blowouts": {
+      "value": 0.058,
+      "low": 0.038,
+      "high": 0.089,
+      "n": 327
+     },
+     "spread": 0.699,
+     "sets": 8,
+     "seconds": 80.3
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.548,
+      "low": 0.49,
+      "high": 0.604,
+      "n": 294
+     },
+     "power": {
+      "value": 0.939,
+      "low": 0.842,
+      "high": 1.047,
+      "n": 294
+     },
+     "clockLeft": 0.362,
+     "blowouts": {
+      "value": 0.071,
+      "low": 0.047,
+      "high": 0.107,
+      "n": 294
+     },
+     "spread": 0.955,
+     "sets": 9,
+     "seconds": 111.05
+    }
+   ]
+  },
+  {
+   "style": "sloppy",
+   "label": "Sloppy",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.803,
+    "low": 0.759,
+    "high": 0.841,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.786,
+     "low": 0.766,
+     "high": 0.806,
+     "n": 1653
+    },
+    "power": {
+     "value": 1.551,
+     "low": 1.492,
+     "high": 1.612,
+     "n": 1653
+    },
+    "clockLeft": 0.476,
+    "blowouts": {
+     "value": 0.122,
+     "low": 0.107,
+     "high": 0.138,
+     "n": 1653
+    },
+    "spread": 0.803,
+    "sets": 9,
+    "seconds": 55.5
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.997,
+      "low": 0.984,
+      "high": 1,
+      "n": 361
+     },
+     "power": {
+      "value": 4.75,
+      "low": 4.4,
+      "high": 5.128,
+      "n": 361
+     },
+     "clockLeft": 0.764,
+     "blowouts": {
+      "value": 0.634,
+      "low": 0.583,
+      "high": 0.682,
+      "n": 361
+     },
+     "spread": 0.741,
+     "sets": 4,
+     "seconds": 13.5
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 4.209,
+      "low": 3.917,
+      "high": 4.524,
+      "n": 360
+     },
+     "clockLeft": 0.746,
+     "blowouts": {
+      "value": 0.628,
+      "low": 0.577,
+      "high": 0.676,
+      "n": 360
+     },
+     "spread": 0.698,
+     "sets": 4,
+     "seconds": 16.3
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.869,
+      "low": 0.833,
+      "high": 0.899,
+      "n": 405
+     },
+     "power": {
+      "value": 1.791,
+      "low": 1.684,
+      "high": 1.905,
+      "n": 405
+     },
+     "clockLeft": 0.5,
+     "blowouts": {
+      "value": 0.136,
+      "low": 0.106,
+      "high": 0.173,
+      "n": 405
+     },
+     "spread": 0.634,
+     "sets": 8,
+     "seconds": 41.3
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.822,
+      "low": 0.782,
+      "high": 0.856,
+      "n": 411
+     },
+     "power": {
+      "value": 1.71,
+      "low": 1.602,
+      "high": 1.825,
+      "n": 411
+     },
+     "clockLeft": 0.472,
+     "blowouts": {
+      "value": 0.136,
+      "low": 0.106,
+      "high": 0.173,
+      "n": 411
+     },
+     "spread": 0.673,
+     "sets": 8,
+     "seconds": 51.8
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.785,
+      "low": 0.742,
+      "high": 0.822,
+      "n": 409
+     },
+     "power": {
+      "value": 1.485,
+      "low": 1.361,
+      "high": 1.619,
+      "n": 409
+     },
+     "clockLeft": 0.471,
+     "blowouts": {
+      "value": 0.112,
+      "low": 0.085,
+      "high": 0.147,
+      "n": 409
+     },
+     "spread": 0.894,
+     "sets": 9,
+     "seconds": 57.3
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.675,
+      "low": 0.629,
+      "high": 0.718,
+      "n": 428
+     },
+     "power": {
+      "value": 1.284,
+      "low": 1.177,
+      "high": 1.401,
+      "n": 428
+     },
+     "clockLeft": 0.446,
+     "blowouts": {
+      "value": 0.103,
+      "low": 0.077,
+      "high": 0.135,
+      "n": 428
+     },
+     "spread": 0.922,
+     "sets": 11,
+     "seconds": 86.05
+    }
+   ]
+  },
+  {
+   "style": "random_shop",
+   "label": "Buys at random",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.764,
+    "low": 0.717,
+    "high": 0.805,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.791,
+     "low": 0.77,
+     "high": 0.81,
+     "n": 1607
+    },
+    "power": {
+     "value": 1.6,
+     "low": 1.544,
+     "high": 1.658,
+     "n": 1607
+    },
+    "clockLeft": 0.483,
+    "blowouts": {
+     "value": 0.117,
+     "low": 0.102,
+     "high": 0.134,
+     "n": 1607
+    },
+    "spread": 0.728,
+    "sets": 9,
+    "seconds": 59.8
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 4.807,
+      "low": 4.449,
+      "high": 5.193,
+      "n": 360
+     },
+     "clockLeft": 0.766,
+     "blowouts": {
+      "value": 0.639,
+      "low": 0.588,
+      "high": 0.687,
+      "n": 360
+     },
+     "spread": 0.749,
+     "sets": 4,
+     "seconds": 13.4
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.994,
+      "low": 0.98,
+      "high": 0.998,
+      "n": 362
+     },
+     "power": {
+      "value": 4.399,
+      "low": 4.095,
+      "high": 4.726,
+      "n": 362
+     },
+     "clockLeft": 0.758,
+     "blowouts": {
+      "value": 0.652,
+      "low": 0.601,
+      "high": 0.699,
+      "n": 362
+     },
+     "spread": 0.695,
+     "sets": 4,
+     "seconds": 15.9
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.917,
+      "low": 0.886,
+      "high": 0.941,
+      "n": 387
+     },
+     "power": {
+      "value": 2.022,
+      "low": 1.915,
+      "high": 2.136,
+      "n": 387
+     },
+     "clockLeft": 0.54,
+     "blowouts": {
+      "value": 0.155,
+      "low": 0.122,
+      "high": 0.194,
+      "n": 387
+     },
+     "spread": 0.55,
+     "sets": 7,
+     "seconds": 39.5
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.785,
+      "low": 0.743,
+      "high": 0.821,
+      "n": 427
+     },
+     "power": {
+      "value": 1.551,
+      "low": 1.453,
+      "high": 1.655,
+      "n": 427
+     },
+     "clockLeft": 0.45,
+     "blowouts": {
+      "value": 0.082,
+      "low": 0.06,
+      "high": 0.112,
+      "n": 427
+     },
+     "spread": 0.688,
+     "sets": 9,
+     "seconds": 56.5
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.741,
+      "low": 0.697,
+      "high": 0.781,
+      "n": 413
+     },
+     "power": {
+      "value": 1.512,
+      "low": 1.418,
+      "high": 1.613,
+      "n": 413
+     },
+     "clockLeft": 0.433,
+     "blowouts": {
+      "value": 0.111,
+      "low": 0.085,
+      "high": 0.145,
+      "n": 413
+     },
+     "spread": 0.67,
+     "sets": 10,
+     "seconds": 69.5
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.724,
+      "low": 0.677,
+      "high": 0.766,
+      "n": 380
+     },
+     "power": {
+      "value": 1.387,
+      "low": 1.266,
+      "high": 1.521,
+      "n": 380
+     },
+     "clockLeft": 0.496,
+     "blowouts": {
+      "value": 0.124,
+      "low": 0.094,
+      "high": 0.161,
+      "n": 380
+     },
+     "spread": 0.914,
+     "sets": 11.5,
+     "seconds": 81.3
+    }
+   ]
+  },
+  {
+   "style": "planner",
+   "label": "Buys for the build",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.964,
+    "low": 0.939,
+    "high": 0.979,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.946,
+     "low": 0.933,
+     "high": 0.956,
+     "n": 1494
+    },
+    "power": {
+     "value": 2.605,
+     "low": 2.511,
+     "high": 2.702,
+     "n": 1494
+    },
+    "clockLeft": 0.608,
+    "blowouts": {
+     "value": 0.308,
+     "low": 0.285,
+     "high": 0.332,
+     "n": 1494
+    },
+    "spread": 0.72,
+    "sets": 7,
+    "seconds": 39
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 4.807,
+      "low": 4.449,
+      "high": 5.193,
+      "n": 360
+     },
+     "clockLeft": 0.766,
+     "blowouts": {
+      "value": 0.639,
+      "low": 0.588,
+      "high": 0.687,
+      "n": 360
+     },
+     "spread": 0.749,
+     "sets": 4,
+     "seconds": 13.4
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.997,
+      "low": 0.984,
+      "high": 1,
+      "n": 361
+     },
+     "power": {
+      "value": 5.297,
+      "low": 4.905,
+      "high": 5.719,
+      "n": 361
+     },
+     "clockLeft": 0.798,
+     "blowouts": {
+      "value": 0.731,
+      "low": 0.683,
+      "high": 0.774,
+      "n": 361
+     },
+     "spread": 0.744,
+     "sets": 4,
+     "seconds": 13.3
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.96,
+      "low": 0.935,
+      "high": 0.975,
+      "n": 372
+     },
+     "power": {
+      "value": 2.765,
+      "low": 2.573,
+      "high": 2.972,
+      "n": 372
+     },
+     "clockLeft": 0.63,
+     "blowouts": {
+      "value": 0.344,
+      "low": 0.298,
+      "high": 0.394,
+      "n": 372
+     },
+     "spread": 0.709,
+     "sets": 6,
+     "seconds": 29.8
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.96,
+      "low": 0.934,
+      "high": 0.975,
+      "n": 371
+     },
+     "power": {
+      "value": 2.509,
+      "low": 2.348,
+      "high": 2.681,
+      "n": 371
+     },
+     "clockLeft": 0.58,
+     "blowouts": {
+      "value": 0.275,
+      "low": 0.232,
+      "high": 0.322,
+      "n": 371
+     },
+     "spread": 0.651,
+     "sets": 6,
+     "seconds": 37.5
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.939,
+      "low": 0.91,
+      "high": 0.959,
+      "n": 376
+     },
+     "power": {
+      "value": 2.71,
+      "low": 2.512,
+      "high": 2.923,
+      "n": 376
+     },
+     "clockLeft": 0.616,
+     "blowouts": {
+      "value": 0.316,
+      "low": 0.272,
+      "high": 0.365,
+      "n": 376
+     },
+     "spread": 0.749,
+     "sets": 7,
+     "seconds": 40.8
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.925,
+      "low": 0.894,
+      "high": 0.948,
+      "n": 375
+     },
+     "power": {
+      "value": 2.449,
+      "low": 2.268,
+      "high": 2.645,
+      "n": 375
+     },
+     "clockLeft": 0.594,
+     "blowouts": {
+      "value": 0.296,
+      "low": 0.252,
+      "high": 0.344,
+      "n": 375
+     },
+     "spread": 0.761,
+     "sets": 8,
+     "seconds": 54.3
+    }
+   ]
+  },
+  {
+   "style": "tier_list",
+   "label": "Buys the best cards, ignores the build",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.947,
+    "low": 0.919,
+    "high": 0.966,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.926,
+     "low": 0.911,
+     "high": 0.938,
+     "n": 1520
+    },
+    "power": {
+     "value": 2.238,
+     "low": 2.162,
+     "high": 2.317,
+     "n": 1520
+    },
+    "clockLeft": 0.56,
+    "blowouts": {
+     "value": 0.226,
+     "low": 0.206,
+     "high": 0.248,
+     "n": 1520
+    },
+    "spread": 0.687,
+    "sets": 7,
+    "seconds": 43.8
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 4.807,
+      "low": 4.449,
+      "high": 5.193,
+      "n": 360
+     },
+     "clockLeft": 0.766,
+     "blowouts": {
+      "value": 0.639,
+      "low": 0.588,
+      "high": 0.687,
+      "n": 360
+     },
+     "spread": 0.749,
+     "sets": 4,
+     "seconds": 13.4
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 5.206,
+      "low": 4.84,
+      "high": 5.599,
+      "n": 360
+     },
+     "clockLeft": 0.794,
+     "blowouts": {
+      "value": 0.731,
+      "low": 0.682,
+      "high": 0.774,
+      "n": 360
+     },
+     "spread": 0.705,
+     "sets": 4,
+     "seconds": 13.5
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.952,
+      "low": 0.926,
+      "high": 0.97,
+      "n": 377
+     },
+     "power": {
+      "value": 2.546,
+      "low": 2.388,
+      "high": 2.715,
+      "n": 377
+     },
+     "clockLeft": 0.617,
+     "blowouts": {
+      "value": 0.286,
+      "low": 0.243,
+      "high": 0.334,
+      "n": 377
+     },
+     "spread": 0.636,
+     "sets": 6,
+     "seconds": 29.5
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.939,
+      "low": 0.911,
+      "high": 0.959,
+      "n": 380
+     },
+     "power": {
+      "value": 2.153,
+      "low": 2.028,
+      "high": 2.285,
+      "n": 380
+     },
+     "clockLeft": 0.538,
+     "blowouts": {
+      "value": 0.187,
+      "low": 0.151,
+      "high": 0.229,
+      "n": 380
+     },
+     "spread": 0.594,
+     "sets": 7,
+     "seconds": 41.4
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.923,
+      "low": 0.892,
+      "high": 0.946,
+      "n": 379
+     },
+     "power": {
+      "value": 2.313,
+      "low": 2.151,
+      "high": 2.488,
+      "n": 379
+     },
+     "clockLeft": 0.565,
+     "blowouts": {
+      "value": 0.248,
+      "low": 0.207,
+      "high": 0.294,
+      "n": 379
+     },
+     "spread": 0.722,
+     "sets": 8,
+     "seconds": 45.8
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.888,
+      "low": 0.853,
+      "high": 0.916,
+      "n": 384
+     },
+     "power": {
+      "value": 1.984,
+      "low": 1.839,
+      "high": 2.141,
+      "n": 384
+     },
+     "clockLeft": 0.538,
+     "blowouts": {
+      "value": 0.185,
+      "low": 0.149,
+      "high": 0.227,
+      "n": 384
+     },
+     "spread": 0.761,
+     "sets": 9,
+     "seconds": 67.3
+    }
+   ]
+  },
+  {
+   "style": "sharp_eye",
+   "label": "Looks for a better Set",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.731,
+    "low": 0.682,
+    "high": 0.774,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.773,
+     "low": 0.752,
+     "high": 0.793,
+     "n": 1628
+    },
+    "power": {
+     "value": 1.538,
+     "low": 1.486,
+     "high": 1.592,
+     "n": 1628
+    },
+    "clockLeft": 0.458,
+    "blowouts": {
+     "value": 0.103,
+     "low": 0.089,
+     "high": 0.119,
+     "n": 1628
+    },
+    "spread": 0.711,
+    "sets": 8,
+    "seconds": 62.3
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 5.136,
+      "low": 4.762,
+      "high": 5.539,
+      "n": 360
+     },
+     "clockLeft": 0.787,
+     "blowouts": {
+      "value": 0.683,
+      "low": 0.634,
+      "high": 0.729,
+      "n": 360
+     },
+     "spread": 0.732,
+     "sets": 4,
+     "seconds": 12.5
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.997,
+      "low": 0.984,
+      "high": 1,
+      "n": 361
+     },
+     "power": {
+      "value": 4.55,
+      "low": 4.225,
+      "high": 4.9,
+      "n": 361
+     },
+     "clockLeft": 0.758,
+     "blowouts": {
+      "value": 0.645,
+      "low": 0.595,
+      "high": 0.693,
+      "n": 361
+     },
+     "spread": 0.719,
+     "sets": 4,
+     "seconds": 16
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.849,
+      "low": 0.811,
+      "high": 0.88,
+      "n": 417
+     },
+     "power": {
+      "value": 1.788,
+      "low": 1.69,
+      "high": 1.892,
+      "n": 417
+     },
+     "clockLeft": 0.502,
+     "blowouts": {
+      "value": 0.134,
+      "low": 0.105,
+      "high": 0.17,
+      "n": 417
+     },
+     "spread": 0.589,
+     "sets": 7,
+     "seconds": 44
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.831,
+      "low": 0.792,
+      "high": 0.865,
+      "n": 403
+     },
+     "power": {
+      "value": 1.699,
+      "low": 1.597,
+      "high": 1.808,
+      "n": 403
+     },
+     "clockLeft": 0.476,
+     "blowouts": {
+      "value": 0.102,
+      "low": 0.076,
+      "high": 0.135,
+      "n": 403
+     },
+     "spread": 0.636,
+     "sets": 7,
+     "seconds": 52.8
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.74,
+      "low": 0.695,
+      "high": 0.78,
+      "n": 415
+     },
+     "power": {
+      "value": 1.528,
+      "low": 1.428,
+      "high": 1.636,
+      "n": 415
+     },
+     "clockLeft": 0.437,
+     "blowouts": {
+      "value": 0.104,
+      "low": 0.078,
+      "high": 0.137,
+      "n": 415
+     },
+     "spread": 0.707,
+     "sets": 9,
+     "seconds": 68.3
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.669,
+      "low": 0.621,
+      "high": 0.714,
+      "n": 393
+     },
+     "power": {
+      "value": 1.193,
+      "low": 1.099,
+      "high": 1.295,
+      "n": 393
+     },
+     "clockLeft": 0.391,
+     "blowouts": {
+      "value": 0.071,
+      "low": 0.05,
+      "high": 0.101,
+      "n": 393
+     },
+     "spread": 0.829,
+     "sets": 11,
+     "seconds": 97
+    }
+   ]
+  },
+  {
+   "style": "slow_planner",
+   "label": "Slow, good build",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.739,
+    "low": 0.691,
+    "high": 0.782,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.776,
+     "low": 0.754,
+     "high": 0.796,
+     "n": 1557
+    },
+    "power": {
+     "value": 1.567,
+     "low": 1.51,
+     "high": 1.626,
+     "n": 1557
+    },
+    "clockLeft": 0.454,
+    "blowouts": {
+     "value": 0.137,
+     "low": 0.121,
+     "high": 0.155,
+     "n": 1557
+    },
+    "spread": 0.746,
+    "sets": 6,
+    "seconds": 61.5
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.973,
+      "low": 0.951,
+      "high": 0.985,
+      "n": 370
+     },
+     "power": {
+      "value": 3.012,
+      "low": 2.812,
+      "high": 3.227,
+      "n": 370
+     },
+     "clockLeft": 0.648,
+     "blowouts": {
+      "value": 0.414,
+      "low": 0.364,
+      "high": 0.464,
+      "n": 370
+     },
+     "spread": 0.674,
+     "sets": 4,
+     "seconds": 20.9
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.967,
+      "low": 0.944,
+      "high": 0.981,
+      "n": 369
+     },
+     "power": {
+      "value": 3.265,
+      "low": 3.033,
+      "high": 3.515,
+      "n": 369
+     },
+     "clockLeft": 0.702,
+     "blowouts": {
+      "value": 0.488,
+      "low": 0.437,
+      "high": 0.539,
+      "n": 369
+     },
+     "spread": 0.722,
+     "sets": 4,
+     "seconds": 20.8
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.815,
+      "low": 0.775,
+      "high": 0.849,
+      "n": 421
+     },
+     "power": {
+      "value": 1.668,
+      "low": 1.562,
+      "high": 1.78,
+      "n": 421
+     },
+     "clockLeft": 0.47,
+     "blowouts": {
+      "value": 0.121,
+      "low": 0.093,
+      "high": 0.156,
+      "n": 421
+     },
+     "spread": 0.685,
+     "sets": 6,
+     "seconds": 47
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.719,
+      "low": 0.675,
+      "high": 0.76,
+      "n": 431
+     },
+     "power": {
+      "value": 1.416,
+      "low": 1.322,
+      "high": 1.516,
+      "n": 431
+     },
+     "clockLeft": 0.404,
+     "blowouts": {
+      "value": 0.109,
+      "low": 0.083,
+      "high": 0.142,
+      "n": 431
+     },
+     "spread": 0.723,
+     "sets": 6,
+     "seconds": 63.8
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.812,
+      "low": 0.768,
+      "high": 0.849,
+      "n": 356
+     },
+     "power": {
+      "value": 1.779,
+      "low": 1.645,
+      "high": 1.925,
+      "n": 356
+     },
+     "clockLeft": 0.479,
+     "blowouts": {
+      "value": 0.188,
+      "low": 0.151,
+      "high": 0.232,
+      "n": 356
+     },
+     "spread": 0.757,
+     "sets": 6,
+     "seconds": 60.3
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.762,
+      "low": 0.715,
+      "high": 0.804,
+      "n": 349
+     },
+     "power": {
+      "value": 1.446,
+      "low": 1.329,
+      "high": 1.574,
+      "n": 349
+     },
+     "clockLeft": 0.433,
+     "blowouts": {
+      "value": 0.14,
+      "low": 0.108,
+      "high": 0.181,
+      "n": 349
+     },
+     "spread": 0.807,
+     "sets": 8,
+     "seconds": 82.5
+    }
+   ]
+  },
+  {
+   "style": "quick_random",
+   "label": "Quick, random build",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.947,
+    "low": 0.919,
+    "high": 0.966,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.932,
+     "low": 0.918,
+     "high": 0.943,
+     "n": 1510
+    },
+    "power": {
+     "value": 2.556,
+     "low": 2.462,
+     "high": 2.653,
+     "n": 1510
+    },
+    "clockLeft": 0.627,
+    "blowouts": {
+     "value": 0.327,
+     "low": 0.304,
+     "high": 0.351,
+     "n": 1510
+    },
+    "spread": 0.741,
+    "sets": 9,
+    "seconds": 39
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 7.008,
+      "low": 6.468,
+      "high": 7.593,
+      "n": 360
+     },
+     "clockLeft": 0.843,
+     "blowouts": {
+      "value": 0.825,
+      "low": 0.782,
+      "high": 0.861,
+      "n": 360
+     },
+     "spread": 0.777,
+     "sets": 4,
+     "seconds": 9.4
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 6.468,
+      "low": 6.007,
+      "high": 6.963,
+      "n": 360
+     },
+     "clockLeft": 0.829,
+     "blowouts": {
+      "value": 0.844,
+      "low": 0.803,
+      "high": 0.878,
+      "n": 360
+     },
+     "spread": 0.715,
+     "sets": 4,
+     "seconds": 11.15
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.986,
+      "low": 0.968,
+      "high": 0.994,
+      "n": 365
+     },
+     "power": {
+      "value": 3.168,
+      "low": 2.99,
+      "high": 3.356,
+      "n": 365
+     },
+     "clockLeft": 0.687,
+     "blowouts": {
+      "value": 0.444,
+      "low": 0.394,
+      "high": 0.495,
+      "n": 365
+     },
+     "spread": 0.564,
+     "sets": 7,
+     "seconds": 25.3
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.939,
+      "low": 0.911,
+      "high": 0.959,
+      "n": 379
+     },
+     "power": {
+      "value": 2.443,
+      "low": 2.273,
+      "high": 2.626,
+      "n": 379
+     },
+     "clockLeft": 0.597,
+     "blowouts": {
+      "value": 0.303,
+      "low": 0.259,
+      "high": 0.351,
+      "n": 379
+     },
+     "spread": 0.716,
+     "sets": 8,
+     "seconds": 37.8
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.928,
+      "low": 0.898,
+      "high": 0.95,
+      "n": 377
+     },
+     "power": {
+      "value": 2.483,
+      "low": 2.312,
+      "high": 2.667,
+      "n": 377
+     },
+     "clockLeft": 0.602,
+     "blowouts": {
+      "value": 0.276,
+      "low": 0.233,
+      "high": 0.323,
+      "n": 377
+     },
+     "spread": 0.709,
+     "sets": 10,
+     "seconds": 42.5
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.877,
+      "low": 0.84,
+      "high": 0.906,
+      "n": 389
+     },
+     "power": {
+      "value": 2.245,
+      "low": 2.056,
+      "high": 2.452,
+      "n": 389
+     },
+     "clockLeft": 0.598,
+     "blowouts": {
+      "value": 0.29,
+      "low": 0.248,
+      "high": 0.337,
+      "n": 389
+     },
+     "spread": 0.887,
+     "sets": 12,
+     "seconds": 57.8
+    }
+   ]
+  },
+  {
+   "style": "master",
+   "label": "Master",
+   "difficulty": "standard",
+   "clear": {
+    "value": 0.992,
+    "low": 0.976,
+    "high": 0.997,
+    "n": 360
+   },
+   "fights": {
+    "won": {
+     "value": 0.988,
+     "low": 0.98,
+     "high": 0.992,
+     "n": 1452
+    },
+    "power": {
+     "value": 4.068,
+     "low": 3.921,
+     "high": 4.22,
+     "n": 1452
+    },
+    "clockLeft": 0.739,
+    "blowouts": {
+     "value": 0.578,
+     "low": 0.552,
+     "high": 0.603,
+     "n": 1452
+    },
+    "spread": 0.714,
+    "sets": 6,
+    "seconds": 26.5
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 7.023,
+      "low": 6.482,
+      "high": 7.611,
+      "n": 360
+     },
+     "clockLeft": 0.843,
+     "blowouts": {
+      "value": 0.825,
+      "low": 0.782,
+      "high": 0.861,
+      "n": 360
+     },
+     "spread": 0.777,
+     "sets": 4,
+     "seconds": 9.3
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 1,
+      "low": 0.989,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 7.863,
+      "low": 7.248,
+      "high": 8.53,
+      "n": 360
+     },
+     "clockLeft": 0.859,
+     "blowouts": {
+      "value": 0.886,
+      "low": 0.849,
+      "high": 0.915,
+      "n": 360
+     },
+     "spread": 0.788,
+     "sets": 4,
+     "seconds": 9.3
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.986,
+      "low": 0.968,
+      "high": 0.994,
+      "n": 364
+     },
+     "power": {
+      "value": 4.206,
+      "low": 3.911,
+      "high": 4.523,
+      "n": 364
+     },
+     "clockLeft": 0.757,
+     "blowouts": {
+      "value": 0.593,
+      "low": 0.542,
+      "high": 0.643,
+      "n": 364
+     },
+     "spread": 0.708,
+     "sets": 6,
+     "seconds": 19.8
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.994,
+      "low": 0.98,
+      "high": 0.998,
+      "n": 361
+     },
+     "power": {
+      "value": 3.871,
+      "low": 3.608,
+      "high": 4.154,
+      "n": 361
+     },
+     "clockLeft": 0.724,
+     "blowouts": {
+      "value": 0.548,
+      "low": 0.497,
+      "high": 0.599,
+      "n": 361
+     },
+     "spread": 0.683,
+     "sets": 6,
+     "seconds": 26.5
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.997,
+      "low": 0.984,
+      "high": 1,
+      "n": 360
+     },
+     "power": {
+      "value": 4.331,
+      "low": 4.018,
+      "high": 4.668,
+      "n": 360
+     },
+     "clockLeft": 0.745,
+     "blowouts": {
+      "value": 0.608,
+      "low": 0.557,
+      "high": 0.657,
+      "n": 360
+     },
+     "spread": 0.725,
+     "sets": 6,
+     "seconds": 26.8
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.973,
+      "low": 0.951,
+      "high": 0.985,
+      "n": 367
+     },
+     "power": {
+      "value": 3.887,
+      "low": 3.605,
+      "high": 4.191,
+      "n": 367
+     },
+     "clockLeft": 0.736,
+     "blowouts": {
+      "value": 0.561,
+      "low": 0.51,
+      "high": 0.611,
+      "n": 367
+     },
+     "spread": 0.736,
+     "sets": 7,
+     "seconds": 36.5
+    }
+   ]
+  },
+  {
+   "style": "typical",
+   "label": "Typical",
+   "difficulty": "challenging",
+   "clear": {
+    "value": 0.744,
+    "low": 0.676,
+    "high": 0.803,
+    "n": 180
+   },
+   "fights": {
+    "won": {
+     "value": 0.773,
+     "low": 0.743,
+     "high": 0.801,
+     "n": 793
+    },
+    "power": {
+     "value": 1.569,
+     "low": 1.481,
+     "high": 1.662,
+     "n": 793
+    },
+    "clockLeft": 0.473,
+    "blowouts": {
+     "value": 0.141,
+     "low": 0.119,
+     "high": 0.167,
+     "n": 793
+    },
+    "spread": 0.826,
+    "sets": 9,
+    "seconds": 57.3
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.994,
+      "low": 0.969,
+      "high": 0.999,
+      "n": 181
+     },
+     "power": {
+      "value": 4.069,
+      "low": 3.63,
+      "high": 4.561,
+      "n": 181
+     },
+     "clockLeft": 0.719,
+     "blowouts": {
+      "value": 0.525,
+      "low": 0.452,
+      "high": 0.596,
+      "n": 181
+     },
+     "spread": 0.784,
+     "sets": 4,
+     "seconds": 15.8
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.947,
+      "low": 0.904,
+      "high": 0.971,
+      "n": 187
+     },
+     "power": {
+      "value": 3.33,
+      "low": 2.971,
+      "high": 3.732,
+      "n": 187
+     },
+     "clockLeft": 0.685,
+     "blowouts": {
+      "value": 0.433,
+      "low": 0.364,
+      "high": 0.505,
+      "n": 187
+     },
+     "spread": 0.796,
+     "sets": 6,
+     "seconds": 20.3
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.822,
+      "low": 0.764,
+      "high": 0.868,
+      "n": 208
+     },
+     "power": {
+      "value": 1.626,
+      "low": 1.491,
+      "high": 1.773,
+      "n": 208
+     },
+     "clockLeft": 0.46,
+     "blowouts": {
+      "value": 0.101,
+      "low": 0.067,
+      "high": 0.149,
+      "n": 208
+     },
+     "spread": 0.638,
+     "sets": 9,
+     "seconds": 49.3
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.767,
+      "low": 0.705,
+      "high": 0.819,
+      "n": 210
+     },
+     "power": {
+      "value": 1.574,
+      "low": 1.432,
+      "high": 1.731,
+      "n": 210
+     },
+     "clockLeft": 0.438,
+     "blowouts": {
+      "value": 0.133,
+      "low": 0.094,
+      "high": 0.186,
+      "n": 210
+     },
+     "spread": 0.703,
+     "sets": 9,
+     "seconds": 59.15
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.762,
+      "low": 0.697,
+      "high": 0.816,
+      "n": 193
+     },
+     "power": {
+      "value": 1.557,
+      "low": 1.388,
+      "high": 1.745,
+      "n": 193
+     },
+     "clockLeft": 0.479,
+     "blowouts": {
+      "value": 0.13,
+      "low": 0.089,
+      "high": 0.184,
+      "n": 193
+     },
+     "spread": 0.812,
+     "sets": 9,
+     "seconds": 57.5
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.736,
+      "low": 0.668,
+      "high": 0.795,
+      "n": 182
+     },
+     "power": {
+      "value": 1.512,
+      "low": 1.285,
+      "high": 1.779,
+      "n": 182
+     },
+     "clockLeft": 0.503,
+     "blowouts": {
+      "value": 0.209,
+      "low": 0.156,
+      "high": 0.274,
+      "n": 182
+     },
+     "spread": 1.119,
+     "sets": 10,
+     "seconds": 71.65
+    }
+   ]
+  },
+  {
+   "style": "random_shop",
+   "label": "Buys at random",
+   "difficulty": "challenging",
+   "clear": {
+    "value": 0.672,
+    "low": 0.601,
+    "high": 0.737,
+    "n": 180
+   },
+   "fights": {
+    "won": {
+     "value": 0.72,
+     "low": 0.688,
+     "high": 0.749,
+     "n": 832
+    },
+    "power": {
+     "value": 1.371,
+     "low": 1.298,
+     "high": 1.448,
+     "n": 832
+    },
+    "clockLeft": 0.433,
+    "blowouts": {
+     "value": 0.088,
+     "low": 0.07,
+     "high": 0.109,
+     "n": 832
+    },
+    "spread": 0.804,
+    "sets": 10,
+    "seconds": 64.65
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.994,
+      "low": 0.969,
+      "high": 0.999,
+      "n": 181
+     },
+     "power": {
+      "value": 4.069,
+      "low": 3.63,
+      "high": 4.561,
+      "n": 181
+     },
+     "clockLeft": 0.719,
+     "blowouts": {
+      "value": 0.525,
+      "low": 0.452,
+      "high": 0.596,
+      "n": 181
+     },
+     "spread": 0.784,
+     "sets": 4,
+     "seconds": 15.8
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.984,
+      "low": 0.953,
+      "high": 0.994,
+      "n": 182
+     },
+     "power": {
+      "value": 3.754,
+      "low": 3.39,
+      "high": 4.157,
+      "n": 182
+     },
+     "clockLeft": 0.73,
+     "blowouts": {
+      "value": 0.533,
+      "low": 0.461,
+      "high": 0.604,
+      "n": 182
+     },
+     "spread": 0.702,
+     "sets": 5,
+     "seconds": 18.5
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.875,
+      "low": 0.822,
+      "high": 0.914,
+      "n": 200
+     },
+     "power": {
+      "value": 1.775,
+      "low": 1.636,
+      "high": 1.927,
+      "n": 200
+     },
+     "clockLeft": 0.48,
+     "blowouts": {
+      "value": 0.135,
+      "low": 0.094,
+      "high": 0.189,
+      "n": 200
+     },
+     "spread": 0.591,
+     "sets": 9,
+     "seconds": 46.8
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.703,
+      "low": 0.641,
+      "high": 0.758,
+      "n": 229
+     },
+     "power": {
+      "value": 1.309,
+      "low": 1.195,
+      "high": 1.434,
+      "n": 229
+     },
+     "clockLeft": 0.373,
+     "blowouts": {
+      "value": 0.048,
+      "low": 0.027,
+      "high": 0.084,
+      "n": 229
+     },
+     "spread": 0.703,
+     "sets": 10,
+     "seconds": 66.5
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.667,
+      "low": 0.601,
+      "high": 0.727,
+      "n": 213
+     },
+     "power": {
+      "value": 1.374,
+      "low": 1.248,
+      "high": 1.513,
+      "n": 213
+     },
+     "clockLeft": 0.424,
+     "blowouts": {
+      "value": 0.075,
+      "low": 0.047,
+      "high": 0.119,
+      "n": 213
+     },
+     "spread": 0.716,
+     "sets": 10,
+     "seconds": 68.3
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.637,
+      "low": 0.566,
+      "high": 0.702,
+      "n": 190
+     },
+     "power": {
+      "value": 1.1,
+      "low": 0.942,
+      "high": 1.284,
+      "n": 190
+     },
+     "clockLeft": 0.458,
+     "blowouts": {
+      "value": 0.1,
+      "low": 0.065,
+      "high": 0.151,
+      "n": 190
+     },
+     "spread": 1.087,
+     "sets": 12,
+     "seconds": 83.5
+    }
+   ]
+  },
+  {
+   "style": "planner",
+   "label": "Buys for the build",
+   "difficulty": "challenging",
+   "clear": {
+    "value": 0.95,
+    "low": 0.908,
+    "high": 0.973,
+    "n": 180
+   },
+   "fights": {
+    "won": {
+     "value": 0.922,
+     "low": 0.901,
+     "high": 0.939,
+     "n": 757
+    },
+    "power": {
+     "value": 2.299,
+     "low": 2.175,
+     "high": 2.431,
+     "n": 757
+    },
+    "clockLeft": 0.561,
+    "blowouts": {
+     "value": 0.258,
+     "low": 0.228,
+     "high": 0.29,
+     "n": 757
+    },
+    "spread": 0.781,
+    "sets": 8,
+    "seconds": 44.3
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.994,
+      "low": 0.969,
+      "high": 0.999,
+      "n": 181
+     },
+     "power": {
+      "value": 4.069,
+      "low": 3.63,
+      "high": 4.561,
+      "n": 181
+     },
+     "clockLeft": 0.719,
+     "blowouts": {
+      "value": 0.525,
+      "low": 0.452,
+      "high": 0.596,
+      "n": 181
+     },
+     "spread": 0.784,
+     "sets": 4,
+     "seconds": 15.8
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 1,
+      "low": 0.979,
+      "high": 1,
+      "n": 180
+     },
+     "power": {
+      "value": 4.205,
+      "low": 3.809,
+      "high": 4.642,
+      "n": 180
+     },
+     "clockLeft": 0.752,
+     "blowouts": {
+      "value": 0.628,
+      "low": 0.555,
+      "high": 0.695,
+      "n": 180
+     },
+     "spread": 0.677,
+     "sets": 5,
+     "seconds": 16
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.904,
+      "low": 0.854,
+      "high": 0.937,
+      "n": 197
+     },
+     "power": {
+      "value": 2.202,
+      "low": 2.001,
+      "high": 2.424,
+      "n": 197
+     },
+     "clockLeft": 0.554,
+     "blowouts": {
+      "value": 0.208,
+      "low": 0.157,
+      "high": 0.27,
+      "n": 197
+     },
+     "spread": 0.687,
+     "sets": 7,
+     "seconds": 35.8
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.941,
+      "low": 0.897,
+      "high": 0.967,
+      "n": 186
+     },
+     "power": {
+      "value": 2.307,
+      "low": 2.08,
+      "high": 2.56,
+      "n": 186
+     },
+     "clockLeft": 0.529,
+     "blowouts": {
+      "value": 0.226,
+      "low": 0.172,
+      "high": 0.291,
+      "n": 186
+     },
+     "spread": 0.723,
+     "sets": 7,
+     "seconds": 42.15
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.951,
+      "low": 0.909,
+      "high": 0.974,
+      "n": 183
+     },
+     "power": {
+      "value": 2.507,
+      "low": 2.266,
+      "high": 2.774,
+      "n": 183
+     },
+     "clockLeft": 0.574,
+     "blowouts": {
+      "value": 0.295,
+      "low": 0.234,
+      "high": 0.365,
+      "n": 183
+     },
+     "spread": 0.699,
+     "sets": 8,
+     "seconds": 45
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.895,
+      "low": 0.844,
+      "high": 0.931,
+      "n": 191
+     },
+     "power": {
+      "value": 2.205,
+      "low": 1.92,
+      "high": 2.532,
+      "n": 191
+     },
+     "clockLeft": 0.584,
+     "blowouts": {
+      "value": 0.304,
+      "low": 0.243,
+      "high": 0.372,
+      "n": 191
+     },
+     "spread": 0.974,
+     "sets": 8,
+     "seconds": 56.3
+    }
+   ]
+  },
+  {
+   "style": "typical",
+   "label": "Typical",
+   "difficulty": "big_brain",
+   "clear": {
+    "value": 0.6,
+    "low": 0.527,
+    "high": 0.669,
+    "n": 180
+   },
+   "fights": {
+    "won": {
+     "value": 0.716,
+     "low": 0.684,
+     "high": 0.746,
+     "n": 824
+    },
+    "power": {
+     "value": 1.414,
+     "low": 1.338,
+     "high": 1.495,
+     "n": 824
+    },
+    "clockLeft": 0.478,
+    "blowouts": {
+     "value": 0.118,
+     "low": 0.097,
+     "high": 0.142,
+     "n": 824
+    },
+    "spread": 0.813,
+    "sets": 8,
+    "seconds": 62.5
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.952,
+      "low": 0.912,
+      "high": 0.975,
+      "n": 189
+     },
+     "power": {
+      "value": 2.86,
+      "low": 2.575,
+      "high": 3.176,
+      "n": 189
+     },
+     "clockLeft": 0.667,
+     "blowouts": {
+      "value": 0.46,
+      "low": 0.391,
+      "high": 0.531,
+      "n": 189
+     },
+     "spread": 0.735,
+     "sets": 3,
+     "seconds": 22.5
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.851,
+      "low": 0.796,
+      "high": 0.894,
+      "n": 202
+     },
+     "power": {
+      "value": 2.017,
+      "low": 1.818,
+      "high": 2.237,
+      "n": 202
+     },
+     "clockLeft": 0.564,
+     "blowouts": {
+      "value": 0.223,
+      "low": 0.171,
+      "high": 0.285,
+      "n": 202
+     },
+     "spread": 0.752,
+     "sets": 5,
+     "seconds": 35.65
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.826,
+      "low": 0.767,
+      "high": 0.872,
+      "n": 201
+     },
+     "power": {
+      "value": 1.677,
+      "low": 1.513,
+      "high": 1.858,
+      "n": 201
+     },
+     "clockLeft": 0.497,
+     "blowouts": {
+      "value": 0.144,
+      "low": 0.102,
+      "high": 0.2,
+      "n": 201
+     },
+     "spread": 0.743,
+     "sets": 6,
+     "seconds": 47.8
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.906,
+      "low": 0.855,
+      "high": 0.941,
+      "n": 181
+     },
+     "power": {
+      "value": 1.921,
+      "low": 1.734,
+      "high": 2.128,
+      "n": 181
+     },
+     "clockLeft": 0.504,
+     "blowouts": {
+      "value": 0.144,
+      "low": 0.1,
+      "high": 0.202,
+      "n": 181
+     },
+     "spread": 0.703,
+     "sets": 6,
+     "seconds": 47.8
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.768,
+      "low": 0.704,
+      "high": 0.821,
+      "n": 198
+     },
+     "power": {
+      "value": 1.534,
+      "low": 1.395,
+      "high": 1.687,
+      "n": 198
+     },
+     "clockLeft": 0.462,
+     "blowouts": {
+      "value": 0.126,
+      "low": 0.087,
+      "high": 0.18,
+      "n": 198
+     },
+     "spread": 0.681,
+     "sets": 8,
+     "seconds": 64.8
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.443,
+      "low": 0.382,
+      "high": 0.505,
+      "n": 244
+     },
+     "power": {
+      "value": 0.917,
+      "low": 0.822,
+      "high": 1.022,
+      "n": 244
+     },
+     "clockLeft": 0.4,
+     "blowouts": {
+      "value": 0.07,
+      "low": 0.044,
+      "high": 0.109,
+      "n": 244
+     },
+     "spread": 0.869,
+     "sets": 14,
+     "seconds": 117.9
+    }
+   ]
+  },
+  {
+   "style": "random_shop",
+   "label": "Buys at random",
+   "difficulty": "big_brain",
+   "clear": {
+    "value": 0.561,
+    "low": 0.488,
+    "high": 0.632,
+    "n": 180
+   },
+   "fights": {
+    "won": {
+     "value": 0.688,
+     "low": 0.656,
+     "high": 0.718,
+     "n": 856
+    },
+    "power": {
+     "value": 1.314,
+     "low": 1.247,
+     "high": 1.384,
+     "n": 856
+    },
+    "clockLeft": 0.444,
+    "blowouts": {
+     "value": 0.086,
+     "low": 0.069,
+     "high": 0.107,
+     "n": 856
+    },
+    "spread": 0.782,
+    "sets": 8,
+    "seconds": 66.8
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.952,
+      "low": 0.912,
+      "high": 0.975,
+      "n": 189
+     },
+     "power": {
+      "value": 2.86,
+      "low": 2.575,
+      "high": 3.176,
+      "n": 189
+     },
+     "clockLeft": 0.667,
+     "blowouts": {
+      "value": 0.46,
+      "low": 0.391,
+      "high": 0.531,
+      "n": 189
+     },
+     "spread": 0.735,
+     "sets": 3,
+     "seconds": 22.5
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.922,
+      "low": 0.876,
+      "high": 0.952,
+      "n": 193
+     },
+     "power": {
+      "value": 2.176,
+      "low": 1.989,
+      "high": 2.381,
+      "n": 193
+     },
+     "clockLeft": 0.52,
+     "blowouts": {
+      "value": 0.238,
+      "low": 0.184,
+      "high": 0.303,
+      "n": 193
+     },
+     "spread": 0.637,
+     "sets": 5,
+     "seconds": 35.5
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.822,
+      "low": 0.764,
+      "high": 0.868,
+      "n": 208
+     },
+     "power": {
+      "value": 1.567,
+      "low": 1.412,
+      "high": 1.739,
+      "n": 208
+     },
+     "clockLeft": 0.461,
+     "blowouts": {
+      "value": 0.111,
+      "low": 0.075,
+      "high": 0.16,
+      "n": 208
+     },
+     "spread": 0.764,
+     "sets": 6,
+     "seconds": 46.8
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.847,
+      "low": 0.79,
+      "high": 0.891,
+      "n": 196
+     },
+     "power": {
+      "value": 1.711,
+      "low": 1.578,
+      "high": 1.855,
+      "n": 196
+     },
+     "clockLeft": 0.454,
+     "blowouts": {
+      "value": 0.133,
+      "low": 0.092,
+      "high": 0.187,
+      "n": 196
+     },
+     "spread": 0.576,
+     "sets": 6.5,
+     "seconds": 55.9
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.74,
+      "low": 0.676,
+      "high": 0.796,
+      "n": 204
+     },
+     "power": {
+      "value": 1.418,
+      "low": 1.283,
+      "high": 1.568,
+      "n": 204
+     },
+     "clockLeft": 0.468,
+     "blowouts": {
+      "value": 0.074,
+      "low": 0.045,
+      "high": 0.118,
+      "n": 204
+     },
+     "spread": 0.73,
+     "sets": 9,
+     "seconds": 66.9
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.407,
+      "low": 0.348,
+      "high": 0.469,
+      "n": 248
+     },
+     "power": {
+      "value": 0.864,
+      "low": 0.78,
+      "high": 0.956,
+      "n": 248
+     },
+     "clockLeft": 0.336,
+     "blowouts": {
+      "value": 0.04,
+      "low": 0.022,
+      "high": 0.073,
+      "n": 248
+     },
+     "spread": 0.816,
+     "sets": 15,
+     "seconds": 129.3
+    }
+   ]
+  },
+  {
+   "style": "planner",
+   "label": "Buys for the build",
+   "difficulty": "big_brain",
+   "clear": {
+    "value": 0.856,
+    "low": 0.797,
+    "high": 0.899,
+    "n": 180
+   },
+   "fights": {
+    "won": {
+     "value": 0.875,
+     "low": 0.85,
+     "high": 0.896,
+     "n": 767
+    },
+    "power": {
+     "value": 2.128,
+     "low": 2.007,
+     "high": 2.257,
+     "n": 767
+    },
+    "clockLeft": 0.575,
+    "blowouts": {
+     "value": 0.236,
+     "low": 0.207,
+     "high": 0.267,
+     "n": 767
+    },
+    "spread": 0.829,
+    "sets": 6,
+    "seconds": 47.5
+   },
+   "floors": [
+    {
+     "floor": 1,
+     "won": {
+      "value": 0.952,
+      "low": 0.912,
+      "high": 0.975,
+      "n": 189
+     },
+     "power": {
+      "value": 2.86,
+      "low": 2.575,
+      "high": 3.176,
+      "n": 189
+     },
+     "clockLeft": 0.667,
+     "blowouts": {
+      "value": 0.46,
+      "low": 0.391,
+      "high": 0.531,
+      "n": 189
+     },
+     "spread": 0.735,
+     "sets": 3,
+     "seconds": 22.5
+    },
+    {
+     "floor": 2,
+     "won": {
+      "value": 0.897,
+      "low": 0.847,
+      "high": 0.933,
+      "n": 195
+     },
+     "power": {
+      "value": 2.401,
+      "low": 2.146,
+      "high": 2.687,
+      "n": 195
+     },
+     "clockLeft": 0.629,
+     "blowouts": {
+      "value": 0.313,
+      "low": 0.252,
+      "high": 0.381,
+      "n": 195
+     },
+     "spread": 0.801,
+     "sets": 5,
+     "seconds": 28.8
+    },
+    {
+     "floor": 3,
+     "won": {
+      "value": 0.902,
+      "low": 0.851,
+      "high": 0.936,
+      "n": 193
+     },
+     "power": {
+      "value": 2.093,
+      "low": 1.858,
+      "high": 2.358,
+      "n": 193
+     },
+     "clockLeft": 0.579,
+     "blowouts": {
+      "value": 0.228,
+      "low": 0.174,
+      "high": 0.292,
+      "n": 193
+     },
+     "spread": 0.845,
+     "sets": 5,
+     "seconds": 38
+    },
+    {
+     "floor": 4,
+     "won": {
+      "value": 0.946,
+      "low": 0.903,
+      "high": 0.97,
+      "n": 184
+     },
+     "power": {
+      "value": 2.591,
+      "low": 2.35,
+      "high": 2.857,
+      "n": 184
+     },
+     "clockLeft": 0.599,
+     "blowouts": {
+      "value": 0.321,
+      "low": 0.257,
+      "high": 0.391,
+      "n": 184
+     },
+     "spread": 0.675,
+     "sets": 5,
+     "seconds": 41.65
+    },
+    {
+     "floor": 5,
+     "won": {
+      "value": 0.885,
+      "low": 0.832,
+      "high": 0.923,
+      "n": 191
+     },
+     "power": {
+      "value": 2.258,
+      "low": 2.026,
+      "high": 2.516,
+      "n": 191
+     },
+     "clockLeft": 0.582,
+     "blowouts": {
+      "value": 0.241,
+      "low": 0.186,
+      "high": 0.306,
+      "n": 191
+     },
+     "spread": 0.764,
+     "sets": 6,
+     "seconds": 46.5
+    },
+    {
+     "floor": 6,
+     "won": {
+      "value": 0.774,
+      "low": 0.711,
+      "high": 0.826,
+      "n": 199
+     },
+     "power": {
+      "value": 1.703,
+      "low": 1.493,
+      "high": 1.942,
+      "n": 199
+     },
+     "clockLeft": 0.55,
+     "blowouts": {
+      "value": 0.161,
+      "low": 0.116,
+      "high": 0.218,
+      "n": 199
+     },
+     "spread": 0.945,
+     "sets": 9,
+     "seconds": 70
+    }
+   ]
+  }
+ ],
+ "heroes": [
+  {
+   "hero": "Sly Fox",
+   "clear": {
+    "value": 0.958,
+    "low": 0.86,
+    "high": 0.988,
+    "n": 48
+   },
+   "power": {
+    "value": 3.266,
+    "low": 2.799,
+    "high": 3.811,
+    "n": 60
+   },
+   "clockLeft": 0.531
+  },
+  {
+   "hero": "Emperor Penguin",
+   "clear": {
+    "value": 0.896,
+    "low": 0.778,
+    "high": 0.955,
+    "n": 48
+   },
+   "power": {
+    "value": 3.098,
+    "low": 2.612,
+    "high": 3.674,
+    "n": 60
+   },
+   "clockLeft": 0.653
+  },
+  {
+   "hero": "Panda",
+   "clear": {
+    "value": 0.896,
+    "low": 0.778,
+    "high": 0.955,
+    "n": 48
+   },
+   "power": {
+    "value": 3.007,
+    "low": 2.716,
+    "high": 3.329,
+    "n": 60
+   },
+   "clockLeft": 0.58
+  },
+  {
+   "hero": "Axolotl",
+   "clear": {
+    "value": 0.958,
+    "low": 0.86,
+    "high": 0.988,
+    "n": 48
+   },
+   "power": {
+    "value": 2.949,
+    "low": 2.701,
+    "high": 3.221,
+    "n": 60
+   },
+   "clockLeft": 0.584
+  },
+  {
+   "hero": "Crafty Platypus",
+   "clear": {
+    "value": 0.917,
+    "low": 0.804,
+    "high": 0.967,
+    "n": 48
+   },
+   "power": {
+    "value": 2.797,
+    "low": 2.515,
+    "high": 3.111,
+    "n": 60
+   },
+   "clockLeft": 0.583
+  },
+  {
+   "hero": "Orange Tabby",
+   "clear": {
+    "value": 0.896,
+    "low": 0.778,
+    "high": 0.955,
+    "n": 48
+   },
+   "power": {
+    "value": 2.791,
+    "low": 2.526,
+    "high": 3.085,
+    "n": 60
+   },
+   "clockLeft": 0.544
+  },
+  {
+   "hero": "March Hare",
+   "clear": {
+    "value": 0.938,
+    "low": 0.832,
+    "high": 0.979,
+    "n": 48
+   },
+   "power": {
+    "value": 2.537,
+    "low": 2.286,
+    "high": 2.816,
+    "n": 60
+   },
+   "clockLeft": 0.51
+  },
+  {
+   "hero": "Corgi",
+   "clear": {
+    "value": 0.896,
+    "low": 0.778,
+    "high": 0.955,
+    "n": 48
+   },
+   "power": {
+    "value": 2.536,
+    "low": 2.353,
+    "high": 2.733,
+    "n": 60
+   },
+   "clockLeft": 0.514
+  },
+  {
+   "hero": "Monkey",
+   "clear": {
+    "value": 0.833,
+    "low": 0.704,
+    "high": 0.913,
+    "n": 48
+   },
+   "power": {
+    "value": 2.42,
+    "low": 2.227,
+    "high": 2.63,
+    "n": 60
+   },
+   "clockLeft": 0.497
+  },
+  {
+   "hero": "Sleepy Sloth",
+   "clear": {
+    "value": 0.917,
+    "low": 0.804,
+    "high": 0.967,
+    "n": 48
+   },
+   "power": {
+    "value": 2.381,
+    "low": 2.186,
+    "high": 2.593,
+    "n": 60
+   },
+   "clockLeft": 0.539
+  },
+  {
+   "hero": "Bandit Raccoon",
+   "clear": {
+    "value": 0.896,
+    "low": 0.778,
+    "high": 0.955,
+    "n": 48
+   },
+   "power": {
+    "value": 2.357,
+    "low": 2.115,
+    "high": 2.627,
+    "n": 60
+   },
+   "clockLeft": 0.567
+  },
+  {
+   "hero": "Plump Pig",
+   "clear": {
+    "value": 0.854,
+    "low": 0.728,
+    "high": 0.928,
+    "n": 48
+   },
+   "power": {
+    "value": 2.34,
+    "low": 2.045,
+    "high": 2.679,
+    "n": 60
+   },
+   "clockLeft": 0.547
+  },
+  {
+   "hero": "Ember Tiger",
+   "clear": {
+    "value": 0.875,
+    "low": 0.753,
+    "high": 0.941,
+    "n": 48
+   },
+   "power": {
+    "value": 2.294,
+    "low": 2.065,
+    "high": 2.548,
+    "n": 60
+   },
+   "clockLeft": 0.568
+  },
+  {
+   "hero": "Chill Capybara",
+   "clear": {
+    "value": 0.917,
+    "low": 0.804,
+    "high": 0.967,
+    "n": 48
+   },
+   "power": {
+    "value": 2.247,
+    "low": 2.044,
+    "high": 2.469,
+    "n": 60
+   },
+   "clockLeft": 0.56
+  },
+  {
+   "hero": "Cairn Turtle",
+   "clear": {
+    "value": 1,
+    "low": 0.926,
+    "high": 1,
+    "n": 48
+   },
+   "power": {
+    "value": 2.141,
+    "low": 2.013,
+    "high": 2.278,
+    "n": 60
+   },
+   "clockLeft": 0.5
+  }
+ ],
+ "items": [
+  {
+   "ref": "evo:bowling-ball:A",
+   "name": "Waxed Lanes (Bowling Ball A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.64,
+   "off": 0.64,
+   "fitErr": 0.085,
+   "offErr": 0.085,
+   "offAt": 0.398,
+   "fitAt": 0.625,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:greedy-chest:B",
+   "name": "King's Vault (Greedy Chest B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.63,
+   "off": 0.63,
+   "fitErr": 0.124,
+   "offErr": 0.124,
+   "offAt": 0.567,
+   "fitAt": 0.809,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:echo-stone:A",
+   "name": "Harmonic Echo (Echo Stone A)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.594,
+   "off": 0.594,
+   "fitErr": 0.065,
+   "offErr": 0.065,
+   "offAt": 0.125,
+   "fitAt": 0.429,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:mirror-shard:A",
+   "name": "Anvil Row (Mirror Shard A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.575,
+   "off": 0.575,
+   "fitErr": 0.053,
+   "offErr": 0.053,
+   "offAt": 0.2,
+   "fitAt": 0.396,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:card-lasso:B",
+   "name": "Blast Corral (Card Lasso B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.543,
+   "off": 0.543,
+   "fitErr": 0.063,
+   "offErr": 0.063,
+   "offAt": 0.371,
+   "fitAt": 0.61,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:card-lasso:A",
+   "name": "Rope Corral (Card Lasso A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.534,
+   "off": 0.534,
+   "fitErr": 0.061,
+   "offErr": 0.061,
+   "offAt": 0.365,
+   "fitAt": 0.6,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:field-stone:A",
+   "name": "Row by Row (Field Stone A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.532,
+   "off": 0.532,
+   "fitErr": 0.08,
+   "offErr": 0.08,
+   "offAt": 0.389,
+   "fitAt": 0.619,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:sniper-lens:A",
+   "name": "Apex Scope (Sniper Lens A)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.516,
+   "off": 0.516,
+   "fitErr": 0.068,
+   "offErr": 0.068,
+   "offAt": 0.2,
+   "fitAt": 0.533,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:echo-stone:B",
+   "name": "Resonance Surge (Echo Stone B)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.499,
+   "off": 0.499,
+   "fitErr": 0.056,
+   "offErr": 0.056,
+   "offAt": 0.179,
+   "fitAt": 0.435,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:proximity-mine:B",
+   "name": "Seismic Charge (Proximity Mine B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.466,
+   "off": 0.466,
+   "fitErr": 0.069,
+   "offErr": 0.069,
+   "offAt": 0.105,
+   "fitAt": 0.412,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:golden-goose:B",
+   "name": "Golden Motherlode (Golden Goose B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.448,
+   "off": 0.448,
+   "fitErr": 0.062,
+   "offErr": 0.062,
+   "offAt": 0.442,
+   "fitAt": 0.754,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:mirror-splitter:A",
+   "name": "Kaleido Array (Mirror Splitter A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.436,
+   "off": 0.436,
+   "fitErr": 0.06,
+   "offErr": 0.06,
+   "offAt": 0.329,
+   "fitAt": 0.6,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:greedy-chest:A",
+   "name": "Mimic Vault (Greedy Chest A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.436,
+   "off": 0.436,
+   "fitErr": 0.071,
+   "offErr": 0.071,
+   "offAt": 0.563,
+   "fitAt": 0.809,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:war-drum:A",
+   "name": "Thunder Cadence (War Drum A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.426,
+   "off": 0.426,
+   "fitErr": 0.064,
+   "offErr": 0.064,
+   "offAt": 0.077,
+   "fitAt": 0.454,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:twin-seed:B",
+   "name": "Twin Nova (Twin Seed B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.417,
+   "off": 0.417,
+   "fitErr": 0.041,
+   "offErr": 0.041,
+   "offAt": 0.381,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:war-drum:B",
+   "name": "Warpath Beat (War Drum B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.378,
+   "off": 0.378,
+   "fitErr": 0.061,
+   "offErr": 0.061,
+   "offAt": 0.068,
+   "fitAt": 0.467,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:iron-bamboo",
+   "name": "Iron Bamboo",
+   "rarity": 4,
+   "price": 168,
+   "hasPrice": false,
+   "fights": 298,
+   "fit": 0.287,
+   "off": 0.378,
+   "fitErr": 0.068,
+   "offErr": 0.068,
+   "offAt": 0.279,
+   "fitAt": 0.579,
+   "verdict": "auto-buy"
+  },
+  {
+   "ref": "evo:proximity-mine:A",
+   "name": "Minefield Grid (Proximity Mine A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.372,
+   "off": 0.372,
+   "fitErr": 0.051,
+   "offErr": 0.051,
+   "offAt": 0.105,
+   "fitAt": 0.414,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:paint-roller:A",
+   "name": "Rainbow Coat (Paint Roller A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.369,
+   "off": 0.369,
+   "fitErr": 0.061,
+   "offErr": 0.061,
+   "offAt": 0.333,
+   "fitAt": 0.571,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:snowball:B",
+   "name": "Glacier Crush (Snowball B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": true,
+   "fights": 45,
+   "fit": 0.367,
+   "off": 0.367,
+   "fitErr": 0.039,
+   "offErr": 0.039,
+   "offAt": 0.153,
+   "fitAt": 0.643,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:understudy:B",
+   "name": "Lead Actor (Understudy B)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.358,
+   "off": 0.358,
+   "fitErr": 0.055,
+   "offErr": 0.055,
+   "offAt": 0.05,
+   "fitAt": 0.303,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:trash-compactor:A",
+   "name": "Scrap Press (Trash Compactor A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.357,
+   "off": 0.357,
+   "fitErr": 0.057,
+   "offErr": 0.057,
+   "offAt": 0.438,
+   "fitAt": 0.702,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:neat-freak:A",
+   "name": "Zen Grid (Neat Freak A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.334,
+   "off": 0.334,
+   "fitErr": 0.055,
+   "offErr": 0.055,
+   "offAt": 0.316,
+   "fitAt": 0.583,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:link-stone:A",
+   "name": "Neural Web (Link Stone A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.334,
+   "off": 0.334,
+   "fitErr": 0.048,
+   "offErr": 0.048,
+   "offAt": 0.071,
+   "fitAt": 0.294,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:bowling-ball:B",
+   "name": "Turkey Strike (Bowling Ball B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.33,
+   "off": 0.33,
+   "fitErr": 0.049,
+   "offErr": 0.049,
+   "offAt": 0.412,
+   "fitAt": 0.616,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:clone-mirror:A",
+   "name": "Infinite Hall (Clone Mirror A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.33,
+   "off": 0.33,
+   "fitErr": 0.063,
+   "offErr": 0.063,
+   "offAt": 0.367,
+   "fitAt": 0.625,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:aegis-ward:B",
+   "name": "Retribution Aegis (Aegis Ward B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.324,
+   "off": 0.324,
+   "fitErr": 0.054,
+   "offErr": 0.054,
+   "offAt": 0.129,
+   "fitAt": 0.278,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:crossbow-sight:A",
+   "name": "Deadeye Sight (Crossbow Sight A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.319,
+   "off": 0.319,
+   "fitErr": 0.05,
+   "offErr": 0.05,
+   "offAt": 0.25,
+   "fitAt": 0.763,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:flint-spark:A",
+   "name": "Wildfire Trail (Flint Spark A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.317,
+   "off": 0.317,
+   "fitErr": 0.052,
+   "offErr": 0.052,
+   "offAt": 0.156,
+   "fitAt": 0.404,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:blast-powder:A",
+   "name": "Pyro Mortar (Blast Powder A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.306,
+   "off": 0.306,
+   "fitErr": 0.053,
+   "offErr": 0.053,
+   "offAt": 0.15,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:field-stone:B",
+   "name": "Horizon Monolith (Field Stone B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.305,
+   "off": 0.305,
+   "fitErr": 0.035,
+   "offErr": 0.035,
+   "offAt": 0.364,
+   "fitAt": 0.647,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:magnet:A",
+   "name": "Lodestone Beam (Magnet A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.305,
+   "off": 0.305,
+   "fitErr": 0.062,
+   "offErr": 0.062,
+   "offAt": 0.143,
+   "fitAt": 0.417,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:magnet:B",
+   "name": "Polar Pull (Magnet B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.301,
+   "off": 0.301,
+   "fitErr": 0.043,
+   "offErr": 0.043,
+   "offAt": 0.143,
+   "fitAt": 0.4,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:blast-powder:B",
+   "name": "Supernova Core (Blast Powder B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.293,
+   "off": 0.293,
+   "fitErr": 0.046,
+   "offErr": 0.046,
+   "offAt": 0.146,
+   "fitAt": 0.532,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:sniper-lens:B",
+   "name": "Headshot Lens (Sniper Lens B)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.282,
+   "off": 0.282,
+   "fitErr": 0.049,
+   "offErr": 0.049,
+   "offAt": 0.2,
+   "fitAt": 0.514,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:prism-compass:B",
+   "name": "Spectrum Nova (Prism Compass B)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.271,
+   "off": 0.271,
+   "fitErr": 0.039,
+   "offErr": 0.039,
+   "offAt": 0.173,
+   "fitAt": 0.533,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:paint-roller:B",
+   "name": "Chrome Finish (Paint Roller B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.265,
+   "off": 0.265,
+   "fitErr": 0.047,
+   "offErr": 0.047,
+   "offAt": 0.316,
+   "fitAt": 0.562,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:aegis-ward:A",
+   "name": "Bastion Ring (Aegis Ward A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.264,
+   "off": 0.264,
+   "fitErr": 0.042,
+   "offErr": 0.042,
+   "offAt": 0.118,
+   "fitAt": 0.267,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:twin-seed:A",
+   "name": "Mirrored Echo (Twin Seed A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.253,
+   "off": 0.253,
+   "fitErr": 0.043,
+   "offErr": 0.043,
+   "offAt": 0.368,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:link-stone:B",
+   "name": "Voltage Tether (Link Stone B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.252,
+   "off": 0.252,
+   "fitErr": 0.038,
+   "offErr": 0.038,
+   "offAt": 0.077,
+   "fitAt": 0.286,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:pinata:B",
+   "name": "Powder Keg (Piñata B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.246,
+   "off": 0.246,
+   "fitErr": 0.05,
+   "offErr": 0.05,
+   "offAt": 0.577,
+   "fitAt": 0.792,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:proximity-mine",
+   "name": "Proximity Mine",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 3674,
+   "fit": 0.406,
+   "off": 0.242,
+   "fitErr": 0.027,
+   "offErr": 0.03,
+   "offAt": 0,
+   "fitAt": 0.4,
+   "verdict": "auto-buy"
+  },
+  {
+   "ref": "evo:snowball:A",
+   "name": "Avalanche Roll (Snowball A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": true,
+   "fights": 45,
+   "fit": 0.241,
+   "off": 0.241,
+   "fitErr": 0.039,
+   "offErr": 0.039,
+   "offAt": 0.125,
+   "fitAt": 0.642,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:pinata:A",
+   "name": "Gilded Jackpot (Piñata A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.24,
+   "off": 0.24,
+   "fitErr": 0.038,
+   "offErr": 0.038,
+   "offAt": 0.577,
+   "fitAt": 0.81,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:understudy:A",
+   "name": "Twin Stage (Understudy A)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.239,
+   "off": 0.239,
+   "fitErr": 0.046,
+   "offErr": 0.046,
+   "offAt": 0.068,
+   "fitAt": 0.3,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:prism-veil",
+   "name": "Prism Veil",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 1382,
+   "fit": 0.132,
+   "off": 0.232,
+   "fitErr": 0.032,
+   "offErr": 0.032,
+   "offAt": 0.5,
+   "fitAt": 0.765,
+   "verdict": "auto-buy"
+  },
+  {
+   "ref": "evo:mirror-shard:B",
+   "name": "Molten Socket (Mirror Shard B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.232,
+   "off": 0.232,
+   "fitErr": 0.035,
+   "offErr": 0.035,
+   "offAt": 0.181,
+   "fitAt": 0.389,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:glass-furnace",
+   "name": "Glass Furnace",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": true,
+   "fights": 1000,
+   "fit": 0.219,
+   "off": 0.22,
+   "fitErr": 0.048,
+   "offErr": 0.044,
+   "offAt": 0,
+   "fitAt": 0.333,
+   "verdict": "auto-buy"
+  },
+  {
+   "ref": "evo:world-brush:A",
+   "name": "Masterpiece Canvas (World Brush A)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.219,
+   "off": 0.219,
+   "fitErr": 0.035,
+   "offErr": 0.035,
+   "offAt": 0.356,
+   "fitAt": 0.611,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:echo-stone",
+   "name": "Echo Stone",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 2606,
+   "fit": 0.299,
+   "off": 0.21,
+   "fitErr": 0.045,
+   "offErr": 0.03,
+   "offAt": 0.055,
+   "fitAt": 0.5,
+   "verdict": "auto-buy"
+  },
+  {
+   "ref": "evo:trash-compactor:B",
+   "name": "Singularity Cube (Trash Compactor B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.207,
+   "off": 0.207,
+   "fitErr": 0.045,
+   "offErr": 0.045,
+   "offAt": 0.429,
+   "fitAt": 0.692,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:clone-mirror:B",
+   "name": "Prism Reflection (Clone Mirror B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.2,
+   "off": 0.2,
+   "fitErr": 0.041,
+   "offErr": 0.041,
+   "offAt": 0.378,
+   "fitAt": 0.611,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:tempo-engine",
+   "name": "Overclock Drum",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": true,
+   "fights": 775,
+   "fit": -0.024,
+   "off": 0.198,
+   "fitErr": 0.049,
+   "offErr": 0.037,
+   "offAt": 0,
+   "fitAt": 0.333,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:chaos-shard:B",
+   "name": "Hyper Pinball (Chaos Shard B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.197,
+   "off": 0.197,
+   "fitErr": 0.034,
+   "offErr": 0.034,
+   "offAt": 0.113,
+   "fitAt": 0.315,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:world-brush:B",
+   "name": "Gilded Mural (World Brush B)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.197,
+   "off": 0.197,
+   "fitErr": 0.039,
+   "offErr": 0.039,
+   "offAt": 0.357,
+   "fitAt": 0.586,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:snowball",
+   "name": "Snowball",
+   "rarity": 1,
+   "price": 15,
+   "hasPrice": true,
+   "fights": 3723,
+   "fit": 0.094,
+   "off": 0.191,
+   "fitErr": 0.029,
+   "offErr": 0.02,
+   "offAt": 0.074,
+   "fitAt": 0.667,
+   "verdict": "auto-buy"
+  },
+  {
+   "ref": "evo:keen-dagger:A",
+   "name": "Twin Stiletto (Keen Dagger A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": true,
+   "fights": 45,
+   "fit": 0.186,
+   "off": 0.186,
+   "fitErr": 0.04,
+   "offErr": 0.04,
+   "offAt": 0.107,
+   "fitAt": 0.557,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:chaos-shard",
+   "name": "Chaos Shard",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2393,
+   "fit": 0.325,
+   "off": 0.185,
+   "fitErr": 0.047,
+   "offErr": 0.033,
+   "offAt": 0.077,
+   "fitAt": 0.308,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:wild-card:A",
+   "name": "Trait Weaver (Wild Card A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.183,
+   "off": 0.183,
+   "fitErr": 0.046,
+   "offErr": 0.046,
+   "offAt": 0.4,
+   "fitAt": 0.632,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:falling-tiles:B",
+   "name": "Meteor Slam (Falling Tiles B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.182,
+   "off": 0.182,
+   "fitErr": 0.024,
+   "offErr": 0.024,
+   "offAt": 0.471,
+   "fitAt": 0.741,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:sniper-lens",
+   "name": "Sniper Lens",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 3317,
+   "fit": 0.194,
+   "off": 0.182,
+   "fitErr": 0.024,
+   "offErr": 0.026,
+   "offAt": 0,
+   "fitAt": 0.389,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:magnet",
+   "name": "Magnet",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": true,
+   "fights": 4066,
+   "fit": 0.221,
+   "off": 0.179,
+   "fitErr": 0.019,
+   "offErr": 0.019,
+   "offAt": 0,
+   "fitAt": 0.4,
+   "verdict": "auto-buy"
+  },
+  {
+   "ref": "evo:mirror-splitter:B",
+   "name": "Sunbeam Lens (Mirror Splitter B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.174,
+   "off": 0.174,
+   "fitErr": 0.035,
+   "offErr": 0.035,
+   "offAt": 0.333,
+   "fitAt": 0.619,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:lightning-tail",
+   "name": "Lightning Tail",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 1973,
+   "fit": 0.098,
+   "off": 0.173,
+   "fitErr": 0.044,
+   "offErr": 0.034,
+   "offAt": 0.056,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:prism-compass",
+   "name": "Prism Compass",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 3459,
+   "fit": 0.114,
+   "off": 0.172,
+   "fitErr": 0.028,
+   "offErr": 0.02,
+   "offAt": 0.105,
+   "fitAt": 0.556,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:high-tide",
+   "name": "High Tide",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": false,
+   "fights": 1093,
+   "fit": 0.322,
+   "off": 0.172,
+   "fitErr": 0.041,
+   "offErr": 0.048,
+   "offAt": 0.163,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:crossbow-sight:B",
+   "name": "Piercing Bolt (Crossbow Sight B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.171,
+   "off": 0.171,
+   "fitErr": 0.042,
+   "offErr": 0.042,
+   "offAt": 0.286,
+   "fitAt": 0.75,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:power-nap",
+   "name": "Power Nap",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 2134,
+   "fit": 0.19,
+   "off": 0.17,
+   "fitErr": 0.035,
+   "offErr": 0.028,
+   "offAt": 0,
+   "fitAt": 0.368,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:understudy",
+   "name": "Understudy",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 894,
+   "fit": 0.181,
+   "off": 0.167,
+   "fitErr": 0.034,
+   "offErr": 0.033,
+   "offAt": 0,
+   "fitAt": 0.368,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:overvolt-coil:A",
+   "name": "Storm Generator (Overvolt Coil A)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.166,
+   "off": 0.166,
+   "fitErr": 0.03,
+   "offErr": 0.03,
+   "offAt": 0.133,
+   "fitAt": 0.39,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:keen-dagger:B",
+   "name": "Assassin's Edge (Keen Dagger B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": true,
+   "fights": 45,
+   "fit": 0.165,
+   "off": 0.165,
+   "fitErr": 0.036,
+   "offErr": 0.036,
+   "offAt": 0.105,
+   "fitAt": 0.563,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:oil-canister:A",
+   "name": "Slick Pipeline (Oil Canister A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.164,
+   "off": 0.164,
+   "fitErr": 0.034,
+   "offErr": 0.034,
+   "offAt": 0.302,
+   "fitAt": 0.571,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:flint-spark",
+   "name": "Flint Spark",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 4390,
+   "fit": 0.167,
+   "off": 0.164,
+   "fitErr": 0.019,
+   "offErr": 0.018,
+   "offAt": 0.1,
+   "fitAt": 0.438,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:web-conductor",
+   "name": "Live Wire",
+   "rarity": 4,
+   "price": 62,
+   "hasPrice": false,
+   "fights": 264,
+   "fit": 0.391,
+   "off": 0.162,
+   "fitErr": 0.064,
+   "offErr": 0.079,
+   "offAt": 0,
+   "fitAt": 0.214,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:crit-echo",
+   "name": "Crit Echo",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 1093,
+   "fit": 0.192,
+   "off": 0.161,
+   "fitErr": 0.032,
+   "offErr": 0.034,
+   "offAt": -0.119,
+   "fitAt": 0.278,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:link-stone",
+   "name": "Link Stone",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 3175,
+   "fit": 0.439,
+   "off": 0.161,
+   "fitErr": 0.033,
+   "offErr": 0.022,
+   "offAt": 0,
+   "fitAt": 0.286,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:pinata",
+   "name": "Piñata",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 4298,
+   "fit": 0.158,
+   "off": 0.16,
+   "fitErr": 0.02,
+   "offErr": 0.019,
+   "offAt": 0.556,
+   "fitAt": 0.818,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:keen-dagger",
+   "name": "Keen Dagger",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": true,
+   "fights": 3604,
+   "fit": 0.128,
+   "off": 0.159,
+   "fitErr": 0.023,
+   "offErr": 0.022,
+   "offAt": 0,
+   "fitAt": 0.571,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:omega-anvil",
+   "name": "Titan Anvil",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": false,
+   "fights": 860,
+   "fit": 0.374,
+   "off": 0.159,
+   "fitErr": 0.051,
+   "offErr": 0.037,
+   "offAt": 0.047,
+   "fitAt": 0.25,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:neat-freak:B",
+   "name": "Spotless Sweep (Neat Freak B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.158,
+   "off": 0.158,
+   "fitErr": 0.041,
+   "offErr": 0.041,
+   "offAt": 0.321,
+   "fitAt": 0.571,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:silver-bullet",
+   "name": "Boss Hunter",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": true,
+   "fights": 1067,
+   "fit": 0.153,
+   "off": 0.156,
+   "fitErr": 0.036,
+   "offErr": 0.034,
+   "offAt": 0,
+   "fitAt": 0.313,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:pressure-cooker",
+   "name": "Pressure Cooker",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 604,
+   "fit": 0.102,
+   "off": 0.156,
+   "fitErr": 0.035,
+   "offErr": 0.042,
+   "offAt": 0.417,
+   "fitAt": 0.767,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:aegis-ward",
+   "name": "Aegis Ward",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 2507,
+   "fit": 0.292,
+   "off": 0.155,
+   "fitErr": 0.046,
+   "offErr": 0.03,
+   "offAt": 0,
+   "fitAt": 0.267,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:wild-card",
+   "name": "Wild Card",
+   "rarity": 2,
+   "price": 22,
+   "hasPrice": true,
+   "fights": 4184,
+   "fit": 0.086,
+   "off": 0.155,
+   "fitErr": 0.021,
+   "offErr": 0.021,
+   "offAt": 0.368,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:prismatic-ray:B",
+   "name": "Focus Beam (Prismatic Ray B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.153,
+   "off": 0.153,
+   "fitErr": 0.028,
+   "offErr": 0.028,
+   "offAt": 0.059,
+   "fitAt": 0.63,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:trash-compactor",
+   "name": "Trash Compactor",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 4227,
+   "fit": 0.187,
+   "off": 0.15,
+   "fitErr": 0.029,
+   "offErr": 0.02,
+   "offAt": 0.4,
+   "fitAt": 0.75,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:fourth-beat",
+   "name": "Fourth Beat",
+   "rarity": 3,
+   "price": 42,
+   "hasPrice": false,
+   "fights": 1091,
+   "fit": 0.086,
+   "off": 0.15,
+   "fitErr": 0.039,
+   "offErr": 0.039,
+   "offAt": 0.059,
+   "fitAt": 0.6,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:card-lasso",
+   "name": "Card Lasso",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 3489,
+   "fit": 0.199,
+   "off": 0.149,
+   "fitErr": 0.025,
+   "offErr": 0.02,
+   "offAt": 0.214,
+   "fitAt": 0.6,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-glass-6",
+   "name": "Glass Coat ×6 (upgrade)",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": true,
+   "fights": 2047,
+   "fit": 0.087,
+   "off": 0.149,
+   "fitErr": 0.021,
+   "offErr": 0.024,
+   "offAt": 0.053,
+   "fitAt": 0.333,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:prismatic-ray",
+   "name": "Prismatic Ray",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": false,
+   "fights": 2733,
+   "fit": 0.28,
+   "off": 0.148,
+   "fitErr": 0.048,
+   "offErr": 0.027,
+   "offAt": 0.077,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-time-3",
+   "name": "Time Crystal ×3 (upgrade)",
+   "rarity": 3,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 1624,
+   "fit": 0.112,
+   "off": 0.147,
+   "fitErr": 0.026,
+   "offErr": 0.031,
+   "offAt": 0.3,
+   "fitAt": 0.583,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:bonsai-sapling:A",
+   "name": "Ancient Orchard (Bonsai Sapling A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.146,
+   "off": 0.146,
+   "fitErr": 0.028,
+   "offErr": 0.028,
+   "offAt": 0.386,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:oil-canister:B",
+   "name": "Napalm Drum (Oil Canister B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.145,
+   "off": 0.145,
+   "fitErr": 0.035,
+   "offErr": 0.035,
+   "offAt": 0.295,
+   "fitAt": 0.571,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:mirror-shard",
+   "name": "Mirror Shard",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2930,
+   "fit": 0.149,
+   "off": 0.145,
+   "fitErr": 0.026,
+   "offErr": 0.022,
+   "offAt": 0.133,
+   "fitAt": 0.385,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:sharp-whetstone",
+   "name": "Sharp Whetstone",
+   "rarity": 1,
+   "price": 12,
+   "hasPrice": true,
+   "fights": 5343,
+   "fit": 0.115,
+   "off": 0.138,
+   "fitErr": 0.013,
+   "offErr": 0.012,
+   "offAt": 0,
+   "fitAt": 0.342,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:prism-compass:A",
+   "name": "Apex Prism (Prism Compass A)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.137,
+   "off": 0.137,
+   "fitErr": 0.038,
+   "offErr": 0.038,
+   "offAt": 0.217,
+   "fitAt": 0.58,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:mirror-splitter",
+   "name": "Mirror Splitter",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": true,
+   "fights": 7429,
+   "fit": 0.232,
+   "off": 0.137,
+   "fitErr": 0.014,
+   "offErr": 0.013,
+   "offAt": 0.083,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:crit-shrapnel",
+   "name": "Crit Shrapnel",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 1877,
+   "fit": 0.229,
+   "off": 0.135,
+   "fitErr": 0.029,
+   "offErr": 0.023,
+   "offAt": 0,
+   "fitAt": 0.444,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:glass-lance",
+   "name": "Glass Lance",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 1717,
+   "fit": 0.184,
+   "off": 0.13,
+   "fitErr": 0.028,
+   "offErr": 0.026,
+   "offAt": 0,
+   "fitAt": 0.444,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:smelters-echo",
+   "name": "Smelter's Echo",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": false,
+   "fights": 794,
+   "fit": 0.348,
+   "off": 0.125,
+   "fitErr": 0.049,
+   "offErr": 0.037,
+   "offAt": 0,
+   "fitAt": 0.297,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:gilded-ember",
+   "name": "Gilded Ember",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": true,
+   "fights": 2826,
+   "fit": 0.14,
+   "off": 0.124,
+   "fitErr": 0.021,
+   "offErr": 0.019,
+   "offAt": 0.087,
+   "fitAt": 0.471,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:bonsai-sapling:B",
+   "name": "World Tree (Bonsai Sapling B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.123,
+   "off": 0.123,
+   "fitErr": 0.02,
+   "offErr": 0.02,
+   "offAt": 0.347,
+   "fitAt": 0.621,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:oil-canister",
+   "name": "Oil Canister",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": true,
+   "fights": 4563,
+   "fit": 0.252,
+   "off": 0.123,
+   "fitErr": 0.016,
+   "offErr": 0.015,
+   "offAt": 0.167,
+   "fitAt": 0.571,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:cramped-dynamite",
+   "name": "Cramped Dynamite",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 2189,
+   "fit": 0.231,
+   "off": 0.122,
+   "fitErr": 0.025,
+   "offErr": 0.021,
+   "offAt": 0.278,
+   "fitAt": 0.65,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:flint-spark:B",
+   "name": "Crucible Blaze (Flint Spark B)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.122,
+   "off": 0.122,
+   "fitErr": 0.031,
+   "offErr": 0.031,
+   "offAt": 0.167,
+   "fitAt": 0.462,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:golden-goose:A",
+   "name": "Gilded Flock (Golden Goose A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.121,
+   "off": 0.121,
+   "fitErr": 0.03,
+   "offErr": 0.03,
+   "offAt": 0.464,
+   "fitAt": 0.763,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:prismatic-ray:A",
+   "name": "Prism Lattice (Prismatic Ray A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.12,
+   "off": 0.12,
+   "fitErr": 0.03,
+   "offErr": 0.03,
+   "offAt": 0.158,
+   "fitAt": 0.625,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:bulwark-bash",
+   "name": "Shield Bash",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": true,
+   "fights": 971,
+   "fit": 0.285,
+   "off": 0.118,
+   "fitErr": 0.051,
+   "offErr": 0.033,
+   "offAt": 0.045,
+   "fitAt": 0.385,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:chain-bounty",
+   "name": "Mark Detonator",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": false,
+   "fights": 561,
+   "fit": 0.029,
+   "off": 0.117,
+   "fitErr": 0.04,
+   "offErr": 0.048,
+   "offAt": 0.073,
+   "fitAt": 0.308,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:rally-horn:B",
+   "name": "Storm Fanfare (Rally Horn B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.117,
+   "off": 0.117,
+   "fitErr": 0.025,
+   "offErr": 0.025,
+   "offAt": 0.107,
+   "fitAt": 0.429,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:flawless-crystal",
+   "name": "Flawless Crystal",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 592,
+   "fit": 0.155,
+   "off": 0.116,
+   "fitErr": 0.044,
+   "offErr": 0.039,
+   "offAt": 0.063,
+   "fitAt": 0.333,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:bingo-card",
+   "name": "Bingo Card",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2207,
+   "fit": 0.133,
+   "off": 0.115,
+   "fitErr": 0.024,
+   "offErr": 0.023,
+   "offAt": 0.313,
+   "fitAt": 0.692,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:crossbow-sight",
+   "name": "Crossbow Sight",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2922,
+   "fit": 0.053,
+   "off": 0.114,
+   "fitErr": 0.032,
+   "offErr": 0.026,
+   "offAt": 0.167,
+   "fitAt": 0.778,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:super-ball",
+   "name": "Super Ball",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 1334,
+   "fit": 0.233,
+   "off": 0.114,
+   "fitErr": 0.043,
+   "offErr": 0.037,
+   "offAt": 0,
+   "fitAt": 0.273,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:heart-siphon",
+   "name": "Heart Siphon",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 1953,
+   "fit": 0.119,
+   "off": 0.114,
+   "fitErr": 0.024,
+   "offErr": 0.023,
+   "offAt": 0,
+   "fitAt": 0.375,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:falling-tiles",
+   "name": "Falling Tiles",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 7685,
+   "fit": 0.113,
+   "off": 0.112,
+   "fitErr": 0.012,
+   "offErr": 0.013,
+   "offAt": 0.444,
+   "fitAt": 0.765,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:blast-powder",
+   "name": "Blast Powder",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": true,
+   "fights": 4311,
+   "fit": 0.332,
+   "off": 0.112,
+   "fitErr": 0.034,
+   "offErr": 0.019,
+   "offAt": 0,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:clone-mirror",
+   "name": "Clone Mirror",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": false,
+   "fights": 4602,
+   "fit": 0.071,
+   "off": 0.11,
+   "fitErr": 0.017,
+   "offErr": 0.019,
+   "offAt": 0.357,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:candy-cannon",
+   "name": "Sugar Rush",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 570,
+   "fit": 0.145,
+   "off": 0.11,
+   "fitErr": 0.045,
+   "offErr": 0.034,
+   "offAt": 0.348,
+   "fitAt": 0.65,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:eternal-flame",
+   "name": "Eternal Flame",
+   "rarity": 3,
+   "price": 42,
+   "hasPrice": true,
+   "fights": 1610,
+   "fit": 0.244,
+   "off": 0.109,
+   "fitErr": 0.036,
+   "offErr": 0.039,
+   "offAt": 0,
+   "fitAt": 0.35,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:field-stone",
+   "name": "Field Stone",
+   "rarity": 1,
+   "price": 15,
+   "hasPrice": false,
+   "fights": 4410,
+   "fit": 0.066,
+   "off": 0.108,
+   "fitErr": 0.015,
+   "offErr": 0.019,
+   "offAt": 0.348,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:sticky-shrapnel",
+   "name": "Sticky Shrapnel",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 1408,
+   "fit": 0.079,
+   "off": 0.107,
+   "fitErr": 0.026,
+   "offErr": 0.026,
+   "offAt": 0.338,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:blood-pact",
+   "name": "Scarred Crown",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 1037,
+   "fit": 0.087,
+   "off": 0.106,
+   "fitErr": 0.029,
+   "offErr": 0.032,
+   "offAt": 0.037,
+   "fitAt": 0.294,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:clarity-lens",
+   "name": "Clarity Lens",
+   "rarity": 1,
+   "price": 16,
+   "hasPrice": true,
+   "fights": 6546,
+   "fit": 0.059,
+   "off": 0.105,
+   "fitErr": 0.013,
+   "offErr": 0.015,
+   "offAt": 0.29,
+   "fitAt": 0.625,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:chaos-shard:A",
+   "name": "Pinball Storm (Chaos Shard A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.103,
+   "off": 0.103,
+   "fitErr": 0.029,
+   "offErr": 0.029,
+   "offAt": 0.115,
+   "fitAt": 0.35,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:gilded-deck",
+   "name": "Foil Collector",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 1767,
+   "fit": 0.081,
+   "off": 0.103,
+   "fitErr": 0.023,
+   "offErr": 0.026,
+   "offAt": 0.318,
+   "fitAt": 0.6,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:immortal-bloom",
+   "name": "Immortal Bloom",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": false,
+   "fights": 588,
+   "fit": 0.148,
+   "off": 0.099,
+   "fitErr": 0.044,
+   "offErr": 0.045,
+   "offAt": 0.048,
+   "fitAt": 0.367,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:storm-capacitor",
+   "name": "Storm Battery",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": false,
+   "fights": 522,
+   "fit": 0.151,
+   "off": 0.099,
+   "fitErr": 0.047,
+   "offErr": 0.05,
+   "offAt": 0.071,
+   "fitAt": 0.467,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:rally-horn:A",
+   "name": "Thunder Brigade (Rally Horn A)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.098,
+   "off": 0.098,
+   "fitErr": 0.028,
+   "offErr": 0.028,
+   "offAt": 0.105,
+   "fitAt": 0.429,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:inferno-core",
+   "name": "Inferno Core",
+   "rarity": 3,
+   "price": 42,
+   "hasPrice": false,
+   "fights": 848,
+   "fit": 0.17,
+   "off": 0.096,
+   "fitErr": 0.049,
+   "offErr": 0.042,
+   "offAt": 0.046,
+   "fitAt": 0.368,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:coin-beam",
+   "name": "Coin Beam",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 1799,
+   "fit": 0.232,
+   "off": 0.096,
+   "fitErr": 0.029,
+   "offErr": 0.025,
+   "offAt": 0,
+   "fitAt": 0.424,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:mirror-echo",
+   "name": "Double Take",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 3540,
+   "fit": 0.198,
+   "off": 0.095,
+   "fitErr": 0.018,
+   "offErr": 0.019,
+   "offAt": 0.211,
+   "fitAt": 0.556,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:amber-hammer",
+   "name": "Amber Hammer",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 636,
+   "fit": 0.034,
+   "off": 0.095,
+   "fitErr": 0.036,
+   "offErr": 0.038,
+   "offAt": 0.333,
+   "fitAt": 0.6,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:mark-dominion",
+   "name": "Full Board Bounty",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 969,
+   "fit": 0.351,
+   "off": 0.095,
+   "fitErr": 0.038,
+   "offErr": 0.029,
+   "offAt": 0,
+   "fitAt": 0.267,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:bowling-ball",
+   "name": "Bowling Ball",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 3702,
+   "fit": 0.163,
+   "off": 0.092,
+   "fitErr": 0.022,
+   "offErr": 0.02,
+   "offAt": 0.297,
+   "fitAt": 0.615,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:falling-tiles:A",
+   "name": "Avalanche Drop (Falling Tiles A)",
+   "rarity": 1,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.092,
+   "off": 0.092,
+   "fitErr": 0.018,
+   "offErr": 0.018,
+   "offAt": 0.5,
+   "fitAt": 0.737,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:twin-seed",
+   "name": "Twin Seed",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 4002,
+   "fit": 0.146,
+   "off": 0.091,
+   "fitErr": 0.021,
+   "offErr": 0.018,
+   "offAt": 0.281,
+   "fitAt": 0.688,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:greedy-chest",
+   "name": "Greedy Chest",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": false,
+   "fights": 4046,
+   "fit": 0.058,
+   "off": 0.089,
+   "fitErr": 0.02,
+   "offErr": 0.021,
+   "offAt": 0.563,
+   "fitAt": 0.857,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:executioners-crown",
+   "name": "Executioner's Crown",
+   "rarity": 4,
+   "price": 66,
+   "hasPrice": true,
+   "fights": 577,
+   "fit": 0.218,
+   "off": 0.088,
+   "fitErr": 0.059,
+   "offErr": 0.054,
+   "offAt": 0,
+   "fitAt": 0.239,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:slim-deck-blade",
+   "name": "Slim Deck Blade",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 1152,
+   "fit": 0.001,
+   "off": 0.087,
+   "fitErr": 0.028,
+   "offErr": 0.033,
+   "offAt": 0.333,
+   "fitAt": 0.6,
+   "verdict": "dead"
+  },
+  {
+   "ref": "evo:overvolt-coil:B",
+   "name": "Tesla Overload (Overvolt Coil B)",
+   "rarity": 3,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.085,
+   "off": 0.085,
+   "fitErr": 0.024,
+   "offErr": 0.024,
+   "offAt": 0.1,
+   "fitAt": 0.415,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:living-mountain",
+   "name": "Living Mountain",
+   "rarity": 3,
+   "price": 42,
+   "hasPrice": false,
+   "fights": 1831,
+   "fit": 0.215,
+   "off": 0.083,
+   "fitErr": 0.034,
+   "offErr": 0.031,
+   "offAt": 0.091,
+   "fitAt": 0.375,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:speed-sparks",
+   "name": "Speed Sparks",
+   "rarity": 1,
+   "price": 12,
+   "hasPrice": false,
+   "fights": 4971,
+   "fit": 0.078,
+   "off": 0.083,
+   "fitErr": 0.017,
+   "offErr": 0.013,
+   "offAt": -0.059,
+   "fitAt": 0.357,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:neat-freak",
+   "name": "Neat Freak",
+   "rarity": 1,
+   "price": 15,
+   "hasPrice": false,
+   "fights": 5735,
+   "fit": 0.114,
+   "off": 0.081,
+   "fitErr": 0.015,
+   "offErr": 0.015,
+   "offAt": 0.3,
+   "fitAt": 0.6,
+   "verdict": "fine"
+  },
+  {
+   "ref": "evo:wild-card:B",
+   "name": "Joker's Deal (Wild Card B)",
+   "rarity": 2,
+   "price": 0,
+   "hasPrice": false,
+   "fights": 45,
+   "fit": 0.08,
+   "off": 0.08,
+   "fitErr": 0.022,
+   "offErr": 0.022,
+   "offAt": 0.389,
+   "fitAt": 0.642,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:golden-goose",
+   "name": "Golden Goose",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 2124,
+   "fit": 0.09,
+   "off": 0.078,
+   "fitErr": 0.022,
+   "offErr": 0.025,
+   "offAt": 0.438,
+   "fitAt": 0.778,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:ascending-ladder",
+   "name": "Ascending Ladder",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2211,
+   "fit": 0.043,
+   "off": 0.076,
+   "fitErr": 0.021,
+   "offErr": 0.021,
+   "offAt": 0.043,
+   "fitAt": 0.294,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-steel-2",
+   "name": "Steel Plating ×2 (upgrade)",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": true,
+   "fights": 2298,
+   "fit": 0.106,
+   "off": 0.076,
+   "fitErr": 0.024,
+   "offErr": 0.022,
+   "offAt": 0.273,
+   "fitAt": 0.632,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:clean-floor",
+   "name": "Clean Floor",
+   "rarity": 2,
+   "price": 66,
+   "hasPrice": true,
+   "fights": 342,
+   "fit": 0.192,
+   "off": 0.073,
+   "fitErr": 0.062,
+   "offErr": 0.057,
+   "offAt": 0.104,
+   "fitAt": 0.368,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:rally-horn",
+   "name": "Rally Horn",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2524,
+   "fit": 0.25,
+   "off": 0.073,
+   "fitErr": 0.054,
+   "offErr": 0.031,
+   "offAt": 0.063,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:world-brush",
+   "name": "World Brush",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 3305,
+   "fit": 0.072,
+   "off": 0.072,
+   "fitErr": 0.017,
+   "offErr": 0.019,
+   "offAt": 0.333,
+   "fitAt": 0.632,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:golden-catalyst",
+   "name": "Golden Catalyst",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 1766,
+   "fit": 0.131,
+   "off": 0.072,
+   "fitErr": 0.026,
+   "offErr": 0.024,
+   "offAt": 0.083,
+   "fitAt": 0.467,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:tar-detonator",
+   "name": "Amber Detonator",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": false,
+   "fights": 1857,
+   "fit": 0.129,
+   "off": 0.071,
+   "fitErr": 0.026,
+   "offErr": 0.025,
+   "offAt": 0.316,
+   "fitAt": 0.625,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:aegis-nova",
+   "name": "Aegis Nova",
+   "rarity": 4,
+   "price": 62,
+   "hasPrice": true,
+   "fights": 526,
+   "fit": 0.182,
+   "off": 0.071,
+   "fitErr": 0.047,
+   "offErr": 0.042,
+   "offAt": -0.088,
+   "fitAt": 0.231,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:top-banana",
+   "name": "Top Banana",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": false,
+   "fights": 957,
+   "fit": 0.114,
+   "off": 0.071,
+   "fitErr": 0.033,
+   "offErr": 0.035,
+   "offAt": 0.333,
+   "fitAt": 0.614,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:nine-lives",
+   "name": "Nine Lives",
+   "rarity": 3,
+   "price": 42,
+   "hasPrice": false,
+   "fights": 1385,
+   "fit": 0.021,
+   "off": 0.07,
+   "fitErr": 0.029,
+   "offErr": 0.026,
+   "offAt": 0.1,
+   "fitAt": 0.286,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:trait-sculptor",
+   "name": "Trait Sculptor",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": false,
+   "fights": 1314,
+   "fit": 0.062,
+   "off": 0.07,
+   "fitErr": 0.026,
+   "offErr": 0.031,
+   "offAt": 0.3,
+   "fitAt": 0.588,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:double-dip-sap",
+   "name": "Double-Dip Sap",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 616,
+   "fit": 0.115,
+   "off": 0.069,
+   "fitErr": 0.04,
+   "offErr": 0.04,
+   "offAt": 0.476,
+   "fitAt": 0.75,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:devils-bargain",
+   "name": "Devil's Bargain",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 1584,
+   "fit": 0.077,
+   "off": 0.069,
+   "fitErr": 0.028,
+   "offErr": 0.022,
+   "offAt": 0,
+   "fitAt": 0.214,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:bone-dice",
+   "name": "Bone Dice",
+   "rarity": 2,
+   "price": 22,
+   "hasPrice": true,
+   "fights": 3403,
+   "fit": 0.09,
+   "off": 0.068,
+   "fitErr": 0.02,
+   "offErr": 0.021,
+   "offAt": 0.48,
+   "fitAt": 0.781,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:copper-coil",
+   "name": "Copper Fuse",
+   "rarity": 1,
+   "price": 12,
+   "hasPrice": false,
+   "fights": 7567,
+   "fit": 0.253,
+   "off": 0.067,
+   "fitErr": 0.015,
+   "offErr": 0.01,
+   "offAt": 0,
+   "fitAt": 0.4,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:northern-lights",
+   "name": "Northern Lights",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": false,
+   "fights": 999,
+   "fit": 0.529,
+   "off": 0.065,
+   "fitErr": 0.069,
+   "offErr": 0.037,
+   "offAt": 0.04,
+   "fitAt": 0.615,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:duplicator-mirror",
+   "name": "Shop Mirror",
+   "rarity": 3,
+   "price": 54,
+   "hasPrice": false,
+   "fights": 1569,
+   "fit": 0.018,
+   "off": 0.064,
+   "fitErr": 0.029,
+   "offErr": 0.027,
+   "offAt": 0.19,
+   "fitAt": 0.471,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:war-drum",
+   "name": "War Drum",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": true,
+   "fights": 3111,
+   "fit": 0.266,
+   "off": 0.062,
+   "fitErr": 0.046,
+   "offErr": 0.022,
+   "offAt": 0,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:kintsugi-gold",
+   "name": "Kintsugi Gold",
+   "rarity": 3,
+   "price": 36,
+   "hasPrice": false,
+   "fights": 83,
+   "fit": 0.053,
+   "off": 0.059,
+   "fitErr": 0.087,
+   "offErr": 0.085,
+   "offAt": 0.308,
+   "fitAt": 0.549,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:powder-purse",
+   "name": "Powder Purse",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 1781,
+   "fit": 0.19,
+   "off": 0.057,
+   "fitErr": 0.029,
+   "offErr": 0.022,
+   "offAt": 0.167,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:razor-links",
+   "name": "Razor Links",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": true,
+   "fights": 404,
+   "fit": 0.149,
+   "off": 0.056,
+   "fitErr": 0.053,
+   "offErr": 0.051,
+   "offAt": -0.083,
+   "fitAt": 0.263,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:pyro-mint",
+   "name": "Pyro Mint",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 2719,
+   "fit": -0.015,
+   "off": 0.054,
+   "fitErr": 0.015,
+   "offErr": 0.016,
+   "offAt": 0.188,
+   "fitAt": 0.5,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:treasure-map",
+   "name": "Treasure Map",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 1491,
+   "fit": 0.009,
+   "off": 0.054,
+   "fitErr": 0.029,
+   "offErr": 0.025,
+   "offAt": 0.182,
+   "fitAt": 0.477,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "craft:craft-sticky-7",
+   "name": "Sticky Sap ×7 (upgrade)",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 2158,
+   "fit": 0.074,
+   "off": 0.052,
+   "fitErr": 0.021,
+   "offErr": 0.024,
+   "offAt": 0.333,
+   "fitAt": 0.654,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:confetti-nova",
+   "name": "Confetti Nova",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 574,
+   "fit": 0.002,
+   "off": 0.051,
+   "fitErr": 0.038,
+   "offErr": 0.046,
+   "offAt": 0.357,
+   "fitAt": 0.647,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:shield-mint",
+   "name": "Fortress Vault",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 4060,
+   "fit": 0.031,
+   "off": 0.05,
+   "fitErr": 0.013,
+   "offErr": 0.011,
+   "offAt": 0,
+   "fitAt": 0.125,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:golden-bone",
+   "name": "Golden Bone",
+   "rarity": 3,
+   "price": 42,
+   "hasPrice": false,
+   "fights": 1449,
+   "fit": 0.136,
+   "off": 0.049,
+   "fitErr": 0.036,
+   "offErr": 0.034,
+   "offAt": 0.333,
+   "fitAt": 0.588,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-prism-3",
+   "name": "Prism Stamp ×3 (upgrade)",
+   "rarity": 3,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 2098,
+   "fit": 0.046,
+   "off": 0.048,
+   "fitErr": 0.019,
+   "offErr": 0.02,
+   "offAt": -0.04,
+   "fitAt": 0.174,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:jackpot-crown",
+   "name": "Jackpot Crown",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": true,
+   "fights": 784,
+   "fit": 0.081,
+   "off": 0.047,
+   "fitErr": 0.046,
+   "offErr": 0.041,
+   "offAt": 0.094,
+   "fitAt": 0.333,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:master-anvil",
+   "name": "Master's Anvil",
+   "rarity": 4,
+   "price": 60,
+   "hasPrice": false,
+   "fights": 733,
+   "fit": 0.032,
+   "off": 0.046,
+   "fitErr": 0.041,
+   "offErr": 0.041,
+   "offAt": 0.278,
+   "fitAt": 0.524,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:loaded-dice",
+   "name": "Loaded Dice",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 2687,
+   "fit": 0.04,
+   "off": 0.046,
+   "fitErr": 0.022,
+   "offErr": 0.019,
+   "offAt": 0.167,
+   "fitAt": 0.458,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:tardigrade-shell",
+   "name": "Tardigrade Ward",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 1383,
+   "fit": 0.013,
+   "off": 0.046,
+   "fitErr": 0.023,
+   "offErr": 0.022,
+   "offAt": 0,
+   "fitAt": 0.143,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:hot-spot",
+   "name": "Hot Spot",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2972,
+   "fit": 0.035,
+   "off": 0.045,
+   "fitErr": 0.016,
+   "offErr": 0.02,
+   "offAt": 0.333,
+   "fitAt": 0.65,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:target-surge",
+   "name": "Bullseye Tally",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": false,
+   "fights": 1526,
+   "fit": 0.176,
+   "off": 0.042,
+   "fitErr": 0.024,
+   "offErr": 0.026,
+   "offAt": 0.15,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:heavy-purse",
+   "name": "Heavy Purse",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2916,
+   "fit": 0.05,
+   "off": 0.042,
+   "fitErr": 0.019,
+   "offErr": 0.018,
+   "offAt": 0.235,
+   "fitAt": 0.583,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:holo-fuse",
+   "name": "Holo Fuse",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": false,
+   "fights": 1341,
+   "fit": 0.012,
+   "off": 0.042,
+   "fitErr": 0.026,
+   "offErr": 0.025,
+   "offAt": 0.111,
+   "fitAt": 0.385,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-retrigger",
+   "name": "Retrigger Pack (upgrade)",
+   "rarity": 4,
+   "price": 50,
+   "hasPrice": false,
+   "fights": 2450,
+   "fit": 0.055,
+   "off": 0.04,
+   "fitErr": 0.017,
+   "offErr": 0.02,
+   "offAt": 0.04,
+   "fitAt": 0.258,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:phoenix-feather",
+   "name": "Phoenix Feather",
+   "rarity": 3,
+   "price": 84,
+   "hasPrice": false,
+   "fights": 816,
+   "fit": -0.01,
+   "off": 0.039,
+   "fitErr": 0.031,
+   "offErr": 0.033,
+   "offAt": 0.308,
+   "fitAt": 0.588,
+   "verdict": "dead"
+  },
+  {
+   "ref": "craft:craft-echo-well",
+   "name": "Echo Well (upgrade)",
+   "rarity": 3,
+   "price": 35,
+   "hasPrice": false,
+   "fights": 1785,
+   "fit": 0.015,
+   "off": 0.038,
+   "fitErr": 0.021,
+   "offErr": 0.025,
+   "offAt": 0.059,
+   "fitAt": 0.315,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:coupon-clip",
+   "name": "Bargain Coupon",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 8450,
+   "fit": 0.014,
+   "off": 0.034,
+   "fitErr": 0.011,
+   "offErr": 0.01,
+   "offAt": 0.125,
+   "fitAt": 0.412,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "craft:craft-oil-3",
+   "name": "Oil Slick ×3 (upgrade)",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 1178,
+   "fit": 0.046,
+   "off": 0.032,
+   "fitErr": 0.026,
+   "offErr": 0.024,
+   "offAt": -0.026,
+   "fitAt": 0.171,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:marked-column",
+   "name": "Marked Column",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 1631,
+   "fit": 0.082,
+   "off": 0.031,
+   "fitErr": 0.028,
+   "offErr": 0.025,
+   "offAt": 0.1,
+   "fitAt": 0.45,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:piggy-bank",
+   "name": "Piggy Bank",
+   "rarity": 2,
+   "price": 22,
+   "hasPrice": false,
+   "fights": 2774,
+   "fit": 0.013,
+   "off": 0.031,
+   "fitErr": 0.023,
+   "offErr": 0.019,
+   "offAt": 0.143,
+   "fitAt": 0.439,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:chain-reaction",
+   "name": "Chain Reaction",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": true,
+   "fights": 487,
+   "fit": 0.112,
+   "off": 0.028,
+   "fitErr": 0.044,
+   "offErr": 0.046,
+   "offAt": 0.037,
+   "fitAt": 0.265,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "relic:rainbow-mint",
+   "name": "Rainbow Mint",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2735,
+   "fit": -0.018,
+   "off": 0.028,
+   "fitErr": 0.02,
+   "offErr": 0.018,
+   "offAt": 0.148,
+   "fitAt": 0.522,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:shrapnel-loom",
+   "name": "Shrapnel Loom",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 1375,
+   "fit": 0.015,
+   "off": 0.027,
+   "fitErr": 0.03,
+   "offErr": 0.026,
+   "offAt": 0.056,
+   "fitAt": 0.381,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:holo-mint",
+   "name": "Holo Mint",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 3199,
+   "fit": 0.051,
+   "off": 0.025,
+   "fitErr": 0.016,
+   "offErr": 0.015,
+   "offAt": 0.25,
+   "fitAt": 0.538,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:prism-shard",
+   "name": "Prism Lens",
+   "rarity": 1,
+   "price": 12,
+   "hasPrice": true,
+   "fights": 8703,
+   "fit": 0.299,
+   "off": 0.023,
+   "fitErr": 0.014,
+   "offErr": 0.01,
+   "offAt": -0.143,
+   "fitAt": 0.25,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "craft:craft-gold-4",
+   "name": "Gold Dip ×4 (upgrade)",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 2359,
+   "fit": 0,
+   "off": 0.023,
+   "fitErr": 0.019,
+   "offErr": 0.018,
+   "offAt": 0.143,
+   "fitAt": 0.423,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:ricochet-prism",
+   "name": "Prism Pinball",
+   "rarity": 4,
+   "price": 62,
+   "hasPrice": false,
+   "fights": 268,
+   "fit": 0.018,
+   "off": 0.023,
+   "fitErr": 0.059,
+   "offErr": 0.063,
+   "offAt": 0.048,
+   "fitAt": 0.263,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:shape-carousel",
+   "name": "Shape Carousel",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2112,
+   "fit": 0.034,
+   "off": 0.022,
+   "fitErr": 0.022,
+   "offErr": 0.019,
+   "offAt": 0,
+   "fitAt": 0.071,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:bouncer-pin",
+   "name": "Bouncer Pin",
+   "rarity": 1,
+   "price": 12,
+   "hasPrice": false,
+   "fights": 4520,
+   "fit": 0.154,
+   "off": 0.021,
+   "fitErr": 0.018,
+   "offErr": 0.01,
+   "offAt": 0,
+   "fitAt": 0.211,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "craft:craft-links-2",
+   "name": "Link Spool ×2 (upgrade)",
+   "rarity": 1,
+   "price": 20,
+   "hasPrice": false,
+   "fights": 4079,
+   "fit": 0.035,
+   "off": 0.019,
+   "fitErr": 0.014,
+   "offErr": 0.015,
+   "offAt": 0.267,
+   "fitAt": 0.611,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:paint-roller",
+   "name": "Paint Roller",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 6104,
+   "fit": 0.06,
+   "off": 0.019,
+   "fitErr": 0.013,
+   "offErr": 0.013,
+   "offAt": 0.308,
+   "fitAt": 0.6,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:mark-spread",
+   "name": "Ink Blotter",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 3960,
+   "fit": 0.051,
+   "off": 0.018,
+   "fitErr": 0.013,
+   "offErr": 0.014,
+   "offAt": 0.069,
+   "fitAt": 0.364,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:bonsai-sapling",
+   "name": "Bonsai Sapling",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 1969,
+   "fit": 0.071,
+   "off": 0.016,
+   "fitErr": 0.023,
+   "offErr": 0.023,
+   "offAt": 0.344,
+   "fitAt": 0.667,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-tile-power",
+   "name": "Tile Anvil (upgrade)",
+   "rarity": 2,
+   "price": 20,
+   "hasPrice": false,
+   "fights": 1905,
+   "fit": -0.028,
+   "off": 0.016,
+   "fitErr": 0.021,
+   "offErr": 0.022,
+   "offAt": 0.308,
+   "fitAt": 0.643,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:bounty-mint",
+   "name": "Bounty Tag",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 4049,
+   "fit": 0.02,
+   "off": 0.015,
+   "fitErr": 0.014,
+   "offErr": 0.012,
+   "offAt": 0.273,
+   "fitAt": 0.593,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:link-mender",
+   "name": "Link Mender",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 675,
+   "fit": -0.02,
+   "off": 0.015,
+   "fitErr": 0.035,
+   "offErr": 0.04,
+   "offAt": 0.05,
+   "fitAt": 0.4,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:laser-mint",
+   "name": "Laser Mint",
+   "rarity": 2,
+   "price": 22,
+   "hasPrice": false,
+   "fights": 1543,
+   "fit": 0.054,
+   "off": 0.015,
+   "fitErr": 0.026,
+   "offErr": 0.024,
+   "offAt": 0.263,
+   "fitAt": 0.667,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "craft:craft-mark-6",
+   "name": "Bounty Ink ×6 (upgrade)",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 2034,
+   "fit": 0.023,
+   "off": 0.014,
+   "fitErr": 0.02,
+   "offErr": 0.024,
+   "offAt": 0.353,
+   "fitAt": 0.654,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:chameleon-crown",
+   "name": "Chameleon Crown",
+   "rarity": 3,
+   "price": 36,
+   "hasPrice": true,
+   "fights": 1736,
+   "fit": -0.014,
+   "off": 0.013,
+   "fitErr": 0.025,
+   "offErr": 0.023,
+   "offAt": 0.05,
+   "fitAt": 0.323,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:optic-focus",
+   "name": "Optic Focus",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 1065,
+   "fit": 0.696,
+   "off": 0.013,
+   "fitErr": 0.066,
+   "offErr": 0.029,
+   "offAt": 0.028,
+   "fitAt": 0.39,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "relic:arc-conductor",
+   "name": "Arc Conductor",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 1401,
+   "fit": 0.041,
+   "off": 0.012,
+   "fitErr": 0.027,
+   "offErr": 0.023,
+   "offAt": 0,
+   "fitAt": 0.333,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:piggy-nest",
+   "name": "Piggy Nest",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 3110,
+   "fit": -0.02,
+   "off": 0.012,
+   "fitErr": 0.018,
+   "offErr": 0.02,
+   "offAt": 0.429,
+   "fitAt": 0.733,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:smelt-hammer",
+   "name": "Smelt Hammer",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 2226,
+   "fit": -0.02,
+   "off": 0.012,
+   "fitErr": 0.019,
+   "offErr": 0.019,
+   "offAt": 0.462,
+   "fitAt": 0.769,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:bolt-surge",
+   "name": "Volt Overdrive",
+   "rarity": 4,
+   "price": 62,
+   "hasPrice": false,
+   "fights": 297,
+   "fit": 0.097,
+   "off": 0.011,
+   "fitErr": 0.065,
+   "offErr": 0.06,
+   "offAt": 0.154,
+   "fitAt": 0.5,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "relic:harvest-scythe",
+   "name": "Harvest Scythe",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": true,
+   "fights": 1294,
+   "fit": 0.014,
+   "off": 0.01,
+   "fitErr": 0.026,
+   "offErr": 0.031,
+   "offAt": 0.333,
+   "fitAt": 0.615,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:twin-mint",
+   "name": "Mirror Mint",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 10063,
+   "fit": 0.016,
+   "off": 0.009,
+   "fitErr": 0.008,
+   "offErr": 0.009,
+   "offAt": 0.417,
+   "fitAt": 0.75,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:color-waltz",
+   "name": "Color Waltz",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 2671,
+   "fit": 0.02,
+   "off": 0.008,
+   "fitErr": 0.02,
+   "offErr": 0.019,
+   "offAt": 0.038,
+   "fitAt": 0.364,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:lightning-rod",
+   "name": "Lightning Rod",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 912,
+   "fit": 0.105,
+   "off": 0.006,
+   "fitErr": 0.025,
+   "offErr": 0.032,
+   "offAt": 0.071,
+   "fitAt": 0.351,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "relic:lucky-clover",
+   "name": "Lucky Clover",
+   "rarity": 1,
+   "price": 12,
+   "hasPrice": true,
+   "fights": 4591,
+   "fit": -0.025,
+   "off": 0.005,
+   "fitErr": 0.015,
+   "offErr": 0.011,
+   "offAt": 0,
+   "fitAt": 0.167,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:cursed-hook",
+   "name": "Abyssal Hook",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 1527,
+   "fit": 0.008,
+   "off": 0.005,
+   "fitErr": 0.028,
+   "offErr": 0.024,
+   "offAt": 0.167,
+   "fitAt": 0.486,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:static-mint",
+   "name": "Static Coin",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 4393,
+   "fit": 0.051,
+   "off": 0.004,
+   "fitErr": 0.013,
+   "offErr": 0.013,
+   "offAt": 0.133,
+   "fitAt": 0.538,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:overheal-cannon",
+   "name": "Overheal Cannon",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": false,
+   "fights": 1772,
+   "fit": 0.059,
+   "off": 0.004,
+   "fitErr": 0.024,
+   "offErr": 0.027,
+   "offAt": 0,
+   "fitAt": 0.385,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:pinball-bombs",
+   "name": "Pinball Bombs",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 651,
+   "fit": 0.029,
+   "off": 0.003,
+   "fitErr": 0.036,
+   "offErr": 0.037,
+   "offAt": 0.071,
+   "fitAt": 0.35,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-powder-3",
+   "name": "Powder Seal ×3 (upgrade)",
+   "rarity": 2,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 1769,
+   "fit": 0.033,
+   "off": 0.003,
+   "fitErr": 0.022,
+   "offErr": 0.024,
+   "offAt": 0,
+   "fitAt": 0.333,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:volatile-tethers",
+   "name": "Volatile Tethers",
+   "rarity": 3,
+   "price": 40,
+   "hasPrice": false,
+   "fights": 421,
+   "fit": 0.077,
+   "off": 0.002,
+   "fitErr": 0.048,
+   "offErr": 0.054,
+   "offAt": 0.026,
+   "fitAt": 0.313,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-repaint-8",
+   "name": "Repaint 8 Cards (upgrade)",
+   "rarity": 1,
+   "price": 15,
+   "hasPrice": false,
+   "fights": 6500,
+   "fit": -0.016,
+   "off": 0.001,
+   "fitErr": 0.012,
+   "offErr": 0.011,
+   "offAt": -0.067,
+   "fitAt": 0.2,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:money-cannon",
+   "name": "Money Cannon",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": false,
+   "fights": 1674,
+   "fit": -0.016,
+   "off": -0.001,
+   "fitErr": 0.041,
+   "offErr": 0.03,
+   "offAt": 0.296,
+   "fitAt": 0.571,
+   "verdict": "fine"
+  },
+  {
+   "ref": "craft:craft-bolt-8",
+   "name": "Bolt Forge ×12 (upgrade)",
+   "rarity": 1,
+   "price": 15,
+   "hasPrice": false,
+   "fights": 5173,
+   "fit": 0.081,
+   "off": -0.004,
+   "fitErr": 0.013,
+   "offErr": 0.014,
+   "offAt": 0.267,
+   "fitAt": 0.643,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "craft:craft-remove-5",
+   "name": "Trim 5 Cards (upgrade)",
+   "rarity": 1,
+   "price": 15,
+   "hasPrice": false,
+   "fights": 4736,
+   "fit": 0.025,
+   "off": -0.005,
+   "fitErr": 0.013,
+   "offErr": 0.015,
+   "offAt": 0.25,
+   "fitAt": 0.583,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:count-cadence",
+   "name": "Count Cadence",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 805,
+   "fit": -0.052,
+   "off": -0.005,
+   "fitErr": 0.032,
+   "offErr": 0.034,
+   "offAt": 0.043,
+   "fitAt": 0.333,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:unique-snowball",
+   "name": "Unique Catalyst",
+   "rarity": 4,
+   "price": 64,
+   "hasPrice": true,
+   "fights": 757,
+   "fit": -0.022,
+   "off": -0.01,
+   "fitErr": 0.042,
+   "offErr": 0.036,
+   "offAt": 0.05,
+   "fitAt": 0.3,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:prism-chrysalis",
+   "name": "Prism Chrysalis",
+   "rarity": 2,
+   "price": 26,
+   "hasPrice": true,
+   "fights": 1485,
+   "fit": 0.06,
+   "off": -0.012,
+   "fitErr": 0.025,
+   "offErr": 0.027,
+   "offAt": 0.238,
+   "fitAt": 0.583,
+   "verdict": "fine"
+  },
+  {
+   "ref": "weapon:overvolt-coil",
+   "name": "Overvolt Coil",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": false,
+   "fights": 2592,
+   "fit": 0.139,
+   "off": -0.012,
+   "fitErr": 0.049,
+   "offErr": 0.024,
+   "offAt": 0.056,
+   "fitAt": 0.5,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "relic:gilded-tethers",
+   "name": "Gilded Tethers",
+   "rarity": 1,
+   "price": 14,
+   "hasPrice": false,
+   "fights": 1698,
+   "fit": -0.003,
+   "off": -0.013,
+   "fitErr": 0.019,
+   "offErr": 0.018,
+   "offAt": 0.222,
+   "fitAt": 0.55,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:chroma-supernova",
+   "name": "Chroma Supernova",
+   "rarity": 4,
+   "price": 66,
+   "hasPrice": true,
+   "fights": 980,
+   "fit": 0.083,
+   "off": -0.014,
+   "fitErr": 0.04,
+   "offErr": 0.032,
+   "offAt": 0,
+   "fitAt": 0.31,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "craft:craft-mirror-3",
+   "name": "Mirror Stamp ×3 (upgrade)",
+   "rarity": 3,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 2138,
+   "fit": 0.016,
+   "off": -0.019,
+   "fitErr": 0.02,
+   "offErr": 0.02,
+   "offAt": 0.042,
+   "fitAt": 0.286,
+   "verdict": "dead"
+  },
+  {
+   "ref": "relic:unique-purist",
+   "name": "Unique Purist",
+   "rarity": 3,
+   "price": 42,
+   "hasPrice": true,
+   "fights": 1255,
+   "fit": 0.008,
+   "off": -0.02,
+   "fitErr": 0.027,
+   "offErr": 0.022,
+   "offAt": 0,
+   "fitAt": 0.071,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:dread-banner",
+   "name": "Dread Banner",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": true,
+   "fights": 1971,
+   "fit": -0.037,
+   "off": -0.02,
+   "fitErr": 0.022,
+   "offErr": 0.021,
+   "offAt": 0.464,
+   "fitAt": 0.738,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "craft:craft-wild-2",
+   "name": "2 Trait Wilds (upgrade)",
+   "rarity": 3,
+   "price": 25,
+   "hasPrice": false,
+   "fights": 2125,
+   "fit": 0.028,
+   "off": -0.02,
+   "fitErr": 0.019,
+   "offErr": 0.017,
+   "offAt": 0,
+   "fitAt": 0.167,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:black-market",
+   "name": "Black Market",
+   "rarity": 3,
+   "price": 44,
+   "hasPrice": false,
+   "fights": 1905,
+   "fit": -0.037,
+   "off": -0.02,
+   "fitErr": 0.031,
+   "offErr": 0.023,
+   "offAt": 0.235,
+   "fitAt": 0.5,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "craft:craft-gold-card",
+   "name": "Golden Ticket (upgrade)",
+   "rarity": 2,
+   "price": 20,
+   "hasPrice": false,
+   "fights": 2373,
+   "fit": -0.04,
+   "off": -0.022,
+   "fitErr": 0.021,
+   "offErr": 0.017,
+   "offAt": 0.15,
+   "fitAt": 0.444,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:miracle-fertilizer",
+   "name": "Miracle Fertilizer",
+   "rarity": 3,
+   "price": 36,
+   "hasPrice": true,
+   "fights": 1222,
+   "fit": -0.053,
+   "off": -0.023,
+   "fitErr": 0.029,
+   "offErr": 0.026,
+   "offAt": 0.444,
+   "fitAt": 0.729,
+   "verdict": "hurts"
+  },
+  {
+   "ref": "relic:lucky-bunny",
+   "name": "Clover Bunny",
+   "rarity": 2,
+   "price": 48,
+   "hasPrice": false,
+   "fights": 1288,
+   "fit": 0.069,
+   "off": -0.025,
+   "fitErr": 0.03,
+   "offErr": 0.025,
+   "offAt": 0.174,
+   "fitAt": 0.484,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:five-star-genius",
+   "name": "Five-Star Genius",
+   "rarity": 4,
+   "price": 50,
+   "hasPrice": false,
+   "fights": 883,
+   "fit": 0.016,
+   "off": -0.033,
+   "fitErr": 0.033,
+   "offErr": 0.032,
+   "offAt": 0.048,
+   "fitAt": 0.25,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:echo-mint",
+   "name": "Echo Mint",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": false,
+   "fights": 1012,
+   "fit": 0.002,
+   "off": -0.034,
+   "fitErr": 0.031,
+   "offErr": 0.03,
+   "offAt": 0.25,
+   "fitAt": 0.615,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:medic-pouch",
+   "name": "Medic Pouch",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": true,
+   "fights": 965,
+   "fit": -0.03,
+   "off": -0.041,
+   "fitErr": 0.028,
+   "offErr": 0.026,
+   "offAt": 0,
+   "fitAt": 0.2,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:thunderhead",
+   "name": "Thunderhead",
+   "rarity": 4,
+   "price": 66,
+   "hasPrice": false,
+   "fights": 1032,
+   "fit": 0.054,
+   "off": -0.055,
+   "fitErr": 0.039,
+   "offErr": 0.042,
+   "offAt": 0.095,
+   "fitAt": 0.5,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "relic:kinetic-coil",
+   "name": "Pinball Bumper",
+   "rarity": 3,
+   "price": 38,
+   "hasPrice": true,
+   "fights": 419,
+   "fit": -0.012,
+   "off": -0.086,
+   "fitErr": 0.051,
+   "offErr": 0.049,
+   "offAt": 0.157,
+   "fitAt": 0.5,
+   "verdict": "fine"
+  },
+  {
+   "ref": "relic:rainbow-focus",
+   "name": "Rainbow Focus",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 2672,
+   "fit": 0.021,
+   "off": -0.087,
+   "fitErr": 0.025,
+   "offErr": 0.02,
+   "offAt": 0.167,
+   "fitAt": 0.522,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "relic:midas-debt",
+   "name": "Midas Debt",
+   "rarity": 3,
+   "price": 42,
+   "hasPrice": true,
+   "fights": 1587,
+   "fit": -0.098,
+   "off": -0.14,
+   "fitErr": 0.027,
+   "offErr": 0.02,
+   "offAt": 0.179,
+   "fitAt": 0.44,
+   "verdict": "pays elsewhere"
+  },
+  {
+   "ref": "relic:volt-purist",
+   "name": "Volt Purist",
+   "rarity": 2,
+   "price": 24,
+   "hasPrice": true,
+   "fights": 680,
+   "fit": 0.338,
+   "off": -0.181,
+   "fitErr": 0.054,
+   "offErr": 0.031,
+   "offAt": 0.056,
+   "fitAt": 0.417,
+   "verdict": "needs a build"
+  },
+  {
+   "ref": "relic:pure-optics-rig",
+   "name": "Pure Optics Rig",
+   "rarity": 4,
+   "price": 62,
+   "hasPrice": true,
+   "fights": 664,
+   "fit": 0.128,
+   "off": -0.205,
+   "fitErr": 0.045,
+   "offErr": 0.036,
+   "offAt": 0,
+   "fitAt": 0.167,
+   "verdict": "needs a build"
+  }
+ ],
+ "trialClimbs": 6000,
+ "choice": [
+  {
+   "floor": 1,
+   "median": 1.764,
+   "p90": 3.481
+  },
+  {
+   "floor": 2,
+   "median": 1.611,
+   "p90": 2.795
+  },
+  {
+   "floor": 3,
+   "median": 1.46,
+   "p90": 2.62
+  },
+  {
+   "floor": 4,
+   "median": 1.603,
+   "p90": 3.296
+  },
+  {
+   "floor": 5,
+   "median": 1.629,
+   "p90": 3.221
+  },
+  {
+   "floor": 6,
+   "median": 1.613,
+   "p90": 2.707
+  }
+ ],
+ "real": [
+  {
+   "note": "pulled 2026-12-30T16:31",
+   "since": "v0.1.500 and later",
+   "rows": [
+    {
+     "floor": 1,
+     "fights": 3,
+     "players": 1,
+     "won": 1,
+     "power": 3.741,
+     "powerToday": 2.804,
+     "simPower": 4.807
+    },
+    {
+     "floor": 2,
+     "fights": 2,
+     "players": 1,
+     "won": 1,
+     "power": 1.982,
+     "powerToday": 2.114,
+     "simPower": 4.391
+    },
+    {
+     "floor": 3,
+     "fights": 2,
+     "players": 1,
+     "won": 1,
+     "power": 1.192,
+     "powerToday": 1.01,
+     "simPower": 1.939
+    },
+    {
+     "floor": 4,
+     "fights": 1,
+     "players": 1,
+     "won": 1,
+     "power": 1,
+     "powerToday": 0.705,
+     "simPower": 1.81
+    },
+    {
+     "floor": 5,
+     "fights": 1,
+     "players": 1,
+     "won": 1,
+     "power": 1.776,
+     "powerToday": 1.625,
+     "simPower": 1.761
+    },
+    {
+     "floor": 6,
+     "fights": 1,
+     "players": 1,
+     "won": 1,
+     "power": 1.773,
+     "powerToday": 1.4,
+     "simPower": 1.491
+    }
+   ]
+  },
+  {
+   "note": "pulled 2026-12-30T16:31",
+   "since": "v0.1.492 to v0.1.499",
+   "rows": [
+    {
+     "floor": 1,
+     "fights": 22,
+     "players": 1,
+     "won": 1,
+     "power": 4.25,
+     "powerToday": 3.244,
+     "simPower": 4.807
+    },
+    {
+     "floor": 2,
+     "fights": 22,
+     "players": 1,
+     "won": 1,
+     "power": 2.984,
+     "powerToday": 3.183,
+     "simPower": 4.391
+    },
+    {
+     "floor": 3,
+     "fights": 23,
+     "players": 1,
+     "won": 0.478,
+     "power": 1.314,
+     "powerToday": 1.356,
+     "simPower": 1.939
+    },
+    {
+     "floor": 4,
+     "fights": 12,
+     "players": 1,
+     "won": 0.583,
+     "power": 1.079,
+     "powerToday": 1.145,
+     "simPower": 1.81
+    },
+    {
+     "floor": 5,
+     "fights": 8,
+     "players": 1,
+     "won": 1,
+     "power": 2.662,
+     "powerToday": 2.945,
+     "simPower": 1.761
+    },
+    {
+     "floor": 6,
+     "fights": 8,
+     "players": 1,
+     "won": 0.625,
+     "power": 1.645,
+     "powerToday": 1.797,
+     "simPower": 1.491
+    }
+   ]
+  },
+  {
+   "note": "pulled 2026-12-30T16:31",
+   "since": "v0.1.484 to v0.1.491",
+   "rows": [
+    {
+     "floor": 1,
+     "fights": 12,
+     "players": 3,
+     "won": 0.917,
+     "power": 3.172,
+     "powerToday": 2.632,
+     "simPower": 4.807
+    },
+    {
+     "floor": 2,
+     "fights": 10,
+     "players": 2,
+     "won": 0.9,
+     "power": 2.248,
+     "powerToday": 2.698,
+     "simPower": 4.391
+    },
+    {
+     "floor": 3,
+     "fights": 7,
+     "players": 2,
+     "won": 0.714,
+     "power": 1.656,
+     "powerToday": 1.486,
+     "simPower": 1.939
+    },
+    {
+     "floor": 4,
+     "fights": 6,
+     "players": 2,
+     "won": 0.5,
+     "power": 0.863,
+     "powerToday": 0.661,
+     "simPower": 1.81
+    },
+    {
+     "floor": 5,
+     "fights": 4,
+     "players": 2,
+     "won": 0.5,
+     "power": 1.523,
+     "powerToday": 1.297,
+     "simPower": 1.761
+    },
+    {
+     "floor": 6,
+     "fights": 4,
+     "players": 2,
+     "won": 0.25,
+     "power": 0.444,
+     "powerToday": 0.338,
+     "simPower": 1.491
+    }
+   ]
+  }
+ ]
+}

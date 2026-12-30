@@ -28,6 +28,8 @@ export interface PlayerFindOptions {
   /** Remaining fight clock in ms, so a patient player does not wait past 0s. */
   timeLeftMs?: number;
   clockSpeedMult?: number;
+  /** 1 is the measured player, 1.5 takes half as long again over every Set (`styles.ts`). */
+  paceMult?: number;
 }
 
 export const REAL_PLAYER = {
@@ -44,6 +46,11 @@ export const REAL_PLAYER = {
   heroTargetGoldenBall: 0,
   /** ln(seconds) to find a Set. */
   find: { base: 1.979, traits3: 0.316, traits4: 0.318, perLnSets: -0.26, perLnBoard: 0.639, rainbowHero: 0.368 },
+  /**
+   * How much of a look is searching, next to the part that is there anyway (taking in the board, tapping): what turns
+   * `perLnSets` into "a fixed part and a search that is over sooner when there are more Sets", between 1 and 6 Sets.
+   */
+  searchShare: 0.8,
   /** Spread of ln(seconds) around that, at every 5th percentile. */
   findResiduals: [-0.91, -0.71, -0.58, -0.48, -0.43, -0.36, -0.3, -0.24, -0.18, -0.12, -0.07, 0.0, 0.05, 0.15, 0.22, 0.3, 0.38, 0.53, 0.65, 0.93, 1.52],
   mistakeChance: { upTo3Traits: 0.043, from4Traits: 0.07 },
@@ -58,6 +65,15 @@ export const REAL_PLAYER = {
 
 const traitCount = (fight: PlayerFight): number =>
   Math.max(1, fight.activeAttributes.length - (fight.simplifiedTrait ? 1 : 0));
+
+/** Finding a second Set, and a third, before calling one: the search again, among the Sets that are left. */
+export const lookTimeMult = (look: number, setsOnBoard: number): number => {
+  const sets = Math.max(1, setsOnBoard);
+  const search = REAL_PLAYER.searchShare;
+  let more = 0;
+  for (let found = 1; found < Math.min(look, sets); found++) more += search / (sets - found);
+  return 1 + more / (1 + search / sets);
+};
 
 /** Milliseconds until the player calls a Set. Fewer Sets on the board means a longer look. */
 export const samplePlayerFindMs = (
@@ -80,7 +96,7 @@ export const samplePlayerFindMs = (
   const low = Math.floor(at);
   const high = Math.min(steps.length - 1, low + 1);
   const residual = steps[low] + (steps[high] - steps[low]) * (at - low);
-  const findMs = Math.max(500, Math.round((1000 * Math.exp(mean + residual)) / 250) * 250);
+  const findMs = Math.max(500, Math.round((1000 * (opts?.paceMult ?? 1) * Math.exp(mean + residual)) / 250) * 250);
   if (opts?.style === 'sloth_4s' && run.fighter === 'Sleepy Sloth') {
     const waitTargetMs = HERO.slothWaitMs + REAL_PLAYER.slothWaitBufferMs;
     const realLeftMs =
@@ -100,8 +116,8 @@ export const playerTakesHint = (run: Pick<LabRunState, 'hints'>, findMs: number,
   return rng() < (findMs >= 16_000 ? after16s : findMs >= 6_000 ? after6s : 0);
 };
 
-export const playerMakesMistake = (activeTraitCount: number, rng: () => number): boolean =>
-  rng() < (activeTraitCount >= 4 ? REAL_PLAYER.mistakeChance.from4Traits : REAL_PLAYER.mistakeChance.upTo3Traits);
+export const playerMakesMistake = (activeTraitCount: number, rng: () => number, slipMult = 1): boolean =>
+  rng() < slipMult * (activeTraitCount >= 4 ? REAL_PLAYER.mistakeChance.from4Traits : REAL_PLAYER.mistakeChance.upTo3Traits);
 
 /** How strongly the hero's own rule draws the eye to this Set. */
 const heroPull = (run: Pick<LabRunState, 'fighter'>, fight: PlayerFight, slots: number[], cards: LabBoardCard[], cairnSlot: number): number => {

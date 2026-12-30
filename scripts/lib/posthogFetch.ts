@@ -20,6 +20,8 @@ export interface FetchBalanceEventsOptions {
   apiHost?: string;
   projectId?: number;
   pageSize?: number;
+  /** How far back to look. */
+  days?: number;
 }
 
 const DEFAULT_API_HOST = 'https://us.posthog.com';
@@ -37,13 +39,13 @@ const STR_PROPS = [
 const INT0_PROPS = [
   'level_order', 'world', 'stars', 'sets', 'mistakes', 'hints_used', 'coins', 'lab_floor', 'lab_floor_attempt', 'lab_relic_count', 'lab_unlocked_items',
   'lab_coop_party_size', 'lab_longest_chain_steps', 'lab_crits', 'lab_heals', 'lab_luck', 'lab_board_size', 'lab_shop_buys', 'lab_shop_rerolls',
-  'lab_shop_whiff_shops', 'lab_retries_used',
+  'lab_shop_whiff_shops', 'lab_retries_used', 'lab_coins_earned_total',
 ];
 const INTN_PROPS = ['hearts_left', 'max_hearts', 'seed'];
 const FLT0_PROPS = ['duration_ms', 'damage', 'dpm', 'biggest_hit', 'biggest_hit_share', 'max_drought_ms'];
 const FLTN_PROPS = [
   'foe_hp_left', 'foe_max_hp', 'foe_hp_pct_left', 'median_find_ms',
-  'lab_shop_arch_offer_rate', 'lab_coop_dmg_share',
+  'lab_shop_arch_offer_rate', 'lab_coop_dmg_share', 'lab_clock_left_share', 'lab_clock_ms',
 ];
 const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints', 'lab_is_coop', 'lab_is_elite', 'lab_is_endless', 'lab_is_first_run', 'lab_chest_skipped'];
 const ARRAY_PROPS = [
@@ -115,6 +117,7 @@ export async function runHogql(
 ): Promise<{ columns: string[]; results: unknown[][] }> {
   const res = await fetchImpl(`${apiHost.replace(/\/+$/, '')}/api/projects/${projectId}/query/`, {
     method: 'POST',
+    signal: AbortSignal.timeout(60_000),
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query: { kind: 'HogQLQuery', query } }),
   });
@@ -167,13 +170,47 @@ async function fetchPaginatedHogqlEvents(params: {
   return collected;
 }
 
+const DAY_MS = 86_400_000;
+const WINDOW_DAYS = 2;
+
+/**
+ * `[from, to)` pairs, newest first, that cover the last `days` days. A query without dates makes PostHog read every
+ * event there ever was, which it gives up on (504); two days at a time come back in seconds.
+ */
+export const queryWindows = (days: number, now = Date.now()): { from: string; to: string }[] => {
+  const end = Math.ceil(now / DAY_MS) * DAY_MS;
+  const stamp = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
+  const out: { from: string; to: string }[] = [];
+  for (let back = 0; back < days; back += WINDOW_DAYS) {
+    out.push({
+      from: stamp(end - Math.min(days, back + WINDOW_DAYS) * DAY_MS),
+      to: stamp(end - back * DAY_MS),
+    });
+  }
+  return out;
+};
+
 export async function fetchBalanceEventsFromPostHog(opts: FetchBalanceEventsOptions = {}): Promise<Record<string, unknown>[]> {
   const ctx = resolvePostHogCtx(opts, 10_000, 500);
   const minVersion = opts.minVersion ?? getMinValidVersion('all', undefined, ctx.mode === 'all' ? undefined : ctx.mode);
   const whereParts = [`event IN ('fight_ended', 'fight_rated')`, buildHogqlVersionClause(minVersion)];
   if (!opts.includeDev) whereParts.push(`coalesce(toString(properties.env), '') = 'prod'`);
   if (ctx.mode !== 'all') whereParts.push(`(event = 'fight_rated' OR coalesce(toString(properties.mode), 'adventure') = '${ctx.mode}')`);
-  return fetchPaginatedHogqlEvents({ ...ctx, selectColumns: BALANCE_SELECT_COLUMNS, whereParts });
+  const windows = queryWindows(opts.days ?? 45);
+  const found: Record<string, unknown>[][] = windows.map(() => []);
+  let next = 0;
+  await Promise.all(
+    [0, 1, 2].map(async () => {
+      while (next < windows.length) {
+        const at = next++;
+        const { from, to } = windows[at];
+        // `events.` matters: the select list has its own `timestamp`, which is text.
+        const dates = [`events.timestamp >= toDateTime('${from}')`, `events.timestamp < toDateTime('${to}')`];
+        found[at] = await fetchPaginatedHogqlEvents({ ...ctx, selectColumns: BALANCE_SELECT_COLUMNS, whereParts: [...dates, ...whereParts] });
+      }
+    })
+  );
+  return found.flat().slice(0, ctx.maxRows);
 }
 
 // ─── Shared CLI utilities for PostHog, Balance & Analytics scripts ──────────

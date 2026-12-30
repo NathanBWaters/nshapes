@@ -257,13 +257,13 @@ describe('Summit Peak Combat PBT', () => {
           expect(critRes.valid).toBe(true);
           expect(critRes.steps[0].isCrit).toBe(true);
           expect(critRes.fight.critsThisFight).toBeGreaterThanOrEqual(1);
-          expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(zeroRes.steps[0].damageDelta * 4);
+          expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual((zeroRes.steps[0].damageDelta - 0.5) * 4 - 0.5); // both are rounded
 
           // At >= 200% total Crit, Super Crit (5× with Executioner's Crown) is 100% guaranteed!
           if (critStats.critPct >= 200) {
             expect(critRes.steps[0].isSuperCrit).toBe(true);
             expect(critRes.fight.superCritsThisFight).toBeGreaterThanOrEqual(1);
-            expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual(Math.round(zeroRes.steps[0].damageDelta * 5));
+            expect(critRes.steps[0].damageDelta).toBeGreaterThanOrEqual((zeroRes.steps[0].damageDelta - 0.5) * 5 - 0.5);
           }
 
           assertSummitPeakInvariants(critRes.run, critRes.fight, critRun, highHpFight, 'crit-algebra');

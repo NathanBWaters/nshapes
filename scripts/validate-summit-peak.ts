@@ -72,7 +72,8 @@ for (const m of alienAssetsSrc.matchAll(/'([a-z0-9-]+)':\s*pack\(/g)) {
   validAlienSlugs.add(m[1]);
 }
 
-const engineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/engine.ts'), 'utf8');
+// The engine reads what an item pays, and what it costs, from `prices.ts`.
+const engineSrc = ['engine.ts', 'prices.ts'].map(f => fs.readFileSync(path.join(REPO_ROOT, 'src/lab', f), 'utf8')).join('\n');
 const deckEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/deckEngine.ts'), 'utf8');
 const enemyEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/enemyEngine.ts'), 'utf8');
 const bigBrainEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/bigBrainEngine.ts'), 'utf8');
@@ -307,7 +308,7 @@ for (const r of LAB_RELICS) {
   if (!validIcons.has(r.icon)) errors.push(`Relic ${r.id} uses unregistered icon: ${r.icon}`);
   checkCopy(`Relic ${r.id} summary`, r.summary, 135);
   checkBullets(`Item ${r.id}`, LAB_RELIC_BULLETS[r.id]);
-  if (!engineSrc.includes(`'${r.id}'`)) {
+  if (!engineSrc.includes(`'${r.id}'`) && !engineSrc.includes(`'relic:${r.id}'`)) {
     errors.push(`Mechanical honesty failure: relic '${r.id}' is never wired in src/lab/engine.ts`);
   }
   if (r.from.includes('crit') || r.to.includes('crit')) critRelics += 1;

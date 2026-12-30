@@ -6,109 +6,10 @@
  */
 import type { CharacterName } from '@/types';
 import { getLabFighterPassive, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
+import { HERO, HERO_CAIRN_SLOT, HERO_FAST_3T_MS, HERO_FAST_4T_MS, HERO_FAST_MS } from './heroNumbers';
 import type { LabFightState, LabShopOfferKind } from './types';
 
-/** Sets made within 5s (2T), 6.5s (3T), or 10s (4T) count as fast Sets (matching human median scan physics). */
-export const HERO_FAST_MS = 5000;
-export const HERO_FAST_3T_MS = 6500;
-export const HERO_FAST_4T_MS = 10000;
-
-/** Pinned logical slot index for Cairn Turtle's Middle Spot (exists on all 6–18 boards!). */
-export const HERO_CAIRN_SLOT = 4;
-
-/** Canonical sentinel hero for truly neutral balance simulations (zero static hero bias or passive!). */
-export const NEUTRAL_SIM_FIGHTER = '__neutral__' as unknown as CharacterName;
-
-/** Canonical starting Hints on ALL 15 heroes (strict 3-Hint scarcity economy). */
-export const LAB_STARTING_HINTS = 3;
-export const LAB_MAX_HINTS = 5;
-
-export const HERO = {
-  // Global defaults
-  startingHints: LAB_STARTING_HINTS,
-  defaultMaxHearts: 8,
-  defaultMaxWeapons: 6,
-  defaultStarterCoins: 25,
-
-  // 1. Cairn Turtle (Pinned Middle Spot 4, +6 start / +12 grow, 0.90x without)
-  turtleSlot: HERO_CAIRN_SLOT,
-  turtleStart: 6,
-  turtleGrow: 12,
-  turtleOther: 0.9,
-
-  // 2. Emperor Penguin (Color anchor, Rainbow free Laser +1 per 4 Rainbows, 0.75x non-Rainbow)
-  penguinOther: 0.75,
-  penguinRainbowsPerLaser: 4,
-
-  // 3. Axolotl (+96% Echo, every Echo heals 1 heart, 0.99x on Sets you make)
-  axolotlEcho: 96,
-  axolotlHeal: 1,
-  axolotlOwn: 0.99,
-
-  // 4. Monkey (Left <-> Right wing mirror at 1.08x + full mirror volley; middle column never mirrors)
-  monkeyMirrorMult: 1.08,
-  monkeySet: 1.0,
-
-  // 5. Panda (3 Weapon slots, ALL damage x1.92)
-  pandaMaxWeapons: 3,
-  pandaAllDmgMult: 1.92,
-
-  // 6. Crafty Platypus (Base match = 0, Weapons/Lasers/Blasts/Fire/Bounces x3)
-  platypusBaseMult: 0,
-  platypusGearMult: 3,
-
-  // 7. March Hare (Sets 1 & 2 0.75x damage; Every 3rd Set Crits & fires chain 3x)
-  hareBeat: 3,
-  hareOnBeat: 1,
-  hareSalvoReplays: 3,
-  hareOffBeat: 0.75,
-
-  // 8. Sleepy Sloth (0.75x clock speed, wait 4s for x1.4 damage, <4s 0.65x damage, +4s stall buffer)
-  slothWaitMs: 4000,
-  slothClockSpeedMult: 0.75,
-  slothWaited: 1.4,
-  slothRushed: 0.65,
-  slothStallBufferMs: 4000,
-
-  // 9. Plump Pig (+8% Shop interest, +1% damage per 4 coins held, 80 starter coins)
-  pigInterestPct: 8,
-  pigCoinsPerPct: 4,
-  pigStarterCoins: 80,
-
-  // 10. Bandit Raccoon (9 Weapon slots, +18% damage for each weapon, 2 free Shop Rolls, 55 starter coins)
-  raccoonMaxWeapons: 9,
-  raccoonRolls: 2,
-  raccoonPerWeapon: 0.18,
-  raccoonStarterCoins: 55,
-
-  // 11. Orange Tabby (12 Max Hearts, Blood Shop 1 Max Heart/item min 4, +120% dmg, +20% more per spent Max Heart up to 3, 1.0x fight coins)
-  tabbyMaxHearts: 12,
-  tabbyMinMaxHearts: 4,
-  tabbyBaseDmg: 1.2,
-  tabbyBloodDmgPerHeart: 0.2,
-  tabbyBloodMaxBonusHearts: 3,
-  tabbyCoinMult: 1.0,
-
-  // 12. Sly Fox (Clocks 12% shorter; Sets <5s [<6.5s on 3T, <10s on 4T] fire all Weapons 2x & +1s)
-  foxFastMs: HERO_FAST_MS,
-  foxFast3tMs: HERO_FAST_3T_MS,
-  foxFast4tMs: HERO_FAST_4T_MS,
-  foxClockStartMult: 0.88,
-  foxSeconds: 1,
-  foxWeaponRepeats: 2,
-
-  // 13. Corgi (match the golden ball -> +168 damage, x2 Set, and the card turns Holo & Gold for good)
-  corgiFetchBurst: 168,
-  corgiBallMult: 2,
-  corgiAlreadyUpgradedPower: 115,
-
-  // 14. Ember Tiger (Color anchor, All-Orange free Fire & Oil Slick Orange refills, non-Orange 0.45x)
-  tigerOther: 0.45,
-
-  // 15. Chill Capybara (Shape anchor, All-Bolt zaps Bolts & converts 1 deck card, non-Bolt 0.70x)
-  capybaraOther: 0.7,
-  capybaraDeckConverts: 1,
-} as const;
+export * from './heroNumbers';
 
 /** Monkey's Left <-> Right wing mirror slot lookup (Col 0 <-> Col 2; Col 1 is the calm seam). */
 export const getMirrorSlot = (slot: number, boardLen: number, cols = 3): number | null => {
@@ -186,7 +87,7 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
     case 'March Hare':
       if (set.isEcho) return { mult: 1 };
       return onHareBeat(set.nth)
-        ? { mult: HERO.hareOnBeat, word: 'Salvo ×3' }
+        ? { mult: HERO.hareOnBeat, word: 'Salvo ×5' }
         : times(HERO.hareOffBeat, 'Building salvo');
     case 'Sleepy Sloth':
       if (set.isEcho) return { mult: 1 };

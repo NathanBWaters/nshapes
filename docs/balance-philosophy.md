@@ -2,6 +2,17 @@
 
 Restored and adapted from Adventure Mode's `balance-philosophy.md` (`81fec0e8~1`), tailored to Summit Peak's 6-floor roguelike climb.
 
+## 0. The goals, and the one command that grades them
+
+`npm run balance` (about 5 minutes) plays thousands of climbs as eleven kinds of player, measures every item, evolution and hero, puts real PostHog fights beside them and grades the result against Nathan's goals of Dec 30 2026. How it works: [the design](./plans/2026-12-30-balance-lab-design.md). The last report: [lab-report.md](./balance/lab-report.md). How close the simulated player is to real ones: [player-fit.md](./balance/player-fit.md).
+
+1. **Wins are close:** about 20% of the clock left.
+2. **No hero is a dud** or a free win.
+3. **The Shop matters most:** buying at random costs 40–60% of the climbs a good shopper finishes.
+4. **Speed matters, less than the Shop:** a slow player loses about 20%, never everything. A good build buys you time.
+5. **Total destruction is earned:** a great build, played fast and with the right Sets, may flatten the last boss in 3 Sets. A random build may not.
+6. **Items are choices.** An item that is right for every build is a bug in the Shop, and so is one that does nothing. The answer to the first is a price on *another* stat (`src/lab/prices.ts`), so that it is bad for some builds and free for others.
+
 ## 1. The Core Experience Feel: Tension, Not Blowouts
 
 A winning run should feel **earned, exciting, and tense** — never a 9-second delete with 90% of the clock still sitting on the bar, and never a hopeless math wall.
@@ -10,7 +21,7 @@ A winning run should feel **earned, exciting, and tense** — never a 9-second d
   - **Floor 1–2 (Warm-Up):** Welcoming ramp (`~20%–48%` clock left, `5–8` Sets) so builds come online cleanly.
   - **Floor 3–5 (Mid-Climb Tension):** Genuine clock pressure (`~15%–38%` clock left, `7–11` Sets).
   - **Floor 6 Peak Boss:** Epic climax (`~12%–36%` clock left, `7–12` Sets, `min >= 4` Sets even on veteran runs).
-- **Zero Blowouts (`<= 10%` baseline, `<= 20%` veteran):** A "blowout" is killing a Floor 3–6 enemy in **`<= 3` Sets** OR finishing with **`> 65%` clock remaining**. Even a fast 0-mistake veteran (`VeteranEconBot`) should earn their Boss kill over `5+` real Sets, not 2 Sets in 8.75 seconds!
+- **Zero Blowouts (`<= 10%` baseline, `<= 20%` veteran):** A "blowout" is killing a Floor 3–6 enemy in **`<= 3` Sets** OR finishing with **`> 65%` clock remaining**. The exception is the player who earned it: a build that fits together, played fast and with the right Sets. Watch `earned-blowouts` in the lab: common for the master, rare for random buys.
 - **Nail-Biter Thrill:** At least **`25%+`** of winning mid/late fights should land in the thrilling close-call band (`<= 30%` clock left or `<= 2` Hearts left).
 
 ## 2. Number-Only Tuning (No Artificial Caps!)
@@ -31,9 +42,9 @@ A winning run should feel **earned, exciting, and tense** — never a 9-second d
 
 ## 4. Tune Heroes for Real Players, Not the Best-Set Bot
 
-The personas above pick the best-scoring Set they can see. Real players take the first Set they notice (`src/lab/balance/playerModel.ts`, measured from replays). On 142 real fights from Dec 28–29 2026 the best-Set bot predicted 91% wins; players won 67%.
+The personas above pick the best-scoring Set they can see. Real players take the first Set they notice (`src/lab/balance/playerModel.ts`) and shop in their own way (`playerShop.ts`), both measured from recordings by `npm run balance:fit-player`. **When the simulator and real fights disagree, fix the player, never the foe:** no number may make up for a wrong model. On 142 real fights from Dec 28–29 2026 the best-Set bot predicted 91% wins; players won 67%.
 
-1. **Before shipping hero or foe numbers:** `npm run balance:real-player -- --write --check`. Every hero must clear Standard at least 72% of the time with Retries, within 28 points of the best hero, and win Floors 1–2 at least 93% of the time.
+1. **Before shipping hero or foe numbers:** `npm run balance:real-player -- --write --check`. Every hero must clear Standard at least 72% of the time with Retries, within 28 points of the best hero, and win Floors 1–2 at least 93% of the time. A hero fails when luck cannot explain the miss (100 climbs are ±9 points).
 2. **After people play the new version:** `npm run balance:real-player:compare`. It puts those predictions beside real fights. If a hero is far off, the player model is wrong about that hero: fix the model first, then the numbers.
 3. **A hero must work when its trick is ignored.** Corgi's ball was picked no more than chance, and Orange Tabby players spent one heart over 3 climbs. A bonus nobody uses is not a bonus.
 

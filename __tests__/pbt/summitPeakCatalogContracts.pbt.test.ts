@@ -14,6 +14,7 @@
  *
  * Automatically fails CI if ANY new ID is added to `catalog.ts` without a matching contract entry!
  */
+import { LAB_PRICES } from '../../src/lab/prices';
 import * as fc from 'fast-check';
 import type { AttributeName, Card, CharacterName } from '@/types';
 import {
@@ -39,6 +40,7 @@ import {
 } from '@/lab/deckEngine';
 import { activeTraitMultiplier, generateRunTraitPlan, labDifficulty } from '@/lab/difficulty';
 import {
+  LAB_SPOT_UPGRADE,
   acceptLabCrimsonDare,
   advanceAfterLabFloorWin,
   applyCoopLabGift,
@@ -395,14 +397,17 @@ describe('Summit Peak Catalog Contracts — 1. All 15 Heroes', () => {
       expect(res.fight.critsThisFight).toBeGreaterThanOrEqual(1);
     }
 
-    // 8. Sleepy Sloth: wait >=4s -> 1.4x vs rushed <4s -> 0.5x
+    // 8. Sleepy Sloth: waiting 4 seconds pays, rushing costs (`HERO.slothWaited`, `HERO.slothRushed`)
     {
       const sloth = makeFreshRun('Sleepy Sloth', 108);
       const slowF = makeControlledFight(sloth, TRIO_ORANGE_CIRCLES, { fightOver: { elapsedMs: 5000, lastMatchAtMs: 0 } });
       const fastF = makeControlledFight(sloth, TRIO_ORANGE_CIRCLES, { fightOver: { elapsedMs: 1000, lastMatchAtMs: 0 } });
       const slowRes = resolveLabMatch(slowF.run, slowF.fight, slowF.trio);
       const fastRes = resolveLabMatch(fastF.run, fastF.fight, fastF.trio);
-      expect(slowRes.totalDamage).toBeGreaterThan(fastRes.totalDamage * 2);
+      expect(slowRes.totalDamage / fastRes.totalDamage).toBeCloseTo(HERO.slothWaited / HERO.slothRushed, 0);
+      // Whole numbers of damage: rounding may move each side by one.
+      expect(Math.abs(slowRes.totalDamage - (fastRes.totalDamage * HERO.slothWaited) / HERO.slothRushed)).toBeLessThanOrEqual(2);
+      expect(slowRes.totalDamage).toBeGreaterThan(fastRes.totalDamage * 1.3);
     }
 
     // 9. Plump Pig: +1% dmg per 3 coins held & +15% Shop interest
@@ -1001,7 +1006,7 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
       const res = resolveLabMatch(deepFreeze(run), deepFreeze(fight), deepFreeze(trio));
       const sbSteps = res.steps.filter(s => s.sourceRef === 'weapon:snowball');
       const sbDmg = sbSteps.reduce((s, x) => s + x.damageDelta, 0);
-      expect(sbDmg).toBe(16); // Linear 2× (+16), NOT quadratic 4× (+32)!
+      expect(sbDmg).toBe(10); // Linear 2× (+10), NOT quadratic 4× (+20)!
     }
 
     // 3. P0-12: Oil Canister Evo B deals exact 2x Fire damage (NOT 4x double-dip!)
@@ -1277,9 +1282,9 @@ const expectMatchDelta = (
 export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   // Tier 1
   'lucky-clover': id => expectLiveStatIncreases(id, s => s.luck),
-  'copper-coil': id => expectLiveStatIncreases(id, s => s.blastPct),
-  'prism-shard': id => expectLiveStatIncreases(id, s => s.laserPct),
-  'bouncer-pin': id => expectLiveStatIncreases(id, s => s.ricochetPct),
+  'copper-coil': id => expectLiveStatIncreases(id, s => s.blastDamageMult),
+  'prism-shard': id => expectLiveStatIncreases(id, s => s.laserDamageMult),
+  'bouncer-pin': id => expectLiveStatIncreases(id, s => s.bounceDamageMult),
   'gilded-tethers': id =>
     expectMatchDelta(id, {
       fightOver: { connections: [mkConn(3, 4)] },
@@ -1480,7 +1485,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     const r0 = makeFreshRun('Corgi', 3019, { relics: [id] });
     const started = startLabFloor(deepFreeze(r0));
     expect(started.run.deck?.filter(c => c.isChrysalis).length).toBe(6);
-    expect(computeLabLiveStats(started.run, started.fight).fireDamageMult).toBeCloseTo(0.7, 5);
+    expect(computeLabLiveStats(started.run, started.fight).fireDamageMult).toBeCloseTo(1 - LAB_PRICES['relic:prism-chrysalis'].pct / 100, 5);
   },
   'amber-hammer': id =>
     expectMatchDelta(id, {
@@ -1528,8 +1533,8 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     }),
   'lightning-tail': id =>
     expectMatchDelta(id, {
-      fightOver: { elapsedMs: 1200, lastMatchAtMs: 0 },
-      check: w => expect(w.fight.echoesThisFight).toBeGreaterThanOrEqual(1),
+      fightOver: { matches: 2, elapsedMs: 1200, lastMatchAtMs: 0, timeLeftMs: 30_000 },
+      check: (w, b) => expect(w.fight.timeLeftMs - b.fight.timeLeftMs).toBe(1000), // and a better chance to Echo
     }),
 
   // Tier 3
@@ -1543,11 +1548,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
       runOver: { weapons: ['prismatic-ray'] },
       check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
     }),
-  'inferno-core': id =>
-    expectMatchDelta(id, {
-      runOver: { weapons: ['flint-spark'] },
-      check: (w, b) => expect(w.fight.blastsThisFight).toBeGreaterThan(b.fight.blastsThisFight),
-    }),
+  'inferno-core': id => expectLiveStatIncreases(id, s => s.fireDamageMult),
   'shrapnel-loom': id =>
     expectMatchDelta(id, {
       runOver: { weapons: ['blast-powder'] },
@@ -1798,11 +1799,13 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
       runOver: { weapons: ['prismatic-ray'] },
       check: (w, b) => expect(w.fight.lasersThisFight).toBeGreaterThan(b.fight.lasersThisFight),
     }),
-  'high-tide': id =>
-    expectMatchDelta(id, {
-      runOver: { hearts: 8, maxHearts: 8, attrs: { ...makeFreshRun().attrs, bonusEchoPct: 100 } },
-      check: w => expect(w.run.maxHearts).toBeGreaterThan(8),
-    }),
+  'high-tide': id => {
+    const echo = (relics: string[]) => {
+      const f = makeControlledFight(makeFreshRun('Corgi', 3090, { relics, attrs: { ...makeFreshRun().attrs, bonusBaseDmg: 988 } }), TRIO_ORANGE_CIRCLES);
+      return resolveLabMatch(f.run, f.fight, f.trio, { isEcho: true }).steps[0].damageDelta;
+    };
+    expect(echo([id])).toBeGreaterThan(echo([]));
+  },
   'top-banana': id =>
     expectMatchDelta(id, {
       trio: TRIO_ORANGE_CIRCLES,
@@ -2094,7 +2097,7 @@ describe('Summit Peak Catalog Contracts — 5. All 19 Shop Crafts & Board Forge 
       if (craft.id === 'craft-remove-5') {
         expect(bought.deck!.length).toBe((r0.deck!.length) - 5);
       } else if (craft.id === 'craft-tile-power') {
-        expect(bought.slotPower[0]).toBe((r0.slotPower[0] ?? 0) + 8);
+        expect(bought.slotPower[0]).toBe((r0.slotPower[0] ?? 0) + LAB_SPOT_UPGRADE);
       } else if (craft.id === 'craft-echo-well') {
         expect(bought.boardSlotStamps?.[0]).toBe('echo_well');
       } else if (craft.id === 'craft-gold-card') {

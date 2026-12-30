@@ -275,6 +275,9 @@ export const buildLabFightEventProps = (
     foe_hp_left: foeHpLeft,
     foe_max_hp: fight.foeMaxHp,
     foe_hp_pct_left: foeHpPctLeft,
+    /** The one number the balance goals start with: 0.2 is a win with a fifth of the clock left. */
+    lab_clock_left_share: fight.timerTotalMs > 0 ? round3(Math.min(1, Math.max(0, fight.timeLeftMs) / fight.timerTotalMs)) : 0,
+    lab_clock_ms: Math.round(fight.timerTotalMs),
     close_call: (extras.outcome === 'won' && run.hearts <= 1) || (extras.outcome === 'lost' && foeHpPctLeft <= 0.15),
     died_with_hints: extras.outcome === 'lost' && run.hints > 0,
     hints_used: fight.hintsUsed,

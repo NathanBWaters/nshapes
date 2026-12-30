@@ -772,7 +772,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
       { activeAttributes: ['shape', 'color', 'number', 'shading'], baseAttributes: ['shape', 'color', 'number', 'shading'], matches: 1, elapsedMs: 20_000, lastMatchAtMs: 13_500 } // 6.5s < 7s!
     );
     const fox4tRes = resolveLabMatch(fox4t.run, fox4t.fight, fox4t.fight.board.slice(0, 3));
-    expect(fox4tRes.run.attrs.snowballDmg).toBe(16); // fired 2× under 10s on 4T (+8 × 2 = 16)!
+    expect(fox4tRes.run.attrs.snowballDmg).toBe(10); // fired 2× under 10s on 4T (+5 × 2 = 10)!
 
     // 5. Axolotl: starts +35% Echo, and every Echo heals 1 heart
     const axo = setupClean('Axolotl', { hearts: 6, maxHearts: 8 });
@@ -786,7 +786,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(hareEcho.fight.matches).toBe(2); // Echo did NOT consume beat 3!
     const hareBeat3 = resolveLabMatch(hare.run, hare.fight, hare.fight.board.slice(0, 3));
     expect(hareBeat3.steps[0].isCrit).toBe(true);
-    expect(hareBeat3.steps.filter(s => ['board', 'fighter:March Hare'].includes(s.sourceRef) && s.damageDelta > 0 && s.kind !== 'echo')).toHaveLength(3);
+    expect(hareBeat3.steps.filter(s => ['board', 'fighter:March Hare'].includes(s.sourceRef) && s.damageDelta > 0 && s.kind !== 'echo')).toHaveLength(HERO.hareSalvoReplays);
 
     // 7. Emperor Penguin: every 10 Rainbows adds +1 permanent free Laser all climb!
     const peng = setupClean('Emperor Penguin', { penguinRainbows: HERO.penguinRainbowsPerLaser - 1, penguinLaserBonus: 0 });
@@ -795,12 +795,15 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(pengNth.run.penguinLaserBonus).toBe(1);
     expect(pengNth.fight.lasersThisFight).toBeGreaterThanOrEqual(2);
 
-    // 8. Ember Tiger: All-Orange Set fires free Fire & burned cards refill Orange with Oil Slick!
+    // 8. Ember Tiger: an orange Set starts free Fires, and burned cards come back orange, with no Oil on them (that never ended)
     const tiger = setupClean('Ember Tiger');
     const orangeTrio = [tiger.fight.board[0], tiger.fight.board[3], tiger.fight.board[6]];
     const tRes = resolveLabMatch(tiger.run, tiger.fight, orangeTrio);
     expect(tRes.steps.some(s => s.kind === 'fire')).toBe(true);
-    expect((tRes.fight.oiledSlots?.length ?? 0) > 0 || tRes.fight.board.some(c => c.stamps?.includes('oil'))).toBe(true);
+    const burned = tRes.steps.filter(s => s.kind === 'fire').flatMap(s => s.affectedSlots ?? []);
+    expect(burned.length).toBeGreaterThan(0);
+    expect(burned.filter(s => tRes.fight.board[s]?.color === 'red').length).toBeGreaterThan(burned.length / 2);
+    expect(tRes.fight.oiledSlots ?? []).toHaveLength(0);
   });
 
   it('Corgi: fetching Golden Ball permanently upgrades deck card to Holo + Gold (persists in run.deck!)', () => {

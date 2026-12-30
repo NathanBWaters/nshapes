@@ -25,7 +25,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getLabFighterPassive } from './catalog';
 import { deckCardToBoardCard, ECHO_WELL_STAMP_COST, INNER_SANCTUARY_SLOTS, MAX_BOARD_SLOTS, MIN_BOARD_SLOTS, projectCardToActiveTraits } from './deckEngine';
 import { labEnemyFor } from './difficulty';
-import { LAB_GRID_COLS, LAB_SLOT_FORGE_COST, relicCount } from './engine';
+import { LAB_GRID_COLS, LAB_SLOT_FORGE_COST, LAB_SPOT_UPGRADE, relicCount } from './engine';
 import { HERO_CAIRN_SLOT } from './heroRules';
 import type { BoardSlotStamp, LabRunState } from './types';
 
@@ -93,7 +93,7 @@ const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDi
   }
   return {
     title: 'Place Tile Anvil (+8)',
-    rule: 'Every Set using this tile adds +8 permanent damage.',
+    rule: `Every Set using this tile adds +${LAB_SPOT_UPGRADE} permanent damage.`,
     icon: 'lorc/anvil-impact',
     accent: '#9A3412',
     cost: LAB_SLOT_FORGE_COST,

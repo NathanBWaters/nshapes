@@ -29,7 +29,9 @@ async function main() {
   const only = arg('only');
   const sets = Number(arg('sets') ?? 240);
   const bad = process.argv.includes('--bad');
-  const rows = storySubjects().filter(s => !only || s.id.includes(only)).map(s => auditStory(s, sets));
+  /** `--part 2/4`: every fourth one, so that four of these can run side by side. */
+  const [part, of] = (arg('part') ?? '1/1').split('/').map(Number);
+  const rows = storySubjects().filter(s => !only || s.id.includes(only)).filter((_, i) => i % of === part - 1).map(s => auditStory(s, sets));
   let shown = 0;
   for (const r of rows) {
     const problem = r.hidden > 0.05 || r.mute.length > 0 || r.seat === 0 || r.off > 0;

@@ -17,6 +17,7 @@ import * as fc from 'fast-check';
 import type { Command } from 'fast-check';
 import type { CharacterName } from '@/types';
 import {
+  LAB_SPOT_UPGRADE,
   acceptLabCrimsonDare,
   advanceAfterLabFloorWin,
   applyLabBoardShrink,
@@ -437,7 +438,7 @@ class ForgeSlotCommand implements Command<LabShadowModel, LabRealSystem> {
 
     assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
     expect(nextRun.coins).toBe(prevRun.coins - LAB_SLOT_FORGE_COST);
-    expect(nextRun.slotPower[slot]).toBe((prevRun.slotPower[slot] ?? 0) + 8);
+    expect(nextRun.slotPower[slot]).toBe((prevRun.slotPower[slot] ?? 0) + LAB_SPOT_UPGRADE);
 
     r.coverage?.observeShopTransition(prevRun, nextRun, 'forge');
     r.run = nextRun;

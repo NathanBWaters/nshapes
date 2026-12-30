@@ -11,12 +11,16 @@ import * as fs from 'fs';
 import * as path from 'path';
 import {
   compareWithRealFights,
-  runRealPlayerAudit,
+  playRealPlayerJob,
+  realPlayerJobs,
+  toRealPlayerReport,
+  type RealPlayerJob,
   type RealPlayerReport,
   type RealPlayerRow,
 } from '../src/lab/balance/realPlayerAudit';
 import type { LabDifficultyId } from '../src/lab/types';
 import { compareSemver } from '../src/analytics/balanceEras';
+import { answerJobs, defaultWorkers, isWorker, runJobs } from './lib/forkPool';
 import { fetchBalanceEventsFromPostHog, mdTable, parseCliFlags, parsePostHogFile, resolveEraMinVersion } from './lib/posthogFetch';
 
 const OUT_JSON = path.resolve(__dirname, '../docs/balance/real-player-report.json');
@@ -79,14 +83,14 @@ const compare = async (file: string | undefined) => {
   }
 };
 
-const audit = (flags: Record<string, string | boolean>) => {
+const audit = async (flags: Record<string, string | boolean>) => {
   const climbs = Number(flags.climbs) || 100;
   const only = typeof flags.difficulty === 'string' ? (flags.difficulty as LabDifficultyId) : undefined;
-  const report = runRealPlayerAudit({
-    climbsPerShopper: climbs,
-    ...(only ? { difficulties: [only] } : {}),
-    onRow: r => console.log(`${NAMES[r.difficulty].padEnd(12)}${(r.label ?? r.hero).padEnd(24)}cleared ${pct(r.clearRate).padStart(4)}  no fight lost ${pct(r.flawlessRate).padStart(4)}  floors ${floorWins(r)}`),
-  });
+  const jobs = realPlayerJobs({ climbs, ...(only ? { difficulties: [only] } : {}) });
+  const report = toRealPlayerReport(climbs, await runJobs<RealPlayerJob, RealPlayerRow>(__filename, jobs, defaultWorkers()));
+  for (const r of report.rows) {
+    console.log(`${NAMES[r.difficulty].padEnd(12)}${(r.label ?? r.hero).padEnd(24)}cleared ${pct(r.clearRate).padStart(4)}  no fight lost ${pct(r.flawlessRate).padStart(4)}  floors ${floorWins(r)}`);
+  }
   if (flags.write) {
     fs.mkdirSync(path.dirname(OUT_JSON), { recursive: true });
     fs.writeFileSync(OUT_JSON, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
@@ -97,11 +101,13 @@ const audit = (flags: Record<string, string | boolean>) => {
 };
 
 const flags = parseCliFlags(process.argv.slice(2));
-if (flags.compare) {
+if (isWorker()) {
+  answerJobs(playRealPlayerJob);
+} else if (flags.compare) {
   compare(typeof flags.file === 'string' ? flags.file : undefined).catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : e);
     process.exitCode = 1;
   });
 } else {
-  audit(flags);
+  void audit(flags);
 }

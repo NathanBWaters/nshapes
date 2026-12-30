@@ -289,7 +289,6 @@ export interface LabFighterPassiveDef {
   /** Shop price multiplier (1.25 for Plump Pig). */
   shopPriceMult?: number;
   /** Shop coin interest % on entry (25 for Plump Pig). */
-  shopInterestPct?: number;
   /** Fight coin gain multiplier (0.5 for Orange Tabby). */
   coinGainMult?: number;
   /** Pinned Cairn Sanctuary logical slot index (4 for Cairn Turtle). */
@@ -593,9 +592,8 @@ export interface LabRunAttributes {
   /** Permanent Bounce damage multiplier % grown by Pinball Bumper (`kinetic-coil`). */
   bonusRicochetDmgPct?: number;
   snowballDmg: number;
-  /** Hearts lost while holding Nine Lives, and max hearts grown by High Tide. */
+  /** Hearts lost while holding Nine Lives. */
   nineLives?: number;
-  highTide?: number;
   /** Completed Bingo Card lines across the whole climb (+15 damage per line, persistent). */
   bingoCount?: number;
   /** Independent Smelter's Echo contribution (fixes Bug B11 global cap lockout). */

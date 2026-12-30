@@ -77,8 +77,8 @@ describe('Summit Peak item bullets', () => {
     // Previously missed lowercase / verb / roguelike-specific terms are now stored right on each card:
     expect(labWordsIn([LAB_WEAPON_BULLETS['blast-powder']])).toContain('blast');
     expect(labWordsIn([LAB_WEAPON_BULLETS['flint-spark']])).toContain('fire');
-    expect(labWordsIn([LAB_WEAPON_BULLETS['oil-canister']])).toEqual(['oil', 'fire']);
-    expect(labWordsIn([LAB_WEAPON_BULLETS['proximity-mine']])).toEqual(['mine', 'blast']);
+    expect(labWordsIn([LAB_WEAPON_BULLETS['oil-canister']])).toEqual(['oil', 'fire', 'laser']);
+    expect(labWordsIn([LAB_WEAPON_BULLETS['proximity-mine']])).toEqual(['mine', 'blast', 'ricochet']);
     expect(labWordsIn([LAB_WEAPON_BULLETS['pinata']])).toEqual(['pinata']);
     expect(labWordsIn([LAB_WEAPON_BULLETS['golden-goose']])).toEqual(['growing', 'holo', 'gold']);
     expect(labWordsIn([LAB_RELIC_BULLETS['kintsugi-gold']])).toEqual(['glass', 'all_climb']);

@@ -591,8 +591,8 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(r3.completions.map(c => c.challengeId)).toEqual(
       expect.arrayContaining(['color_waltz', 'count_cadence', 'shape_carousel'])
     );
-    expect(r3.replaysGranted).toBe(2); // Count Cadence plays 3 times (Wave 0 + 2 replays)!
-    expect(r3.run.attrs.bonusMatchDmgPct).toBe(55); // +20% Waltz + +35% Carousel
+    expect(r3.replaysGranted).toBe(4); // Count Cadence plays 5 times (Wave 0 + 4 replays)!
+    expect(r3.run.attrs.bonusMatchDmgPct).toBe(135); // +100% Waltz + +35% Carousel
     expect(r3.run.attrs.bonusCritPct).toBe(0);
   });
 
@@ -662,9 +662,9 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       expect.arrayContaining(['five_star_genius', 'clean_floor'])
     );
     expect(rFinal.run.challengeProgress?.chameleon_crown).toBe(1);
-    // 3 total Hint overflows (Chameleon on 4th + Five-Star + Clean Floor on 5th) -> +75 coins & +30% overflow dmg + (+25% Chameleon + +30% Five-Star + +20% Clean Floor) = +105% dmg!
+    // 3 total Hint overflows (Chameleon on 4th + Five-Star + Clean Floor on 5th) -> +75 coins & +30% overflow dmg + (+60% Chameleon + +60% Five-Star + +30% Clean Floor) = +180% dmg!
     expect(rFinal.run.coins).toBe(100 + 3 * BIG_BRAIN_HINT_OVERFLOW_COINS);
-    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(25 + 30 + 20 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
+    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(60 + 60 + 30 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
 
     // Direct helper test: 4 -> 5 grants 1 Hint; 5 -> 5 overflows +25c & +10% dmg
     const g1 = grantLabHintWithOverflow(makeRun({ hints: 4, coins: 0 }), 2);
@@ -710,7 +710,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       run = r.run;
       fight = r.fight;
     }
-    expect(run.attrs.bonusMatchDmgPct).toBe(40); // Ascending Ladder completed!
+    expect(run.attrs.bonusMatchDmgPct).toBe(70); // Ascending Ladder completed!
     expect(run.challengeProgress?.chameleon_crown).toBe(1); // d3 was 1 Rainbow Set!
 
     // 2 more Rainbow Sets -> 3/4
@@ -735,7 +735,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     const rBreak = advanceBigBrainChallenges(run, fight, { matchedCards: d1, activeAttributes: attrs });
     expect(rBreak.run.challengeProgress?.chameleon_crown).toBe(0);
 
-    // 4 Rainbows in a row complete Chameleon Crown (+1 Hint & +25% dmg -> 65% total!)
+    // 4 Rainbows in a row complete Chameleon Crown (+1 Hint & +60% dmg -> 130% total!)
     let crun = rBreak.run;
     let cfight = rBreak.fight;
     let rDone = rBreak;
@@ -746,7 +746,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     }
     expect(rDone.completions.map(c => c.challengeId)).toContain('chameleon_crown');
     expect(rDone.run.hints).toBe(3); // 2 -> 3!
-    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(65); // 40 (Ladder) + 25 (Chameleon)
+    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(130); // 70 (Ladder) + 60 (Chameleon)
   });
 });
 

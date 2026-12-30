@@ -11,6 +11,7 @@
  *     `<LabBuildDrawer>`, `<LabDeckDrawer>`, and `<LabFightHud>` (zero `NaN`/`undefined` leaks,
  *     zero banned eyebrow tabs, accurate rendered numbers & labels).
  */
+import { LAB_LANE_GIFTS } from '../../src/lab/prices';
 import React from 'react';
 import * as fc from 'fast-check';
 import { render } from '@testing-library/react-native';
@@ -157,7 +158,7 @@ const craftActionFor = (c: LabShopCraftDef): ShopCraftAction => {
 
 describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
   it('Property 1: Bidirectional numeric & rule copy-vs-runtime truth across Heroes, Enemy Abilities, and Shop Crafts', () => {
-    // 1a. All 15 Hero bullet numbers match `HERO` runtime constants in `heroRules.ts`
+    // 1a. All 15 Hero bullet numbers match `HERO` runtime constants in `heroNumbers.ts`
     const heroText = (name: keyof typeof LAB_HERO_BULLETS) => labBulletsText(LAB_HERO_BULLETS[name]!);
     expect(heroText('Cairn Turtle')).toContain(`+${HERO.turtleStart}`);
     expect(heroText('Cairn Turtle')).toContain(`+${HERO.turtleGrow}`);
@@ -180,7 +181,7 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
     expect(heroText('Bandit Raccoon')).toContain(`${HERO.raccoonMaxWeapons}`);
     expect(heroText('Bandit Raccoon')).toContain(`${Math.round(HERO.raccoonPerWeapon * 100)}%`);
     expect(heroText('Bandit Raccoon')).toContain(`${HERO.raccoonRolls}`);
-    expect(heroText('Orange Tabby')).toContain(`${HERO.tabbyMaxHearts}`);
+    expect(heroText('Orange Tabby')).toContain(`+${Math.round(HERO.tabbyBaseDmg * 100)}%`);
     expect(heroText('Sly Fox')).toContain(`${HERO.foxFastMs / 1000}`);
     expect(heroText('Sly Fox')).toContain(`${Math.round((1 - HERO.foxClockStartMult) * 100)}%`);
     expect(heroText('Corgi')).toContain(`${HERO.corgiFetchBurst}`);
@@ -235,7 +236,7 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
     expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['magnet'])).toMatch(/3/);
     expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['magnet'])).toContain('+65');
     expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['magnet'])).toContain('+25%');
-    expect(labBulletsText(LAB_RELIC_BULLETS['double-dip-sap'])).toContain('+45');
+    expect(labBulletsText(LAB_RELIC_BULLETS['double-dip-sap'])).toContain('+150');
     expect(labBulletsText(LAB_RELIC_BULLETS['double-dip-sap'])).toContain('+10');
     expect(heroText('Sly Fox')).toContain(`+${HERO.foxSeconds}`);
 
@@ -249,7 +250,8 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
       weaponSlots: [{ uid: 'bb0', id: 'bowling-ball' }],
       relics: ['optic-focus'],
     };
-    expect(computeLabLiveStats(bowlingOpticRun, null).laserDamageMult).toBeCloseTo(1, 5);
+    // Bowling Ball is no Laser card, so Optic Focus counts only itself.
+    expect(computeLabLiveStats(bowlingOpticRun, null).laserDamageMult).toBeCloseTo(1 + LAB_LANE_GIFTS['relic:optic-focus'][0].pct / 100, 5);
 
     const stickyShrapnelDef = LAB_RELICS.find(r => r.id === 'sticky-shrapnel')!;
     expect(stickyShrapnelDef.from).not.toContain('marks');

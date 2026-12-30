@@ -46,10 +46,10 @@ describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () =
     expect([1, 2, 3, 4, 5, 6].map(nth => worth('March Hare', { nth }))).toEqual([
       HERO.hareOffBeat,
       HERO.hareOffBeat,
-      1,
+      HERO.hareOnBeat,
       HERO.hareOffBeat,
       HERO.hareOffBeat,
-      1,
+      HERO.hareOnBeat,
     ]);
     expect([worth('Sleepy Sloth', { waitedMs: 4000 }), worth('Sleepy Sloth')]).toEqual([HERO.slothWaited, HERO.slothRushed]);
     expect([worth('Ember Tiger', { orange: true }), worth('Ember Tiger')]).toEqual([1, HERO.tigerOther]);
@@ -143,9 +143,9 @@ describe('the Shop leans towards the hero', () => {
   });
 });
 
-it('every floor scales health monotonically with rebalanced clocks (56–104s, 462s climb), also past the summit', () => {
+it('every floor scales health monotonically with rebalanced clocks (54–125s, 496s climb), also past the summit', () => {
   const floors = Array.from({ length: LAB_ENEMIES.length + 6 }, (_, i) => enemyForLabFloor(i + 1));
   for (let i = 1; i < floors.length; i++) expect(floors[i].hp).toBeGreaterThan(floors[i - 1].hp * 1.4);
-  expect(LAB_ENEMIES.reduce((s, e) => s + e.timerSec, 0)).toBe(462);
+  expect(LAB_ENEMIES.reduce((s, e) => s + e.timerSec, 0)).toBe(496);
   expect(Math.min(...floors.map(f => f.timerSec))).toBeGreaterThanOrEqual(45);
 });

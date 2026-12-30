@@ -247,12 +247,12 @@ const oneMore = (traits: readonly AttributeName[]): AttributeName[] => {
  * Matches Master Plan v3 §2.3 so BlindSoup cannot coast on raw ×8 while focused builds & Nathan seed=66294 crush F6!
  */
 const BIG_BRAIN_FLOOR_HP_MULT: Readonly<Record<number, number>> = {
-  1: 2.2,
-  2: 2.5,
+  1: 1.7,
+  2: 2.2,
   3: 2.35,
   4: 2.75,
-  5: 2.55,
-  6: 1.9,
+  5: 2.9,
+  6: 1.85,
 };
 
 /** The foe on a floor, at this difficulty (respecting traps, clocks, health & optional trait plan). */

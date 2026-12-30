@@ -52,6 +52,7 @@ import {
   type SimBotPersona,
   type SimRunResult,
 } from './simBot';
+import { configForStyle, playStyle } from './styles';
 
 export type BalanceMode = 'quick' | 'standard' | 'deep' | 'marathon';
 export type ArchetypePace = 'slow' | 'average' | 'fast';
@@ -1510,13 +1511,12 @@ export const runSummitPeakBalanceAudit = (
 
     for (let fIdx = 0; fIdx < LAB_FIGHTER_PASSIVES.length; fIdx++) {
       const fp = LAB_FIGHTER_PASSIVES[fIdx];
-      // 1. Calibrated Human (strictly independent seeds, alternating Dual2/Pure1; Sane-Heart Tabby <= 3H default!)
+      // 1. The typical player, measured from real fights and Shops (`styles.ts`): the same one `npm run balance` uses.
       for (let s = 0; s < nCal; s++) {
         const seed = 100_000 + seedOffset + dOff + fIdx * 1009 + s * 37;
         const r = simulateSummitPeakRun(fp.fighter, seed, {
           maxFloor: LAB_FINAL_FLOOR,
-          persona: s % 2 === 0 ? 'Dual2Bot' : 'Pure1Bot',
-          calibrationProfileId: 'calibrated_human',
+          ...configForStyle(playStyle('typical'), s),
           difficulty: diff,
         });
         totalSimulatedClimbs += 1;
@@ -1536,13 +1536,12 @@ export const runSummitPeakBalanceAudit = (
         humanParityRuns.zero_reroll_casual.push(r);
         pushCalSample('zero_reroll_casual', r);
       }
-      // 3. Slow & Accurate (strictly independent seeds!)
+      // 3. The slow player of `styles.ts`
       for (let s = 0; s < nSec; s++) {
         const seed = 300_000 + seedOffset + dOff + fIdx * 1009 + s * 43;
         const r = simulateSummitPeakRun(fp.fighter, seed, {
           maxFloor: LAB_FINAL_FLOOR,
-          persona: 'Dual2Bot',
-          calibrationProfileId: 'slow_accurate',
+          ...configForStyle(playStyle('slow'), s),
           difficulty: diff,
         });
         totalSimulatedClimbs += 1;

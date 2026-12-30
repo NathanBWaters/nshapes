@@ -64,7 +64,13 @@ import {
   toggleLabShopLock,
 } from '../engine';
 import { foxFastWindowMs, HERO, heroSetWorth } from '../heroRules';
-import { pickPlayerSet, playerMakesMistake, playerTakesHint, REAL_PLAYER, samplePlayerFindMs, type RealPlayerStyle } from './playerModel';
+import { expectedWorth, type WorthTable } from './itemWorth';
+import { fightPower } from './power';
+import {
+  affordableBaskets, basketRow, buyFeatures, chance, clampGain, drawFrom, dot, lockFeatures, PLAYER_SHOP, rollFeatures, SHOP_TRIES,
+} from './playerShop';
+import { strengthGains } from './strengthNow';
+import { lookTimeMult, pickPlayerSet, playerMakesMistake, playerTakesHint, REAL_PLAYER, samplePlayerFindMs, type RealPlayerStyle } from './playerModel';
 import { canBuyAndFuse, canFuseWeaponSlots, normalizeWeaponSlots } from '../unions';
 import type {
   LabAttrId,
@@ -118,6 +124,31 @@ export interface SimBotConfig {
   playerStyle?: RealPlayerStyle;
   /** Spend the climb's 2 Retries on a lost floor, as the game offers. */
   useRetries?: boolean;
+  /**
+   * How well the player reads the Shop (`styles.ts`). Left out: the persona buys for its build.
+   * `random` buys anything it can pay for until the coins are gone; `casual` shops like the recorded players (`playerShop.ts`).
+   */
+  shopSkill?: 'random' | 'casual';
+  /** Buys by what cards have been measured to be worth (`shopExperiment.ts`) and not by rules of thumb. */
+  worth?: WorthTable;
+  /** `real_player` only: how many more slips than the measured player (1 = as measured). */
+  slipMult?: number;
+  /** `real_player` only: how many Sets are noticed before the best of them for the build is played (1 = as measured). */
+  look?: number;
+  /** A lost floor counts as climbed, so every climb sees all 6 Shops (the Shop experiment, `shopExperiment.ts`). */
+  neverStop?: boolean;
+  /** What if: the health of the foe on each floor, times this. */
+  foeHealth?: Readonly<Record<number, number>>;
+  /** What if: the clock of a floor times this. */
+  foeClock?: Readonly<Record<number, number>>;
+  /** What if: every Retry of a floor had this much more of the clock (0.25: a quarter more, then a half). */
+  retryClock?: number;
+  /** Write down what the player carried into every floor. */
+  recordGear?: boolean;
+  /** Told what the player carries into every floor, on every try. */
+  onFloorStart?: (run: LabRunState) => void;
+  /** Told what every Set on the board would have hit for, before one is played: is there a better one to look for? */
+  onChoice?: (choice: { floor: number; setsOnBoard: number; damages: number[] }) => void;
   /** Persona driving Set selection, Shop drafting, Craft/Forge, Evos, Unions & Hint behavior. */
   persona?: SimBotPersona;
   /** Optional explicit PostHog calibration profile override. */
@@ -213,6 +244,10 @@ export interface SimFloorMetric {
   totalBoards: number;
   sourceTriggers: Record<string, number>;
   sourceDamage: Record<string, number>;
+  /** Share of the foe's health taken, over the share of the clock used: 1 is a win on the last second (`power.ts`). */
+  power: number;
+  /** `weapon:x`, `evo:x:A` and `relic:y` for everything carried into the floor (with `recordGear`). */
+  gear?: string[];
 }
 
 export interface SimDamageByAxis {
@@ -364,6 +399,30 @@ const buildAttrAffinity = (run: LabRunState): Set<LabAttrId> => {
     r?.to.forEach(a => attrs.add(a));
   }
   return attrs;
+};
+
+/** A shopper who understands every card. A casual one is off by some amount on each (`styles.ts`). */
+const readsWell = (): number => 0;
+
+/**
+ * What a player who plays for the build does: of the Sets they noticed, the one their own build hits hardest with.
+ * The engine is asked, on another roll of the dice, so nobody can see a Crit coming. A bomb on the board goes first.
+ */
+const pickStrongestSet = (run: LabRunState, fight: LabFightState, options: Card[][], rng: () => number): Card[] => {
+  const guess = { ...run, rngState: Math.floor(rng() * 0x7fffffff) };
+  let best = options[0];
+  let bestWorth = -1;
+  for (const set of options) {
+    const live = set.map(c => fight.board.find(bc => bc.id === c.id) ?? c) as LabCard[];
+    const res = resolveLabMatch(guess, fight, set, { hinted: false, usedFullWild: live.some(c => Boolean(c.isWild)) });
+    if (!res.valid) continue;
+    const worth = res.fight.damageDealt - fight.damageDealt + (live.some(c => c.isTrapBomb) ? fight.foeMaxHp : 0);
+    if (worth > bestWorth) {
+      best = set;
+      bestWorth = worth;
+    }
+  }
+  return best;
 };
 
 /** Optimize Understudy belt positioning so it sits right of strongest weapon (and between top 2 on Evo A!). */
@@ -745,7 +804,9 @@ export const pickSmartLabSet = (
 const pickEvoChoiceForRun = (
   run: LabRunState,
   persona: SimBotPersona,
-  archetypeSpec?: LabArchetypeSpec
+  archetypeSpec?: LabArchetypeSpec,
+  misread: () => number = readsWell,
+  worth?: WorthTable
 ): { weaponId: string; branch: 'A' | 'B' } | null => {
   const unevolved = [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id));
   if (unevolved.length === 0) return null;
@@ -809,7 +870,9 @@ const pickEvoChoiceForRun = (
     const coreBonus = w?.produces.some(a => primaryLanes.has(a)) ? 34 : 0;
     const rarityBonus = (w?.rarity ?? 1) * 6;
     for (const branch of ['A', 'B'] as const) {
-      const sc = orderBonus + coreBonus + rarityBonus + scoreBranch(wid, branch);
+      const sc =
+        (worth ? worthScore(worth, `evo:${wid}:${branch}`, run) : orderBonus + coreBonus + rarityBonus + scoreBranch(wid, branch)) +
+        misread();
       if (!best || sc > best.score) best = { weaponId: wid, branch, score: sc };
     }
   }
@@ -821,7 +884,8 @@ const openChestByPersona = (
   run: LabRunState,
   persona: SimBotPersona,
   config: SimBotConfig,
-  archetypeSpec?: LabArchetypeSpec
+  archetypeSpec?: LabArchetypeSpec,
+  misread: () => number = readsWell
 ): LabRunState => {
   if (!run.pendingTreasure) return run;
   if (config.disableShopBuys) return skipLabTreasureChest(run);
@@ -886,6 +950,8 @@ const openChestByPersona = (
       if (ch.itemId === 'prism-chrysalis' && (chestHasFire || run.fighter === 'Panda' || run.fighter === 'Monkey')) sc -= 110;
       if (ch.itemId === 'medic-pouch' && run.hearts >= run.maxHearts) sc -= 45;
     }
+    if (sc > -500 && config.worth && (ch.kind === 'weapon' || ch.kind === 'relic')) sc = worthScore(config.worth, `${ch.kind}:${ch.itemId}`, run);
+    if (sc > -500) sc += misread();
     if (sc > bestScore) {
       bestScore = sc;
       bestIdx = idx;
@@ -898,12 +964,23 @@ const openChestByPersona = (
 };
 
 interface ShopCounters {
+  /** Deck and board upgrades bought, in order. */
+  crafts: string[];
   craftActionsUsed: number;
   unionsFused: number;
   evosChosen: number;
   bloodShopBuys: number;
   rerollsUsed: number;
 }
+
+const noteCraft = (counters: ShopCounters, id: string): void => {
+  counters.craftActionsUsed += 1;
+  counters.crafts.push(id);
+};
+
+/** Measured worth in the points the shoppers below think in: 10% more power is about 29. */
+const worthScore = (table: WorthTable, ref: string, run: LabRunState): number =>
+  300 * expectedWorth(table, ref, listGear(run), run.fighter);
 
 /** Picks the strongest live board slot when buying a Board-Tile item (`Tile Anvil` or `Echo Well`). */
 const pickBestBoardTileSlot = (run: LabRunState, stamp: 'power' | 'echo_well'): number => {
@@ -968,6 +1045,77 @@ const tryPersonaBeltFusions = (
   return cur;
 };
 
+/** A chest opened with eyes shut: any choice that fits on the belt. */
+const openChestAtRandom = (run: LabRunState, rng: () => number): LabRunState => {
+  if (!run.pendingTreasure) return run;
+  const open = run.pendingTreasure.choices
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.kind !== 'weapon' || run.weapons.length < maxLabWeaponsFor(run));
+  if (open.length === 0) return skipLabTreasureChest(run);
+  const { run: next, claimed } = claimLabTreasureChoice(run, open[Math.floor(rng() * open.length)].i);
+  return claimed ? next : skipLabTreasureChest(run);
+};
+
+/**
+ * The Shop with eyes shut: buys or rolls at random until nothing can be paid for. It spends as much as a good shopper,
+ * so the only thing it lacks is choice. Dares are left alone: they are warnings, not wares.
+ */
+const runRandomShopPhase = (
+  run: LabRunState,
+  counters: ShopCounters,
+  rng: () => number,
+  /** The Shop experiment needs climbs without an evolution too: compared only with each other, they would all look average. */
+  holdBackEvos: boolean
+): LabRunState => {
+  let cur = run;
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
+  const evolve = () => {
+    while (cur.freeEvoTokens > 0) {
+      if (holdBackEvos && rng() < 0.4) return;
+      const open = [...new Set(cur.weapons)].filter(id => !cur.evolvedWeapons.includes(id));
+      if (open.length === 0) return;
+      const before = cur.evolvedWeapons.length;
+      cur = evolveLabWeaponBranch(cur, pick(open), rng() < 0.5 ? 'A' : 'B');
+      if (cur.evolvedWeapons.length === before) return;
+      counters.evosChosen += 1;
+    }
+  };
+  evolve();
+  if (cur.shop && cur.hearts <= 3 && cur.coins >= LAB_HEAL_COST && !cur.shop.healed) cur = healLabRun(cur);
+  for (let step = 0; step < 40 && cur.shop; step++) {
+    const offers = cur.shop.offers
+      .map((offer, idx) => ({ offer, idx }))
+      .filter(
+        ({ offer }) =>
+          !offer.sold &&
+          offer.kind !== 'dare' &&
+          offer.price <= cur.coins &&
+          (offer.kind !== 'weapon' || cur.weapons.length < maxLabWeaponsFor(cur))
+      );
+    const canRoll = cur.shop.freeRerollsLeft > 0 || cur.coins >= cur.shop.rerollCost;
+    const roll = canRoll && rng() < 1 / (offers.length + 1);
+    if (!roll && offers.length === 0) {
+      if (!canRoll) break;
+    }
+    if (roll || offers.length === 0) {
+      const before = cur.stats.shopRerolls;
+      cur = rerollLabShop(cur);
+      if (cur.stats.shopRerolls === before) break;
+      counters.rerollsUsed += 1;
+      continue;
+    }
+    const { offer, idx } = pick(offers);
+    const stamp = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId)?.boardTileStamp : undefined;
+    const before = cur.stats.shopBuys;
+    cur = buyLabShopOffer(cur, idx, stamp ? { targetSlot: Math.floor(rng() * targetLabBoardSize(cur)) } : undefined);
+    if (cur.stats.shopBuys > before) {
+      if (offer.kind === 'craft') noteCraft(counters, offer.itemId);
+      evolve();
+    }
+  }
+  return cur;
+};
+
 /** Persona- & Archetype-aware Shop drafter covering all personas, 14 archetypes, Blood Shop, Evos, Unions & Craft! */
 const runPersonaShopPhase = (
   run: LabRunState,
@@ -975,7 +1123,8 @@ const runPersonaShopPhase = (
   config: SimBotConfig,
   counters: ShopCounters,
   rng: () => number,
-  archetypeSpec?: LabArchetypeSpec
+  archetypeSpec?: LabArchetypeSpec,
+  misread: () => number = readsWell
 ): LabRunState => {
   let cur = run;
   if (!cur.shop || config.disableShopBuys) return cur;
@@ -995,7 +1144,7 @@ const runPersonaShopPhase = (
     let nxt = r;
     if (config.ablateWeapons) return nxt;
     while (nxt.freeEvoTokens > 0) {
-      const choice = pickEvoChoiceForRun(nxt, persona, archetypeSpec);
+      const choice = pickEvoChoiceForRun(nxt, persona, archetypeSpec, misread, config.worth);
       if (!choice) break;
       const before = nxt.evolvedWeapons.length;
       nxt = evolveLabWeaponBranch(nxt, choice.weaponId, choice.branch);
@@ -1381,7 +1530,8 @@ const runPersonaShopPhase = (
           }
         }
 
-        return { idx, score, offer, buyAndFuseUid };
+        if (config.worth && offer.kind !== 'dare') score = worthScore(config.worth, `${offer.kind}:${offer.itemId}`, cur);
+        return { idx, score: score + misread(), offer, buyAndFuseUid };
       })
       .sort((a, b) => b.score - a.score);
 
@@ -1429,7 +1579,7 @@ const runPersonaShopPhase = (
         if (cur.stats.shopBuys > beforeBuys) {
           boughtAny = true;
           counters.bloodShopBuys += 1;
-          if (liveOffer.kind === 'craft') counters.craftActionsUsed += 1;
+          if (liveOffer.kind === 'craft') noteCraft(counters, liveOffer.itemId);
           continue;
         }
       }
@@ -1439,7 +1589,7 @@ const runPersonaShopPhase = (
         cur = buyLabShopOffer(cur, item.idx, targetSlot !== undefined ? { targetSlot } : undefined);
         if (cur.stats.shopBuys > beforeBuys) {
           boughtAny = true;
-          if (liveOffer.kind === 'craft') counters.craftActionsUsed += 1;
+          if (liveOffer.kind === 'craft') noteCraft(counters, liveOffer.itemId);
           // Immediately spend any free Evolution Spark gained from Master's Anvil via build-aware selector!
           cur = spendFreeEvos(cur);
         }
@@ -1488,6 +1638,133 @@ const runPersonaShopPhase = (
   return optimizeUnderstudyBelt(cur);
 };
 
+// ─── The Shop as real people do it (`playerShop.ts`) ─────────────────────────
+
+/** The build with this offer in it, paid for or not. `null` when there is no room for it. */
+export const ownedAfter = (run: LabRunState, idx: number): LabRunState | null => {
+  if (!run.shop) return null;
+  const rich = { ...run, coins: 9_999, shop: { ...run.shop, offers: run.shop.offers.map((o, i) => (i === idx ? { ...o, sold: false } : o)) } };
+  const offer = rich.shop.offers[idx];
+  const match = offer.kind === 'weapon' && run.weapons.length >= maxLabWeaponsFor(run)
+    ? canBuyAndFuse({ ...rich, weaponSlots: normalizeWeaponSlots(rich) }, offer.itemId, offer.price).matches[0]
+    : undefined;
+  const after = match ? buyAndFuseLabShopOffer(rich, idx, match.partnerSlot.uid) : buyLabShopOffer(rich, idx);
+  return after === rich ? null : { ...after, coins: Math.max(0, run.coins - offer.price) };
+};
+
+const openChestLikePlayer = (run: LabRunState, rng: () => number): LabRunState => {
+  if (!run.pendingTreasure) return run;
+  const open = run.pendingTreasure.choices
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.kind !== 'weapon' || run.weapons.length < maxLabWeaponsFor(run));
+  if (open.length === 0 || rng() < PLAYER_SHOP.chest.skip) return skipLabTreasureChest(run);
+  const scores = open.map(({ c }) => c.rarity * PLAYER_SHOP.chest.rarity + (c.synergyCallout ? PLAYER_SHOP.chest.synergy : 0));
+  const { run: next, claimed } = claimLabTreasureChoice(run, open[drawFrom(scores, rng)].i);
+  return claimed ? next : skipLabTreasureChest(run);
+};
+
+const runPlayerShopPhase = (run: LabRunState, counters: ShopCounters, rng: () => number, holdBackEvos = false): LabRunState => {
+  let cur = run;
+  const evolve = () => {
+    while (cur.freeEvoTokens > 0) {
+      if (holdBackEvos && rng() < 0.4) return;
+      const open = [...new Set(cur.weapons)].filter(id => !cur.evolvedWeapons.includes(id));
+      if (open.length === 0) return;
+      const now = cur;
+      const ways = open.flatMap(id => (['A', 'B'] as const).map(b => evolveLabWeaponBranch(now, id, b))).filter(r => r.evolvedWeapons.length > now.evolvedWeapons.length);
+      if (ways.length === 0) return;
+      cur = ways[drawFrom(strengthGains(now, ways).map(g => PLAYER_SHOP.evolve * clampGain(g)), rng)];
+      counters.evosChosen += 1;
+    }
+  };
+  evolve();
+  if (cur.shop && cur.hearts < cur.maxHearts && cur.coins >= LAB_HEAL_COST && rng() < PLAYER_SHOP.healChance) cur = healLabRun(cur);
+  let paysWithHeart = cur.fighter === 'Orange Tabby' && rng() < PLAYER_SHOP.heartChance;
+  const fuses = rng() < PLAYER_SHOP.fuseChance;
+  /** People fuse whatever they can pay for, as soon as they can. */
+  const fuse = () => {
+    for (let again = fuses; again; ) {
+      const slots = normalizeWeaponSlots(cur);
+      const pair = slots.flatMap((a, i) => slots.slice(i + 1).map(b => ({ a, b }))).find(({ a, b }) => {
+        const check = canFuseWeaponSlots(a, b, cur, false);
+        return check.ok && Boolean(check.union) && check.fee <= cur.coins;
+      });
+      const next = pair ? fuseLabWeapons(cur, pair.a.uid, pair.b.uid) : cur;
+      again = next !== cur && next.coins <= cur.coins && Boolean(pair);
+      if (again) counters.unionsFused += 1;
+      cur = next;
+    }
+  };
+  fuse();
+
+  for (let look = 0; look < 30 && cur.shop; look++) {
+    const belt = maxLabWeaponsFor(cur) - cur.weapons.length;
+    const slots = { ...cur, weaponSlots: normalizeWeaponSlots(cur) };
+    const wares = cur.shop.offers.flatMap((offer, idx) => {
+      if (offer.sold) return [];
+      if (offer.kind !== 'weapon' || belt > 0) return [{ offer, idx, cost: offer.price, uid: null as string | null }];
+      const match = fuses ? canBuyAndFuse(slots, offer.itemId, offer.price).matches[0] : undefined;
+      return match ? [{ offer, idx, cost: match.totalCost, uid: match.partnerSlot.uid }] : [];
+    });
+    const now = cur;
+    const gains = strengthGains(now, wares.map(w => (w.cost <= now.coins ? ownedAfter(now, w.idx) : null)), SHOP_TRIES);
+    const rows = wares.map((w, i) => buyFeatures(now, w.offer, gains[i]));
+    const baskets = affordableBaskets(
+      wares.map(w => w.cost),
+      cur.coins,
+      picks => picks.filter(p => wares[p].offer.kind === 'weapon').length <= Math.max(1, belt)
+    );
+    const basket = baskets[drawFrom(baskets.map(b => dot(PLAYER_SHOP.basket, basketRow(rows, b, cur.coins, belt))), rng)];
+    let bought = 0;
+    for (const pick of basket.picks) {
+      const { offer, idx, uid } = wares[pick];
+      const craft = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
+      const targetSlot = craft?.boardTileStamp ? pickBestBoardTileSlot(cur, craft.boardTileStamp) : undefined;
+      const before = cur.stats.shopBuys;
+      if (uid) cur = buyAndFuseLabShopOffer(cur, idx, uid);
+      else {
+        const paid = paysWithHeart ? buyLabShopOffer(cur, idx, { payWithHeart: true, targetSlot }) : cur;
+        if (paid !== cur) {
+          paysWithHeart = false;
+          counters.bloodShopBuys += 1;
+          cur = paid;
+        } else cur = buyLabShopOffer(cur, idx, { targetSlot });
+      }
+      if (cur.stats.shopBuys === before) continue;
+      bought += 1;
+      if (uid) counters.unionsFused += 1;
+      if (offer.kind === 'craft') noteCraft(counters, offer.itemId);
+    }
+    fuse();
+    evolve();
+    if (!cur.shop) break;
+    const free = cur.shop.freeRerollsLeft > 0;
+    if (cur.coins < cur.shop.rerollCost || rng() >= chance(PLAYER_SHOP.roll, rollFeatures(cur.coins, bought, look, free))) break;
+    const before = cur.stats.shopRerolls;
+    cur = rerollLabShop(cur);
+    if (cur.stats.shopRerolls === before) break;
+    counters.rerollsUsed += 1;
+  }
+  cur.shop?.offers.forEach((offer, idx) => {
+    if (!offer.sold && !offer.gift && !offer.locked && rng() < chance(PLAYER_SHOP.lock, lockFeatures(offer, cur.coins))) cur = toggleLabShopLock(cur, idx);
+  });
+  return cur;
+};
+
+/** One visit to the Shop, chest and all, by the kind of shopper `config` describes. `climb` picks the plan of a good one. */
+export const shopLike = (run: LabRunState, config: SimBotConfig, rng: () => number, climb = 0): LabRunState => {
+  const counters: ShopCounters = { crafts: [], craftActionsUsed: 0, unionsFused: 0, evosChosen: 0, bloodShopBuys: 0, rerollsUsed: 0 };
+  return visitShop({ ...run, rngState: Math.floor(rng() * 2 ** 31) }, { persona: ALL_SIM_PERSONAS[climb % 3], ...config }, counters, rng);
+};
+
+const visitShop = (run: LabRunState, config: SimBotConfig, counters: ShopCounters, rng: () => number, spec?: LabArchetypeSpec): LabRunState => {
+  const persona = config.persona ?? 'Pure1Bot';
+  if (config.disableShopBuys) return skipLabTreasureChest(run);
+  if (config.shopSkill === 'random') return runRandomShopPhase(openChestAtRandom(run, rng), counters, rng, Boolean(config.neverStop));
+  if (config.shopSkill === 'casual') return runPlayerShopPhase(openChestLikePlayer(run, rng), counters, rng, Boolean(config.neverStop));
+  return runPersonaShopPhase(openChestByPersona(run, persona, config, spec), persona, config, counters, rng, spec);
+};
+
 // ─── Direct Source-Damage Axis Categorizer ───────────────────────────────────
 
 const classifySourceDamageAxes = (
@@ -1534,6 +1811,18 @@ const applyInjectedShopCraft = (run: LabRunState, craftId: string): LabRunState 
     shop: run.shop,
     stats: { ...bought.stats, shopBuys: savedBuys },
   };
+};
+
+const listGear = (run: LabRunState, crafts: readonly string[] = []): string[] => {
+  const out: string[] = [];
+  for (const slot of normalizeWeaponSlots(run)) {
+    out.push(`weapon:${slot.id}`);
+    if (slot.unionPartnerId) out.push(`weapon:${slot.unionPartnerId}`);
+  }
+  for (const id of run.evolvedWeapons) out.push(`evo:${id}:${getLabWeaponEvoBranch(run, id) ?? 'A'}`);
+  for (const id of run.relics) out.push(`relic:${id}`);
+  for (const id of crafts) out.push(`craft:${id}`);
+  return out;
 };
 
 /** Infers the build's primary target habit for density-aware human scanning. */
@@ -1715,6 +2004,7 @@ export const simulateSummitPeakRun = (
     restedSets: 0,
   };
   const shopCounters: ShopCounters = {
+    crafts: [],
     craftActionsUsed: 0,
     unionsFused: 0,
     evosChosen: 0,
@@ -1742,9 +2032,22 @@ export const simulateSummitPeakRun = (
 
   for (let floorIdx = 1; floorIdx <= maxFloor; floorIdx++) {
     const started: { run: LabRunState; fight: LabFightState } = retry ?? startLabFloor(run);
+    if (!retry) config.onFloorStart?.(run);
+    const whatIf = config.foeHealth?.[started.fight.floor] ?? 1;
+    if (whatIf !== 1) {
+      const health = Math.round(started.fight.foeMaxHp * whatIf);
+      started.fight = { ...started.fight, foeHp: health, foeMaxHp: health };
+    }
+    const triesBefore = floors.filter(f => f.floor === started.fight.floor).length;
+    const moreClock = (config.foeClock?.[started.fight.floor] ?? 1) * (1 + (config.retryClock ?? 0) * triesBefore);
+    if (moreClock !== 1) {
+      const timerTotalMs = Math.round(started.fight.timerTotalMs * moreClock);
+      started.fight = { ...started.fight, timerTotalMs, timeLeftMs: timerTotalMs };
+    }
     retry = null;
     run = started.run;
     let fight: LabFightState = started.fight;
+    const gear = config.recordGear ? listGear(run, shopCounters.crafts) : undefined;
     let floorTrapsTriggered = 0;
     let floorS4ZeroBoards = 0;
     let floorTotalBoards = 0;
@@ -1796,6 +2099,7 @@ export const simulateSummitPeakRun = (
             style: config.playerStyle,
             timeLeftMs: fight.timeLeftMs,
             clockSpeedMult: clockMultForHint,
+            paceMult: paceMult * lookTimeMult(config.look ?? 1, sets.length),
           })
         : sampleLognormalFindTimeMs({
             profile,
@@ -1869,7 +2173,7 @@ export const simulateSummitPeakRun = (
       if (
         !config.disableMistakes &&
         (realPlayer
-          ? playerMakesMistake(activeTraitCount, botRng)
+          ? playerMakesMistake(activeTraitCount, botRng, config.slipMult ?? 1)
           : rollHumanMistake({
               profile,
               activeTraitCount,
@@ -1912,7 +2216,14 @@ export const simulateSummitPeakRun = (
       if (hintedThisTurn) {
         chosen = pickLabHintSet(fight, run, liveSets) ?? liveSets[0];
       } else if (realPlayer) {
-        chosen = [...(pickPlayerSet(run, fight, liveSets, cairnSlot, botRng) ?? liveSets[0])];
+        const options: Card[][] = [];
+        let unseen: readonly (readonly Card[])[] = liveSets;
+        while (unseen.length > 0 && options.length < Math.max(1, config.look ?? 1)) {
+          const spotted = pickPlayerSet(run, fight, unseen, cairnSlot, botRng) ?? unseen[0];
+          options.push([...spotted]);
+          unseen = unseen.filter(set => set !== spotted);
+        }
+        chosen = options.length === 1 ? options[0] : pickStrongestSet(run, fight, options, botRng);
       } else {
         // Apply density-aware bounded human attention window (never hides urgent Trap Bombs or Cairn Middle Spot!)
         const visibleSets =
@@ -1940,6 +2251,15 @@ export const simulateSummitPeakRun = (
               })
             : liveSets;
         chosen = pickSmartLabSet(run, fight, visibleSets, persona, archetypeSpec);
+      }
+
+      if (config.onChoice && liveSets.length > 1) {
+        const guess = { ...run, rngState: Math.floor(botRng() * 0x7fffffff) };
+        const damages = liveSets.map(set => {
+          const res = resolveLabMatch(guess, fight, [...set], { hinted: false, usedFullWild: false });
+          return res.valid ? res.fight.damageDealt - fight.damageDealt : 0;
+        });
+        config.onChoice({ floor: fight.floor, setsOnBoard: liveSets.length, damages });
       }
 
       const chosenLive = chosen.map(
@@ -2014,9 +2334,20 @@ export const simulateSummitPeakRun = (
       totalBoards: floorTotalBoards,
       sourceTriggers: { ...fight.sourceTriggers },
       sourceDamage: { ...fight.sourceDamage },
+      power: fightPower({
+        won,
+        foeHealthTaken: fight.foeMaxHp > 0 ? 1 - fight.foeHp / fight.foeMaxHp : 1,
+        clockLeft: floorLossReason === 'timeout' ? 0 : fight.timeLeftMs / Math.max(1, fight.timerTotalMs),
+      }),
+      ...(gear ? { gear } : null),
     });
 
-    if (!won && config.useRetries) {
+    if (!won && config.neverStop) {
+      run = { ...run, hearts: run.maxHearts };
+      fight = { ...fight, status: 'won' };
+    }
+
+    if (!won && config.useRetries && !config.neverStop) {
       retry = retryLabFloor(run);
       if (retry) {
         floorIdx -= 1;
@@ -2024,7 +2355,7 @@ export const simulateSummitPeakRun = (
       }
     }
 
-    if (!won) {
+    if (!won && !config.neverStop) {
       lossFloor = fight.floor;
       lossReason = floorLossReason;
       run = { ...run, phase: 'defeat' };
@@ -2040,8 +2371,7 @@ export const simulateSummitPeakRun = (
       run = continueLabEndless(run);
     }
     if (run.phase === 'shop' && floorIdx < maxFloor) {
-      run = openChestByPersona(run, persona, config, archetypeSpec);
-      run = runPersonaShopPhase(run, persona, config, shopCounters, botRng, archetypeSpec);
+      run = visitShop(run, config, shopCounters, botRng, archetypeSpec);
       visitedShops += 1;
       lastShopExitCoins = run.coins;
       lastShopExitCoinsEarned = Math.max(1, run.attrs.totalCoinsEarned);

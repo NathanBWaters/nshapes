@@ -46,6 +46,7 @@ import {
   type LabFightRuntimeState,
 } from '@/lab/engine';
 import { canBuyAndFuse } from '@/lab/unions';
+import { LAB_LANE_GIFTS } from '@/lab/prices';
 import type { LabCard, LabFightState, LabRunState } from '@/lab/types';
 import {
   ALL_LAB_FIGHTERS,
@@ -543,9 +544,9 @@ describe('Class E — Reworked Evos, Multi-Mark Scaling, Golden Bone Fallback & 
     expect(res.steps.some(s => s.sourceRef === 'relic:bounty-mint')).toBe(true);
     expect(res.steps.some(s => s.sourceRef === 'weapon:magnet')).toBe(true);
 
-    // Bowling Ball + Optic Focus must NOT give 1.25x Laser damage!
+    // Bowling Ball is no Laser card: Optic Focus counts only itself.
     const rBowl = makeRun('Cairn Turtle', 906, { weapons: ['bowling-ball'], relics: ['optic-focus'] });
-    expect(computeLabLiveStats(rBowl, null).laserDamageMult).toBeCloseTo(1, 5);
+    expect(computeLabLiveStats(rBowl, null).laserDamageMult).toBeCloseTo(1 + LAB_LANE_GIFTS['relic:optic-focus'][0].pct / 100, 5);
   });
 });
 
@@ -726,8 +727,8 @@ describe('Round-2 Bug-Hunt Regressions (Phase-2/3 Hardening)', () => {
     expect(stamped.length).toBe(4);
   });
 
-  it('R2-3: Phase-B Piñata A, Confetti Nova & Wave-0 Fiesta Mural defer Holo/Paint past refill without permanent deck Holo leak', () => {
-    // Phase-B Wipe breaking Piñata A + Confetti Nova leaves surviving Holo cards on board & zero deck Holo mutation!
+  it('R2-3: Phase-B Piñata A, Confetti Nova & Wave-0 Fiesta Mural defer Holo/Paint past refill, and only Confetti Nova keeps Holo in the deck', () => {
+    // Phase-B Wipe breaking Piñata A + Confetti Nova leaves surviving Holo cards on board, and Confetti Nova's two in the deck for good (its card says so).
     const rPin = evolveLabWeaponBranch(
       evolveLabWeaponBranch(
         {
@@ -749,7 +750,7 @@ describe('Round-2 Bug-Hunt Regressions (Phase-2/3 Hardening)', () => {
     cleanB[pSlot] = { ...cleanB[pSlot], bounty: 110, stickyCharges: 2, health: 2 };
     const resPin = resolveLabMatch(deepFreeze(stPin.run), deepFreeze({ ...stPin.fight, matches: 2, board: cleanB }), setPin);
     expect(resPin.fight.board.filter(c => c.holo).length).toBeGreaterThanOrEqual(2);
-    expect((resPin.run.deck ?? []).filter(c => c.holo).length).toBe(deckHolosBefore);
+    expect((resPin.run.deck ?? []).filter(c => c.holo).length).toBe(deckHolosBefore + 2);
 
     // Wave-0 Fiesta Mural leaves uniform board color & >= 3 Holo cards after refill!
     const rMural = makeRun('Cairn Turtle', 2104, {

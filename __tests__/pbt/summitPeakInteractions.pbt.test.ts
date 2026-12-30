@@ -19,6 +19,7 @@ import type { Card, CharacterName } from '@/types';
 import { LAB_RELIC_MAP } from '@/lab/catalog';
 import type { LabBoardCard } from '@/lab/deckEngine';
 import {
+  LAB_SPOT_UPGRADE,
   applyLabBoardShrink,
   applyLabMistake,
   buyAndFuseLabShopOffer,
@@ -292,13 +293,13 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       expect(afterWep.weapons.filter(w => w === 'snowball').length).toBe(2);
       expect(afterWep.attrs.nextRelicDuplicate).toBe(0);
 
-      // Duplicates craft (apply twice -> craft-tile-power gives +16!)
+      // Duplicates craft (apply twice -> craft-tile-power twice)
       const rCraft = withShop(
         makeRun('Corgi', 2006, { coins: 200, slotPower: new Array(12).fill(0), attrs: { ...makeRun().attrs, nextRelicDuplicate: 1 } }),
         [{ id: 'dm-c', kind: 'craft', itemId: 'craft-tile-power', rarity: 2, price: 20, sold: false }]
       );
       const afterCraft = buyLabShopOffer(deepFreeze(rCraft), 0, { targetSlot: 0 });
-      expect(afterCraft.slotPower[0]).toBe(16);
+      expect(afterCraft.slotPower[0]).toBe(2 * LAB_SPOT_UPGRADE);
       expect(afterCraft.attrs.nextRelicDuplicate).toBe(0);
     }
 
