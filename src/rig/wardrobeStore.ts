@@ -5,6 +5,7 @@
 import type { CharacterName } from '@/types';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
+import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 import { getCosmeticById, resolveCosmeticColors } from './cosmetics';
 import {
   ALL_WARDROBE_ASSET_KEYS, STARTER_WARDROBE_ASSET_KEYS,
@@ -94,15 +95,17 @@ function readRawStorage(): string | undefined {
   return undefined;
 }
 
-function writeRawStorage(serialized: string): void {
-  try {
-    storage.set(WARDROBE_STORAGE_KEY, serialized);
-    return;
-  } catch { /* fall back to localStorage only when primary storage fails */ }
+function writeRawStorage(serialized: string): boolean {
+  const rescued = safeStorageSetWithRescue(storage, WARDROBE_STORAGE_KEY, serialized);
+  if (rescued.ok) return true;
   const ls = safeLocalStorage();
   if (ls) {
-    try { ls.setItem(WARDROBE_STORAGE_KEY, serialized); } catch { /* ignore web storage */ }
+    try {
+      ls.setItem(WARDROBE_STORAGE_KEY, serialized);
+      return true;
+    } catch { /* ignore web storage */ }
   }
+  return false;
 }
 
 function clearRawStorage(): void {
@@ -228,9 +231,9 @@ function persistPayload(
     unseenUnlockedAssets: [...unseenSet],
   };
   const serialized = JSON.stringify(payload);
-  writeRawStorage(serialized);
+  const wrote = writeRawStorage(serialized);
   cachedSnapshot = {
-    raw: serialized,
+    raw: wrote ? serialized : readRawStorage(),
     loadouts: cloneMap(loadouts),
     unlocked: new Set(unlockedSet),
     unseen: new Set(unseenSet),

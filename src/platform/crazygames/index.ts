@@ -9,7 +9,8 @@
 import { setAdAudioMuted, setSdkAudioMuted } from '@/audio';
 import { AUDIO_CONFIG_STORAGE_KEY, reloadAudioConfigFromStorage } from '@/audio/config';
 import { WARDROBE_STORAGE_KEY, WardrobeStorage } from '@/rig/wardrobeStore';
-import { setExternalPause, subscribeForegroundActive } from '@/utils/appLifecycle';
+import { SPOTLIGHT_STORAGE_KEY, SpotlightStorage } from '@/spotlight/storage';
+import { setExternalPause, subscribeAppActive, subscribeForegroundActive } from '@/utils/appLifecycle';
 import {
   DOPAMINE_MAX_STORAGE_KEY,
   DopamineMaxStorage,
@@ -21,7 +22,9 @@ import {
   ScreenShakeStorage,
 } from '@/utils/fxSettingsStorage';
 import { HAPTICS_STORAGE_KEY, HapticsStorage } from '@/utils/hapticsStorage';
+import { KEYBINDINGS_STORAGE_PREFIX, KeybindingsStorage } from '@/utils/keybindings';
 import { ColorblindStorage, MusicStorage, SoundStorage, storage } from '@/utils/storage';
+import { TEXT_SIZE_STORAGE_KEY, TextSizeStorage } from '@/utils/textSizeStorage';
 import {
   activateCrazyGamesDataSync,
   flushCrazyGamesDataSync,
@@ -80,6 +83,7 @@ let settingsListenerRef: ((s: CrazyGamesGameSettings) => void) | null = null;
 let authListenerRef: ((u: CrazyGamesUser | null) => void) | null = null;
 let sdkJoinRoomListenerRef: CrazyGamesJoinRoomListener | null = null;
 let unsubForegroundFlush: (() => void) | null = null;
+let unsubAppActiveFlush: (() => void) | null = null;
 
 const adsAvailabilityListeners = new Set<(available: boolean) => void>();
 const chatDisabledListeners = new Set<(disabled: boolean) => void>();
@@ -256,11 +260,25 @@ export function initCrazyGamesSdk(opts?: { timeoutMs?: number }): Promise<CrazyG
           if (hydratedKeys.includes(AUDIO_CONFIG_STORAGE_KEY)) {
             try { reloadAudioConfigFromStorage(); } catch { /* ignore */ }
           }
+          if (hydratedKeys.includes(SPOTLIGHT_STORAGE_KEY)) {
+            try { SpotlightStorage.reload(); } catch { /* ignore */ }
+          }
+          if (hydratedKeys.includes(TEXT_SIZE_STORAGE_KEY)) {
+            try { TextSizeStorage.reload(); } catch { /* ignore */ }
+          }
+          if (hydratedKeys.includes(KEYBINDINGS_STORAGE_PREFIX)) {
+            try { KeybindingsStorage.reload(); } catch { /* ignore */ }
+          }
         },
       });
-      // Flush debounced cloud writes immediately when the tab hides, freezes, or pagehides.
+      // Flush debounced cloud writes immediately when the tab hides, freezes, or pagehides,
+      // AND after `subscribeAppActive` listeners (such as `LabMode` mid-fight save) finish persisting.
       if (unsubForegroundFlush) unsubForegroundFlush();
+      if (unsubAppActiveFlush) unsubAppActiveFlush();
       unsubForegroundFlush = subscribeForegroundActive((active) => {
+        if (!active) flushCrazyGamesDataSync();
+      });
+      unsubAppActiveFlush = subscribeAppActive((active) => {
         if (!active) flushCrazyGamesDataSync();
       });
     } catch { /* ignore */ }
@@ -503,6 +521,10 @@ export function __resetCrazyGamesSdkForTests(): void {
   if (unsubForegroundFlush) {
     unsubForegroundFlush();
     unsubForegroundFlush = null;
+  }
+  if (unsubAppActiveFlush) {
+    unsubAppActiveFlush();
+    unsubAppActiveFlush = null;
   }
   flushCrazyGamesDataSync();
   resetCrazyGamesDataSync();

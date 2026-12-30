@@ -12,8 +12,17 @@ import { KEYBINDINGS_STORAGE_PREFIX, KeybindingsStorage } from '@/utils/keybindi
 import { fnv1a32 } from '@/utils/prng';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
-import { PLAYED_BEFORE_KEYS, resetSummitProgress, sanitizeLabProgress, SUMMIT_PROGRESS_KEY } from './progress';
-import { clearLabRun, LAB_RUN_KEY, reportLabStorageError, sanitizeLabRun } from './runSave';
+import { evictDisposableStorageCaches, safeStorageSetWithRescue } from '@/utils/storageQuota';
+import { notifySummitProgressChanged, PLAYED_BEFORE_KEYS, resetSummitProgress, sanitizeLabProgress, SUMMIT_PROGRESS_KEY } from './progress';
+import {
+  clearLabRun,
+  COMPACT_SAVE_THRESHOLD_BYTES,
+  compactSavedLabRun,
+  LAB_RUN_KEY,
+  notifyLabRunChanged,
+  reportLabStorageError,
+  sanitizeLabRun,
+} from './runSave';
 import { SOUVENIR_KEY } from './souvenirs';
 
 const PREFIX = 'TRIOEVO2';
@@ -34,13 +43,35 @@ const readAll = (): Saved => {
   for (const key of STORES) { const v = storage.getString(key); if (v) out[key] = v; }
   return out;
 };
-const writeAll = (saved: Saved): void => {
-  for (const key of STORES) {
-    if (saved[key]) storage.set(key, saved[key]);
-    else safeStorageRemove(storage, key);
-  }
+const reloadAllStores = (): void => {
   WardrobeStorage.reload();
-  KeybindingsStorage.set(KeybindingsStorage.get());
+  KeybindingsStorage.reload();
+  SpotlightStorage.reload();
+  notifySummitProgressChanged();
+  notifyLabRunChanged();
+};
+/** Writes all keys with quota rescue, rolling back cleanly to `rollbackTo` if any write fails. */
+const writeAllAtomic = (saved: Saved, rollbackTo?: Saved): { ok: true } | { ok: false; error: unknown } => {
+  evictDisposableStorageCaches(storage, { aggressive: false });
+  for (const key of STORES) {
+    if (saved[key]) {
+      const res = safeStorageSetWithRescue(storage, key, saved[key]);
+      if (!res.ok) {
+        if (rollbackTo) {
+          for (const rbKey of STORES) {
+            if (rollbackTo[rbKey]) safeStorageSetWithRescue(storage, rbKey, rollbackTo[rbKey]);
+            else safeStorageRemove(storage, rbKey);
+          }
+          reloadAllStores();
+        }
+        return { ok: false, error: res.error };
+      }
+    } else {
+      safeStorageRemove(storage, key);
+    }
+  }
+  reloadAllStores();
+  return { ok: true };
 };
 const isSaved = (v: unknown): v is Saved =>
   isObject(v) &&
@@ -49,7 +80,17 @@ const isSaved = (v: unknown): v is Saved =>
   );
 
 export function exportBackup(): string {
-  const text = encodeBase64Url(JSON.stringify({ saved: readAll(), guides: SpotlightStorage.get() }));
+  const saved = readAll();
+  // Compact oversized Endless lab_run saves so backup codes stay compact and reliably copyable.
+  if (saved[LAB_RUN_KEY] && saved[LAB_RUN_KEY].length > COMPACT_SAVE_THRESHOLD_BYTES) {
+    try {
+      const clean = sanitizeLabRun(JSON.parse(saved[LAB_RUN_KEY]));
+      if (clean) {
+        saved[LAB_RUN_KEY] = JSON.stringify(compactSavedLabRun(clean.run, clean.fight, 'soft'));
+      }
+    } catch { /* keep raw string if unparseable */ }
+  }
+  const text = encodeBase64Url(JSON.stringify({ saved, guides: SpotlightStorage.get() }));
   return `${PREFIX}:${checksum(text)}:${text}`;
 }
 
@@ -92,14 +133,22 @@ export function importBackup(code: string): BackupResult {
       }
     }
 
-    try {
-      storage.set(BEFORE_KEY, JSON.stringify(readAll()));
-      writeAll(validatedSaved);
-      if (isObject(got.guides)) SpotlightStorage.restore(got.guides as never);
-    } catch (err) {
-      reportLabStorageError('importBackup', err);
+    const beforeSnapshot = readAll();
+    const beforeGuides = SpotlightStorage.get();
+    evictDisposableStorageCaches(storage, { aggressive: false });
+    // Store undo snapshot best-effort first (or clear stale one if full so import itself still succeeds).
+    const undoWrite = safeStorageSetWithRescue(storage, BEFORE_KEY, JSON.stringify(beforeSnapshot), { aggressive: false });
+    if (!undoWrite.ok) {
+      safeStorageRemove(storage, BEFORE_KEY);
+    }
+
+    const writeRes = writeAllAtomic(validatedSaved, beforeSnapshot);
+    if (!writeRes.ok) {
+      SpotlightStorage.restore(beforeGuides);
+      reportLabStorageError('importBackup', writeRes.error);
       return no('Could not save the restored game to device storage.');
     }
+    if (isObject(got.guides)) SpotlightStorage.restore(got.guides as never);
     return { ok: true };
   } catch { return no('This code could not be read. Copy the whole code and try again.'); }
 }
@@ -110,7 +159,12 @@ export function undoImport(): BackupResult {
   try {
     const before = JSON.parse(storage.getString(BEFORE_KEY) ?? 'null') as unknown;
     if (!isSaved(before)) return no('There is nothing to go back to.');
-    writeAll(before);
+    const current = readAll();
+    const writeRes = writeAllAtomic(before, current);
+    if (!writeRes.ok) {
+      reportLabStorageError('undoImport', writeRes.error);
+      return no('Could not restore your earlier game to device storage.');
+    }
     safeStorageRemove(storage, BEFORE_KEY);
     return { ok: true };
   } catch (err) {

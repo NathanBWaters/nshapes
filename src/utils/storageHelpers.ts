@@ -1,4 +1,5 @@
-/** Pure MMKV preference combinators with clearAll invalidation and safe fallbacks. */
+/** Pure MMKV preference combinators with clearAll invalidation and quota-safe fallbacks. */
+import { safeStorageSetWithRescue } from './storageQuota';
 
 export type BoolPrefListener = (enabled: boolean) => void;
 export type NumberPrefListener = (value: number) => void;
@@ -22,6 +23,7 @@ export interface StorageLike {
   getBoolean?: (key: string) => boolean | undefined;
   getNumber?: (key: string) => number | undefined;
   getString?: (key: string) => string | undefined;
+  getAllKeys?: () => string[];
   set?: (key: string, value: string | number | boolean) => void;
   remove?: (key: string) => unknown;
   delete?: (key: string) => unknown;
@@ -127,14 +129,9 @@ function createPref<T extends boolean | number>(
       hydrated = true;
       memoryValue = next;
       if (hasMmkv(store, kind)) {
-        try {
-          store!.set!(key, next);
-          hasPersisted = true;
-          writeFailed = false;
-        } catch {
-          hasPersisted = false;
-          writeFailed = true;
-        }
+        const res = safeStorageSetWithRescue(store, key, next);
+        hasPersisted = res.ok;
+        writeFailed = !res.ok;
       }
       notify(next);
       onAfterSet?.(next);

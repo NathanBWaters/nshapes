@@ -121,6 +121,9 @@ export interface LabFightHudProps {
   /** What to do now, for somebody who is new. It stands where the numbers are. */
   tip?: string | null;
   onSkipDemo?: () => void;
+  /** Optional controlled inspect popover state (preserves open card across portrait <-> landscape / Split-View switches). */
+  inspect?: LabInspect | null;
+  onInspectChange?: (next: LabInspect | null) => void;
 }
 
 const TEMP_BONUS: Partial<Record<LabAttrId, (s: LabLiveStats) => number>> = {
@@ -300,13 +303,26 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
   live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, demoTraits, onSkipDemo, learning = false, tip = null,
+  inspect: controlledInspect, onInspectChange,
 }) {
   const textScale = useTextScale();
   const { width: winW } = useWindowDimensions();
-  const [inspect, setInspect] = useState<LabInspect | null>(null);
-  const show = useCallback((next: LabInspect) => setInspect(prev => (prev?.key === next.key ? null : next)), []);
-  // A new Set (or a new fight) puts the card away.
-  useEffect(() => { setInspect(null); }, [fight.matchHistory.length, run.floor]);
+  const [uncontrolledInspect, setUncontrolledInspect] = useState<LabInspect | null>(null);
+  const isControlledInspect = onInspectChange !== undefined;
+  const inspect = isControlledInspect ? (controlledInspect ?? null) : uncontrolledInspect;
+  const setInspect = useCallback((next: LabInspect | null | ((prev: LabInspect | null) => LabInspect | null)) => {
+    if (isControlledInspect) {
+      const resolved = typeof next === 'function' ? next(controlledInspect ?? null) : next;
+      onInspectChange?.(resolved);
+    } else {
+      setUncontrolledInspect(next);
+    }
+  }, [isControlledInspect, controlledInspect, onInspectChange]);
+  const show = useCallback((next: LabInspect) => setInspect(prev => (prev?.key === next.key ? null : next)), [setInspect]);
+  // A new Set (or a new fight) puts the card away (uncontrolled mode; controlled parent handles its own reset so rotation never drops it).
+  useEffect(() => {
+    if (!isControlledInspect) setUncontrolledInspect(null);
+  }, [isControlledInspect, fight.matchHistory.length, run.floor]);
 
   const biome = getBiome(biomeId);
   const passive = getLabFighterPassive(run.fighter);

@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
+import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 import { normalizeFighterName } from '@/utils/fighterMigration';
 import { sanitizeDisplayName, sanitizeFrozenWardrobe, type SocialFriendEntry, type SocialProfileWithToken } from './protocol';
 
@@ -81,7 +82,7 @@ export const SocialProfileStorage = {
     cachedRawProfile = serialized;
     cachedParsedProfile = normalized;
     hasCachedSnapshot = true;
-    try { storage.set(PROFILE_KEY, serialized); } catch { /* non-fatal */ }
+    safeStorageSetWithRescue(storage, PROFILE_KEY, serialized);
     notify(normalized);
   },
 
@@ -105,7 +106,7 @@ export const SocialProfileStorage = {
   savePendingUsername(username: string | null): void {
     try {
       if (!username?.trim()) safeStorageRemove(storage, PENDING_USERNAME_KEY);
-      else storage.set(PENDING_USERNAME_KEY, username.trim());
+      else safeStorageSetWithRescue(storage, PENDING_USERNAME_KEY, username.trim());
     } catch { /* non-fatal */ }
   },
 
@@ -120,7 +121,7 @@ export const SocialProfileStorage = {
   },
 
   saveFriends(friends: readonly SocialFriendEntry[]): void {
-    try { storage.set(FRIENDS_KEY, JSON.stringify(friends)); } catch { /* non-fatal */ }
+    safeStorageSetWithRescue(storage, FRIENDS_KEY, JSON.stringify(friends));
   },
 };
 

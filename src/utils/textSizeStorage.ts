@@ -4,6 +4,7 @@
  * with a safe in-memory fallback for Node CLI scripts and partial test mocks.
  */
 import { useSyncExternalStore } from 'react';
+import { safeStorageSetWithRescue } from './storageQuota';
 
 export const TEXT_SIZE_STORAGE_KEY = 'text_size_mode';
 
@@ -75,14 +76,18 @@ export const TextSizeStorage = {
     memoryFallback = next;
     const store = getStorage();
     if (store?.set) {
-      try {
-        store.set(TEXT_SIZE_STORAGE_KEY, next);
-        writeFailed = false;
-      } catch {
-        writeFailed = true;
-      }
+      const res = safeStorageSetWithRescue(store, TEXT_SIZE_STORAGE_KEY, next);
+      writeFailed = !res.ok;
     }
     notify(next);
+  },
+
+  reload: (): TextSizeMode => {
+    writeFailed = false;
+    const next = TextSizeStorage.get();
+    memoryFallback = next;
+    notify(next);
+    return next;
   },
 
   getScale: (): number => TEXT_SIZE_SCALES[TextSizeStorage.get()],

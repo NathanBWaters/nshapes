@@ -1,6 +1,7 @@
 /** Shared Spotlight Coach persistence (MMKV). */
 import { storage } from '@/utils/storage';
 import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
+import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 import type { SpotlightPersistedState } from './types';
 
 export const SPOTLIGHT_STORAGE_KEY = 'spotlight_guides_v1';
@@ -23,10 +24,10 @@ export const sanitizeSpotlightState = (raw: unknown): SpotlightPersistedState =>
 const write = (next: SpotlightPersistedState): SpotlightPersistedState => {
   memoryFallback = next;
   if (hasMmkv(storage, 'string')) {
+    const payload = JSON.stringify(next);
+    const res = safeStorageSetWithRescue(storage, SPOTLIGHT_STORAGE_KEY, payload);
     try {
-      const payload = JSON.stringify(next);
-      storage.set(SPOTLIGHT_STORAGE_KEY, payload);
-      writeFailed = storage.getString(SPOTLIGHT_STORAGE_KEY) !== payload;
+      writeFailed = !res.ok || storage.getString(SPOTLIGHT_STORAGE_KEY) !== payload;
     } catch {
       writeFailed = true;
     }
@@ -71,6 +72,18 @@ export const SpotlightStorage = {
   forgetSeen: () => update(c => (c.seenIds.length ? { ...c, seenIds: [] } : null)),
   setDisabled: (disabledAll: boolean) => update(c => (c.disabledAll === disabledAll ? null : { ...c, disabledAll })),
   restore: (raw: Partial<SpotlightPersistedState> | SpotlightPersistedState) => write(sanitizeSpotlightState(raw)),
+  reload: () => {
+    writeFailed = false;
+    const next = read();
+    listeners.forEach(fn => {
+      try {
+        fn(next);
+      } catch {
+        // ignore subscriber errors
+      }
+    });
+    return next;
+  },
   resetAll: () => {
     writeFailed = false;
     memoryFallback = defaultState();

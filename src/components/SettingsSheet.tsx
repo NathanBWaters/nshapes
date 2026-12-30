@@ -40,6 +40,7 @@ import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useFeedbackStore } from '@/feedback/store';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { canUndoImport, eraseSummit, exportBackup, importBackup, undoImport } from '@/lab/backup';
+import { getLastLabStorageError, subscribeLabStorageError } from '@/lab/runSave';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { forgetLessons } from '@/lab/progress';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
@@ -477,8 +478,13 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const [linkNotice, setLinkNotice] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(() => getLastLabStorageError());
 
   useEffect(() => SpotlightStorage.subscribe(setSpotlightState), []);
+  useEffect(() => {
+    setStorageWarning(getLastLabStorageError());
+    return subscribeLabStorageError(setStorageWarning);
+  }, []);
 
   useEffect(() => {
     if (!visible) { setShowKeybindings(false); setShowAudioStudio(false); setShowUsernameModal(false); return; }
@@ -796,6 +802,13 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         <Text style={[styles.settingSubtext, { fontSize: scaleText(11, textScale) }]}>Copy your heroes, items, styles and climb to another browser or device</Text>
                       </View>
                     </View>
+                    {storageWarning && (
+                      <View testID="options-storage-warning" style={styles.storageWarningBox}>
+                        <Text style={[styles.backupErrorText, { fontSize: scaleText(12, textScale) }]}>
+                          Device storage is full or blocked — copy your backup code now so you don’t lose progress.
+                        </Text>
+                      </View>
+                    )}
                     <View style={styles.backupButtonsRow}>
                       <TouchableOpacity testID="options-backup-export" accessibilityRole="button"
                         style={[styles.backupBtn, styles.toggleButtonOn]} onPress={handleExportBackup}>
@@ -1153,6 +1166,7 @@ const styles = StyleSheet.create({
   restorePanel: { gap: 8 },
   restoreInput: { minHeight: 56, backgroundColor: COLORS.canvasWhite, borderRadius: 6, borderWidth: 1.5, borderColor: COLORS.slateCharcoal, padding: 8, fontFamily: MONO_FONT, fontSize: 12, color: COLORS.deepOnyx, textAlignVertical: 'top' },
   backupErrorText: { fontSize: 12, fontWeight: '700', color: COLORS.redSurface },
+  storageWarningBox: { backgroundColor: '#FFF5F5', borderRadius: 8, borderWidth: 1.25, borderColor: COLORS.redSurface, padding: 8 },
   backupSuccessText: { fontSize: 12, fontWeight: '700', color: COLORS.tealSurface },
   usernameTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   usernameDefaultBadge: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, backgroundColor: '#FEF3C7', borderWidth: 1, borderColor: '#D97706' },

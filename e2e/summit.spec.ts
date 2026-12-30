@@ -48,11 +48,21 @@ const playDemo = async (page: Page) => {
       await page.waitForTimeout(250);
       continue;
     }
+    if (await page.getByTestId('lab-quiz-next').count()) {
+      quizzed = true;
+      await page.getByTestId('lab-quiz-next').click({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(250);
+      continue;
+    }
     const goals = await page.$$eval('[data-testid^="lab-demo-goal-"]', els => els.map(e => (e as HTMLElement).dataset.testid!.slice(14)));
     const goal = goals.find(g => !g.endsWith('-done'))?.split(':');
-    const cards = page.locator('[data-testid="lab-board-wrap"] [aria-label]');
-    const seen = (await cards.evaluateAll(els => els.map((e, at) => ({ at, label: e.getAttribute('aria-label')!.toLowerCase() }))))
-      .map(c => ({ at: c.at, color: COLORS.findIndex(x => c.label.includes(x)), shape: SHAPES.findIndex(x => c.label.includes(x)) })).filter(c => c.color >= 0 && c.shape >= 0);
+    const cards = page.locator('[data-testid="lab-board-wrap"] [data-testid^="card-slot-"] [aria-label]');
+    const seen = (await cards.evaluateAll(els => els.map((e, at) => ({
+      at,
+      label: e.getAttribute('aria-label')!.toLowerCase(),
+      selected: (e.textContent ?? '').includes('✓'),
+    }))))
+      .map(c => ({ ...c, color: COLORS.findIndex(x => c.label.includes(x)), shape: SHAPES.findIndex(x => c.label.includes(x)) })).filter(c => c.color >= 0 && c.shape >= 0);
     const kinds = (t: typeof seen, k: 'color' | 'shape') => new Set(t.map(c => c[k])).size;
     const fits = (t: typeof seen) => {
       const c = kinds(t, 'color'), s = kinds(t, 'shape');
@@ -62,7 +72,15 @@ const playDemo = async (page: Page) => {
       return want === 'mix' ? c === 3 && s === 3 : want === 'color' ? c === 1 && s === 3 : s === 1 && c === 3;
     };
     const trio = seen.flatMap((a, i) => seen.slice(i + 1).flatMap((b, j) => seen.slice(i + j + 2).map(c => [a, b, c]))).find(fits);
-    if (trio) for (const card of trio) await cards.nth(card.at).click({ timeout: 1500 }).catch(() => {});
+    if (trio) {
+      const wantSet = new Set(trio.map(c => c.at));
+      for (const stray of seen.filter(c => c.selected && !wantSet.has(c.at))) {
+        await cards.nth(stray.at).click({ timeout: 1500 }).catch(() => {});
+      }
+      for (const card of trio) {
+        if (!card.selected) await cards.nth(card.at).click({ timeout: 1500 }).catch(() => {});
+      }
+    }
     await page.waitForTimeout(900);
   }
   expect(quizzed).toBe(true);
@@ -112,11 +130,12 @@ test('quit in the middle of a fight, come back to the same floor and the same ca
   const before = await stored(page, 'lab_run');
   expect([before.run.fighter, before.run.difficulty, before.run.floor]).toEqual(['Corgi', 'challenging', 1]);
 
-  // Match a real Set mid-fight and wait a moment for the clock to tick down
+  // Match a real Set mid-fight (avoiding Golden Ball so Floor 1 never 1-shots into KillCam before pausing)
   const { board, activeAttributes } = before.fight as ReturnType<typeof startLabFloor>['fight'];
-  const validTrio = board
+  const validTrios = board
     .flatMap((_, a) => board.slice(a + 1).flatMap((__, j) => board.slice(a + j + 2).map((___, k) => [a, a + j + 1, a + j + k + 2])))
-    .find(at => isValidCombination(at.map(i => board[i]), activeAttributes).isValid)!;
+    .filter(at => isValidCombination(at.map(i => board[i]), activeAttributes).isValid);
+  const validTrio = validTrios.find(at => at.every(i => !board[i].isGoldenBall)) ?? validTrios[0]!;
   await page.waitForTimeout(1200);
   const slots = page.locator('[data-testid^="card-slot-"]');
   for (const idx of validTrio) await slots.nth(idx).click();

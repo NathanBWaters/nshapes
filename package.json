@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.511",
+  "version": "0.1.512",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -30,7 +30,7 @@
     "test:coop:worker": "npm --prefix workers/coop-room test",
     "test:e2e:perf": "playwright test e2e/interaction-snappiness.spec.ts --project=chromium --reporter=list",
     "test:e2e:crazygames": "playwright test e2e/crazygames.spec.ts --project=chromium --reporter=list",
-    "test:e2e:ci": "playwright test e2e/battery-budget.spec.ts e2e/interaction-snappiness.spec.ts e2e/layout-text-visibility.spec.ts e2e/orientation-rotation.spec.ts e2e/card-badges.spec.ts e2e/summit.spec.ts --project=chromium",
+    "test:e2e:ci": "playwright test e2e/battery-budget.spec.ts e2e/interaction-snappiness.spec.ts e2e/layout-text-visibility.spec.ts e2e/orientation-rotation.spec.ts e2e/card-badges.spec.ts e2e/summit.spec.ts e2e/state-resilience.spec.ts --project=chromium",
     "crazygames:build": "node scripts/crazygames/build.mjs",
     "crazygames:validate": "node scripts/crazygames/validate.mjs --check-assets",
     "crazygames:covers": "node scripts/crazygames/generate-covers.mjs",

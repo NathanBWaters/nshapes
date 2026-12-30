@@ -6,8 +6,10 @@
 import type { WardrobeAssetKey } from '@/rig/cosmeticUnlocks';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
+import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 import { labDifficulty } from './difficulty';
 import { looksUpTo } from './looks';
+import { reportLabStorageError } from './runSave';
 import type { LabRunState } from './types';
 
 export const SOUVENIR_KEY = 'lab_souvenirs';
@@ -41,7 +43,12 @@ export function bringHomeSouvenir(run: Climb): WardrobeAssetKey | null {
   const left = souvenirsLeft(run);
   if (left.length === 0) return null;
   const got = left[Math.abs(run.seed * 31) % left.length];
-  storage.set(SOUVENIR_KEY, JSON.stringify({ runId: run.runId, keys: [got] } satisfies Brought));
+  const res = safeStorageSetWithRescue(
+    storage,
+    SOUVENIR_KEY,
+    JSON.stringify({ runId: run.runId, keys: [got] } satisfies Brought),
+  );
+  if (!res.ok) reportLabStorageError('bringHomeSouvenir', res.error);
   WardrobeStorage.unlockAssets([got]);
   return got;
 }

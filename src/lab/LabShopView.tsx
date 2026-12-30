@@ -259,6 +259,26 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     return getUnionPreview(sA, sB);
   }, [fuseMode, fusePickA, fusePickB, weaponSlots]);
 
+  // Keep transient Shop selection state coherent if offers reroll/sell or belt slots change externally.
+  useEffect(() => {
+    if (pendingTilePurchase) {
+      const offer = shop?.offers[pendingTilePurchase.offerIndex];
+      const craftDef = offer?.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
+      if (!offer || offer.sold || craftDef?.boardTileStamp !== pendingTilePurchase.stamp) {
+        setPendingTilePurchase(null);
+      }
+    }
+    if (fusePickA && !weaponSlots.some(s => s.uid === fusePickA)) {
+      setFusePickA(null);
+      setFusePickB(null);
+    } else if (fusePickB && !weaponSlots.some(s => s.uid === fusePickB)) {
+      setFusePickB(null);
+    }
+    if (fuseMode && beltFusePairs.length === 0) {
+      setFuseMode(false);
+    }
+  }, [shop, pendingTilePurchase, fusePickA, fusePickB, fuseMode, weaponSlots, beltFusePairs.length]);
+
   const lastVic = run.lastVictory;
   const coinReward = lastVic?.coinReward ?? 0;
   const victoryKey = lastVic ? `${run.runId}-f${lastVic.floor}` : '';

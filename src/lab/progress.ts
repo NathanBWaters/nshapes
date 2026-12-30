@@ -11,6 +11,7 @@
 import type { AttributeName, CharacterName } from '@/types';
 import { WardrobeStorage } from '@/rig/wardrobeStore';
 import { storage } from '@/utils/storage';
+import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 import { LAB_DIFFICULTIES, labDifficulty, labDifficultyRank } from './difficulty';
 import { looksUpTo, LAB_LOOKS, type LabLook } from './looks';
 import { clearLastLabStorageError, LAB_RUN_KEY, reportLabStorageError } from './runSave';
@@ -180,13 +181,29 @@ export function loadSummitProgress(): SummitProgress {
   }
 }
 
+const progressListeners = new Set<() => void>();
+
+/** Notify listeners (MainMenu, EndScreen, Setup) when `summit_progress` changes locally or via backup/cloud/cross-tab sync. */
+export const notifySummitProgressChanged = (): void => {
+  progressListeners.forEach(fn => {
+    try { fn(); } catch { /* isolate listener */ }
+  });
+};
+
+/** Subscribe to `summit_progress` mutations so UI screens never display stale hero/item/look unlocks. */
+export const subscribeSummitProgressChange = (listener: () => void): (() => void) => {
+  progressListeners.add(listener);
+  return () => { progressListeners.delete(listener); };
+};
+
 const save = (p: SummitProgress): SummitProgress => {
-  try {
-    storage.set(SUMMIT_PROGRESS_KEY, JSON.stringify(p));
+  const res = safeStorageSetWithRescue(storage, SUMMIT_PROGRESS_KEY, JSON.stringify(p));
+  if (res.ok) {
     clearLastLabStorageError();
-  } catch (err) {
-    reportLabStorageError('saveSummitProgress', err);
+  } else {
+    reportLabStorageError('saveSummitProgress', res.error);
   }
+  notifySummitProgressChanged();
   return p;
 };
 const change = (patch: Partial<SummitProgress>): SummitProgress => save({ ...loadSummitProgress(), ...patch });

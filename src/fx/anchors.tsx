@@ -106,10 +106,16 @@ export const useAnchors = (): Anchors => {
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onOrient = () => anchors.measure(), vv = window.visualViewport;
-    if (typeof window.addEventListener === 'function') window.addEventListener('orientationchange', onOrient, { passive: true });
+    if (typeof window.addEventListener === 'function') {
+      window.addEventListener('orientationchange', onOrient, { passive: true });
+      window.addEventListener('resize', onOrient, { passive: true });
+    }
     if (typeof vv?.addEventListener === 'function') vv.addEventListener('resize', onOrient, { passive: true });
     return () => {
-      if (typeof window.removeEventListener === 'function') window.removeEventListener('orientationchange', onOrient);
+      if (typeof window.removeEventListener === 'function') {
+        window.removeEventListener('orientationchange', onOrient);
+        window.removeEventListener('resize', onOrient);
+      }
       if (typeof vv?.removeEventListener === 'function') vv.removeEventListener('resize', onOrient);
     };
   }, [anchors]);

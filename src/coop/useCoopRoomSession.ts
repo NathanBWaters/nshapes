@@ -9,6 +9,7 @@ import { hasCustomWardrobeStyle, WardrobeStorage } from '@/rig/wardrobeStore';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { storage } from '@/utils/storage';
+import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 import { getCrazyGamesUsername } from '@/platform/crazygames';
 import type { CoopClientLike, CoopConnectionState, CoopDamageComparison, CoopInboundEvent, CoopPlayerDamageSeries } from './types';
 import { CoopClient, type CoopClientOptions, type CoopConnectionStatus } from './client';
@@ -72,7 +73,7 @@ export function createCoopSessionStorage<TSession extends StoredCoopSessionBase>
     const ss = getSessionStorage();
     if (ss) { try { ss.setItem(`${opts.sessionKeyPrefix}${session.roomCode}`, payload); } catch { /* ignore */ } }
     if (saveOpts?.persistent === true || (saveOpts?.persistent !== false && !ss)) {
-      try { storage.set(`${opts.persistentKeyPrefix}${session.roomCode}`, payload); } catch { /* ignore */ }
+      safeStorageSetWithRescue(storage, `${opts.persistentKeyPrefix}${session.roomCode}`, payload, { aggressive: false });
     }
   };
 

@@ -63,6 +63,13 @@ import {
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { storage } from '@/utils/storage';
+import {
+  COOP_RUN_SNAPSHOT_PREFIX,
+  COOP_SNAPSHOT_TTL_MS,
+  safeStorageSetWithRescue,
+  sweepExpiredCoopStorageKeys,
+} from '@/utils/storageQuota';
+import { compactSavedLabRun, sanitizeLabRun } from './runSave';
 import { getLabFighterPassive } from './catalog';
 import { buildLabCoopDamageBreakdown } from './damageStory';
 import { LAB_VOICE_MAP } from './engine';
@@ -201,8 +208,8 @@ const sessionStore = createCoopSessionStorage<StoredCoopSessionBase>({
   requirePersistentTimestampOnWeb: true,
 });
 
-const RUN_SNAPSHOT_KEY_PREFIX = 'trioevo_peak_coop_run_v1_';
-const RUN_SNAPSHOT_TTL_MS = 6 * 60 * 60 * 1000;
+const RUN_SNAPSHOT_KEY_PREFIX = COOP_RUN_SNAPSHOT_PREFIX;
+const RUN_SNAPSHOT_TTL_MS = COOP_SNAPSHOT_TTL_MS;
 
 const getWebSessionStorage = (): Storage | null => {
   try {
@@ -212,15 +219,20 @@ const getWebSessionStorage = (): Storage | null => {
   }
 };
 
+/** Removes expired or corrupted Co-Op run snapshots so orphaned rooms never bloat storage. */
+export const sweepExpiredCoopLabSnapshots = (nowMs = Date.now()): number =>
+  sweepExpiredCoopStorageKeys(storage, { nowMs, ttlMs: RUN_SNAPSHOT_TTL_MS });
+
 const saveLabRunSnapshot = (code: string | null | undefined, run: LabRunState): void => {
   if (!code) return;
   const key = `${RUN_SNAPSHOT_KEY_PREFIX}${code}`;
-  const payload = JSON.stringify({ savedAt: Date.now(), run });
+  const compactRun = compactSavedLabRun(run, null, 'soft').run;
+  const payload = JSON.stringify({ savedAt: Date.now(), run: compactRun });
   const ss = getWebSessionStorage();
   if (ss) {
     try { ss.setItem(key, payload); } catch { /* ignore */ }
   }
-  try { storage.set(key, payload); } catch { /* ignore */ }
+  safeStorageSetWithRescue(storage, key, payload, { aggressive: false });
 };
 
 const loadLabRunSnapshot = (code: string | null | undefined): LabRunState | null => {
@@ -236,7 +248,31 @@ const loadLabRunSnapshot = (code: string | null | undefined): LabRunState | null
       if (typeof parsed.savedAt === 'number' && Date.now() - parsed.savedAt > RUN_SNAPSHOT_TTL_MS) {
         return null;
       }
-      return parsed.run;
+      // Sanitize via sanitizeLabRun (using a temporary shop placeholder when a Co-Op run snapshot
+      // was captured in fight/transition before a shop was stocked) so corrupt snapshots never crash reconnect.
+      const needsPlaceholderShop =
+        parsed.run.phase === 'fight' || (parsed.run.phase === 'shop' && !parsed.run.shop && !parsed.run.pendingTreasure);
+      const normalizedForCheck = needsPlaceholderShop
+        ? {
+            ...parsed.run,
+            phase: 'shop' as const,
+            shop: parsed.run.shop ?? {
+              offers: [],
+              rarityOdds: [70, 22, 7, 1] as const,
+              rerollCost: 5,
+              rerolls: 0,
+              freeRerollsLeft: 0,
+              slotForgeCount: 0,
+              linkForgeCount: 0,
+              healed: false,
+            },
+          }
+        : parsed.run;
+      const sanitized = sanitizeLabRun({ v: 1, run: normalizedForCheck, fight: null });
+      if (!sanitized) return null;
+      return needsPlaceholderShop
+        ? { ...sanitized.run, phase: parsed.run.phase, shop: parsed.run.shop ?? null }
+        : sanitized.run;
     } catch {
       return null;
     }
@@ -628,6 +664,7 @@ export const useCoopLab = ({
 
   useEffect(() => {
     sessionStore.sweepExpired();
+    sweepExpiredCoopLabSnapshots();
   }, []);
 
   const clearTransientTimers = useCallback(() => {

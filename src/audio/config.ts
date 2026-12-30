@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { LEGACY_FIGHTER_NAME_MAP } from '@/utils/fighterMigration';
 import { storage } from '@/utils/storage';
 import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
+import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 import type {
   AmbienceBiome, AmbienceKind, CueName, DrumId, Duty,
   EvolutionGroove, FighterVoiceId, InstrumentId, Patch, SfxTier, SongId, Space,
@@ -339,7 +340,7 @@ const loadSavedFromStorage = (): AudioConfig => {
 };
 const writeSavedToStorage = (cfg: AudioConfig): void => {
   if (!hasMmkv(storage, 'string')) return;
-  try { storage.set(AUDIO_CONFIG_STORAGE_KEY, JSON.stringify(cfg)); } catch { /* ignore */ }
+  safeStorageSetWithRescue(storage, AUDIO_CONFIG_STORAGE_KEY, JSON.stringify(cfg));
 };
 
 export interface AudioConfigSnapshot {

@@ -119,7 +119,7 @@ const Game: React.FC<GameProps> = ({
             {options !== 'never' && (
               <LazyModalBoundary>
                 <LazySettingsSheet visible={options === 'open'} onClose={() => setOptions('closed')}
-                  onResetGame={changed} onSaveRestored={changed} onReplayWalkthrough={() => open('demo')} />
+                  onResetGame={changed} onSaveRestored={changed} onReplayWalkthrough={() => { setOptions('closed'); open('demo'); }} />
               </LazyModalBoundary>
             )}
           </>

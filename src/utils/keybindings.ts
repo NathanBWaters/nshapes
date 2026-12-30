@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { storage } from '@/utils/storage';
 import { hasMmkv, safeStorageRemove } from '@/utils/storageHelpers';
+import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 
 export const KEYBINDINGS_STORAGE_PREFIX = 'trioevo_keybindings_v1';
 
@@ -161,11 +162,19 @@ export const KeybindingsStorage = {
     const clean = hydrateKeybindings(map);
     memoryFallbackByProfile.set(profileId, clean);
     if (hasMmkv(storage, 'string')) {
-      try { storage.set(storageKeyForProfile(profileId), JSON.stringify(clean)); writeFailedProfiles.delete(profileId); }
-      catch { writeFailedProfiles.add(profileId); }
+      const res = safeStorageSetWithRescue(storage, storageKeyForProfile(profileId), JSON.stringify(clean));
+      if (res.ok) writeFailedProfiles.delete(profileId);
+      else writeFailedProfiles.add(profileId);
     }
     notifyProfileListeners(profileId, clean);
     return cloneKeybindings(clean);
+  },
+  reload: (profileId = 'default'): KeybindingsMap => {
+    writeFailedProfiles.delete(profileId);
+    const next = KeybindingsStorage.get(profileId);
+    memoryFallbackByProfile.set(profileId, next);
+    notifyProfileListeners(profileId, next);
+    return cloneKeybindings(next);
   },
   bindAction: (action: KeyAction, rawKey: string, opts?: { mode?: 'replace' | 'add'; profileId?: string }): KeybindingsMap => {
     const profileId = opts?.profileId ?? 'default', norm = normalizeKey(rawKey);

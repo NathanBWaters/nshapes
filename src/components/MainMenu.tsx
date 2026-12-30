@@ -14,12 +14,12 @@ import { DISCORD_URL } from '@/utils/storeUrls';
 import { triggerHaptic } from '@/utils/haptics';
 import { playSound } from '@/utils/sounds';
 import { band, isAudioAwaitingGesture, subscribeAudioUnlock, unlockAudio } from '@/audio';
-import { useKeyboardActive } from '@/utils/keybindings';
+import { KeybindingsStorage, useKeyboardActive } from '@/utils/keybindings';
 import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { usePointerTilt } from '@/hooks/usePointerTilt';
 import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { scaleText, TextSizeStorage, useTextScale } from '@/utils/textSizeStorage';
 import { ACCESSIBLE, BTN_PRESS, EASE, MS, OVERLAP, SCALE, SPRING, SPRITE_TX, STAYS, reducedFadeMs, stayDelay, stayTiming } from '@/utils/motion';
 import { LivingBreath } from './LivingBreath';
 import { TactilePressable } from './ui';
@@ -35,12 +35,12 @@ import { prefetchBiomeBackdrop } from '@/components/battle/StageBackdrop';
 import { scheduleIdlePrefetch } from '@/utils/imagePreload';
 import { CHARACTERS } from '@/utils/gameDefinitions';
 import { labEnemyFor } from '@/lab/difficulty';
-import { isNewPlayer, loadSummitProgress } from '@/lab/progress';
-import { loadLabRun } from '@/lab/runSave';
-import { useSpotlightOptional } from '@/spotlight';
+import { isNewPlayer, loadSummitProgress, subscribeSummitProgressChange } from '@/lab/progress';
+import { loadLabRun, subscribeLabRunChange } from '@/lab/runSave';
+import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { useWardrobe } from '@/context/WardrobeContext';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
-import { countEquippedCosmetics } from '@/rig/wardrobeStore';
+import { countEquippedCosmetics, WardrobeStorage } from '@/rig/wardrobeStore';
 import { version } from '../../package.json';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -222,9 +222,56 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const { isFeedbackOpen } = useItemFeedback();
   const isMenuPaused = paused || isStoreOpen || isFeedbackOpen;
   const heroTilt = usePointerTilt({ maxDeg: 2.5, liftPx: 2 });
+  const appActive = useAppActive();
+  const [storageRev, setStorageRev] = useState(0);
 
-  /** What the one big button does, read once as the menu opens. */
+  // Keep MainMenu Resume/Start card live across multi-tab updates, iPad Split-View switches,
+  // background returns, backup restores, and CrazyGames cloud sync.
+  useEffect(() => {
+    const bump = () => setStorageRev(n => n + 1);
+    const unsubRun = subscribeLabRunChange(bump);
+    const unsubProg = subscribeSummitProgressChange(bump);
+    let removeStorageListener: (() => void) | undefined;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const onStorage = (ev: StorageEvent) => {
+        const k = ev.key ?? '';
+        if (!ev.key || k.includes('trioevo_wardrobe_v1')) {
+          try { WardrobeStorage.reload(); } catch { /* ignore */ }
+        }
+        if (!ev.key || k.includes('spotlight_guides_v1')) {
+          try { SpotlightStorage.reload(); } catch { /* ignore */ }
+        }
+        if (!ev.key || k.includes('text_size_mode')) {
+          try { TextSizeStorage.reload(); } catch { /* ignore */ }
+        }
+        if (!ev.key || k.includes('trioevo_keybindings_v1')) {
+          try { KeybindingsStorage.reload(); } catch { /* ignore */ }
+        }
+        if (!ev.key || k.includes('lab_run') || k.includes('summit_progress') || k.includes('lab_souvenirs')) {
+          bump();
+        }
+      };
+      window.addEventListener('storage', onStorage);
+      removeStorageListener = () => window.removeEventListener('storage', onStorage);
+    }
+    return () => {
+      unsubRun();
+      unsubProg();
+      removeStorageListener?.();
+    };
+  }, []);
+
+  const prevAppActiveRef = useRef(appActive);
+  useEffect(() => {
+    if (appActive && !prevAppActiveRef.current) {
+      setStorageRev(n => n + 1);
+    }
+    prevAppActiveRef.current = appActive;
+  }, [appActive]);
+
+  /** What the one big button does, refreshed whenever saved climb or progress updates. */
   const home = useMemo(() => {
+    void storageRev;
     const saved = loadLabRun(), progress = loadSummitProgress();
     if (saved) {
       const { run, fight } = saved;
@@ -235,10 +282,16 @@ const MainMenu: React.FC<MainMenuProps> = ({
     const foe = labEnemyFor(1);
     if (isNewPlayer()) return { kind: 'new' as const, title: 'Start', line: 'Learn it in 2 minutes', hero: 'Orange Tabby', foe };
     return { kind: 'start' as const, title: 'Start', line: 'Pick a hero and climb Summit Peak', hero: progress.lastHero ?? 'Orange Tabby', foe };
-  }, []);
+  }, [storageRev]);
   const initialMascotIdx = Math.max(0, CHARACTERS.findIndex(c => c.name === home.hero));
 
   const [mascotIndex, setMascotIndex] = useState(initialMascotIdx);
+  const mascotManuallyCycledRef = useRef(false);
+  useEffect(() => {
+    if (!mascotManuallyCycledRef.current) {
+      setMascotIndex(initialMascotIdx);
+    }
+  }, [initialMascotIdx]);
   const [outgoingMascotIndex, setOutgoingMascotIndex] = useState<number | null>(null);
   const outgoingSwapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [heroPressed, setHeroPressed] = useState(false);
@@ -323,6 +376,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
   }, []);
 
   const handleMascotTap = useCallback(() => {
+    mascotManuallyCycledRef.current = true;
     tapFeedback();
     setOutgoingMascotIndex(mascotIndex);
     setMascotIndex((mascotIndex + 1) % CHARACTERS.length);

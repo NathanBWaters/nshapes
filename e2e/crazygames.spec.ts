@@ -675,6 +675,9 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await expect(page.getByTestId('lab-setup-screen')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('lab-start-run').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+    // Pause back to Main Menu before editing localStorage so live pagehide autosave doesn't overwrite the test mutation.
+    await page.getByTestId('lab-fight-exit').click();
+    await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 20_000 });
 
     // Mutate saved fight to 0 retries & 400ms remaining so timeout transitions cleanly to defeat screen
     const mutated = await page.evaluate((prefix) => {
@@ -683,12 +686,16 @@ test.describe('CrazyGames subpath HTML5 build', () => {
       if (!raw) return false;
       const saved = JSON.parse(raw) as {
         v: number;
+        rev?: number;
+        savedAt?: number;
         run: { retriesLeft: number };
         fight: { timeLeftMs: number } | null;
       };
       if (!saved?.run || !saved?.fight) return false;
       saved.run.retriesLeft = 0;
       saved.fight.timeLeftMs = 400;
+      saved.rev = (saved.rev ?? 0) + 1;
+      saved.savedAt = Date.now() + 5000;
       localStorage.setItem(key, JSON.stringify(saved));
       return true;
     }, STORAGE_PREFIX);
@@ -741,6 +748,8 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await expect(page.getByTestId('lab-setup-screen')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('lab-start-run').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('lab-fight-exit').click();
+    await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 20_000 });
 
     const mutated = await page.evaluate((prefix) => {
       const key = `${prefix}lab_run`;
@@ -748,12 +757,16 @@ test.describe('CrazyGames subpath HTML5 build', () => {
       if (!raw) return false;
       const saved = JSON.parse(raw) as {
         v: number;
+        rev?: number;
+        savedAt?: number;
         run: { retriesLeft: number };
         fight: { timeLeftMs: number } | null;
       };
       if (!saved?.run || !saved?.fight) return false;
       saved.run.retriesLeft = 0;
       saved.fight.timeLeftMs = 400;
+      saved.rev = (saved.rev ?? 0) + 1;
+      saved.savedAt = Date.now() + 5000;
       localStorage.setItem(key, JSON.stringify(saved));
       return true;
     }, STORAGE_PREFIX);
@@ -787,6 +800,8 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await expect(page.getByTestId('lab-setup-screen')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('lab-start-run').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('lab-fight-exit').click();
+    await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 20_000 });
 
     const mutated = await page.evaluate((prefix) => {
       const key = `${prefix}lab_run`;
@@ -794,12 +809,16 @@ test.describe('CrazyGames subpath HTML5 build', () => {
       if (!raw) return false;
       const saved = JSON.parse(raw) as {
         v: number;
+        rev?: number;
+        savedAt?: number;
         run: { retriesLeft: number };
         fight: { timeLeftMs: number } | null;
       };
       if (!saved?.run || !saved?.fight) return false;
       saved.run.retriesLeft = 0;
       saved.fight.timeLeftMs = 400;
+      saved.rev = (saved.rev ?? 0) + 1;
+      saved.savedAt = Date.now() + 5000;
       localStorage.setItem(key, JSON.stringify(saved));
       return true;
     }, STORAGE_PREFIX);

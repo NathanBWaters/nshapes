@@ -42,6 +42,7 @@ import type { CoopAllyStatus } from '@/coop/types';
 import type { FunRating, FunTag } from '@/analytics/fightEvent';
 import { band, sfx, type FightMood } from '@/audio';
 import { NO_ALERTS } from '@/audio/director';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useAppActive } from '@/hooks/useAppActive';
 import { subscribeAppActive } from '@/utils/appLifecycle';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
@@ -66,6 +67,7 @@ import type { Rect } from '@/fx/types';
 import { BIG_NUMBER, CHEST_FLY, EASE, MS, exitMs } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import {
+  flushCrazyGamesDataSync,
   isCrazyGamesBuild,
   isCrazyGamesChatDisabled,
   requestMidgameAd,
@@ -149,7 +151,7 @@ import { LAB_CHEST_BADGE, comboAt } from './combo';
 import { stepCues } from './stepSound';
 import { landsOf, tellChain } from './story';
 import { LabBigNumber } from './LabBigNumber';
-import { LabFightHud } from './LabFightHud';
+import { LabFightHud, type LabInspect } from './LabFightHud';
 import { answerDemoQuiz, demoAnswer, demoMistake, nextDemoQuestion, playDemoSet, startDemo, turnDemoPage, type DemoState } from './demo';
 import { DEMO_TICKS_MS, LabDemoCoach } from './LabDemoCoach';
 import { LabSetLesson } from './LabSetLesson';
@@ -160,9 +162,9 @@ import { LabDifficultyPicker } from './LabDifficultyPicker';
 import { LabSetupScreen } from './LabSetupScreen';
 import { LabShopView } from './LabShopView';
 import { LabTreasureChestModal } from './LabTreasureChestModal';
-import { countClimb, countPractice, forgetLessons, getSummitOnboardingStage, isPracticing, loadSummitProgress, markDemoDone, markTaught, rememberPick, traitsToTeach, winSummit } from './progress';
+import { countClimb, countPractice, forgetLessons, getSummitOnboardingStage, isPracticing, loadSummitProgress, markDemoDone, markTaught, rememberPick, subscribeSummitProgressChange, traitsToTeach, winSummit } from './progress';
 import type { SetTrait } from './setCheck';
-import { clearLabRun, loadLabRun, saveLabRun } from './runSave';
+import { clearLabRun, loadLabRun, saveLabRun, subscribeLabRunChange } from './runSave';
 import {
   clampCoopBossPhaseDamage,
   computeCoopFloorBossHp,
@@ -493,6 +495,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [funRating, setFunRating] = useState<FunRating | null>(null);
   const [funTags, setFunTags] = useState<FunTag[]>([]);
   const [drawerTab, setDrawerTab] = useState<LabDrawerTab | null>(null);
+  const [hudInspect, setHudInspect] = useState<LabInspect | null>(null);
 
   // Real Main-Game Clair-Obscur Slow-Mo KO Finisher (`KillCamOverlay` + `setBulletTime`!)
   interface LabKillCamState {
@@ -854,6 +857,8 @@ export const LabMode: React.FC<LabModeProps> = ({
           coopPartySize: partySizeOverride,
         });
       }
+      runRef.current = syncedRun;
+      fightRef.current = nextFight;
       setRun(syncedRun);
       setFight(nextFight);
       setDisplayHp(nextFight.foeHp);
@@ -923,6 +928,8 @@ export const LabMode: React.FC<LabModeProps> = ({
         const coopReqTraits = computeCoopRequiredTraits(snap.players.map(p => p.fighter));
         if (curRun?.phase === 'victory') {
           const endlessRun = continueLabEndless(curRun);
+          runRef.current = endlessRun;
+          fightRef.current = null;
           setRun(endlessRun);
           setFight(null);
           coopRef.current?.saveLocalRun(endlessRun);
@@ -931,6 +938,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           const restored = coopRef.current?.loadLocalRun(snap.code);
           const targetFloor = Math.max(1, snap.floor || 2);
           if (restored && restored.phase === 'shop' && (restored.shop || restored.pendingTreasure) && restored.floor === targetFloor) {
+            runRef.current = restored;
             setRun(restored);
           } else {
             const base =
@@ -946,9 +954,11 @@ export const LabMode: React.FC<LabModeProps> = ({
               phase: 'shop',
               hearts: Math.max(1, base.hearts),
             });
+            runRef.current = alignedShop;
             setRun(alignedShop);
             coopRef.current?.saveLocalRun(alignedShop);
           }
+          fightRef.current = null;
           setFight(null);
         } else if (curRun.phase === 'fight' && !killCamRef.current) {
           const curFight = fightRef.current;
@@ -959,6 +969,8 @@ export const LabMode: React.FC<LabModeProps> = ({
                 floor: Math.max(curRun.floor, snap.floor || curRun.floor + 1),
                 phase: 'shop',
               });
+          runRef.current = nextAfterWin;
+          fightRef.current = null;
           setRun(nextAfterWin);
           setFight(null);
           coopRef.current?.saveLocalRun(nextAfterWin);
@@ -975,7 +987,10 @@ export const LabMode: React.FC<LabModeProps> = ({
             snap.seed || 4242,
             climbRules(labDifficultyFromRank(snap.ascension), coopReqTraits)
           );
-        setRun({ ...restored, floor: Math.max(1, snap.floor || restored.floor), phase: snap.phase });
+        const endRun = { ...restored, floor: Math.max(1, snap.floor || restored.floor), phase: snap.phase };
+        runRef.current = endRun;
+        fightRef.current = null;
+        setRun(endRun);
         setFight(null);
       }
     },
@@ -1022,6 +1037,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       const curFight = fightRef.current;
       if (!curRun || !curFight || curFight.status !== 'playing') return;
       const synced = applyCoopLabBossHp(curRun, curFight, hp, maxHp);
+      runRef.current = synced.run;
+      fightRef.current = synced.fight;
       setRun(synced.run);
       setFight(synced.fight);
       setDisplayHp(synced.fight.foeHp);
@@ -1206,18 +1223,24 @@ export const LabMode: React.FC<LabModeProps> = ({
    * Treasure Chest, Shop, retryable Defeat, or post-KO transition) so Back/pause, tab switch, reload, or app close
    * always resumes right where the player left off.
    */
-  const persistSoloClimbNow = useCallback((override?: { run?: LabRunState | null; fight?: LabFightState | null }) => {
+  const persistSoloClimbNow = useCallback((override?: { run?: LabRunState | null; fight?: LabFightState | null; flushCloud?: boolean }) => {
     if (!keepsRef.current || coopRef.current?.isCoop || demoRef.current || clearedRunRef.current) return;
+    const maybeFlush = () => {
+      if (override?.flushCloud) flushCrazyGamesDataSync();
+    };
     if (killCamRef.current) {
       saveLabRun(killCamRef.current.nextRunAfterWin, null);
+      maybeFlush();
       return;
     }
     if (pendingWinRunRef.current) {
       saveLabRun(pendingWinRunRef.current.nextRun, null);
+      maybeFlush();
       return;
     }
     if (defeatFreezeRef.current) {
       saveLabRun(defeatFreezeRef.current.nextRun, defeatFreezeRef.current.nextFight);
+      maybeFlush();
       return;
     }
     const curRun = override && 'run' in override ? (override.run ?? null) : runRef.current;
@@ -1229,20 +1252,24 @@ export const LabMode: React.FC<LabModeProps> = ({
         const nextAfterWin = advanceAfterLabFloorWin(curRun, curFight);
         if (nextAfterWin.phase === 'victory') winSummit(nextAfterWin);
         saveLabRun(nextAfterWin, null);
+        maybeFlush();
         return;
       }
       if (curFight.status === 'playing') {
         lastFightSaveElapsedMsRef.current = curFight.elapsedMs;
         saveLabRun(curRun, curFight);
+        maybeFlush();
       }
       return;
     }
     if (curRun.phase === 'shop' || curRun.phase === 'victory') {
       saveLabRun(curRun, null);
+      maybeFlush();
       return;
     }
     if (curRun.phase === 'defeat') {
       saveLabRun(curRun, curFight);
+      maybeFlush();
     }
   }, []);
 
@@ -1272,9 +1299,9 @@ export const LabMode: React.FC<LabModeProps> = ({
   );
 
   // Save synchronously whenever the browser tab hides/unloads (`pagehide`, `visibilitychange`, `freeze`)
-  // or the mobile app backgrounds, using the single `appLifecycle` gateway.
+  // or the mobile app backgrounds, flushing cloud sync immediately after writing.
   useEffect(() => subscribeAppActive(active => {
-    if (!active) persistSoloClimbNow();
+    if (!active) persistSoloClimbNow({ flushCloud: true });
   }), [persistSoloClimbNow]);
 
   const completeDefeatFreeze = useCallback(() => {
@@ -1291,7 +1318,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   }, []);
 
   useEffect(() => () => {
-    persistSoloClimbNow();
+    persistSoloClimbNow({ flushCloud: true });
     clearChainTimers();
     clearKillCamTimer();
     setBulletTime(false);
@@ -1343,27 +1370,20 @@ export const LabMode: React.FC<LabModeProps> = ({
     const activeDefeatFreeze = defeatFreezeRef.current;
     const isCoopExit = Boolean(coopRef.current?.isCoop);
 
-    // Persist exact live state BEFORE clearing animation/transition refs so Back acts as a true lossless pause.
-    // Leaving the final Victory recap itself ends the completed climb; everything else (mid-fight, chest, shop,
-    // retryable defeat, or mid-KO transition) stays saved for Resume.
+    // Persist exact live state BEFORE clearing animation/transition refs so Back acts as a true lossless pause
+    // across mid-fight, Treasure Chest, Shop, retryable Defeat, Floor 6 Victory (preserving Endless!), and mid-KO transitions.
+    // Explicitly starting a "New climb" is what clears a completed Victory climb.
     if (keepsRef.current && !isCoopExit && !demoRef.current) {
-      if (!activeKillCam && !activePendingWin && !activeDefeatFreeze && curRun?.phase === 'victory') {
-        clearedRunRef.current = true;
-        runRef.current = null;
+      persistSoloClimbNow({ flushCloud: true });
+      if (activeKillCam) {
+        runRef.current = activeKillCam.nextRunAfterWin;
         fightRef.current = null;
-        clearLabRun();
-      } else {
-        persistSoloClimbNow();
-        if (activeKillCam) {
-          runRef.current = activeKillCam.nextRunAfterWin;
-          fightRef.current = null;
-        } else if (activePendingWin) {
-          runRef.current = activePendingWin.nextRun;
-          fightRef.current = null;
-        } else if (activeDefeatFreeze) {
-          runRef.current = activeDefeatFreeze.nextRun;
-          fightRef.current = activeDefeatFreeze.nextFight;
-        }
+      } else if (activePendingWin) {
+        runRef.current = activePendingWin.nextRun;
+        fightRef.current = null;
+      } else if (activeDefeatFreeze) {
+        runRef.current = activeDefeatFreeze.nextRun;
+        fightRef.current = activeDefeatFreeze.nextFight;
       }
     }
 
@@ -1451,7 +1471,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     runRef.current = nextRun;
     fightRef.current = nextFight;
     lastFightSaveElapsedMsRef.current = nextFight.elapsedMs;
-    if (keepsRef.current) { countClimb(fighter, difficultyRef.current); saveLabRun(nextRun, nextFight); }
+    if (keepsRef.current) { countClimb(fighter, difficultyRef.current); saveLabRun(nextRun, nextFight, { force: true }); }
     setRun(nextRun);
     setFight(nextFight);
     setDisplayHp(nextFight.foeHp);
@@ -1496,10 +1516,31 @@ export const LabMode: React.FC<LabModeProps> = ({
     startFighterRun(randHero);
   }, [startFighterRun]);
 
-  // The setup screen reads the cast and the waiting climb each time it opens.
+  // The setup screen reads the cast and the waiting climb each time it opens or storage syncs externally.
   const atSetup = !run || run.phase === 'setup';
-  const progress = useMemo(() => { void atSetup; return loadSummitProgress(); }, [atSetup]);
-  const waiting = useMemo(() => (atSetup && keepsRef.current ? loadLabRun() : null), [atSetup]);
+  const [setupStorageRev, setSetupStorageRev] = useState(0);
+  useEffect(() => {
+    if (!atSetup) return;
+    const bump = () => setSetupStorageRev(n => n + 1);
+    const unsubRun = subscribeLabRunChange(bump);
+    const unsubProg = subscribeSummitProgressChange(bump);
+    let unsubWin: (() => void) | undefined;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const onStorage = (ev: StorageEvent) => {
+        const k = ev.key ?? '';
+        if (!ev.key || k.includes('lab_run') || k.includes('summit_progress')) bump();
+      };
+      window.addEventListener('storage', onStorage);
+      unsubWin = () => window.removeEventListener('storage', onStorage);
+    }
+    return () => {
+      unsubRun();
+      unsubProg();
+      unsubWin?.();
+    };
+  }, [atSetup]);
+  const progress = useMemo(() => { void atSetup; void setupStorageRev; return loadSummitProgress(); }, [atSetup, setupStorageRev]);
+  const waiting = useMemo(() => { void setupStorageRev; return atSetup && keepsRef.current ? loadLabRun() : null; }, [atSetup, setupStorageRev]);
   const pickDifficulty = useCallback((id: LabDifficultyId) => {
     sfx('click');
     setDifficulty(id);
@@ -2623,7 +2664,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         if (!triggerSpotlightTour('lab_shop_intro', { speaker: runFighter, bodyOverride: `You have ${runCoins} coins. Spend them here to get stronger!` })) return;
         setFirstShopFloor(runFloor);
         // The Roll it asks for is on the house (and bumps `baseFreeRerolls` so the first paid Roll stays 5¢!).
-        setRun(prev => (prev ? grantLabShopFreeReroll(prev) : prev));
+        applyRunMutation(prev => grantLabShopFreeReroll(prev));
       }, 260);
       return () => clearTimeout(t);
     }
@@ -2640,8 +2681,44 @@ export const LabMode: React.FC<LabModeProps> = ({
   }, [
     triggerSpotlightTour, seenSpotlightIds, runPhase, runFloor, runFreeEvoTokens,
     runRetriesLeft, runFighter, showEvoWindow, spotlightActive, chestFirst, coop.isCoop,
-    lessonOpen, runCoins, shopTooDear, firstShop,
+    lessonOpen, runCoins, shopTooDear, firstShop, applyRunMutation,
   ]);
+
+  // Clear open HUD inspect card on a new Set or floor change (never on portrait <-> landscape / Split-View rotation!).
+  const fightMatchCount = fight?.matchHistory.length ?? 0;
+  useEffect(() => { setHudInspect(null); }, [fightMatchCount, runFloor, phase]);
+
+  // Reset cached fight stage size when leaving battle so rotating in Shop starts the next fight with fresh dimensions.
+  useEffect(() => {
+    if (phase !== 'fight') setStageSize({ w: 0, h: 0 });
+  }, [phase]);
+
+  // Re-measure fight anchors whenever viewport size or orientation shifts (tablets, foldables, iPad Split View).
+  useEffect(() => {
+    if (phase === 'fight') anchors.measure();
+  }, [phase, windowW, windowH, anchors]);
+
+  // Android hardware/gesture Back pauses cleanly instead of closing the app abruptly (dismisses inline popovers first).
+  useAndroidBackHandler(() => {
+    if (hudInspect) {
+      setHudInspect(null);
+      return true;
+    }
+    if (lesson && !inFight) {
+      sfx('click');
+      setLesson(null);
+      return true;
+    }
+    if (showEvoWindow && run) {
+      sfx('click');
+      setManualEvoOpen(false);
+      if (run.freeEvoTokens > 0) setDismissedFreeEvoFloor(run.floor);
+      return true;
+    }
+    if (coop.isCoop) coop.leaveRoom();
+    handleExitToMenu();
+    return true;
+  }, drawerTab === null);
 
   const containerStyle = [
     st.root,
@@ -2939,6 +3016,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         <LabEndScreen
           run={run}
           foeHpLeft={fight?.foeHp ?? 0}
+          fightEnemy={fight?.enemy ?? null}
           fightId={lastFightId ?? getLastLabFightId()}
           coop={{ on: coop.isCoop, host: coop.isHost }}
           crew={endCrew}
@@ -3016,8 +3094,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   const secsLeft = Math.ceil(fight.timeLeftMs / 1000);
   const viewW = stageSize.w > 0 ? stageSize.w : windowW;
   const viewH = stageSize.h > 0 ? stageSize.h : windowH;
-  // A phone on its side has no height for a header above the cards, however small the phone is.
-  const isWide = viewW > viewH && (viewW >= 760 || (viewW >= 560 && viewH <= 500));
+  // A phone on its side or unfolded foldable in landscape has no height for a header above the cards.
+  const isWide = viewW > viewH && (viewW >= 760 || (viewW >= 560 && viewH <= 560));
   const isShortPhone = viewH > 0 && viewH <= (isWide ? 500 : 700);
   // The column beside the board is never narrower than a phone: the header is built for that width.
   const hudPanelW = isWide ? (viewW < 760 ? 320 : viewW < 980 ? 372 : Math.min(410, Math.max(384, Math.round(viewW * 0.31)))) : undefined;
@@ -3052,6 +3130,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       demoTraits={demo?.quiz ? quizQuestion(demo.quiz)?.traits : undefined}
       onSkipDemo={skipDemo}
       learning={learning}
+      inspect={hudInspect}
+      onInspectChange={setHudInspect}
       tip={waitsForFirstSet ? 'Find any Set to hurt the foe!' : stuck && !newcomer && run.hints > 0 ? 'Stuck? Tap the light bulb!' : null}
       onHint={handleUseHint}
       shieldNotice={shieldNotice}

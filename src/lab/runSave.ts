@@ -11,6 +11,7 @@
 import type { AttributeName, BoardConnection, Color, Shading, Shape } from '@/types';
 import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
+import { evictDisposableStorageCaches } from '@/utils/storageQuota';
 import {
   LAB_BIG_BRAIN_CHALLENGES,
   LAB_CRIMSON_DARE_MAP,
@@ -29,10 +30,12 @@ import type {
   LabDeckCard,
   LabDifficultyId,
   LabFightState,
+  LabPendingTreasureChest,
   LabRunAttributes,
   LabRunState,
   LabShopOffer,
   LabShopOfferKind,
+  LabTreasureChestChoice,
   LabWeaponSlot,
   WildTraitMask,
 } from './types';
@@ -42,18 +45,52 @@ export const LAB_RUN_UNREADABLE_KEY = 'trioevo_lab_run_v1_unreadable';
 export const COMPACT_SAVE_THRESHOLD_BYTES = 140_000;
 const VERSION = 1;
 
-/** Disposable / retired-mode keys evicted first if `localStorage` hits quota while saving an active climb. */
-const QUOTA_RESCUE_EVICT_KEYS: readonly string[] = [
-  'analytics_local_history',
-  'adventure_v2_history',
-  LAB_RUN_UNREADABLE_KEY,
-  'trioevo_lab_progress_v1_unreadable',
-  'adventure_v2_save_unreadable',
-  'spire_v1_meta_unreadable',
-];
-const QUOTA_RESCUE_LAST_RESORT_KEYS: readonly string[] = ['analytics_queue'];
-
 export interface SavedLabRun { run: LabRunState; fight: LabFightState | null; }
+
+export interface SaveLabRunOptions {
+  /** Bypass stale-writer protection (used for explicit New Climb starts or backup restores). */
+  force?: boolean;
+}
+
+interface StoredLabRunEnvelopeMeta {
+  runId: string;
+  rev: number;
+  savedAt: number;
+  writerId: string | null;
+}
+
+let currentWriterId = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const knownRunMetaByWriter = new Map<string, { runId: string; rev: number; savedAt: number }>();
+
+const getKnownRunMeta = () => knownRunMetaByWriter.get(currentWriterId) ?? null;
+const setKnownRunMeta = (meta: { runId: string; rev: number; savedAt: number } | null) => {
+  if (meta) knownRunMetaByWriter.set(currentWriterId, meta);
+  else knownRunMetaByWriter.delete(currentWriterId);
+};
+
+/** Test helper to simulate distinct browser tabs / windows writing to shared storage. */
+export const setLabSaveWriterIdForTests = (writerId: string, resetKnown = false): void => {
+  currentWriterId = writerId;
+  if (resetKnown) knownRunMetaByWriter.delete(writerId);
+};
+
+/** Inspect the active writer ID (useful in tests & diagnostics). */
+export const getLabSaveWriterId = (): string => currentWriterId;
+
+const runChangeListeners = new Set<() => void>();
+
+/** Notify listeners (MainMenu, Setup) whenever `lab_run` is updated, cleared, or restored. */
+export const notifyLabRunChanged = (): void => {
+  runChangeListeners.forEach(fn => {
+    try { fn(); } catch { /* isolate listener */ }
+  });
+};
+
+/** Subscribe to solo climb save/clear transitions so MainMenu Resume never stays stale. */
+export const subscribeLabRunChange = (listener: () => void): (() => void) => {
+  runChangeListeners.add(listener);
+  return () => { runChangeListeners.delete(listener); };
+};
 
 // ─── Storage Error Bus (ported from Adventure save.ts) ───────────────────────
 
@@ -222,6 +259,7 @@ const sanitizeWeaponSlot = (raw: unknown): LabWeaponSlot | null => {
   if (typeof raw.uid !== 'string' || raw.uid.length === 0) return null;
   if (typeof raw.id !== 'string' || !LAB_WEAPON_MAP.has(raw.id)) return null;
   if (raw.evolvedBranch !== undefined && raw.evolvedBranch !== null && raw.evolvedBranch !== 'A' && raw.evolvedBranch !== 'B') return null;
+  if (raw.partnerEvolvedBranch !== undefined && raw.partnerEvolvedBranch !== null && raw.partnerEvolvedBranch !== 'A' && raw.partnerEvolvedBranch !== 'B') return null;
   if (
     raw.unionPartnerId !== undefined &&
     raw.unionPartnerId !== null &&
@@ -231,8 +269,43 @@ const sanitizeWeaponSlot = (raw: unknown): LabWeaponSlot | null => {
   }
   const clean = stripProtoKeys(raw) as unknown as LabWeaponSlot;
   if (raw.evolvedBranch === null) delete clean.evolvedBranch;
+  if (raw.partnerEvolvedBranch === null) delete clean.partnerEvolvedBranch;
   if (raw.unionPartnerId === null) delete clean.unionPartnerId;
   return clean;
+};
+
+const sanitizePendingTreasure = (raw: unknown): LabPendingTreasureChest | null => {
+  if (!isObject(raw)) return null;
+  if (typeof raw.id !== 'string' || raw.id.length === 0) return null;
+  if (!Array.isArray(raw.choices)) return null;
+  const choices: LabTreasureChestChoice[] = [];
+  for (const item of raw.choices) {
+    if (!isObject(item)) continue;
+    if (typeof item.id !== 'string' || item.id.length === 0) continue;
+    if (typeof item.kind !== 'string' || !VALID_OFFER_KINDS.has(item.kind as LabShopOfferKind)) continue;
+    if (typeof item.itemId !== 'string') continue;
+    if (item.kind === 'weapon' && !LAB_WEAPON_MAP.has(item.itemId)) continue;
+    if (item.kind === 'relic' && !LAB_RELIC_MAP.has(item.itemId)) continue;
+    if (item.kind === 'craft' && !LAB_SHOP_CRAFT_MAP.has(item.itemId)) continue;
+    if (item.kind === 'dare' && !LAB_CRIMSON_DARE_MAP.has(item.itemId)) continue;
+    const cleanChoice = stripProtoKeys(item) as unknown as LabTreasureChestChoice;
+    if (cleanChoice.rarity !== 1 && cleanChoice.rarity !== 2 && cleanChoice.rarity !== 3 && cleanChoice.rarity !== 4) {
+      cleanChoice.rarity = 1;
+    }
+    choices.push(cleanChoice);
+  }
+  if (choices.length === 0) return null;
+  const peakRarity = raw.peakRarity === 1 || raw.peakRarity === 2 || raw.peakRarity === 3 || raw.peakRarity === 4
+    ? raw.peakRarity
+    : choices.reduce<1 | 2 | 3 | 4>((acc, c) => (c.rarity > acc ? c.rarity : acc), 1);
+  return {
+    id: raw.id,
+    floor: clampInt(raw.floor, 1, 1, 9999),
+    slotIndex: clampInt(raw.slotIndex, 0, 0, 17),
+    peakRarity,
+    choices,
+    skipCoins: clampInt(raw.skipCoins, 15, 0, 100_000),
+  };
 };
 
 const sanitizeShopOffer = (raw: unknown): LabShopOffer | null => {
@@ -289,6 +362,7 @@ const sanitizeRunStats = (raw: Record<string, unknown>): LabRunState['stats'] =>
 
 const sanitizeFight = (raw: unknown): LabFightState | null => {
   if (!isObject(raw)) return null;
+  if (!isObject(raw.enemy) || !isObject(raw.enemy.enemy) || typeof raw.enemy.name !== 'string') return null;
   if (!Array.isArray(raw.board) || raw.board.length === 0 || raw.board.length > 18) return null;
   if (!VALID_FIGHT_STATUSES.has(raw.status as LabFightState['status'])) return null;
   if (typeof raw.foeMaxHp !== 'number' || !Number.isFinite(raw.foeMaxHp) || raw.foeMaxHp < 1) return null;
@@ -377,6 +451,14 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
   clean.sourceDamage = sanitizeNumberRecord(raw.sourceDamage);
   clean.sourceCoins = sanitizeNumberRecord(raw.sourceCoins);
   clean.sourceTriggers = sanitizeNumberRecord(raw.sourceTriggers, { integer: true });
+  clean.lastChain = Array.isArray(raw.lastChain) ? clean.lastChain : [];
+  clean.matchHistory = Array.isArray(raw.matchHistory) ? clean.matchHistory : [];
+  clean.findTimesMs = Array.isArray(raw.findTimesMs)
+    ? raw.findTimesMs.filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+    : [];
+  clean.lastMatchedSlots = Array.isArray(raw.lastMatchedSlots)
+    ? raw.lastMatchedSlots.filter((v): v is number => Number.isInteger(v) && v >= 0 && v < board.length)
+    : [];
   return clean;
 };
 
@@ -504,6 +586,9 @@ export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
   if (isObject(r.lastFloorSourceCoins)) cleanRun.lastFloorSourceCoins = sanitizeNumberRecord(r.lastFloorSourceCoins);
   if (isObject(r.lastFloorSourceTriggers)) cleanRun.lastFloorSourceTriggers = sanitizeNumberRecord(r.lastFloorSourceTriggers, { integer: true });
 
+  if (r.pendingTreasure !== undefined && r.pendingTreasure !== null) {
+    cleanRun.pendingTreasure = sanitizePendingTreasure(r.pendingTreasure);
+  }
   if (r.shop !== null && r.shop !== undefined) {
     if (!isObject(r.shop) || !Array.isArray(r.shop.offers)) {
       cleanRun.shop = null;
@@ -513,12 +598,23 @@ export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
         const cleanOffer = sanitizeShopOffer(o);
         if (cleanOffer) offers.push(cleanOffer);
       }
+      const rawOdds = Array.isArray(r.shop.rarityOdds) && r.shop.rarityOdds.length === 4
+        ? r.shop.rarityOdds.map(v => clampInt(v, 0, 0, 100))
+        : null;
+      const rarityOdds: readonly [number, number, number, number] =
+        rawOdds && rawOdds.reduce((a, b) => a + b, 0) > 0
+          ? [rawOdds[0], rawOdds[1], rawOdds[2], rawOdds[3]]
+          : [70, 22, 7, 1];
       cleanRun.shop = {
         ...stripProtoKeys(r.shop),
         offers,
+        rarityOdds,
         rerollCost: clampInt(r.shop.rerollCost, 5, 0, 10_000),
         rerolls: clampInt(r.shop.rerolls, 0, 0, 10_000),
         freeRerollsLeft: clampInt(r.shop.freeRerollsLeft, 0, 0, 99),
+        ...(r.shop.baseFreeRerolls !== undefined
+          ? { baseFreeRerolls: clampInt(r.shop.baseFreeRerolls, 0, 0, 99) }
+          : null),
         slotForgeCount: clampInt(r.shop.slotForgeCount, 0, 0, 10_000),
         linkForgeCount: clampInt(r.shop.linkForgeCount, 0, 0, 10_000),
         healed: Boolean(r.shop.healed),
@@ -629,30 +725,70 @@ export function compactSavedLabRun(
   return { v: VERSION, run: compactRun, fight: compactFight };
 }
 
-const evictStorageKeys = (keys: readonly string[]): void => {
-  for (const key of keys) {
-    try {
-      safeStorageRemove(storage, key, true);
-    } catch {
-      /* ignore individual eviction failures */
+const readStoredEnvelopeMeta = (): StoredLabRunEnvelopeMeta | null => {
+  try {
+    const raw = storage.getString(LAB_RUN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      run?: { runId?: unknown };
+      rev?: unknown;
+      savedAt?: unknown;
+      writerId?: unknown;
+    } | null;
+    if (!parsed || typeof parsed !== 'object' || !parsed.run || typeof parsed.run.runId !== 'string') {
+      return null;
     }
+    return {
+      runId: parsed.run.runId,
+      rev: typeof parsed.rev === 'number' && Number.isFinite(parsed.rev) ? Math.max(0, Math.floor(parsed.rev)) : 0,
+      savedAt: typeof parsed.savedAt === 'number' && Number.isFinite(parsed.savedAt) ? parsed.savedAt : 0,
+      writerId: typeof parsed.writerId === 'string' && parsed.writerId.length > 0 ? parsed.writerId : null,
+    };
+  } catch {
+    return null;
   }
 };
 
-export function saveLabRun(run: LabRunState, fight: LabFightState | null): void {
-  if (!labRunGoesOn(run)) { clearLabRun(); return; }
+export function saveLabRun(run: LabRunState, fight: LabFightState | null, opts?: SaveLabRunOptions): boolean {
+  if (!labRunGoesOn(run)) { clearLabRun(); return true; }
+
+  const existing = readStoredEnvelopeMeta();
+  const knownRunMeta = getKnownRunMeta();
+  // Multi-tab / iPad Split-View stale-write guard: never let a background/older tab clobber
+  // a strictly newer revision of the same climb or a newer climb started in another tab.
+  if (!opts?.force && existing && existing.writerId && existing.writerId !== currentWriterId) {
+    const knownForSameRun = knownRunMeta?.runId === run.runId ? knownRunMeta.rev : 0;
+    if (existing.runId === run.runId && existing.rev > knownForSameRun) {
+      return false;
+    }
+    if (existing.runId !== run.runId && knownRunMeta && existing.savedAt > knownRunMeta.savedAt) {
+      return false;
+    }
+  }
+
+  const nextRev =
+    existing && existing.runId === run.runId
+      ? Math.max(existing.rev, knownRunMeta?.runId === run.runId ? knownRunMeta.rev : 0) + 1
+      : (knownRunMeta?.runId === run.runId ? knownRunMeta.rev : 0) + 1;
+  const savedAt = Math.max(Date.now(), (existing?.savedAt ?? 0) + 1);
+  const envelopeMeta = { savedAt, rev: nextRev, writerId: currentWriterId };
+
   const normalizedFight = normalizeFightForSave(fight, run.phase);
-  const fullPayload = JSON.stringify({ v: VERSION, run, fight: normalizedFight });
+  const fullPayload = JSON.stringify({ v: VERSION, ...envelopeMeta, run, fight: normalizedFight });
+  const makeCompact = (level: 'soft' | 'aggressive'): string => {
+    const compact = compactSavedLabRun(run, normalizedFight, level);
+    return JSON.stringify({ ...compact, ...envelopeMeta });
+  };
   const initialPayload =
-    fullPayload.length > COMPACT_SAVE_THRESHOLD_BYTES
-      ? JSON.stringify(compactSavedLabRun(run, normalizedFight, 'soft'))
-      : fullPayload;
+    fullPayload.length > COMPACT_SAVE_THRESHOLD_BYTES ? makeCompact('soft') : fullPayload;
 
   let lastErr: unknown = null;
   const tryWrite = (payload: string): boolean => {
     try {
       storage.set(LAB_RUN_KEY, payload);
+      setKnownRunMeta({ runId: run.runId, rev: nextRev, savedAt });
       clearLastLabStorageError();
+      notifyLabRunChanged();
       return true;
     } catch (err) {
       lastErr = err;
@@ -661,25 +797,23 @@ export function saveLabRun(run: LabRunState, fight: LabFightState | null): void 
   };
 
   // Attempt 1: direct write (already soft-compacted if deep Endless history exceeded 140 KB).
-  if (tryWrite(initialPayload)) return;
+  if (tryWrite(initialPayload)) return true;
 
-  // Attempt 2 (Quota Rescue): evict disposable analytics & retired Adventure history caches, then retry.
-  evictStorageKeys(QUOTA_RESCUE_EVICT_KEYS);
-  if (tryWrite(initialPayload)) return;
+  // Attempt 2 (Quota Rescue): evict disposable analytics, retired history & expired Co-Op snapshots, then retry.
+  evictDisposableStorageCaches(storage, { aggressive: false, excludeKey: LAB_RUN_KEY });
+  if (tryWrite(initialPayload)) return true;
 
   // Attempt 3: soft-compact payload if Attempt 1/2 tried the full uncompacted payload.
-  const softPayload =
-    initialPayload === fullPayload
-      ? JSON.stringify(compactSavedLabRun(run, normalizedFight, 'soft'))
-      : initialPayload;
-  if (softPayload !== initialPayload && tryWrite(softPayload)) return;
+  const softPayload = initialPayload === fullPayload ? makeCompact('soft') : initialPayload;
+  if (softPayload !== initialPayload && tryWrite(softPayload)) return true;
 
-  // Attempt 4 (Last-Resort Quota Rescue): evict queued analytics and aggressively compact verbose history.
-  evictStorageKeys(QUOTA_RESCUE_LAST_RESORT_KEYS);
-  const aggressivePayload = JSON.stringify(compactSavedLabRun(run, normalizedFight, 'aggressive'));
-  if (tryWrite(aggressivePayload)) return;
+  // Attempt 4 (Last-Resort Quota Rescue): evict queued analytics, stale Co-Op snapshots & aggressively compact history.
+  evictDisposableStorageCaches(storage, { aggressive: true, excludeKey: LAB_RUN_KEY });
+  const aggressivePayload = makeCompact('aggressive');
+  if (tryWrite(aggressivePayload)) return true;
 
   reportLabStorageError('saveLabRun', lastErr);
+  return false;
 }
 
 export function loadLabRun(): SavedLabRun | null {
@@ -690,9 +824,15 @@ export function loadLabRun(): SavedLabRun | null {
     reportLabStorageError('loadLabRun', err);
     return null;
   }
-  if (!rawText) return null;
+  if (!rawText) {
+    setKnownRunMeta(null);
+    return null;
+  }
   const trimmed = rawText.trim();
-  if (!trimmed || trimmed === 'null') return null;
+  if (!trimmed || trimmed === 'null') {
+    setKnownRunMeta(null);
+    return null;
+  }
 
   try {
     const parsed: unknown = JSON.parse(rawText);
@@ -701,6 +841,11 @@ export function loadLabRun(): SavedLabRun | null {
       quarantineUnreadableRun(rawText);
       return null;
     }
+    if (isObject(parsed)) {
+      const rev = typeof parsed.rev === 'number' && Number.isFinite(parsed.rev) ? Math.max(0, Math.floor(parsed.rev)) : 0;
+      const savedAt = typeof parsed.savedAt === 'number' && Number.isFinite(parsed.savedAt) ? parsed.savedAt : 0;
+      setKnownRunMeta({ runId: sanitized.run.runId, rev, savedAt });
+    }
     return sanitized;
   } catch {
     quarantineUnreadableRun(rawText);
@@ -708,4 +853,8 @@ export function loadLabRun(): SavedLabRun | null {
   }
 }
 
-export function clearLabRun(): void { safeStorageRemove(storage, LAB_RUN_KEY); }
+export function clearLabRun(): void {
+  setKnownRunMeta(null);
+  safeStorageRemove(storage, LAB_RUN_KEY);
+  notifyLabRunChanged();
+}

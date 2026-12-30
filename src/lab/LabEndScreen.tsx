@@ -29,13 +29,15 @@ import { LabSouvenirs } from './LabSouvenirs';
 import { LabWinRewards } from './LabWinRewards';
 import { crewStories, type CrewClimber } from './crewStory';
 import { labDifficulty, labEnemyFor } from './difficulty';
-import { loadSummitProgress } from './progress';
-import type { LabRunState } from './types';
+import { loadSummitProgress, subscribeSummitProgressChange } from './progress';
+import type { LabEnemyDef, LabRunState } from './types';
 
 export interface LabEndScreenProps {
   run: LabRunState;
   /** What the foe had left when you fell. */
   foeHpLeft: number;
+  /** Exact enemy from the active fight when available (keeps seeded foe & boss exact on Defeat/Victory). */
+  fightEnemy?: LabEnemyDef | null;
   /** Optional explicit PostHog fight ID for the Copy Game ID pill (defaults to latest staged fight or runId). */
   fightId?: string | null;
   coop: { on: boolean; host: boolean };
@@ -78,7 +80,7 @@ const Fact: React.FC<{ icon: CraftIconName; value: number; label: string }> = ({
 };
 
 export const LabEndScreen: React.FC<LabEndScreenProps> = ({
-  run, foeHpLeft, fightId, coop, crew, children, topInset, bottomInset,
+  run, foeHpLeft, fightEnemy, fightId, coop, crew, children, topInset, bottomInset,
   onRetry, onRewardedRetry, rewardedAdNotice = null, adBusy = false, onEndless, onRematch, onNewClimb, onExit, onBuild,
 }) => {
   const { width, height } = useWindowDimensions();
@@ -86,7 +88,11 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   const won = run.phase === 'victory';
   const narrow = width < 380;
   const short = height < 700;
-  const foe = labEnemyFor(run.floor, run.difficulty);
+  const foe = useMemo(() => {
+    if (fightEnemy) return fightEnemy;
+    const slug = run.floor === 6 ? run.selectedBossSlug : run.floorEnemySlugs?.[run.floor];
+    return labEnemyFor(run.floor, run.difficulty, { seed: run.seed, slug, traitPlan: run.floorTraitPlan });
+  }, [fightEnemy, run.floor, run.difficulty, run.seed, run.selectedBossSlug, run.floorEnemySlugs, run.floorTraitPlan]);
   const retries = run.retriesLeft ?? 0;
   const canRetry = !won && !coop.on && retries > 0;
   const [rewardedAvail, setRewardedAvail] = useState<boolean>(() => areRewardedAdsAvailable());
@@ -104,7 +110,14 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   const [copiedId, setCopiedId] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stories = useMemo(() => crewStories(crew), [crew]);
-  const [progress] = useState(loadSummitProgress);
+  const [progressRev, setProgressRev] = useState(0);
+  useEffect(() => subscribeSummitProgressChange(() => setProgressRev(n => n + 1)), []);
+  const progress = useMemo(() => {
+    void progressRev;
+    void run.runId;
+    void run.phase;
+    return loadSummitProgress();
+  }, [progressRev, run.runId, run.phase]);
   const rewards = won && progress.rewards?.runId === run.runId ? progress.rewards : null;
   const gameId = (fightId && fightId.trim()) || getLastLabFightId() || run.runId;
 
