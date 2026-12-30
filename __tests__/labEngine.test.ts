@@ -119,7 +119,7 @@ describe('Summit Peak Engine', () => {
     expect(LAB_RARITIES.length).toBe(4);
     expect(LAB_ATTRIBUTES.length).toBe(20);
     expect(LAB_WEAPONS.length).toBe(36);
-    expect(LAB_RELICS.length).toBe(127);
+    expect(LAB_RELICS.length).toBe(124);
     expect(LAB_FIGHTER_PASSIVES.length).toBe(15);
     expect(LAB_PRESETS.length).toBe(10);
     expect(LAB_ENEMIES.length).toBe(6);
@@ -683,14 +683,16 @@ describe('Summit Peak Engine', () => {
     expect(crownRes35.steps[0].isSuperCrit).toBe(true);
     expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 5));
 
-    // 3. Crossbow Sight guarantees Crit on Marked cards across all seeds!
+    // 3. Crossbow Sight guarantees Crit on Marked cards and Marks another card (without flat Crit %)!
     const xbowRun = { ...start0.run, weapons: ['crossbow-sight'], relics: [] };
+    expect(computeLabLiveStats(xbowRun, start0.fight).critPct).toBe(0);
     const markedBoard = [...board];
     markedBoard[0] = { ...trio[0], marked: true, magnet: true };
     const markedTrio = [markedBoard[0], markedBoard[1], markedBoard[2]];
     for (let s = 1; s <= 15; s++) {
       const xr = resolveLabMatch({ ...xbowRun, rngState: s * 31 }, { ...start0.fight, board: markedBoard, foeHp: 999, foeMaxHp: 999 }, markedTrio);
       expect(xr.steps[0].isCrit).toBe(true);
+      expect(xr.fight.board.filter(c => Boolean(c.marked)).length).toBeGreaterThanOrEqual(2);
     }
 
     // 4. Glass Lance (folded relic) fires a free fresh Laser on Crit + Sniper Lens stamps +3 Spot Power on Crit!
@@ -710,10 +712,10 @@ describe('Summit Peak Engine', () => {
     expect(llRes.fight.slotPower[0]).toBeGreaterThanOrEqual(3);
   });
 
-  it('executes Medic Pouch (every 3rd Set), Heart Siphon (folded relic), Overheal Cannon & Phoenix Feather', () => {
+  it('executes Medic Pouch (every 5th Set, -15% dmg), Heart Siphon (folded relic), Overheal Cannon & Phoenix Feather', () => {
     const base = createLabRun('fresh', 2026, 'Corgi');
 
-    // 1. Medic Pouch: heals on every 3rd Set; at full Hearts it sets off Overheal Cannon
+    // 1. Medic Pouch: heals on every 5th Set (and carries -15% damage tradeoff); at full Hearts it sets off Overheal Cannon
     const medicRun = {
       ...base,
       weapons: [],
@@ -722,14 +724,15 @@ describe('Summit Peak Engine', () => {
       maxHearts: 8,
     };
     const bStart = startLabFloor(medicRun);
-    const injuredFight = { ...bStart.fight, matches: 2, foeHp: 999, foeMaxHp: 999 };
+    expect(computeLabLiveStats(bStart.run, bStart.fight).baseDamageMult).toBeCloseTo(0.85, 5);
+    const injuredFight = { ...bStart.fight, matches: 4, foeHp: 999, foeMaxHp: 999 };
     const bHealRes = resolveLabMatch(bStart.run, injuredFight, allSets(injuredFight.board, injuredFight.activeAttributes)[0]);
     expect(bHealRes.run.hearts).toBe(7);
     expect(bHealRes.fight.healsThisFight).toBe(1);
 
-    // At full Hearts the 3rd Set sets off Overheal Cannon: a free Blast
+    // At full Hearts the 5th Set sets off Overheal Cannon: a free Blast
     const fullRun = { ...bStart.run, hearts: 8, maxHearts: 8 };
-    const fullFight = { ...bStart.fight, matches: 2, shields: 0, foeHp: 999, foeMaxHp: 999 };
+    const fullFight = { ...bStart.fight, matches: 4, shields: 0, foeHp: 999, foeMaxHp: 999 };
     const bOverRes = resolveLabMatch(fullRun, fullFight, allSets(fullFight.board, fullFight.activeAttributes)[0]);
     expect(bOverRes.fight.overhealsThisFight).toBeGreaterThanOrEqual(1);
     expect(bOverRes.steps.some(s => s.sourceRef === 'relic:overheal-cannon')).toBe(true);
@@ -1246,11 +1249,11 @@ describe('Summit Peak Engine', () => {
     expect(devilHurtStats.vitalityBonusDmg - cleanStats.vitalityBonusDmg).toBe(24);
     expect(devilHurtStats.critPct).toBe(cleanStats.critPct);
 
-    // 2. Bowling Ball, Card Lasso, Twin Seed & Golden Goose weapons + folded Bingo Card & Polar Opposites relics run cleanly
+    // 2. Bowling Ball, Card Lasso, Twin Seed & Golden Goose weapons + folded Bingo Card relic run cleanly
     const advRun = {
       ...base,
       weapons: ['bowling-ball', 'card-lasso', 'twin-seed', 'golden-goose'],
-      relics: ['bingo-card', 'polar-opposites'],
+      relics: ['bingo-card'],
     };
     const aStart = startLabFloor(advRun);
     expect(aStart.fight.goldenEggSlot).not.toBeNull();

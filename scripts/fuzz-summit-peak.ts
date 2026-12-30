@@ -735,7 +735,7 @@ const runCategory4TraitAnchorAndHintPurity = (): CategorySummary => {
       }
       // Verify live 4T Hinted vs Manual step-down & Big-Brain Hint-Earner purity!
       const bbRun = createLabRunForFighter(fp.fighter, seed + 3, { difficulty: 'big_brain' });
-      const f4Started = startLabFloor({ ...bbRun, floor: 4, relics: ['five-star-genius', 'shading-sage'] });
+      const f4Started = startLabFloor({ ...bbRun, floor: 4, relics: ['five-star-genius', 'chameleon-crown'] });
       const sets4 = findValidLabSets(f4Started.fight.board, f4Started.fight.activeAttributes, { limit: 4 });
       if (sets4.length > 0) {
         const manualRes = resolveLabMatch(f4Started.run, f4Started.fight, sets4[0], { hinted: false });
@@ -752,9 +752,10 @@ const runCategory4TraitAnchorAndHintPurity = (): CategorySummary => {
           matchedCards: sets4[0] as LabCard[],
           activeAttributes: f4Started.fight.activeAttributes,
           isAllUnique: true,
+          isRainbow: true,
           hinted: true,
         });
-        if ((bbHint.run.challengeProgress?.shading_sage ?? 0) > 0 || (bbHint.run.challengeProgress?.five_star_genius ?? 0) > 0) {
+        if ((bbHint.run.challengeProgress?.chameleon_crown ?? 0) > 0 || (bbHint.run.challengeProgress?.five_star_genius ?? 0) > 0) {
           recordFailure(cat, `Case ${i}: Hinted Set illegally advanced Big-Brain Hint-Earner streak!`);
           continue;
         }

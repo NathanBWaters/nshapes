@@ -69,7 +69,7 @@ const WAVE_PAYOUT_SHOW_MS = 5000;
 /** The last floor whose pay has been counted into the purse on screen. */
 let countedPay = '';
 
-const MAX_HEART_BLOCKED_IDS: ReadonlySet<string> = new Set(['titans-heart', 'immortal-bloom', 'high-tide']);
+const MAX_HEART_BLOCKED_IDS: ReadonlySet<string> = new Set(['immortal-bloom', 'high-tide']);
 
 const formatCoinTotal = (n: number): string => `${Math.round(n)}`;
 

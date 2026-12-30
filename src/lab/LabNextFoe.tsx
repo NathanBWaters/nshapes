@@ -83,12 +83,12 @@ export const LabFoeSets: React.FC<{ first: readonly AttributeName[]; then?: read
 export const LabNextFoe: React.FC<{ run: LabRunState; foe: LabEnemyDef; short: boolean; narrow: boolean; coop?: boolean }> = ({ run, foe, short, narrow, coop }) => {
   const also = labFoeAlso(foe, run.difficulty);
   const textScale = useTextScale();
-  const first = useMemo(() => resolveFloorBaseAttributes(run, foe.startTraits), [run, foe.startTraits]);
+  const first = useMemo(() => resolveFloorBaseAttributes(run, foe.startTraits, foe.floor), [run, foe.startTraits, foe.floor]);
   const then = useMemo(() => {
     if (!foe.shiftTraits) return undefined;
-    const later = resolveFloorBaseAttributes(run, foe.shiftTraits);
+    const later = resolveFloorBaseAttributes(run, foe.shiftTraits, foe.floor);
     return names(later) === names(first) ? undefined : later;
-  }, [run, foe.shiftTraits, first]);
+  }, [run, foe.shiftTraits, foe.floor, first]);
   // The longest names ("Admiral Tentacortex") get smaller letters, so they stay whole and on one line.
   const nameSize = scaleText(foe.name.length > 17 ? 13.5 : short || foe.name.length > 14 ? 15 : 16.5, textScale);
   return (

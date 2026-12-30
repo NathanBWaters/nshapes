@@ -295,7 +295,7 @@ describe('Summit Peak Combat PBT', () => {
           const prevRun = deepFreeze(started.run);
           const prevFight = deepFreeze({
             ...started.fight,
-            matches: 2, // The next Set is the 3rd: Medic Pouch heals
+            matches: 4, // The next Set is the 5th: Medic Pouch heals
             foeHp: 999_999,
             foeMaxHp: 999_999,
           });

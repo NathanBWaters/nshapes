@@ -165,6 +165,8 @@ export interface LabDeckCard {
   isBombedChest?: boolean;
   /** Permanently Spiked trap card in the deck (e.g. from Tardigrade Ward con). */
   isTrapSpike?: boolean;
+  /** Chrysalis card added to the deck by Prism Chrysalis (grows 3 Sets, then triples damage). */
+  isChrysalis?: boolean;
 }
 
 /** Live board card enriched with Master Plan v3 deck/mutation/orchard/trap metadata. */
@@ -329,8 +331,7 @@ export type BigBrainChallengeId =
   | 'shape_carousel'
   | 'five_star_genius'
   | 'clean_floor'
-  | 'chameleon_crown'
-  | 'shading_sage';
+  | 'chameleon_crown';
 
 export interface BigBrainChallengeDef {
   id: BigBrainChallengeId;
@@ -585,6 +586,7 @@ export interface LabFloorEntrySnapshot {
   lastChameleonPattern?: string | null;
   activeDares?: CrimsonDareId[];
   dareRuntime?: unknown;
+  prismVeilNextFloor?: number;
   freeEvoTokens?: number;
   penguinLaserBonus?: number;
   penguinRainbows?: number;
@@ -678,6 +680,8 @@ export interface LabRunState {
   challengeProgress?: Partial<Record<BigBrainChallengeId, number>>;
   /** Active Crimson Dares taken in Shops 2–5. */
   activeDares?: CrimsonDareId[];
+  /** Floor where Prism Veil's temporary +1 extra trait applies (`-1` once consumed). */
+  prismVeilNextFloor?: number;
   /** Seed-picked Peak Boss slug foreshadowed from Floor 1. */
   selectedBossSlug?: string;
   /** Seed-picked Floor 1–5 alien slugs for this climb. */

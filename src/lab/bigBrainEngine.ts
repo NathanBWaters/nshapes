@@ -528,7 +528,7 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather!) => +20% damage all climb
+  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather!) => +35% damage all climb
   if (owned.has('shape-carousel') && !blockedFromAdvancing) {
     const step = getProg('shape_carousel');
     if (traits.isAllDiffShapes) {
@@ -542,7 +542,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('shape_carousel', 0);
-          awardCompletion('shape_carousel', { dmgPct: 20 });
+          awardCompletion('shape_carousel', { dmgPct: 35 });
         } else {
           setProg('shape_carousel', next);
         }
@@ -597,17 +597,6 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 8. Shading Sage (Hint-Earner #4): every 7 all-different Sets add +1 Hint (−40% Blast damage con in engine.ts!)
-  if (owned.has('shading-sage') && !blockedFromAdvancing && traits.isAllUnique) {
-    const next = getProg('shading_sage') + 1;
-    if (next >= 7) {
-      setProg('shading_sage', 0);
-      awardCompletion('shading_sage', { hints: 1 });
-    } else {
-      setProg('shading_sage', next);
-    }
-  }
-
   (nextRun as LabRunState & { lastChameleonPattern?: ColorPatternKey | null }).lastChameleonPattern =
     nextChameleonPattern;
 
@@ -631,7 +620,6 @@ const NEXT_STEP_LABELS: Readonly<Record<BigBrainChallengeId, readonly string[]>>
   five_star_genius: ['All-Different'],
   clean_floor: ['No mistakes or Hints'],
   chameleon_crown: ['Rainbow Set'],
-  shading_sage: ['All-Different'],
 };
 
 const BREATHER_LABELS: Readonly<Partial<Record<BigBrainChallengeId, string>>> = {

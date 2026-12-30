@@ -125,7 +125,7 @@ const GIVERS: Record<Effect, readonly string[]> = {
   bounce: ['weapon:chaos-shard', 'relic:bouncer-pin'],
   fire: ['weapon:flint-spark', 'relic:gilded-ember', 'relic:cramped-dynamite', 'relic:speed-sparks'],
   echo: ['weapon:echo-stone', 'fighter:Axolotl', 'relic:golden-catalyst', 'relic:bolt-surge', 'relic:immortal-bloom', 'relic:aegis-nova'],
-  crit: ['weapon:keen-dagger', 'weapon:crossbow-sight', 'weapon:sniper-lens', 'relic:sharp-whetstone', 'relic:executioners-crown', 'relic:glass-lance', 'relic:heart-siphon', 'relic:crit-shrapnel', 'relic:crit-echo', 'relic:razor-links', 'relic:immortal-bloom', 'relic:blood-pact'],
+  crit: ['weapon:keen-dagger', 'weapon:sniper-lens', 'relic:sharp-whetstone', 'relic:executioners-crown', 'relic:glass-lance', 'relic:heart-siphon', 'relic:crit-shrapnel', 'relic:crit-echo', 'relic:razor-links', 'relic:immortal-bloom', 'relic:blood-pact'],
 };
 /** When nobody owned gives the chance (it grew, or was a gift), whoever has most to do with it. */
 const ELSE: Partial<Record<Effect, readonly string[]>> = {

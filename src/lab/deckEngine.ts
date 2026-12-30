@@ -405,6 +405,7 @@ export const deckCardToBoardCard = (
     ...(deckCard.isCursedChest ? { isCursedChest: true } : null),
     ...(deckCard.isBombedChest ? { isBombedChest: true, isTrapBomb: true } : null),
     ...(deckCard.isTrapSpike ? { isTrapSpike: true } : null),
+    ...(deckCard.isChrysalis ? { orchardKind: 'chrysalis' as const, orchardStacks: 0 } : null),
   };
   return opts?.activeTraits
     ? projectCardToActiveTraits(base, opts.activeTraits, opts.simplifiedTrait)
@@ -743,6 +744,7 @@ const cardSuperstarScore = (card: LabDeckCard): number => {
   if ((card.bonusMoney ?? 0) > 0) score += 18;
   if (card.stamps && card.stamps.length > 0) score += 15 * card.stamps.length;
   if ((card.bonusPoints ?? 0) > 0) score += 12;
+  if (card.isChrysalis) score += 14;
   if ((card.stickyCharges ?? 0) > 1) score += 10;
   if (card.isCursedChest || card.isBombedChest) score += 8;
   return score;

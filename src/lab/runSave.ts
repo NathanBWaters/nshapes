@@ -171,6 +171,7 @@ const sanitizeDeckCard = (raw: unknown): LabDeckCard | null => {
   if (raw.stickyCharges !== undefined) clean.stickyCharges = clampInt(raw.stickyCharges, 0, 0, 10);
   if (raw.bonusPoints !== undefined) clean.bonusPoints = clampFinite(raw.bonusPoints, 0, 0, 1_000_000);
   if (raw.bonusMoney !== undefined) clean.bonusMoney = clampFinite(raw.bonusMoney, 0, 0, 1_000_000);
+  if (raw.isChrysalis !== undefined) clean.isChrysalis = Boolean(raw.isChrysalis);
   return clean;
 };
 
@@ -443,6 +444,9 @@ export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
   }
   if (Array.isArray(r.activeDares)) {
     cleanRun.activeDares = [...new Set(r.activeDares.filter((id): id is CrimsonDareId => typeof id === 'string' && LAB_CRIMSON_DARE_MAP.has(id)))];
+  }
+  if (r.prismVeilNextFloor !== undefined) {
+    cleanRun.prismVeilNextFloor = clampInt(r.prismVeilNextFloor, -1, -1, 9999);
   }
   if (isObject(r.challengeProgress)) {
     cleanRun.challengeProgress = sanitizeNumberRecord(r.challengeProgress, {

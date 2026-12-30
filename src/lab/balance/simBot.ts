@@ -345,7 +345,7 @@ const MARKS_PAYOFF_RELIC_IDS = new Set([
   'lightning-rod',
 ]);
 
-const MAX_HEART_GRANTING_RELIC_IDS = new Set(['titans-heart', 'immortal-bloom', 'high-tide']);
+const MAX_HEART_GRANTING_RELIC_IDS = new Set(['immortal-bloom', 'high-tide']);
 
 const NEUTRAL_SIM_FIGHTER = '__neutral__' as unknown as CharacterName;
 
@@ -476,7 +476,6 @@ export const pickSmartLabSet = (
   const wantCritShape = hasLabWeapon(run, 'keen-dagger');
   const wantReuse = hasLabWeapon(run, 'mirror-shard');
   const wantClones = aff.has('clones') || hasLabWeapon(run, 'clone-mirror') || ownedRelics.has('twin-mint') || ownedRelics.has('mirror-echo');
-  const hasPolar = ownedRelics.has('polar-opposites');
   const hasBowling = hasLabWeapon(run, 'bowling-ball');
   const hasLasso = hasLabWeapon(run, 'card-lasso');
   const hasNeatFreak = hasLabWeapon(run, 'neat-freak');
@@ -719,17 +718,6 @@ export const pickSmartLabSet = (
     if (hasLasso) {
       score += countLassoInterior(slots, fight.board.length) * 16;
     }
-    if (hasPolar) {
-      const prevC = fight.prevMatchColors ?? [];
-      const prevS = fight.prevMatchShapes ?? [];
-      const nonWilds = liveCards.filter(c => !c.isWild);
-      if (
-        (t.colorActive && prevC.length > 0 && nonWilds.every(c => !prevC.includes(c.color))) ||
-        (t.shapeActive && prevS.length > 0 && nonWilds.every(c => !prevS.includes(c.shape)))
-      ) {
-        score += 36;
-      }
-    }
 
     if (score > bestScore) {
       bestScore = score;
@@ -879,15 +867,22 @@ const openChestByPersona = (
         const p = LAB_WEAPON_MAP.get(w)?.produces;
         return Boolean(p?.includes('blast') || p?.includes('fire'));
       });
+      const chestHasFire = run.weapons.some(w => LAB_WEAPON_MAP.get(w)?.produces.includes('fire')) || run.fighter === 'Ember Tiger';
+      const chestHasBlast = run.weapons.some(w => LAB_WEAPON_MAP.get(w)?.produces.includes('blast')) || run.fighter === 'Panda';
+      const chestHasBounce = run.weapons.some(w => LAB_WEAPON_MAP.get(w)?.produces.includes('ricochet')) || run.fighter === 'Crafty Platypus';
       const chestHasBolts = hasLabWeapon(run, 'rally-horn') || hasLabWeapon(run, 'overvolt-coil');
       if (ch.itemId === 'pure-optics-rig' && (!chestHasLasers || chestHasBlastFire)) sc -= 180;
-      if (ch.itemId === 'shading-sage' && (chestHasBlastFire || run.fighter === 'Panda')) sc -= 140;
       if (ch.itemId === 'razor-links' && (chestHasLasers || run.fighter === 'Emperor Penguin')) sc -= 140;
+      if (ch.itemId === 'powder-purse' && (chestHasLasers || run.fighter === 'Emperor Penguin')) sc -= 110;
+      if (ch.itemId === 'coin-beam' && chestHasBlast) sc -= 110;
+      if (ch.itemId === 'super-ball' && chestHasBlast) sc -= 100;
+      if (ch.itemId === 'gilded-ember' && chestHasBounce) sc -= 110;
       if (ch.itemId === 'chameleon-crown' && (run.fighter === 'Ember Tiger' || aff.has('fire'))) sc -= 120;
       if (ch.itemId === 'rainbow-focus' && run.fighter !== 'Emperor Penguin' && !aff.has('rainbow')) sc -= 160;
       if (ch.itemId === 'volt-purist' && run.fighter !== 'Chill Capybara' && !chestHasBolts) sc -= 160;
       if (ch.itemId === 'unique-purist' && !hasLabWeapon(run, 'prism-compass') && !aff.has('prism')) sc -= 140;
-      if (ch.itemId === 'prism-chrysalis' && (run.fighter === 'Panda' || run.fighter === 'Monkey')) sc -= 60;
+      if (ch.itemId === 'prism-chrysalis' && (chestHasFire || run.fighter === 'Panda' || run.fighter === 'Monkey')) sc -= 110;
+      if (ch.itemId === 'medic-pouch' && run.hearts >= run.maxHearts) sc -= 45;
     }
     if (sc > bestScore) {
       bestScore = sc;
@@ -1317,17 +1312,34 @@ const runPersonaShopPhase = (
             if (hasLaserWeapons && !hasBlastOrFireWeapons) score += 55;
             else score -= 150;
           }
-          // Respect v0.1.495–v0.1.498 Card Studio tradeoffs (no Blast player buys -40% Blast; no Laser player buys -30% Laser!)
-          if (r.id === 'shading-sage' && (hasBlastOrFireWeapons || primaryLanes.has('blast') || cur.fighter === 'Panda')) {
-            score -= 150;
-          }
+          // Respect v0.1.495–v0.1.500 Card Studio tradeoffs (don't sabotage primary damage channel!)
           if (r.id === 'razor-links' && (hasLaserWeapons || primaryLanes.has('laser') || cur.fighter === 'Emperor Penguin')) {
             score -= 150;
+          }
+          if (r.id === 'powder-purse' && (hasLaserWeapons || primaryLanes.has('laser') || cur.fighter === 'Emperor Penguin')) {
+            score -= 110;
+          }
+          if (r.id === 'coin-beam' && (primaryLanes.has('blast') || cur.fighter === 'Panda')) {
+            score -= 110;
+          }
+          if (r.id === 'super-ball' && (primaryLanes.has('blast') || cur.fighter === 'Panda')) {
+            score -= 100;
+          }
+          if (r.id === 'gilded-ember' && (primaryLanes.has('ricochet') || cur.fighter === 'Crafty Platypus')) {
+            score -= 110;
+          }
+          if (r.id === 'aegis-nova' && (primaryLanes.has('crit') || cur.fighter === 'March Hare')) {
+            score -= 90;
           }
           if (r.id === 'chameleon-crown' && (cur.fighter === 'Ember Tiger' || primaryLanes.has('fire'))) {
             score -= 120;
           }
-          if (r.id === 'prism-chrysalis' && (cur.fighter === 'Panda' || cur.fighter === 'Monkey')) score -= 50;
+          if (r.id === 'prism-chrysalis' && (cur.fighter === 'Ember Tiger' || primaryLanes.has('fire') || cur.fighter === 'Panda' || cur.fighter === 'Monkey')) {
+            score -= 110;
+          }
+          if (r.id === 'medic-pouch' && cur.hearts >= cur.maxHearts) {
+            score -= 45;
+          }
 
           if (persona === 'Pure1Bot') {
             if (r.buildPath === 'pure') score += 30;
@@ -1665,12 +1677,9 @@ export const simulateSummitPeakRun = (
     if (rid === 'glass-furnace' || rid === 'jackpot-crown' || rid === 'executioners-crown') {
       mh = Math.max(3, mh - 2);
       h = Math.min(h, mh);
-    } else if (rid === 'loaded-dice' || rid === 'devils-bargain' || rid === 'glass-lance') {
+    } else if (rid === 'loaded-dice' || rid === 'devils-bargain' || rid === 'glass-lance' || rid === 'harvest-scythe') {
       mh = Math.max(3, mh - 1);
       h = Math.min(h, mh);
-    } else if (rid === 'titans-heart') {
-      mh += 2;
-      h += 2;
     } else if (rid === 'immortal-bloom') {
       mh += 1;
       h += 1;

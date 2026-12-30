@@ -434,7 +434,7 @@ describe('Honest Balance & Real-Player Trap PBTs', () => {
       const glassDeck = plainDeck.map((c, idx) => (idx < 6 ? applyGlassCoat(c) : c));
       const glassRun: LabRunState = { ...dryRun, floor: 5, deck: glassDeck };
       let sawKintsugi = false;
-      for (let s = 1; s <= 120; s++) {
+      for (let s = 1; s <= 300; s++) {
         const { shop } = generateLabShop(deepFreeze({ ...glassRun, seed: 8000 + s, rngState: 8000 + s }), 0);
         if (shop.offers.some(o => o.kind === 'relic' && o.itemId === 'kintsugi-gold')) {
           sawKintsugi = true;

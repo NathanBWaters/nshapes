@@ -664,10 +664,21 @@ export const applyLabHeartDamage = (
 
   let shieldsBroken = 0;
   let remaining = dmg;
+  const hasBulwarkBash = Boolean(nextRun?.relics.includes('bulwark-bash'));
   if (!opts?.pierceShields && nextFight.shields > 0) {
-    shieldsBroken = Math.min(nextFight.shields, remaining);
-    nextFight.shields -= shieldsBroken;
-    remaining -= shieldsBroken;
+    if (hasBulwarkBash) {
+      // Shield Bash con: getting hit removes ALL Shields (still absorbs up to `shieldsBroken` damage!).
+      shieldsBroken = nextFight.shields;
+      nextFight.shields = 0;
+      remaining = Math.max(0, remaining - shieldsBroken);
+    } else {
+      shieldsBroken = Math.min(nextFight.shields, remaining);
+      nextFight.shields -= shieldsBroken;
+      remaining -= shieldsBroken;
+    }
+  } else if (hasBulwarkBash && nextFight.shields > 0) {
+    shieldsBroken = nextFight.shields;
+    nextFight.shields = 0;
   }
 
   if (remaining <= 0) {

@@ -592,7 +592,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       expect.arrayContaining(['color_waltz', 'count_cadence', 'shape_carousel'])
     );
     expect(r3.replaysGranted).toBe(2); // Count Cadence plays 3 times (Wave 0 + 2 replays)!
-    expect(r3.run.attrs.bonusMatchDmgPct).toBe(40); // +20% Waltz + +20% Carousel
+    expect(r3.run.attrs.bonusMatchDmgPct).toBe(55); // +20% Waltz + +35% Carousel
     expect(r3.run.attrs.bonusCritPct).toBe(0);
   });
 
@@ -607,7 +607,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     let run = makeRun({
       hints: LAB_MAX_HINTS, // Already at 5/5 -> next Hint MUST overflow!
       coins: 100,
-      relics: ['five-star-genius', 'shading-sage', 'clean-floor', 'chameleon-crown', 'ascending-ladder'],
+      relics: ['five-star-genius', 'clean-floor', 'chameleon-crown', 'ascending-ladder'],
     });
     let fight = makeFight(LAB_ENEMIES[5], { activeAttributes: attrs4 });
 
@@ -618,7 +618,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       hinted: true,
     });
     expect(rHint.run.challengeProgress?.five_star_genius ?? 0).toBe(0);
-    expect(rHint.run.challengeProgress?.shading_sage ?? 0).toBe(0);
+    expect(rHint.run.challengeProgress?.chameleon_crown ?? 0).toBe(0);
 
     // Full Wildcard does NOT advance Hint-Earners!
     const rWild = advanceBigBrainChallenges(run, fight, {
@@ -635,7 +635,6 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       fight = r.fight;
     }
     expect(run.challengeProgress?.five_star_genius).toBe(4);
-    expect(run.challengeProgress?.shading_sage).toBe(4);
 
     // Echo Set is 100% transparent (neither advances to 5 nor breaks 4!)
     const nonUnique = [
@@ -652,7 +651,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(rEcho.completions).toHaveLength(0);
 
     // 4th Rainbow already completed Chameleon Crown (+1 overflow Hint, +25c, +35% dmg).
-    // 5th clean Set (killing foe with 0 mistakes/hints) completes Five-Star Genius (+1) & Clean Floor (+1) -> 3 total overflow Hints; Shading Sage at 5/7!
+    // 5th clean Set (killing foe with 0 mistakes/hints) completes Five-Star Genius (+1) & Clean Floor (+1) -> 3 total overflow Hints!
     const rFinal = advanceBigBrainChallenges(run, fight, {
       matchedCards: uniqueCards,
       activeAttributes: attrs4,
@@ -662,22 +661,10 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(rFinal.completions.map(c => c.challengeId)).toEqual(
       expect.arrayContaining(['five_star_genius', 'clean_floor'])
     );
-    expect(rFinal.run.challengeProgress?.shading_sage).toBe(5);
     expect(rFinal.run.challengeProgress?.chameleon_crown).toBe(1);
     // 3 total Hint overflows (Chameleon on 4th + Five-Star + Clean Floor on 5th) -> +75 coins & +30% overflow dmg + (+25% Chameleon + +30% Five-Star + +20% Clean Floor) = +105% dmg!
     expect(rFinal.run.coins).toBe(100 + 3 * BIG_BRAIN_HINT_OVERFLOW_COINS);
     expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(25 + 30 + 20 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
-
-    // 2 more all-different Sets complete Shading Sage (7/7 -> +1 Hint overflow)
-    const rSage6 = advanceBigBrainChallenges(rFinal.run, rFinal.fight, { matchedCards: uniqueCards, activeAttributes: attrs4 });
-    const rSage7 = advanceBigBrainChallenges(rSage6.run, rSage6.fight, { matchedCards: uniqueCards, activeAttributes: attrs4 });
-    expect(rSage7.completions.map(c => c.challengeId)).toContain('shading_sage');
-    expect(rSage7.run.challengeProgress?.shading_sage).toBe(0);
-
-    // Non-unique Set keeps Shading Sage progress (4/7) without losing any Hints!
-    const rKeep = advanceBigBrainChallenges(run, fight, { matchedCards: nonUnique, activeAttributes: attrs4 });
-    expect(rKeep.run.challengeProgress?.shading_sage).toBe(4);
-    expect(rKeep.run.hints).toBe(LAB_MAX_HINTS);
 
     // Direct helper test: 4 -> 5 grants 1 Hint; 5 -> 5 overflows +25c & +10% dmg
     const g1 = grantLabHintWithOverflow(makeRun({ hints: 4, coins: 0 }), 2);
@@ -742,7 +729,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(chamPip.target).toBe(4);
     expect(chamPip.earnsHint).toBe(true);
     expect(chamPip.pips).toEqual(['filled', 'filled', 'filled', 'next']);
-    expect(LAB_BIG_BRAIN_CHALLENGES).toHaveLength(8);
+    expect(LAB_BIG_BRAIN_CHALLENGES).toHaveLength(7);
 
     // Non-rainbow resets Chameleon Crown back to 0!
     const rBreak = advanceBigBrainChallenges(run, fight, { matchedCards: d1, activeAttributes: attrs });

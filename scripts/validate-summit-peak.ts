@@ -248,11 +248,11 @@ for (const r of LAB_RELICS) {
 }
 if (critRelics < 8) errors.push(`Crit archetype underrepresented: expected >= 8 Crit relics, found ${critRelics}`);
 if (vitalityRelics < 10) errors.push(`Vitality archetype underrepresented: expected >= 10 Vitality relics, found ${vitalityRelics}`);
-if (bigBrainRelics !== 8 || LAB_BIG_BRAIN_CHALLENGES.length !== 8) {
-  errors.push(`Expected 8 Big-Brain relics/challenges, found ${bigBrainRelics}/${LAB_BIG_BRAIN_CHALLENGES.length}`);
+if (bigBrainRelics !== 7 || LAB_BIG_BRAIN_CHALLENGES.length !== 7) {
+  errors.push(`Expected 7 Big-Brain relics/challenges, found ${bigBrainRelics}/${LAB_BIG_BRAIN_CHALLENGES.length}`);
 }
-if (hintEarnerRelics !== 4) {
-  errors.push(`Expected 4 Hint-Earner Big-Brain relics, found ${hintEarnerRelics}`);
+if (hintEarnerRelics !== 3) {
+  errors.push(`Expected 3 Hint-Earner Big-Brain relics, found ${hintEarnerRelics}`);
 }
 if (sigByTier[2] !== 3 || sigByTier[3] !== 6 || sigByTier[4] !== 6) {
   errors.push(`Expected Global Signatures re-tiered 3 T2 / 6 T3 / 6 T4, found ${sigByTier[2]} / ${sigByTier[3]} / ${sigByTier[4]}`);
@@ -574,7 +574,6 @@ const SELF_ENABLING_RELICS = new Set<string>([
   'shape-carousel',
   'five-star-genius',
   'chameleon-crown',
-  'shading-sage',
   'lucky-clover',
   'piggy-bank',
   'coupon-clip',

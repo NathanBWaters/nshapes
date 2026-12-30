@@ -370,7 +370,7 @@ describe('Summit Peak Catalog Contracts — 1. All 15 Heroes', () => {
     {
       const plat = makeFreshRun('Crafty Platypus', 106, {
         weapons: ['trash-compactor', 'crossbow-sight'],
-        relics: ['titans-heart', 'crit-echo'],
+        relics: ['devils-bargain', 'crit-echo'],
         slotPower: [10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       });
       const { run, fight } = makeControlledFight(plat, TRIO_ORANGE_CIRCLES);
@@ -1314,7 +1314,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   'medic-pouch': id =>
     expectMatchDelta(id, {
       runOver: { hearts: 5, maxHearts: 8 },
-      fightOver: { matches: 2 },
+      fightOver: { matches: 4 },
       check: (w, b) => expect(w.run.hearts).toBeGreaterThan(b.run.hearts),
     }),
   'coupon-clip': id => {
@@ -1385,7 +1385,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   'overheal-cannon': id =>
     expectMatchDelta(id, {
       runOver: { hearts: 8, maxHearts: 8, relics: ['medic-pouch'] },
-      fightOver: { matches: 2 },
+      fightOver: { matches: 4 },
       check: w => expect(w.fight.blastsThisFight).toBeGreaterThanOrEqual(1),
     }),
   'link-mender': id =>
@@ -1471,16 +1471,6 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
       trio: TRIO_ORANGE_CIRCLES, // Matches row 0 (slots 0,1,2 -> completes a line!)
       check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
     }),
-  'polar-opposites': id =>
-    expectMatchDelta(id, {
-      trio: [
-        mkCard('po0', 'diamond', 'green', 1, 'solid'),
-        mkCard('po1', 'diamond', 'green', 1, 'solid'),
-        mkCard('po2', 'diamond', 'green', 1, 'solid'),
-      ],
-      fightOver: { prevMatchColors: ['red'], prevMatchShapes: ['oval'] },
-      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
-    }),
   'piggy-nest': id => {
     const r0 = makeFreshRun('Corgi', 3018, { relics: [id] });
     const started = startLabFloor(deepFreeze(r0));
@@ -1489,7 +1479,8 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   'prism-chrysalis': id => {
     const r0 = makeFreshRun('Corgi', 3019, { relics: [id] });
     const started = startLabFloor(deepFreeze(r0));
-    expect(started.fight.board.some(c => c.orchardKind === 'chrysalis')).toBe(true);
+    expect(started.run.deck?.filter(c => c.isChrysalis).length).toBe(6);
+    expect(computeLabLiveStats(started.run, started.fight).fireDamageMult).toBeCloseTo(0.7, 5);
   },
   'amber-hammer': id =>
     expectMatchDelta(id, {
@@ -1507,9 +1498,14 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   'smelt-hammer': id => {
     const r0 = makeFreshRun('Corgi', 3020, { weapons: ['blast-powder'], relics: [id] });
     const ctrl = makeControlledFight(r0, TRIO_ORANGE_CIRCLES);
-    const b = ctrl.fight.board.map((c, i) => (i === 3 ? { ...c, material: 'steel' as const } : c));
+    const steelDeckId = ctrl.run.deck![0].id;
+    const deckLenBefore = ctrl.run.deck!.length;
+    const b = ctrl.fight.board.map((c, i) => (i === 3 ? { ...c, deckCardId: steelDeckId, material: 'steel' as const } : c));
     const res = resolveLabMatch(deepFreeze(ctrl.run), deepFreeze({ ...ctrl.fight, board: b }), [b[0], b[1], b[2]]);
     expect(res.steps.some(s => s.sourceRef === 'relic:smelt-hammer')).toBe(true);
+    expect(res.totalCoins).toBeGreaterThanOrEqual(50);
+    expect(res.run.deck!.length).toBe(deckLenBefore - 1);
+    expect(res.run.deck!.some(c => c.id === steelDeckId)).toBe(false);
   },
   'ascending-ladder': id => expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('ascending_ladder'),
   'color-waltz': id => expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('color_waltz'),
@@ -1604,11 +1600,6 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
             w.fight.tempEchoBonusPct + w.fight.echoesThisFight * 100 > b.fight.tempEchoBonusPct
         ).toBe(true),
     }),
-  'titans-heart': id =>
-    expectMatchDelta(id, {
-      runOver: { hearts: 10, maxHearts: 10 },
-      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
-    }),
   'phoenix-feather': id => {
     const r0 = makeFreshRun('Corgi', 3022, { relics: [id], hearts: 1 });
     const started = startLabFloor(deepFreeze(r0), { foeMaxHpOverride: 500_000 });
@@ -1643,6 +1634,11 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     const bare = startLabFloor(makeFreshRun('Corgi', 3025, { floor: 1, relics: [] }));
     const started = startLabFloor(makeFreshRun('Corgi', 3025, { floor: 1, relics: [id] }));
     expect(started.fight.activeAttributes.length).toBe(Math.min(4, bare.fight.activeAttributes.length + 1));
+    // Temporary: after that floor clears, the next floor returns to normal trait count!
+    const afterWin = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+    const bareNext = startLabFloor(makeFreshRun('Corgi', 3025, { floor: 2, relics: [] }));
+    const nextFloor = startLabFloor(afterWin);
+    expect(nextFloor.fight.activeAttributes.length).toBe(bareNext.fight.activeAttributes.length);
   },
   'miracle-fertilizer': id =>
     expectMatchDelta(id, {
@@ -1682,11 +1678,6 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
   },
   'count-cadence': id => expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('count_cadence'),
   'chameleon-crown': id => expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('chameleon_crown'),
-  'shading-sage': id => {
-    expect(LAB_RELIC_MAP.get(id)?.bigBrainId).toBe('shading_sage');
-    const started = startLabFloor(makeFreshRun('Corgi', 3026, { floor: 1, relics: [id] }));
-    expect(started.fight.activeAttributes).not.toContain('shading');
-  },
   'living-mountain': id =>
     expectMatchDelta(id, {
       runOver: { slotPower: [30, 30, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
@@ -1971,6 +1962,9 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
       fightOver: { shields: 3 },
       check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
     });
+    // Con: getting hit removes ALL Shields!
+    const afterHit = applyLabMistake(deepFreeze(started.run), deepFreeze({ ...started.fight, shields: 3 }));
+    expect(afterHit.fight.shields).toBe(0);
   },
   'blood-pact': id =>
     expectLiveStatIncreases(id, s => s.critPct, { hearts: 4, maxHearts: 8 }),
@@ -2036,7 +2030,7 @@ describe('Summit Peak Catalog Contracts — 4. All 127 Relics & Big-Brain Challe
   });
 
   it('enforces Big-Brain challenge laws (Hint/Full-Wild excluded, Single-Trait Wild accepted, 5/5 Hint overflow -> +25c/+10%, Retry restores progress)', () => {
-    expect(LAB_BIG_BRAIN_CHALLENGES).toHaveLength(8);
+    expect(LAB_BIG_BRAIN_CHALLENGES).toHaveLength(7);
     // 5/5 Hint overflow on Clean Floor pays +25c & +10% permanent damage!
     const r0 = makeFreshRun('Corgi', 3200, { relics: ['clean-floor'], hints: 5, coins: 40 });
     const started = startLabFloor(deepFreeze(r0));

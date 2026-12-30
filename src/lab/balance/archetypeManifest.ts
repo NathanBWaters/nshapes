@@ -325,13 +325,13 @@ export const LAB_ARCHETYPE_MANIFEST: readonly LabArchetypeSpec[] = [
     ladder: {
       weapons: ['mirror-shard', 'falling-tiles', 'field-stone', 'sniper-lens'],
       enablersT1T2: ['hot-spot', 'heavy-purse', 'bingo-card'],
-      scalersT2T3: ['bingo-card', 'heavy-purse', 'titans-heart', 'slim-deck-blade'],
+      scalersT2T3: ['bingo-card', 'heavy-purse', 'slim-deck-blade'],
       keystonesT3T4: ['omega-anvil', 'master-anvil', 'five-star-genius'],
-      crossConverters: ['heavy-purse', 'titans-heart', 'union-ironwood-grove', 'union-bulwark-anvil', 'union-deadeye-scope'],
+      crossConverters: ['heavy-purse', 'union-ironwood-grove', 'union-bulwark-anvil', 'union-deadeye-scope'],
       econOrTempo: ['craft-tile-power', 'master-anvil'],
     },
     shopTargets: {
-      coreScalers: ['hot-spot', 'omega-anvil', 'bingo-card', 'heavy-purse', 'master-anvil', 'titans-heart', 'craft-tile-power', 'craft-echo-well'],
+      coreScalers: ['hot-spot', 'omega-anvil', 'bingo-card', 'heavy-purse', 'master-anvil', 'craft-tile-power', 'craft-echo-well'],
       preferWeapons: ['mirror-shard', 'falling-tiles', 'field-stone', 'sniper-lens', 'bonsai-sapling'],
       preferCrafts: ['craft-tile-power', 'craft-echo-well', 'craft-glass-6', 'craft-retrigger'],
       preferEvoBranch: { 'mirror-shard': 'B', 'falling-tiles': 'B', 'field-stone': 'A', 'sniper-lens': 'A' },

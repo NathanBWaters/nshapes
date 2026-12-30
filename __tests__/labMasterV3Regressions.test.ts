@@ -668,7 +668,6 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
         ...shopBase.shop!,
         offers: [
           { id: 'b0', kind: 'relic', itemId: 'copper-coil', rarity: 1, price: 20, sold: false, bloodShopEligible: true },
-          { id: 'b1', kind: 'relic', itemId: 'titans-heart', rarity: 3, price: 42, sold: false, bloodShopEligible: false },
           { id: 'b2', kind: 'relic', itemId: 'immortal-bloom', rarity: 3, price: 42, sold: false, bloodShopEligible: false },
           { id: 'b3', kind: 'relic', itemId: 'high-tide', rarity: 4, price: 64, sold: false, bloodShopEligible: false },
         ],
@@ -683,7 +682,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(bought.coins).toBe(0);
 
     // Anti-infinite guard: STRICTLY rejects Max-Heart-granting relics via Blood Shop!
-    for (const idx of [1, 2, 3]) {
+    for (const idx of [1, 2]) {
       const blocked = buyLabShopOffer(bought, idx, { payWithHeart: true });
       expect(blocked.maxHearts).toBe(HERO.tabbyMaxHearts - 1);
       expect(blocked.shop!.offers[idx].sold).toBe(false);

@@ -329,7 +329,12 @@ describe('Summit Peak Economy & Copy PBT', () => {
             );
             assertSummitPeakInvariants(nextShop, null, started.run, null, 'shop-lock-carry');
             expect(nextShop.shop!.offers[0].itemId).toBe(lockedItemId);
-            expect(nextShop.shop!.offers[0].price).toBe(lockedPrice);
+            const hookCount = started.run.relics.filter(r => r === 'cursed-hook').length;
+            const expectedCarryPrice =
+              hookCount > 0 && lockedPrice > 0 && !locked.shop!.offers[idx].gift
+                ? Math.max(1, Math.round(lockedPrice * Math.pow(0.65, hookCount)))
+                : lockedPrice;
+            expect(nextShop.shop!.offers[0].price).toBe(expectedCarryPrice);
             expect(nextShop.shop!.offers[0].locked).toBe(true);
           }
         }
@@ -338,12 +343,12 @@ describe('Summit Peak Economy & Copy PBT', () => {
     );
   });
 
-  it('Property 5: Exhaustive catalog integrity (20 attrs, 15 fighters, 36 weapons, 127 relics, voice map, icons, plain-English copy, zero banned terms)', () => {
+  it('Property 5: Exhaustive catalog integrity (20 attrs, 15 fighters, 36 weapons, 124 relics, voice map, icons, plain-English copy, zero banned terms)', () => {
     // Exact canonical v3 counts
     expect(LAB_ATTRIBUTES).toHaveLength(20);
     expect(LAB_FIGHTER_PASSIVES).toHaveLength(15);
     expect(LAB_WEAPONS).toHaveLength(36);
-    expect(LAB_RELICS).toHaveLength(127);
+    expect(LAB_RELICS).toHaveLength(124);
     expect(LAB_RARITIES).toHaveLength(4);
     expect(LAB_PRESETS).toHaveLength(10);
     expect(LAB_ENEMIES).toHaveLength(6);
@@ -354,7 +359,7 @@ describe('Summit Peak Economy & Copy PBT', () => {
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter)).size).toBe(15);
     expect(new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter))).toEqual(new Set(CANONICAL_FIGHTER_LIST));
     expect(new Set(LAB_WEAPONS.map(w => w.id)).size).toBe(36);
-    expect(new Set(LAB_RELICS.map(r => r.id)).size).toBe(127);
+    expect(new Set(LAB_RELICS.map(r => r.id)).size).toBe(124);
     expect(new Set(LAB_PRESETS.map(p => p.id)).size).toBe(10);
 
     // Scope & attribute metadata
