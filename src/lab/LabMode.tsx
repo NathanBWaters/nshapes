@@ -1376,7 +1376,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       try { band.cue('shield'); } catch { sfx('confirm'); }
       setShieldNotice(true);
       return;
-    } else if (said.type === 'frost_lock') {
+    } else if (said.type === 'frost_lock' || said.type === 'board_shrink') {
       try { band.cue('shield'); } catch { sfx('confirm'); }
       triggerHaptic('light');
     }

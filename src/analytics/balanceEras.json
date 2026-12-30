@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E112",
-  "currentAppVersion": "0.1.501",
+  "currentEraId": "E113",
+  "currentAppVersion": "0.1.502",
   "eras": [
     {
       "id": "E0",
@@ -2120,6 +2120,19 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E113",
+      "minVersion": "0.1.502",
+      "date": "2026-12-30",
+      "commit": "2a116800",
+      "summary": "Fix board_shrinker/Void-Maw lastShrinkAtMs clobber bug, reset shrink timer on Void-Maw stagger, surface Void-Maw shrink HUD/attribution, and preserve Chrysalis/marked/spike in replay codec",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -2129,7 +2142,7 @@
       "src/lab/heroRules.ts": "8d948acdd94bac20",
       "src/lab/difficulty.ts": "a32472100dc619c8",
       "src/lab/deckEngine.ts": "8d2b23ee52d48ce2",
-      "src/lab/enemyEngine.ts": "87e752164034890e",
+      "src/lab/enemyEngine.ts": "325f406b7cdf1bf0",
       "src/lab/balance/archetypeManifest.ts": "99ab69c063479f63"
     },
     "items": {

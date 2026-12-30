@@ -55,7 +55,7 @@ export function labFoeSays(ability: LabEnemyAbilityId, { traits, difficulty, fig
     case 'boss_chrono_zero': return coop
       ? `${CHRONO_FAST_MS / 1000} seconds of +40% damage, then ${(CHRONO_CYCLE_MS - CHRONO_FAST_MS) / 1000} without!`
       : 'Fast clock: +40% damage! Then the clock stops!';
-    case 'boss_void_maw': return `I eat cards. Wait ${stall()} seconds and lose 2 hearts!`;
+    case 'boss_void_maw': return `I eat a card every ${getBoardShrinkIntervalSeconds(traits.length, difficulty)}s. Wait ${stall()}s, lose 2 hearts!`;
     case 'boss_quill_star': return 'Break my 3 crystals! Each blocks 20% damage!';
     case 'boss_draconis': return 'I change the traits every 3 Sets!';
   }

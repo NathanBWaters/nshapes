@@ -146,8 +146,11 @@ type CompactDeckCardExtras = {
   h?: 1;
   bp?: number;
   bm?: number;
+  mk?: 1;
   cc?: 1;
   bc?: 1;
+  sp?: 1;
+  ch?: 1;
 };
 
 type CompactDeckEntry = string | [string, string, CompactDeckCardExtras];
@@ -253,10 +256,13 @@ const encodeDeckCard = (c: LabDeckCard): CompactDeckEntry => {
   if (c.retriggerCount) { extras.rt = c.retriggerCount; hasExtra = true; }
   if (c.stickyCharges) { extras.sk = c.stickyCharges; hasExtra = true; }
   if (c.holo) { extras.h = 1; hasExtra = true; }
+  if (c.marked) { extras.mk = 1; hasExtra = true; }
   if (c.bonusPoints) { extras.bp = c.bonusPoints; hasExtra = true; }
   if (c.bonusMoney) { extras.bm = c.bonusMoney; hasExtra = true; }
   if (c.isCursedChest) { extras.cc = 1; hasExtra = true; }
   if (c.isBombedChest) { extras.bc = 1; hasExtra = true; }
+  if (c.isTrapSpike) { extras.sp = 1; hasExtra = true; }
+  if (c.isChrysalis) { extras.ch = 1; hasExtra = true; }
   const idToken = isCanonId ? '' : c.id;
   if (hasExtra) return [idToken, dna, extras];
   return isCanonId ? dna : `${c.id}|${dna}`;
@@ -297,11 +303,15 @@ const decodeDeckCard = (entry: unknown): LabDeckCard | null => {
     if (typeof extras.rt === 'number' && Number.isFinite(extras.rt)) card.retriggerCount = extras.rt;
     if (typeof extras.sk === 'number' && Number.isFinite(extras.sk)) card.stickyCharges = extras.sk;
     if (extras.h === 1) card.holo = true;
+    if (extras.mk === 1) card.marked = true;
     if (typeof extras.bp === 'number' && Number.isFinite(extras.bp)) card.bonusPoints = extras.bp;
     if (typeof extras.bm === 'number' && Number.isFinite(extras.bm)) card.bonusMoney = extras.bm;
     if (extras.cc === 1) card.isCursedChest = true;
     if (extras.bc === 1) card.isBombedChest = true;
+    if (extras.sp === 1) card.isTrapSpike = true;
+    if (extras.ch === 1) card.isChrysalis = true;
   }
+  if (!card.isChrysalis && id.startsWith('chrysalis-')) card.isChrysalis = true;
   return card;
 };
 

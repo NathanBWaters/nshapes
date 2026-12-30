@@ -1179,17 +1179,19 @@ export const tickEnemyAbilities = (
           ).length
         : 0;
       const preservesCompactSolvability = !res.shrunk || res.fight.board.length > 9 || setsAfter >= 2;
-      rt.lastShrinkAtMs = elapsedMs;
       if (res.shrunk && preservesCompactSolvability) {
         curFight = res.fight;
-        rt = res.rt;
+        // Write `lastShrinkAtMs` onto `res.rt` (setting it before `rt = res.rt` previously clobbered it back to stale!)
+        rt = { ...res.rt, lastShrinkAtMs: elapsedMs };
         curDeckState = res.deckState;
         if (res.relocations.length > 0) relocations.push(...res.relocations);
         events.push({
           type: 'board_shrink',
-          message: `One card gone! ${curFight.board.length} left!`,
+          message: `${curFight.enemy.name} ate a card! ${curFight.board.length} left`,
           affectedSlots: res.removedSlot !== null ? [res.removedSlot] : [],
         });
+      } else {
+        rt.lastShrinkAtMs = elapsedMs;
       }
     }
   }
@@ -1638,10 +1640,11 @@ export const applyEnemyOnSetResolved = (
       if (hpPct * 100 <= t && !rt.voidMawStaggersCrossed.includes(t)) {
         rt.voidMawStaggersCrossed.push(t);
         rt.lastStallStrikeAtMs = nowMs;
+        rt.lastShrinkAtMs = nowMs;
         boardRegrowRequested += 2;
         events.push({
           type: 'boss_stagger',
-          message: '2 cards are back!',
+          message: 'Void-Maw staggered! +2 cards back!',
         });
       }
     }

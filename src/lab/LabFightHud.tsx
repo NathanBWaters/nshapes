@@ -181,7 +181,12 @@ const enemyBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRu
       const sec = Math.max(1, Math.ceil(phaseRemainingMs / 1000));
       return phase === 'fast' ? `+40% · ${sec}s` : `${coop ? 'No bonus' : 'Clock stopped'} · ${sec}s`;
     }
-    case 'boss_void_maw': return `−2♥ in ${strikesIn()}s`;
+    case 'boss_void_maw': {
+      const shrinkPart = fight.board.length <= BOARD_SHRINKER_MIN_SIZE
+        ? `${fight.board.length} cards`
+        : `−1 card ${secondsLeft(rt.lastShrinkAtMs, getBoardShrinkIntervalSeconds(traits, run.difficulty))}s`;
+      return `${shrinkPart} · −2♥ ${strikesIn()}s`;
+    }
     case 'boss_draconis': return `New traits in ${inSets(DRACONIS_EVERY_SETS - rt.draconisSetsSinceShift)}`;
   }
 };

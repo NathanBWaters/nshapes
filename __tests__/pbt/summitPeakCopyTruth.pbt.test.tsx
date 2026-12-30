@@ -469,5 +469,49 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
       expect(txt).toContain(started.fight.enemy.name);
       unmount();
     }
+
+    // 3b. <LabFightHud> against Void-Maw Omega surfaces BOTH shrink timer and −2♥ stall timer
+    {
+      const mawBase = createLabRunForFighter('Sleepy Sloth', 337, { difficulty: 'standard' });
+      const mawStarted = startLabFloor({ ...mawBase, floor: 6, selectedBossSlug: 'void-maw-omega' });
+      const mawStats = computeLabLiveStats(mawStarted.run, mawStarted.fight);
+      const mawAttrs = getVisibleLabAttributes(mawStarted.run, mawStarted.fight, mawStats);
+      const { toJSON, unmount } = render(
+        wrapSafeArea(
+          <LabFightHud
+            run={mawStarted.run}
+            fight={mawStarted.fight}
+            stats={mawStats}
+            attrs={mawAttrs}
+            anchors={makeStubAnchors() as never}
+            biomeId="meadow"
+            displayHp={mawStarted.fight.foeHp}
+            hitNonce={0}
+            lastHitDmg={null}
+            step={null}
+            chainIdx={0}
+            runningDamage={0}
+            fast={false}
+            onToggleFast={() => {}}
+            onSkip={() => {}}
+            onOpenBuild={() => {}}
+            onOpenDamage={() => {}}
+            onExit={() => {}}
+            onHint={() => {}}
+            shieldNotice={false}
+            traitNotice={null}
+            live
+            reduced={false}
+            topInset={0}
+            short={false}
+            wide
+          />
+        )
+      );
+      const txt = collectRenderedText(toJSON());
+      expect(txt).toContain('−1 card');
+      expect(txt).toContain('−2♥');
+      unmount();
+    }
   });
 });

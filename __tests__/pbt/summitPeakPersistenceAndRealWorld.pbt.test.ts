@@ -434,6 +434,46 @@ describe('Summit Peak Persistence, Quarantine, Entropy, Replay & Pure-Node PBT',
       expect(repSnap.parity).toBe(true);
       expect(repSnap.diffs).toEqual([]);
 
+      // Prism Chrysalis + marked + spiked deck cards preserve exact flags through compact replay codec (0 duplicate Chrysalis RNG drift!)
+      {
+        const slothBase = createLabRunForFighter('Sleepy Sloth', 337, { difficulty: 'standard' });
+        const withChrysalisStart = startLabFloor(
+          { ...slothBase, floor: 5, relics: ['prism-chrysalis'] },
+          { foeMaxHpOverride: 500_000 }
+        );
+        const flaggedDeck = (withChrysalisStart.run.deck ?? []).map((c, idx) =>
+          idx === 0 ? { ...c, marked: true } : idx === 1 ? { ...c, isTrapSpike: true } : c
+        );
+        const preF6 = {
+          ...withChrysalisStart.run,
+          floor: 6,
+          phase: 'shop' as const,
+          deck: flaggedDeck,
+        };
+        const f6St = startLabFloor(deepFreeze(preF6), { foeMaxHpOverride: 500_000 });
+        let cr = f6St.run;
+        let cf = f6St.fight;
+        let recCh = replay.createLabFightRecorder(preF6, { foeMaxHpOverride: 500_000 }, { fightId: 'f6-chrysalis' });
+        for (let m = 0; m < 4 && cf.status === 'playing'; m++) {
+          const sets = findValidLabSets(cf.board, cf.activeAttributes);
+          const picked = sets[0];
+          const slots = picked.map(c => cf.board.findIndex(b => b.id === c.id));
+          const res = resolveLabMatch(deepFreeze(cr), deepFreeze(cf), deepFreeze(picked));
+          recCh = replay.recordLabAction(recCh, { type: 'MATCH', slots, atMs: cf.elapsedMs }, { fight: cf });
+          cr = res.run;
+          cf = res.fight;
+        }
+        const finCh = replay.finalizeLabRecording(recCh, cr, cf);
+        const parsedCh = replay.deserializeLabRecording(replay.serializeLabRecording(finCh))!;
+        const repCh = replay.replayLabFight(parsedCh);
+        expect(repCh.ok).toBe(true);
+        expect(repCh.parity).toBe(true);
+        expect(repCh.diffs).toEqual([]);
+        expect(repCh.run.deck?.filter(c => c.isChrysalis).length).toBe(6);
+        expect(repCh.run.deck?.[0].marked).toBe(true);
+        expect(repCh.run.deck?.[1].isTrapSpike).toBe(true);
+      }
+
       // Verify analytics.ts enforces strict <= MAX_LAB_RECORDING_BYTES UTF-8 cap
       const analytics = require('@/lab/analytics') as typeof import('@/lab/analytics');
       const okProps = analytics.buildLabFightEventProps(curR, curF, {

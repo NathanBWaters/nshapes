@@ -10,7 +10,7 @@ import {
   type LabFightRuntimeState,
 } from '@/lab/engine';
 import {
-  applyEnemyDamageFilter, BRAIN_CARDS, foeTargetSlot, getBombFuseSeconds, getClockThiefSeconds, getThickShellSize, type EnemySetContext,
+  applyEnemyDamageFilter, BRAIN_CARDS, foeTargetSlot, getBoardShrinkIntervalSeconds, getBombFuseSeconds, getClockThiefSeconds, getThickShellSize, type EnemySetContext,
 } from '@/lab/enemyEngine';
 import { labFoeAlso } from '@/lab/foeSays';
 import type { LabCard, LabDifficultyId, LabEnemyAbilityId, LabMatchResult, LabRunState } from '@/lab/types';
@@ -106,6 +106,62 @@ describe('floor foes', () => {
       expect(end.fight.board).toHaveLength(8);
       expect(setsOf(end.fight).length).toBeGreaterThan(0);
     }
+  });
+
+  it('Shrinker and Void-Maw: removes strictly 1 card per interval (never machine-gunning an 18-card board in 2s)', () => {
+    for (const id of ['board_shrinker', 'boss_void_maw'] as const) {
+      // 18-card Super Field Stone board (exact scenario of lab-337-sloth_half_clock-f6)
+      const m = meet(id, 337, {
+        run: {
+          hearts: 30,
+          maxHearts: 30,
+          weapons: ['field-stone'],
+          weaponSlots: [{ uid: 'fs-union', id: 'field-stone', unionPartnerId: 'field-stone', unionId: 'union-self-field-stone' }],
+        },
+      });
+      expect(m.fight.board).toHaveLength(18);
+      const intervalSec = getBoardShrinkIntervalSeconds(m.fight.activeAttributes.length, 'standard');
+      let r = m.run;
+      let f = { ...m.fight, timeLeftMs: 240_000 };
+      const shrinkMsgs: string[] = [];
+      // Advance 1 full interval + 5s in 250ms ticks: MUST remove exactly 1 card, NOT 8!
+      for (let i = 0; i < (intervalSec + 5) * 4; i++) {
+        const t = tickLabFightEnemy(f, r, 250);
+        for (const ev of t.events) {
+          if (ev.type === 'board_shrink') shrinkMsgs.push(ev.message);
+        }
+        r = t.run;
+        f = t.fight as Fight;
+      }
+      expect(f.board).toHaveLength(17);
+      expect(shrinkMsgs).toHaveLength(1);
+      expect(shrinkMsgs[0]).toContain(f.enemy.name);
+      expect(f.enemyRuntime!.lastShrinkAtMs).toBe(intervalSec * 1000);
+
+      // Advance one more full interval: MUST remove strictly 1 more card (17 -> 16)
+      for (let i = 0; i < intervalSec * 4; i++) {
+        const t = tickLabFightEnemy(f, r, 250);
+        r = t.run;
+        f = t.fight as Fight;
+      }
+      expect(f.board).toHaveLength(16);
+    }
+  });
+
+  it('Void-Maw stagger resets shrink cadence so regrown cards are not immediately eaten on the next tick', () => {
+    const m = meet('boss_void_maw', 42, { hp: 1000, run: { hearts: 30, maxHearts: 30, weapons: [] } });
+    // Shrink 12-card board down to 8 cards and wait an extra 30s past the shrink floor
+    let { run, fight } = wait(m.run, { ...m.fight, timeLeftMs: 300_000 }, 240);
+    expect(fight.board).toHaveLength(8);
+    // Cross 75% HP stagger threshold (+2 cards -> 10)
+    const set = setsOf(fight)[0];
+    const pre = { ...fight, foeHp: 760, timeLeftMs: 300_000 };
+    const res = resolveLabMatch(run, pre, set);
+    expect(res.fight.foeHp).toBeLessThanOrEqual(750);
+    expect(res.fight.board.length).toBeGreaterThanOrEqual(10);
+    // Next 4 seconds (16 ticks) must NOT immediately eat one of the regrown cards!
+    const after = wait(res.run, res.fight as Fight, 4);
+    expect(after.fight.board.length).toBe(res.fight.board.length);
   });
 
   it('Thick Shell: only small hits are halved, a Crit never, and "small" grows with the foe', () => {

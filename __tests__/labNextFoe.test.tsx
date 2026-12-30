@@ -36,6 +36,9 @@ describe('what a foe says', () => {
     for (const d of LAB_DIFFICULTIES) for (const traits of MIXES) {
       expect(labFoeSays('board_shrinker', { traits, difficulty: d.id })).toContain(`${getBoardShrinkIntervalSeconds(traits.length, d.id)} seconds`);
       expect(labFoeSays('stall_striker', { traits, difficulty: d.id, fighter: 'Sleepy Sloth' })).toContain(`${getStallStrikeSeconds(traits.length, d.id, 'Sleepy Sloth')} seconds`);
+      const maw = labFoeSays('boss_void_maw', { traits, difficulty: d.id, fighter: 'Sleepy Sloth' });
+      expect(maw).toContain(`${getBoardShrinkIntervalSeconds(traits.length, d.id)}s`);
+      expect(maw).toContain(`${getStallStrikeSeconds(traits.length, d.id, 'Sleepy Sloth')}s`);
     }
   });
 });
