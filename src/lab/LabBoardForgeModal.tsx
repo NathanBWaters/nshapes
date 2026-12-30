@@ -117,7 +117,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
 
   const clampedSize = Math.max(
     MIN_BOARD_SLOTS,
-    Math.min(MAX_BOARD_SLOTS, Math.round(fightBoardSize / LAB_GRID_COLS) * LAB_GRID_COLS)
+    Math.min(MAX_BOARD_SLOTS, Math.round(fightBoardSize))
   );
   const stampMeta = useMemo(() => {
     const base = getForgeStampMeta(run, pendingStamp);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E114",
-  "currentAppVersion": "0.1.504",
+  "currentEraId": "E115",
+  "currentAppVersion": "0.1.508",
   "eras": [
     {
       "id": "E0",
@@ -2146,11 +2146,24 @@
           "Sleepy Sloth"
         ]
       }
+    },
+    {
+      "id": "E115",
+      "minVersion": "0.1.508",
+      "date": "2026-12-30",
+      "commit": "7f5168c2",
+      "summary": "Rebalance Unique Catalyst: +15% Blast damage all climb on all-different Sets with -2 cards on the board downside",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "db2ea4a897dae04b",
+      "src/lab/engine.ts": "1ce90ff738c4ded8",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "8d948acdd94bac20",
       "src/lab/difficulty.ts": "a32472100dc619c8",
@@ -2356,7 +2369,7 @@
         "treasure-map": "904ce00622fafac6",
         "twin-mint": "1936173e5e14da76",
         "unique-purist": "49ff4c597901dbf5",
-        "unique-snowball": "09de086569a263bf",
+        "unique-snowball": "809cb0de0d1f8573",
         "volatile-tethers": "3af4bfc6222385bd",
         "volt-purist": "7684e8dbe699cb07",
         "web-conductor": "327ea2902469afa6"

@@ -1746,11 +1746,18 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     }),
   'bolt-surge': id =>
     expectLiveStatIncreases(id, s => s.blastPct, { attrs: { ...makeFreshRun().attrs, boltCharge: 18 } }),
-  'unique-snowball': id =>
+  'unique-snowball': id => {
+    expect(targetLabBoardSize(makeFreshRun('Corgi', 3011, { relics: [id] }))).toBe(10);
     expectMatchDelta(id, {
       trio: TRIO_ALL_UNIQUE,
-      check: (w, b) => expect(w.fight.tempBlastBonusPct).toBeGreaterThan(b.fight.tempBlastBonusPct),
-    }),
+      check: (w, b) => {
+        expect(w.run.attrs.bonusBlastDmgPct ?? 0).toBeGreaterThan(b.run.attrs.bonusBlastDmgPct ?? 0);
+        expect(computeLabLiveStats(w.run, w.fight).blastDamageMult).toBeGreaterThan(
+          computeLabLiveStats(b.run, b.fight).blastDamageMult
+        );
+      },
+    });
+  },
   'jackpot-crown': id => expectLiveStatIncreases(id, s => s.luck),
   'chroma-supernova': id =>
     expectMatchDelta(id, {

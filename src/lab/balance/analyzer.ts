@@ -565,6 +565,9 @@ const hostShellForRelic = (
   if (relicId === 'kinetic-coil' || relicId === 'ricochet-prism') {
     return { fighter: 'Crafty Platypus', injectWeaponId: 'chaos-shard' };
   }
+  if (relicId === 'unique-snowball') {
+    return { fighter: 'Panda', injectWeaponId: 'blast-powder' };
+  }
   if (relicId === 'bulwark-bash' || relicId === 'aegis-nova') {
     return { fighter: 'Corgi', injectWeaponId: 'aegis-ward' };
   }

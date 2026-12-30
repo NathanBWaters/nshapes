@@ -249,6 +249,8 @@ export const LAB_GRID_COLS = 3;
 export const LAB_MAX_WEAPONS: number = HERO.defaultMaxWeapons;
 export const LAB_MAX_BOARD = 18;
 export const LAB_MIN_BOARD = 6;
+/** Permanent Blast damage % gained per all-different Set with Unique Catalyst (`unique-snowball`). */
+export const LAB_UNIQUE_CATALYST_BLAST_DMG_PCT = 15;
 /** Coins earned for each +5% of the four "coins to power" items. One number for all four. */
 const LAB_COINS_PER_BOOST = 80;
 /** Coins held for each +1 damage of the Heavy Purse. */
@@ -950,8 +952,9 @@ export const targetLabBoardSize = (
   }
   if (hasLabWeapon(run, 'trash-compactor')) size -= 3;
   size -= relicCount(run, 'cramped-dynamite') * 3;
+  size -= relicCount(run, 'unique-snowball') * 2;
   const clamped = Math.max(LAB_MIN_BOARD, Math.min(LAB_MAX_BOARD, size));
-  return Math.round(clamped / 3) * 3;
+  return Math.round(clamped);
 };
 
 // ─── Live Stat Derivation (Single Source of Truth for Engine + HUD) ──────────
@@ -1188,9 +1191,11 @@ export const computeLabLiveStats = (
   const compactorBlast = effectivePassiveWeaponCount(run, 'trash-compactor') * 35;
   const coinBeamBlastMult = Math.pow(0.7, coinBeamCount);
   const superBallBlastMult = Math.pow(0.75, superBallCount);
-  const blastDamageMult = (1 + copperCoilCount * 0.3) * coinBeamBlastMult * superBallBlastMult;
+  const uniqueBlastMult = 1 + (run.attrs.bonusBlastDmgPct ?? 0) / 100;
+  const blastDamageMult = (1 + copperCoilCount * 0.3) * uniqueBlastMult * coinBeamBlastMult * superBallBlastMult;
   const blastParts: StoryPart[] = [
     { ref: 'relic:copper-coil', mult: 1 + copperCoilCount * 0.3 },
+    ...(uniqueBlastMult !== 1 ? [{ ref: 'relic:unique-snowball', mult: uniqueBlastMult }] : []),
     ...(coinBeamCount > 0 ? [{ ref: 'relic:coin-beam', mult: coinBeamBlastMult }] : []),
     ...(superBallCount > 0 ? [{ ref: 'relic:super-ball', mult: superBallBlastMult }] : []),
   ];
@@ -6726,21 +6731,22 @@ export const resolveLabMatch = (
 
       const us = relicCount(run, 'unique-snowball');
       if (us > 0) {
-        fight.tempBlastBonusPct += 5 * us;
+        const gainPct = LAB_UNIQUE_CATALYST_BLAST_DMG_PCT * us;
+        run.attrs.bonusBlastDmgPct = (run.attrs.bonusBlastDmgPct ?? 0) + gainPct;
         pushStep({
           kind: 'prism',
           sourceRef: 'relic:unique-snowball',
           sourceName: 'Unique Catalyst',
           icon: 'delapouite/polar-star',
           accent: '#7C3AED',
-          causeText: `All different → +${5 * us}% Blast chance this floor!`,
-          badge: `+${5 * us}% BLAST`,
+          causeText: `All different → +${gainPct}% Blast damage all climb!`,
+          badge: `+${gainPct}% BLAST`,
           damageDelta: 0,
           coinsDelta: 0,
           affectedSlots: matchedSlots,
           vfx: 'starburst',
           weaponVoiceId: 'echo-stone',
-          highlightAttr: 'prism',
+          highlightAttr: 'blast',
           sound: 'grow',
         });
       }
@@ -10775,6 +10781,7 @@ const isRelicDeadForBuild = (
   // Primary-trigger dual-dep / compact-board guards (`#44-8`): never boost relics whose primary trigger is absent!
   if (r.id === 'lightning-rod' && !produced.has('marks')) return true;
   if (r.id === 'ricochet-prism' && !produced.has('ricochet')) return true;
+  if (r.id === 'unique-snowball' && !produced.has('blast')) return true;
   if (r.id === 'pressure-cooker' && boardSize >= 12) return true;
   if (r.from.length === 0 || SELF_ENABLING_RELIC_IDS.has(r.id)) return false;
   const hardFrom = r.from.filter(a => HARD_DEP_SHOP_ATTRS.has(a));

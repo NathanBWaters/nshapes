@@ -845,8 +845,7 @@ export const assertSummitPeakInvariants = (
   if (
     !Number.isInteger(liveStats.boardSize) ||
     liveStats.boardSize < LAB_MIN_BOARD ||
-    liveStats.boardSize > LAB_MAX_BOARD ||
-    (!fight && liveStats.boardSize % 3 !== 0)
+    liveStats.boardSize > LAB_MAX_BOARD
   ) {
     throw new Error(`${ctx} Invalid liveStats.boardSize: ${liveStats.boardSize}`);
   }

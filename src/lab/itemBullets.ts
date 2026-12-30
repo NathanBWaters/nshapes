@@ -313,7 +313,7 @@ export const LAB_RELIC_BULLETS: Readonly<Record<string, LabBullets>> = {
   'pure-optics-rig': does([['laser', 'A free Laser every Set'], ['laser', '+105% Laser damage']], { when: 'If you have any Laser gear', bad: ['blast', 'No more Blasts or Fires'], words: ['laser', 'blast', 'fire'] }),
   'glass-furnace': does([['hit', 'Everything deals ×1.4 damage']], { bad: ['vitality', '−3 hearts'] }),
   'bolt-surge': does([['blast', '+2% Blast and Echo chance']], { when: 'Every 15 Bolt damage', words: ['bolts', 'blast', 'echo'] }),
-  'unique-snowball': does([['blast', '+5% Blast chance this floor']], { set: 'different', words: ['prism', 'blast', 'this_floor'] }),
+  'unique-snowball': does([['blast', '+15% Blast damage all climb']], { set: 'different', bad: ['board', '−2 cards on the board'], words: ['prism', 'blast', 'all_climb', 'board'] }),
   'jackpot-crown': does([['luck', '+25 Luck'], ['laser', '+5% Laser and Blast per 10 Luck']], { bad: ['vitality', '−2 hearts'], words: ['luck', 'laser', 'blast'] }),
   'chroma-supernova': does([['laser', 'Fires a free Laser'], ['blast', 'Fires a free Blast']], { set: 'rainbow', bad: ['hit', '−30% damage on other Sets'], words: ['rainbow', 'laser', 'blast'] }),
   'omega-anvil': does([['slot_power', 'Spot damage counts ×3.1']], { words: ['slot_power'] }),

@@ -468,7 +468,7 @@ export const pickSmartLabSet = (
     hasLabWeapon(run, 'overvolt-coil');
   const wantRainbow = aff.has('rainbow') || run.fighter === 'Emperor Penguin' || fight.enemyAbilityId === 'boss_tri_hydra';
   const wantOrange = run.fighter === 'Ember Tiger' || hasLabWeapon(run, 'flint-spark') || hasLabWeapon(run, 'oil-canister');
-  const wantUnique = aff.has('prism') || hasLabWeapon(run, 'prism-compass') || ownedRelics.has('five-star-genius');
+  const wantUnique = aff.has('prism') || hasLabWeapon(run, 'prism-compass') || ownedRelics.has('five-star-genius') || ownedRelics.has('unique-snowball');
   const wantMarks =
     aff.has('marks') ||
     hasLabWeapon(run, 'crossbow-sight') ||
@@ -1292,7 +1292,7 @@ const runPersonaShopPhase = (
             if (upgraded >= 4 || cur.fighter === 'Corgi' || archetypeSpec?.id === 'deck_craft') score += 48;
           }
           if (STICKY_PAYOFF_RELIC_IDS.has(r.id) && hasStickyEngine) score += 46;
-          if (r.id === 'pressure-cooker' && (hasLabWeapon(cur, 'trash-compactor') || ownedRelics.has('cramped-dynamite') || archetypeSpec?.id === 'compact_shields')) score += 52;
+          if (r.id === 'pressure-cooker' && (hasLabWeapon(cur, 'trash-compactor') || ownedRelics.has('cramped-dynamite') || ownedRelics.has('unique-snowball') || archetypeSpec?.id === 'compact_shields')) score += 52;
           if ((r.id === 'bulwark-bash' || r.id === 'aegis-nova') && (hasLabWeapon(cur, 'aegis-ward') || primaryLanes.has('shields'))) score += 50;
           if (r.id === 'blood-pact' && (isTabby || cur.hearts <= 6 || cur.maxHearts <= 6)) score += 52;
           if (MARKS_PAYOFF_RELIC_IDS.has(r.id) && (primaryLanes.has('marks') || hasLabWeapon(cur, 'magnet') || hasLabWeapon(cur, 'crossbow-sight') || hasLabWeapon(cur, 'proximity-mine'))) score += 46;

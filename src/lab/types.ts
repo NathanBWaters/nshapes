@@ -588,6 +588,8 @@ export interface LabRunAttributes {
   bonusChainPct: number;
   bonusCoinPerMatch: number;
   bonusCritMultPct: number;
+  /** Permanent Blast damage multiplier % grown by Unique Catalyst (`unique-snowball`). */
+  bonusBlastDmgPct?: number;
   /** Permanent Bounce damage multiplier % grown by Pinball Bumper (`kinetic-coil`). */
   bonusRicochetDmgPct?: number;
   snowballDmg: number;
@@ -982,7 +984,7 @@ export interface LabFloorSummary {
 
 /** The numbers of a climb that stay up once they have gone up (`growth.ts`). */
 export type LabGrowthId =
-  | 'crit' | 'crit_damage' | 'holo' | 'blast' | 'fire' | 'laser' | 'ricochet' | 'echo'
+  | 'crit' | 'crit_damage' | 'holo' | 'blast' | 'blast_damage' | 'fire' | 'laser' | 'ricochet' | 'echo'
   | 'damage' | 'effects' | 'luck' | 'coins_a_set' | 'bolts' | 'hearts'
   | 'spots' | 'rainbows' | 'uniques' | 'clones'
   | 'heal' | 'shield' | 'seconds' | 'hint';

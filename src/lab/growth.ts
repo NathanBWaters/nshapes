@@ -32,6 +32,7 @@ export const LAB_GROWS: readonly Grows[] = [
   { id: 'crit_damage', label: 'Crit damage', look: 'crit', unit: '%', kept: r => r.attrs.bonusCritMultPct ?? 0, live: s => s.critMult * 100 },
   { id: 'holo', label: 'Holo', look: 'holo', unit: '%', kept: r => r.attrs.bonusHoloPct, live: s => s.holoPct },
   { id: 'blast', label: 'Blast', look: 'blast', unit: '%', kept: r => r.attrs.bonusBlastPct, floor: f => f.tempBlastBonusPct, live: s => s.blastPct },
+  { id: 'blast_damage', label: 'Blast damage', look: 'blast', unit: '%', kept: r => r.attrs.bonusBlastDmgPct ?? 0, live: s => s.blastDamageMult * 100 },
   { id: 'fire', label: 'Fire', look: 'fire', unit: '%', kept: r => r.attrs.bonusFirePct, floor: f => f.tempFireBonusPct, live: s => s.firePct },
   { id: 'laser', label: 'Laser', look: 'laser', unit: '%', kept: r => r.attrs.bonusLaserPct, floor: f => f.tempLaserBonusPct, live: s => s.laserPct },
   { id: 'ricochet', label: 'Bounce', look: 'ricochet', unit: '%', kept: r => r.attrs.bonusRicochetPct, floor: f => f.tempRicochetBonusPct, live: s => s.ricochetPct },

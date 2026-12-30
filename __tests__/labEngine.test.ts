@@ -1157,6 +1157,9 @@ describe('Summit Peak Engine', () => {
     expect(pRes.steps.some(s => s.sourceRef === 'relic:chroma-supernova')).toBe(true);
     expect(computeLabLiveStats(patternRun, null).uniqueDmgMult).toBeCloseTo(1.6);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:unique-snowball')).toBe(true);
+    expect(pRes.run.attrs.bonusBlastDmgPct ?? 0).toBeGreaterThan(0);
+    expect(computeLabLiveStats(pRes.run, null).blastDamageMult).toBeGreaterThan(1);
+    expect(pStart.fight.board).toHaveLength(10);
 
     // 2. Clone Trio (All-Exact-Same) Subset Law: triggers allSame* + exact values + cross-trait pair!
     const cloneTrio = [
