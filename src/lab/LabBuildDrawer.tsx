@@ -18,6 +18,7 @@ import BattleDamageStory from '@/components/damageStory/BattleDamageStory';
 import { AnimatedDisclosure, INK, TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import type { Card as CardType } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
@@ -496,6 +497,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
 export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initialTab, run, fight, onReorderWeapon, onClose }) => {
   const textScale = useTextScale();
   const { width, height } = useWindowDimensions();
+  const insets = usePWASafeAreaInsets();
   const [tab, setTab] = useState<LabDrawerTab>(initialTab);
   const modal = useModalMotion(visible);
   const live = fight && fight.matchHistory.length > 0 ? fight : null;
@@ -505,16 +507,32 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const times = live?.sourceTriggers ?? run.lastFloorSourceTriggers ?? {};
   const close = () => { sfx('click'); onClose(); };
 
+  const padTop = Math.max(16, insets.top + 14);
+  const padBottom = Math.max(16, insets.bottom + 14);
+  const padLeft = Math.max(10, insets.left + 8);
+  const padRight = Math.max(10, insets.right + 8);
+  const sheetHeight = Math.min(Math.max(0, height - padTop - padBottom), 820);
+
   useEffect(() => { if (visible) setTab(initialTab); }, [visible, initialTab]);
   useAndroidBackHandler(() => { onClose(); return true; }, visible);
   if (!modal.rendered) return null;
 
   return (
     <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="Your Build">
-      <View style={s.overlay} testID="lab-build-drawer" pointerEvents={modal.closing ? 'none' : 'auto'}>
+      <View
+        style={[
+          s.overlay,
+          { paddingTop: padTop, paddingBottom: padBottom, paddingLeft: padLeft, paddingRight: padRight },
+        ]}
+        testID="lab-build-drawer"
+        pointerEvents={modal.closing ? 'none' : 'auto'}
+      >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, modal.backdropStyle]} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <Animated.View style={[s.sheet, PAPER_SHADOW.lg, { height: Math.min(height - 24, 860) }, modal.panelStyle]}>
+        <Animated.View
+          testID="lab-build-drawer-sheet"
+          style={[s.sheet, PAPER_SHADOW.lg, { height: sheetHeight, maxHeight: '100%' }, modal.panelStyle]}
+        >
           <View pointerEvents="none" style={s.texture}><PaperTextureLayer tone="cream" opacity={0.45} /></View>
           <View style={s.head}>
             <View style={s.tabs} accessibilityRole="tablist">
@@ -547,7 +565,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
 const LINE = '#DCC9A4';
 const SOFT = '#6B5744';
 const s = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 8 },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   scrim: { backgroundColor: 'rgba(30, 20, 12, 0.6)' },
   sheet: { width: '100%', maxWidth: 540, backgroundColor: '#FBF5E6', borderRadius: 24, borderWidth: 2.5, borderBottomWidth: 6, borderColor: PAPER.kraftDark, overflow: 'hidden' },
   texture: { ...StyleSheet.absoluteFillObject },

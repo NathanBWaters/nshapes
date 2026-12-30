@@ -17,6 +17,7 @@ import { CraftIcon, PaperTextureLayer } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import type { Color, Number as CardNumber, Shading, Shape } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -110,6 +111,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
   onClose,
 }) => {
   const { height } = useWindowDimensions();
+  const insets = usePWASafeAreaInsets();
   const textScale = useTextScale();
   const modal = useModalMotion(visible, { sheet: true });
 
@@ -178,7 +180,13 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
   const cairnSlot = run.fighter === 'Cairn Turtle' ? (run.cairnSlot ?? HERO_CAIRN_SLOT) : null;
   const mirrorSeamActive = Boolean(run.mirrorBoard || run.fighter === 'Monkey');
   const rows = Math.max(2, Math.ceil(clampedSize / LAB_GRID_COLS));
-  const boardHeight = Math.min(Math.max(250, rows * 96), Math.max(260, height - 270));
+  const padTop = Math.max(16, insets.top + 14);
+  const padBottom = Math.max(16, insets.bottom + 14);
+  const padLeft = Math.max(10, insets.left + 8);
+  const padRight = Math.max(10, insets.right + 8);
+  const availHeight = Math.max(240, height - padTop - padBottom);
+  const maxSheetHeight = Math.min(availHeight, 780);
+  const boardHeight = Math.min(Math.max(240, rows * 96), Math.max(220, availHeight - 230));
 
   const close = () => { sfx('click'); onClose(); };
   useAndroidBackHandler(() => { onClose(); return true; }, visible);
@@ -186,10 +194,20 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
 
   return (
     <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="Pick a Board Tile">
-      <View style={s.overlay} testID="lab-board-forge-modal" pointerEvents={modal.closing ? 'none' : 'auto'}>
+      <View
+        style={[
+          s.overlay,
+          { paddingTop: padTop, paddingBottom: padBottom, paddingLeft: padLeft, paddingRight: padRight },
+        ]}
+        testID="lab-board-forge-modal"
+        pointerEvents={modal.closing ? 'none' : 'auto'}
+      >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, modal.backdropStyle]} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Cancel tile pick" />
-        <Animated.View style={[s.sheet, PAPER_SHADOW.lg, { maxHeight: Math.min(height - 24, 780) }, modal.panelStyle]}>
+        <Animated.View
+          testID="lab-board-forge-sheet"
+          style={[s.sheet, PAPER_SHADOW.lg, { maxHeight: maxSheetHeight }, modal.panelStyle]}
+        >
           <View pointerEvents="none" style={s.texture}><PaperTextureLayer tone="cream" opacity={0.45} /></View>
 
           <View style={s.head}>
@@ -274,7 +292,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
 };
 
 const s = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 10 },
+  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   scrim: { backgroundColor: 'rgba(30, 20, 12, 0.62)' },
   sheet: {
     width: '100%',

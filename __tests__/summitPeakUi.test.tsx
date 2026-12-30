@@ -10,8 +10,11 @@
  *  6. Zero legacy `"Contraption"` or third-party trademark strings appear anywhere in rendered UI.
  */
 import React from 'react';
-import { fireEvent,render } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { fireEvent, render } from '@testing-library/react-native';
 import { LabMode } from '@/lab/LabMode';
+import { LabBoardForgeModal } from '@/lab/LabBoardForgeModal';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
 import { LabBoardOverlay,LabHiddenChestUnderlay } from '@/lab/LabChainOverlay';
 import { LabEvoModal } from '@/lab/LabEvoModal';
@@ -490,5 +493,65 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(glassCardStyle).not.toContain('#DC2626');
     // Locked card keeps lock indicator inside its corner price tag (zero floating tab above card)
     expect(viewCleanCards.getByTestId('lab-shop-held-0')).toBeTruthy();
+  });
+
+  it('keeps LabBuildDrawer and LabBoardForgeModal clear of iOS Dynamic Island and home-indicator safe areas in portrait and landscape', () => {
+    const run = createLabRunForFighter('Orange Tabby', 4242);
+    const dimSpy = jest.spyOn(require('react-native'), 'useWindowDimensions');
+
+    try {
+      // iPhone 16 Pro portrait: 402×874 with 62pt top Dynamic Island/status-bar inset and 34pt bottom home bar
+      dimSpy.mockReturnValue({ width: 402, height: 874, scale: 3, fontScale: 1 });
+      const portraitMetrics = {
+        frame: { x: 0, y: 0, width: 402, height: 874 },
+        insets: { top: 62, right: 0, bottom: 34, left: 0 },
+      };
+
+      const buildPortrait = render(
+        <SafeAreaProvider initialMetrics={portraitMetrics}>
+          <LabBuildDrawer visible initialTab="build" run={run} fight={null} onClose={noop} />
+        </SafeAreaProvider>
+      );
+      const drawerOverlayStyle = StyleSheet.flatten(buildPortrait.getByTestId('lab-build-drawer').props.style);
+      const drawerSheetStyle = StyleSheet.flatten(buildPortrait.getByTestId('lab-build-drawer-sheet').props.style);
+      expect(Number(drawerOverlayStyle.paddingTop)).toBeGreaterThanOrEqual(76);
+      expect(Number(drawerOverlayStyle.paddingBottom)).toBeGreaterThanOrEqual(48);
+      expect(Number(drawerSheetStyle.height)).toBeLessThanOrEqual(874 - Number(drawerOverlayStyle.paddingTop) - Number(drawerOverlayStyle.paddingBottom));
+      expect(drawerSheetStyle.maxHeight).toBe('100%');
+      buildPortrait.unmount();
+
+      const forgePortrait = render(
+        <SafeAreaProvider initialMetrics={portraitMetrics}>
+          <LabBoardForgeModal visible run={run} fightBoardSize={15} pendingStamp="power" onPickSlot={noop} onClose={noop} />
+        </SafeAreaProvider>
+      );
+      const forgeOverlayStyle = StyleSheet.flatten(forgePortrait.getByTestId('lab-board-forge-modal').props.style);
+      const forgeSheetStyle = StyleSheet.flatten(forgePortrait.getByTestId('lab-board-forge-sheet').props.style);
+      expect(Number(forgeOverlayStyle.paddingTop)).toBeGreaterThanOrEqual(76);
+      expect(Number(forgeOverlayStyle.paddingBottom)).toBeGreaterThanOrEqual(48);
+      expect(Number(forgeSheetStyle.maxHeight)).toBeLessThanOrEqual(874 - Number(forgeOverlayStyle.paddingTop) - Number(forgeOverlayStyle.paddingBottom));
+      forgePortrait.unmount();
+
+      // iPhone 15 Pro landscape: 852×393 with 59pt side notch insets and 21pt bottom indicator
+      dimSpy.mockReturnValue({ width: 852, height: 393, scale: 3, fontScale: 1 });
+      const landscapeMetrics = {
+        frame: { x: 0, y: 0, width: 852, height: 393 },
+        insets: { top: 0, right: 59, bottom: 21, left: 59 },
+      };
+      const buildLandscape = render(
+        <SafeAreaProvider initialMetrics={landscapeMetrics}>
+          <LabBuildDrawer visible initialTab="build" run={run} fight={null} onClose={noop} />
+        </SafeAreaProvider>
+      );
+      const landOverlayStyle = StyleSheet.flatten(buildLandscape.getByTestId('lab-build-drawer').props.style);
+      const landSheetStyle = StyleSheet.flatten(buildLandscape.getByTestId('lab-build-drawer-sheet').props.style);
+      expect(Number(landOverlayStyle.paddingLeft)).toBeGreaterThanOrEqual(67);
+      expect(Number(landOverlayStyle.paddingRight)).toBeGreaterThanOrEqual(67);
+      expect(Number(landOverlayStyle.paddingBottom)).toBeGreaterThanOrEqual(35);
+      expect(Number(landSheetStyle.height)).toBeLessThanOrEqual(393 - Number(landOverlayStyle.paddingTop) - Number(landOverlayStyle.paddingBottom));
+      buildLandscape.unmount();
+    } finally {
+      dimSpy.mockRestore();
+    }
   });
 });
