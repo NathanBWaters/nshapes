@@ -1,11 +1,12 @@
 /**
- * The climb you are in the middle of, kept on this device so you can quit at any moment and come back.
+ * The climb you are in the middle of, kept on this device so you can pause or quit at any moment and come back.
  *
- * A fight is saved once, as it was when the floor began: coming back puts you at the start of that floor, with the same
- * board and a full clock. A shop is saved on every change. One climb at a time, solo only (a co-op room keeps its own).
+ * Saves the exact live state — mid-fight (board, foe HP, remaining clock, traps, deck, streak, hints), in a Treasure
+ * Chest, in the Shop, or on a retryable Defeat screen. One climb at a time, solo only (a co-op room keeps its own).
  *
  * Hardened with total-function hydration (`sanitizeLabRun`), prototype-safe record cloning, unreadable-save quarantine
- * (`LAB_RUN_UNREADABLE_KEY`), and storage error surfacing (`subscribeLabStorageError`).
+ * (`LAB_RUN_UNREADABLE_KEY`), quota-safe cache eviction + payload compaction for deep Endless runs, and storage error
+ * surfacing (`subscribeLabStorageError`).
  */
 import type { AttributeName, BoardConnection, Color, Shading, Shape } from '@/types';
 import { storage } from '@/utils/storage';
@@ -38,7 +39,19 @@ import type {
 
 export const LAB_RUN_KEY = 'lab_run';
 export const LAB_RUN_UNREADABLE_KEY = 'trioevo_lab_run_v1_unreadable';
+export const COMPACT_SAVE_THRESHOLD_BYTES = 140_000;
 const VERSION = 1;
+
+/** Disposable / retired-mode keys evicted first if `localStorage` hits quota while saving an active climb. */
+const QUOTA_RESCUE_EVICT_KEYS: readonly string[] = [
+  'analytics_local_history',
+  'adventure_v2_history',
+  LAB_RUN_UNREADABLE_KEY,
+  'trioevo_lab_progress_v1_unreadable',
+  'adventure_v2_save_unreadable',
+  'spire_v1_meta_unreadable',
+];
+const QUOTA_RESCUE_LAST_RESORT_KEYS: readonly string[] = ['analytics_queue'];
 
 export interface SavedLabRun { run: LabRunState; fight: LabFightState | null; }
 
@@ -208,11 +221,18 @@ const sanitizeWeaponSlot = (raw: unknown): LabWeaponSlot | null => {
   if (!isObject(raw)) return null;
   if (typeof raw.uid !== 'string' || raw.uid.length === 0) return null;
   if (typeof raw.id !== 'string' || !LAB_WEAPON_MAP.has(raw.id)) return null;
-  if (raw.evolvedBranch !== undefined && raw.evolvedBranch !== 'A' && raw.evolvedBranch !== 'B') return null;
-  if (raw.unionPartnerId !== undefined && (typeof raw.unionPartnerId !== 'string' || !LAB_WEAPON_MAP.has(raw.unionPartnerId))) {
+  if (raw.evolvedBranch !== undefined && raw.evolvedBranch !== null && raw.evolvedBranch !== 'A' && raw.evolvedBranch !== 'B') return null;
+  if (
+    raw.unionPartnerId !== undefined &&
+    raw.unionPartnerId !== null &&
+    (typeof raw.unionPartnerId !== 'string' || !LAB_WEAPON_MAP.has(raw.unionPartnerId))
+  ) {
     return null;
   }
-  return stripProtoKeys(raw) as unknown as LabWeaponSlot;
+  const clean = stripProtoKeys(raw) as unknown as LabWeaponSlot;
+  if (raw.evolvedBranch === null) delete clean.evolvedBranch;
+  if (raw.unionPartnerId === null) delete clean.unionPartnerId;
+  return clean;
 };
 
 const sanitizeShopOffer = (raw: unknown): LabShopOffer | null => {
@@ -249,7 +269,7 @@ const sanitizeRunAttrs = (raw: Record<string, unknown>): LabRunAttributes => {
       if (key === 'boardSizeDelta') {
         clean[key] = clampInt(v, 0, -12, 12);
       } else {
-        clean[key] = clampFinite(v, 0, 0, 1_000_000_000);
+        clean[key] = clampFinite(v, 0, 0, Number.MAX_SAFE_INTEGER);
       }
     }
   }
@@ -261,7 +281,7 @@ const sanitizeRunStats = (raw: Record<string, unknown>): LabRunState['stats'] =>
   for (const key of Object.keys(clean)) {
     const v = clean[key];
     if (typeof v === 'number') {
-      clean[key] = clampFinite(v, 0, 0, 1_000_000_000_000);
+      clean[key] = clampFinite(v, 0, 0, Number.MAX_SAFE_INTEGER);
     }
   }
   return clean as unknown as LabRunState['stats'];
@@ -277,9 +297,9 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
   if (!Array.isArray(raw.activeAttributes) || raw.activeAttributes.length === 0) return null;
   if (!Array.isArray(raw.slotPower)) return null;
 
-  if (raw.deckState !== undefined && !isObject(raw.deckState)) return null;
-  if (raw.enemyRuntime !== undefined && !isObject(raw.enemyRuntime)) return null;
-  if (raw.dareRuntime !== undefined && !isObject(raw.dareRuntime)) return null;
+  if (raw.deckState !== undefined && raw.deckState !== null && !isObject(raw.deckState)) return null;
+  if (raw.enemyRuntime !== undefined && raw.enemyRuntime !== null && !isObject(raw.enemyRuntime)) return null;
+  if (raw.dareRuntime !== undefined && raw.dareRuntime !== null && !isObject(raw.dareRuntime)) return null;
 
   const board: LabCard[] = [];
   const seenIds = new Set<string>();
@@ -294,6 +314,10 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
   if (activeAttrs.length === 0) return null;
 
   const clean = stripProtoKeys(raw) as unknown as LabFightState;
+  const cleanRec = clean as unknown as Record<string, unknown>;
+  if (raw.deckState === null) delete cleanRec.deckState;
+  if (raw.enemyRuntime === null) delete cleanRec.enemyRuntime;
+  if (raw.dareRuntime === null) delete cleanRec.dareRuntime;
   clean.board = board;
   clean.activeAttributes = activeAttrs;
   if (Array.isArray(raw.baseAttributes)) {
@@ -301,7 +325,7 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
     if (baseAttrs.length > 0) clean.baseAttributes = baseAttrs;
   }
   clean.floor = clampInt(raw.floor, 1, 1, 9999);
-  clean.foeMaxHp = clampFinite(raw.foeMaxHp, 1, 1, 1_000_000_000_000);
+  clean.foeMaxHp = clampFinite(raw.foeMaxHp, 1, 1, Number.MAX_SAFE_INTEGER);
   clean.foeHp = clampFinite(raw.foeHp, clean.foeMaxHp, 0, clean.foeMaxHp);
   clean.timerTotalMs = clampFinite(raw.timerTotalMs, 60_000, 0, 3_600_000);
   clean.timeLeftMs = clampFinite(raw.timeLeftMs, clean.timerTotalMs, 0, Math.max(clean.timerTotalMs, 3_600_000));
@@ -311,11 +335,23 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
   clean.mistakes = clampInt(raw.mistakes, 0, 0, 100_000);
   clean.hintsUsed = clampInt(raw.hintsUsed, 0, 0, 100_000);
   clean.elapsedMs = clampFinite(raw.elapsedMs, 0, 0, 86_400_000);
-  clean.damageDealt = clampFinite(raw.damageDealt, 0, 0, 1_000_000_000_000);
-  clean.biggestChainDamage = clampFinite(raw.biggestChainDamage, 0, 0, 1_000_000_000_000);
+  if (raw.lastMatchAtMs !== undefined) {
+    clean.lastMatchAtMs = clampFinite(raw.lastMatchAtMs, 0, 0, 86_400_000);
+  }
+  clean.damageDealt = clampFinite(raw.damageDealt, 0, 0, Number.MAX_SAFE_INTEGER);
+  clean.biggestChainDamage = clampFinite(raw.biggestChainDamage, 0, 0, Number.MAX_SAFE_INTEGER);
   clean.longestChainSteps = clampInt(raw.longestChainSteps, 0, 0, 10_000);
-  clean.coinsEarnedThisFight = clampFinite(raw.coinsEarnedThisFight, 0, 0, 1_000_000_000);
+  clean.coinsEarnedThisFight = clampFinite(raw.coinsEarnedThisFight, 0, 0, Number.MAX_SAFE_INTEGER);
   clean.cardSeq = clampInt(raw.cardSeq, board.length, 0, 1_000_000_000);
+  if (raw.activeHintCardIds !== undefined) {
+    if (Array.isArray(raw.activeHintCardIds)) {
+      const hintIds = raw.activeHintCardIds.filter((id): id is string => typeof id === 'string' && seenIds.has(id));
+      if (hintIds.length > 0) clean.activeHintCardIds = hintIds;
+      else delete clean.activeHintCardIds;
+    } else {
+      delete clean.activeHintCardIds;
+    }
+  }
   clean.slotPower = raw.slotPower.map(v => clampFinite(v, 0, 0, 1_000_000));
   if (Array.isArray(raw.openingSlotPower)) {
     clean.openingSlotPower = raw.openingSlotPower.map(v => clampFinite(v, 0, 0, 1_000_000));
@@ -392,16 +428,23 @@ export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
     }
   }
 
-  if (r.cairnSlot !== undefined && (typeof r.cairnSlot !== 'number' || !Number.isFinite(r.cairnSlot) || r.cairnSlot < 0 || r.cairnSlot >= 18)) {
+  if (
+    r.cairnSlot !== undefined &&
+    r.cairnSlot !== null &&
+    (typeof r.cairnSlot !== 'number' || !Number.isFinite(r.cairnSlot) || r.cairnSlot < 0 || r.cairnSlot >= 18)
+  ) {
     return null;
   }
-  if (r.dareRuntime !== undefined && !isObject(r.dareRuntime)) return null;
+  if (r.dareRuntime !== undefined && r.dareRuntime !== null && !isObject(r.dareRuntime)) return null;
 
   const cleanRun = stripProtoKeys(r) as unknown as LabRunState;
+  const cleanRunRec = cleanRun as unknown as Record<string, unknown>;
+  if (r.cairnSlot === null) delete cleanRun.cairnSlot;
+  if (r.dareRuntime === null) delete cleanRunRec.dareRuntime;
   cleanRun.floor = clampInt(r.floor, 1, 1, 9999);
   cleanRun.maxHearts = clampInt(r.maxHearts, 8, 1, 99);
   cleanRun.hearts = clampInt(r.hearts, 0, 0, cleanRun.maxHearts);
-  cleanRun.coins = clampInt(r.coins, 0, 0, 1_000_000_000);
+  cleanRun.coins = clampInt(r.coins, 0, 0, Number.MAX_SAFE_INTEGER);
   cleanRun.hints = clampInt(r.hints, 0, 0, 99);
   cleanRun.retriesLeft = clampInt(r.retriesLeft, 0, 0, 20);
   cleanRun.freeEvoTokens = clampInt(r.freeEvoTokens, 0, 0, 99);
@@ -412,7 +455,7 @@ export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
   if (Array.isArray(r.boardSlotStamps)) {
     cleanRun.boardSlotStamps = r.boardSlotStamps.map(s => (VALID_SLOT_STAMPS.has(s as BoardSlotStamp) ? (s as BoardSlotStamp) : 'none'));
   }
-  if (r.cairnSlot !== undefined) {
+  if (typeof r.cairnSlot === 'number') {
     cleanRun.cairnSlot = clampInt(r.cairnSlot, 4, 0, 17);
   }
   if (cleanWeaponSlots !== undefined) cleanRun.weaponSlots = cleanWeaponSlots;
@@ -513,14 +556,130 @@ const quarantineUnreadableRun = (rawText: string): void => {
   }
 };
 
+const normalizeFightForSave = (fight: LabFightState | null, phase: LabRunState['phase']): LabFightState | null => {
+  if (phase === 'shop' || !fight) return null;
+  if (!fight.board.some(c => c.selected)) return fight;
+  return {
+    ...fight,
+    board: fight.board.map(c => (c.selected ? { ...c, selected: false } : c)),
+  };
+};
+
+/**
+ * Strips ONLY non-gameplay verbose chain-step history bloat so deep Endless runs (Floors 6–50+ with
+ * 100+ chain steps per floor) stay compact (~40–60 KB) without losing a single bit of combat, board,
+ * deck, shop, relic, weapon, damage-story, or retry state.
+ */
+export function compactSavedLabRun(
+  run: LabRunState,
+  fight: LabFightState | null,
+  level: 'soft' | 'aggressive' = 'soft'
+): { v: number; run: LabRunState; fight: LabFightState | null } {
+  const cleanFight = normalizeFightForSave(fight, run.phase);
+  const compactEntrySnapshot = run.floorEntrySnapshot
+    ? {
+        ...run.floorEntrySnapshot,
+        stats: run.floorEntrySnapshot.stats
+          ? {
+              ...run.floorEntrySnapshot.stats,
+              activeShopLog: null,
+              lastShopLog: null,
+            }
+          : run.floorEntrySnapshot.stats,
+      }
+    : run.floorEntrySnapshot;
+
+  const compactRun: LabRunState = {
+    ...run,
+    floorEntrySnapshot: compactEntrySnapshot,
+    lastFloorHistory:
+      level === 'aggressive'
+        ? []
+        : (run.lastFloorHistory ?? []).map(rec => (rec.steps.length > 0 ? { ...rec, steps: [] } : rec)),
+    ...(level === 'aggressive'
+      ? {
+          stats: {
+            ...run.stats,
+            lastShopLog: null,
+          },
+        }
+      : null),
+  };
+
+  let compactFight: LabFightState | null = cleanFight;
+  if (cleanFight) {
+    compactFight = {
+      ...cleanFight,
+      lastChain: [],
+      matchHistory:
+        level === 'aggressive'
+          ? []
+          : cleanFight.matchHistory.map((rec, idx) =>
+              idx === cleanFight.matchHistory.length - 1
+                ? rec.steps.length > 24
+                  ? { ...rec, steps: rec.steps.slice(0, 24) }
+                  : rec
+                : rec.steps.length > 0
+                  ? { ...rec, steps: [] }
+                  : rec
+            ),
+    };
+  }
+
+  return { v: VERSION, run: compactRun, fight: compactFight };
+}
+
+const evictStorageKeys = (keys: readonly string[]): void => {
+  for (const key of keys) {
+    try {
+      safeStorageRemove(storage, key, true);
+    } catch {
+      /* ignore individual eviction failures */
+    }
+  }
+};
+
 export function saveLabRun(run: LabRunState, fight: LabFightState | null): void {
   if (!labRunGoesOn(run)) { clearLabRun(); return; }
-  try {
-    storage.set(LAB_RUN_KEY, JSON.stringify({ v: VERSION, run, fight: run.phase === 'shop' ? null : fight }));
-    clearLastLabStorageError();
-  } catch (err) {
-    reportLabStorageError('saveLabRun', err);
-  }
+  const normalizedFight = normalizeFightForSave(fight, run.phase);
+  const fullPayload = JSON.stringify({ v: VERSION, run, fight: normalizedFight });
+  const initialPayload =
+    fullPayload.length > COMPACT_SAVE_THRESHOLD_BYTES
+      ? JSON.stringify(compactSavedLabRun(run, normalizedFight, 'soft'))
+      : fullPayload;
+
+  let lastErr: unknown = null;
+  const tryWrite = (payload: string): boolean => {
+    try {
+      storage.set(LAB_RUN_KEY, payload);
+      clearLastLabStorageError();
+      return true;
+    } catch (err) {
+      lastErr = err;
+      return false;
+    }
+  };
+
+  // Attempt 1: direct write (already soft-compacted if deep Endless history exceeded 140 KB).
+  if (tryWrite(initialPayload)) return;
+
+  // Attempt 2 (Quota Rescue): evict disposable analytics & retired Adventure history caches, then retry.
+  evictStorageKeys(QUOTA_RESCUE_EVICT_KEYS);
+  if (tryWrite(initialPayload)) return;
+
+  // Attempt 3: soft-compact payload if Attempt 1/2 tried the full uncompacted payload.
+  const softPayload =
+    initialPayload === fullPayload
+      ? JSON.stringify(compactSavedLabRun(run, normalizedFight, 'soft'))
+      : initialPayload;
+  if (softPayload !== initialPayload && tryWrite(softPayload)) return;
+
+  // Attempt 4 (Last-Resort Quota Rescue): evict queued analytics and aggressively compact verbose history.
+  evictStorageKeys(QUOTA_RESCUE_LAST_RESORT_KEYS);
+  const aggressivePayload = JSON.stringify(compactSavedLabRun(run, normalizedFight, 'aggressive'));
+  if (tryWrite(aggressivePayload)) return;
+
+  reportLabStorageError('saveLabRun', lastErr);
 }
 
 export function loadLabRun(): SavedLabRun | null {

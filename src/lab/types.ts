@@ -1306,5 +1306,7 @@ export interface LabFightState {
   lastChainTotalDamage: number;
   lastChainTotalCoins: number;
   lastMatchColor?: Color;
+  /** Currently highlighted Hint card IDs on this board (preserved across pause/resume so a spent Hint is never lost). */
+  activeHintCardIds?: string[];
   status: 'playing' | 'won' | 'lost';
 }

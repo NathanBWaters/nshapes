@@ -19,7 +19,7 @@ const KEYS = {
   queue: 'analytics_queue', optOut: 'analytics_opt_out', session: 'analytics_session',
   profile: 'analytics_profile', staged: 'analytics_staged_event', localHistory: 'analytics_local_history',
 } as const;
-const MAX_QUEUE_BYTES = 512_000, MAX_EVENT_BYTES = 128_000, MAX_LOCAL_HISTORY = 120;
+const MAX_QUEUE_BYTES = 512_000, MAX_EVENT_BYTES = 128_000, MAX_LOCAL_HISTORY = 120, MAX_LOCAL_HISTORY_BYTES = 180_000;
 const TEST_UUID = '00000000-0000-4000-8000-000000000000';
 const OPTED_OUT_ID = 'opted-out';
 const OPTED_OUT_PLAYER_CODE = 'TRIO-OPTEDOUT';
@@ -228,7 +228,22 @@ const writeQueue = (events: QueuedEvent[]) => {
   while (kept.length > 1 && JSON.stringify(kept).length > MAX_QUEUE_BYTES) kept = kept.slice(1);
   if (kept.length === 0) removeKey(KEYS.queue); else writeKey(KEYS.queue, JSON.stringify(kept));
 };
-const stripHeavy = ({ recording: _r, save: _s, ...summary }: Record<string, unknown>) => summary;
+const stripHeavy = ({
+  recording: _r,
+  save: _s,
+  lab_fight_recording: _lr,
+  lab_shop_log: _sl,
+  lab_post_shop_log: _psl,
+  ...summary
+}: Record<string, unknown>) => summary;
+const writeLocalHistory = (events: LocalAnalyticsEvent[]) => {
+  let kept = events.slice(-MAX_LOCAL_HISTORY);
+  while (kept.length > 1 && JSON.stringify(kept).length > MAX_LOCAL_HISTORY_BYTES) {
+    kept = kept.slice(1);
+  }
+  if (kept.length === 0) removeKey(KEYS.localHistory);
+  else writeKey(KEYS.localHistory, JSON.stringify(kept));
+};
 const readStaged = (): StagedEvent | null => {
   if (stagedMemory !== undefined) return stagedMemory;
   const raw = readKey(KEYS.staged);
@@ -292,7 +307,7 @@ const commitEnvelope = (
     writeQueue([...readArray<QueuedEvent>(KEYS.queue), qEvent]);
     try {
       const compact: LocalAnalyticsEvent = { uuid: qEvent.uuid, event: qEvent.event, distinctId: qEvent.distinct_id, timestamp: qEvent.timestamp, properties: stripHeavy(qEvent.properties) };
-      writeKey(KEYS.localHistory, JSON.stringify([...readArray<LocalAnalyticsEvent>(KEYS.localHistory), compact].slice(-MAX_LOCAL_HISTORY)));
+      writeLocalHistory([...readArray<LocalAnalyticsEvent>(KEYS.localHistory), compact]);
     } catch { /* ignore */ }
     if (!opts.deferFlush) void flush();
   } catch (err) {
@@ -319,10 +334,13 @@ export const updateFightFeedbackInAnalytics = (
   if (Object.keys(patch).length === 0) return false;
 
   let updated = false;
-  const nextHist = readArray<LocalAnalyticsEvent>(KEYS.localHistory).map(item =>
-    item.properties.fight_id === fightId ? ((updated = true), { ...item, properties: { ...item.properties, ...patch } }) : item
-  );
-  if (updated) writeKey(KEYS.localHistory, JSON.stringify(nextHist));
+  const compactPatch = stripHeavy(patch);
+  if (Object.keys(compactPatch).length > 0) {
+    const nextHist = readArray<LocalAnalyticsEvent>(KEYS.localHistory).map(item =>
+      item.properties.fight_id === fightId ? ((updated = true), { ...item, properties: { ...item.properties, ...compactPatch } }) : item
+    );
+    if (updated) writeLocalHistory(nextHist);
+  }
   const staged = readStaged();
   if (!staged || staged.fightId !== fightId) return false;
   writeStaged({
@@ -346,10 +364,13 @@ export const patchStagedFightProperties = (
   if (!staged || staged.fightId !== fightId) return false;
   writeStaged({ ...staged, properties: { ...staged.properties, ...patch } });
   let updated = false;
-  const nextHist = readArray<LocalAnalyticsEvent>(KEYS.localHistory).map(item =>
-    item.properties.fight_id === fightId ? ((updated = true), { ...item, properties: { ...item.properties, ...patch } }) : item
-  );
-  if (updated) writeKey(KEYS.localHistory, JSON.stringify(nextHist));
+  const compactPatch = stripHeavy(patch);
+  if (Object.keys(compactPatch).length > 0) {
+    const nextHist = readArray<LocalAnalyticsEvent>(KEYS.localHistory).map(item =>
+      item.properties.fight_id === fightId ? ((updated = true), { ...item, properties: { ...item.properties, ...compactPatch } }) : item
+    );
+    if (updated) writeLocalHistory(nextHist);
+  }
   return true;
 };
 

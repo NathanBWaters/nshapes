@@ -227,7 +227,9 @@ const MainMenu: React.FC<MainMenuProps> = ({
   const home = useMemo(() => {
     const saved = loadLabRun(), progress = loadSummitProgress();
     if (saved) {
-      const { run } = saved, foe = labEnemyFor(run.floor, run.difficulty);
+      const { run, fight } = saved;
+      const slug = run.floor === 6 ? run.selectedBossSlug : run.floorEnemySlugs?.[run.floor];
+      const foe = fight?.enemy ?? labEnemyFor(run.floor, run.difficulty, { seed: run.seed, slug, traitPlan: run.floorTraitPlan });
       return { kind: 'resume' as const, title: 'Resume', line: `Floor ${run.floor} · ${run.fighter}`, hero: run.fighter, foe };
     }
     const foe = labEnemyFor(1);

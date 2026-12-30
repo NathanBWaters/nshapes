@@ -112,27 +112,115 @@ test('quit in the middle of a fight, come back to the same floor and the same ca
   const before = await stored(page, 'lab_run');
   expect([before.run.fighter, before.run.difficulty, before.run.floor]).toEqual(['Corgi', 'challenging', 1]);
 
+  // Match a real Set mid-fight and wait a moment for the clock to tick down
+  const { board, activeAttributes } = before.fight as ReturnType<typeof startLabFloor>['fight'];
+  const validTrio = board
+    .flatMap((_, a) => board.slice(a + 1).flatMap((__, j) => board.slice(a + j + 2).map((___, k) => [a, a + j + 1, a + j + k + 2])))
+    .find(at => isValidCombination(at.map(i => board[i]), activeAttributes).isValid)!;
+  await page.waitForTimeout(1200);
+  const slots = page.locator('[data-testid^="card-slot-"]');
+  for (const idx of validTrio) await slots.nth(idx).click();
+  await page.waitForTimeout(900);
+
+  // Hit in-game Back to pause into the Main Menu, then hit Resume
+  await page.getByTestId('lab-fight-exit').click();
+  await expect(page.getByTestId('menu-start')).toContainText('Floor 1 · Corgi', { timeout: 20_000 });
+  const paused = await stored(page, 'lab_run');
+  expect(paused.fight.matches).toBeGreaterThanOrEqual(1);
+  expect(paused.fight.foeHp).toBeLessThan(before.fight.foeMaxHp);
+  expect(paused.fight.timeLeftMs).toBeLessThan(before.fight.timerTotalMs);
+
+  // Reload the page completely, confirm Resume still shows the exact mid-fight spot
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('menu-start')).toContainText('Floor 1 · Corgi', { timeout: 60_000 });
   await page.waitForTimeout(400);
   await assertAllTextVisible(page, 'Main menu, a climb under way');
   await page.getByTestId('menu-start').click();
   await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
-  expect((await stored(page, 'lab_run')).fight.board).toEqual(before.fight.board);
+  const resumed = await stored(page, 'lab_run');
+  expect(resumed.fight.board).toEqual(paused.fight.board);
+  expect(resumed.fight.foeHp).toBe(paused.fight.foeHp);
+  expect(resumed.fight.matches).toBe(paused.fight.matches);
   expect(errors).toEqual([]);
 });
 
-test('quit in the Shop, come back to the same Shop', async ({ page }) => {
+test('quit in the Shop via Back button, come back to the exact same Shop with purchases kept', async ({ page }) => {
   test.setTimeout(90_000);
+  const errors = watch(page);
   let run = createLabRunForFighter('Corgi', 21, { difficulty: 'challenging', unlockedItems: [] });
   for (let i = 0; i < 2; i++) { const f = startLabFloor(run); run = advanceAfterLabFloorWin(f.run, { ...f.fight, foeHp: 0, status: 'won' }); }
+  run = { ...run, coins: 120, pendingTreasure: null };
   await page.setViewportSize(PHONES[0]);
   await seed(page, { summit_progress: RETURNING, lab_run: JSON.stringify({ v: 1, run, fight: null }) });
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByTestId('menu-start').click({ timeout: 60_000 });
   await expect(page.getByTestId('lab-shop-view')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-testid^="lab-shop-price-"]')).toHaveCount(run.shop!.offers.length);
-  expect((await stored(page, 'lab_run')).run.shop.offers.map((o: { itemId: string }) => o.itemId)).toEqual(run.shop!.offers.map(o => o.itemId));
+
+  // Buy an offer & reroll, then hit Back to Main Menu and hit Resume
+  const buyIdx = run.shop!.offers.findIndex(o => !o.sold && o.price <= 120 && o.kind !== 'craft');
+  expect(buyIdx).toBeGreaterThanOrEqual(0);
+  await page.getByTestId(`lab-shop-offer-${buyIdx}`).click();
+  await page.waitForTimeout(250);
+  await page.getByTestId('lab-shop-reroll').click();
+  await page.waitForTimeout(250);
+  const beforeBack = await stored(page, 'lab_run');
+
+  await page.getByTestId('lab-shop-exit').click();
+  await expect(page.getByTestId('menu-start')).toContainText(`Floor ${run.floor} · Corgi`, { timeout: 20_000 });
+  await page.getByTestId('menu-start').click();
+  await expect(page.getByTestId('lab-shop-view')).toBeVisible({ timeout: 20_000 });
+  const afterResume = await stored(page, 'lab_run');
+  expect(afterResume.run.phase).toBe('shop');
+  expect(afterResume.run.coins).toBe(beforeBack.run.coins);
+  expect(afterResume.run.shop.offers.map((o: { itemId: string }) => o.itemId)).toEqual(
+    beforeBack.run.shop.offers.map((o: { itemId: string }) => o.itemId)
+  );
+  expect(errors).toEqual([]);
+});
+
+test('Endless Floor 13 March Hare pause via Back -> Main Menu -> Resume keeps Floor 13 mid-fight state', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = watch(page);
+  let run = createLabRunForFighter('March Hare', 57649, { difficulty: 'standard', unlockedItems: [] });
+  run = { ...run, floor: 13, weapons: [...run.weapons, 'blast-powder'] };
+  const started = startLabFloor(run);
+  const bigFight = { ...started.fight, foeHp: 25_000_000, foeMaxHp: 25_000_000, matches: 2 };
+  await page.setViewportSize(PHONES[1]);
+  await seed(page, {
+    summit_progress: RETURNING,
+    lab_run: JSON.stringify({ v: 1, run: started.run, fight: bigFight }),
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('menu-start')).toContainText('Floor 13 · March Hare', { timeout: 60_000 });
+  await page.getByTestId('menu-start').click();
+  await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+
+  // Match 1 valid Set on Endless Floor 13 (fires March Hare's 3rd-Set Salvo + Blast Powder!)
+  const { board, activeAttributes } = bigFight;
+  const validTrio = board
+    .flatMap((_, a) => board.slice(a + 1).flatMap((__, j) => board.slice(a + j + 2).map((___, k) => [a, a + j + 1, a + j + k + 2])))
+    .find(at => isValidCombination(at.map(i => board[i]), activeAttributes).isValid)!;
+  await page.waitForTimeout(1000);
+  const slots = page.locator('[data-testid^="card-slot-"]');
+  for (const idx of validTrio) await slots.nth(idx).click();
+  await page.waitForTimeout(900);
+
+  // Back to Main Menu -> Resume -> still Floor 13 mid-fight!
+  await page.getByTestId('lab-fight-exit').click();
+  await expect(page.getByTestId('menu-start')).toContainText('Floor 13 · March Hare', { timeout: 20_000 });
+  const paused = await stored(page, 'lab_run');
+  expect(paused.run.floor).toBe(13);
+  expect(paused.fight.matches).toBe(3);
+  expect(paused.fight.foeHp).toBeLessThan(25_000_000);
+
+  await page.getByTestId('menu-start').click();
+  await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+  const resumed = await stored(page, 'lab_run');
+  expect(resumed.run.floor).toBe(13);
+  expect(resumed.fight.matches).toBe(3);
+  expect(resumed.fight.foeHp).toBe(paused.fight.foeHp);
+  expect(errors).toEqual([]);
 });
 
 for (const size of PHONES) {
