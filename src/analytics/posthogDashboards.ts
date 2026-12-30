@@ -194,6 +194,54 @@ FROM events
 WHERE ${decided(ALL_VER, 'solo')}
   AND ${i64('lab_floor')} >= 2
 GROUP BY fighter, archetype_id HAVING fights >= 5 ORDER BY avg_whiff_shops DESC`),
+      tile('balance-shop-item-picks', `Shop Item Offer vs. Buy & Skip Rate (Solo, v${ALL_VER}+)`, 'balance', 'Every offered Shop weapon, item, craft, and dare: how often players could afford it, bought it, locked it, or passed on it.', `
+WITH shop_events AS (
+  SELECT distinct_id,
+    ${list('lab_shop_offered_items')} AS offered,
+    ${list('lab_shop_offered_affordable')} AS affordable,
+    ${list('lab_shop_bought_items')} AS bought,
+    ${list('lab_shop_skipped_affordable')} AS skipped_aff,
+    ${list('lab_shop_locked_items')} AS locked
+  FROM events
+  WHERE ${decided(ALL_VER, 'solo')}
+    AND ${i64('lab_floor')} >= 2
+    AND ${i64('lab_floor_attempt')} <= 1
+    AND length(${list('lab_shop_offered_items')}) > 0
+)
+SELECT ${RAW_ID} AS item_id,
+  count() AS times_offered,
+  uniqExact(distinct_id) AS players,
+  countIf(has(affordable, raw_id)) AS times_affordable,
+  countIf(has(bought, raw_id)) AS times_bought,
+  countIf(has(skipped_aff, raw_id)) AS times_skipped_affordable,
+  countIf(has(locked, raw_id)) AS times_locked,
+  round(countIf(has(affordable, raw_id)) / nullIf(count(), 0) * 100, 1) AS affordable_pct,
+  round(countIf(has(bought, raw_id)) / nullIf(count(), 0) * 100, 1) AS buy_pct,
+  round(countIf(has(bought, raw_id)) / nullIf(countIf(has(affordable, raw_id)), 0) * 100, 1) AS buy_when_affordable_pct
+FROM shop_events
+ARRAY JOIN arrayDistinct(offered) AS raw_id
+GROUP BY item_id HAVING times_offered >= 3 ORDER BY buy_when_affordable_pct DESC, times_offered DESC`),
+      tile('balance-chest-picks', `Treasure Chest Offer vs. Pick Rate (Solo, v${ALL_VER}+)`, 'balance', 'Treasure Chest choices offered vs. claimed or skipped for coins.', `
+WITH chest_events AS (
+  SELECT distinct_id,
+    ${list('lab_chest_offered_items')} AS offered,
+    coalesce(toString(properties.lab_chest_picked_item), '') AS picked,
+    if(lower(coalesce(toString(properties.lab_chest_skipped), 'false')) IN ('true', '1'), 1, 0) AS chest_skipped
+  FROM events
+  WHERE ${decided(ALL_VER, 'solo')}
+    AND ${i64('lab_floor')} >= 2
+    AND ${i64('lab_floor_attempt')} <= 1
+    AND length(${list('lab_chest_offered_items')}) > 0
+)
+SELECT ${RAW_ID} AS item_id,
+  count() AS times_offered,
+  uniqExact(distinct_id) AS players,
+  countIf(picked = ${RAW_ID}) AS times_picked,
+  countIf(chest_skipped = 1) AS chest_skips_when_seen,
+  round(countIf(picked = ${RAW_ID}) / nullIf(count(), 0) * 100, 1) AS pick_pct
+FROM chest_events
+ARRAY JOIN arrayDistinct(offered) AS raw_id
+GROUP BY item_id HAVING times_offered >= 3 ORDER BY pick_pct DESC, times_offered DESC`),
       tile('balance-coop-parity', `Co-Op Carry vs Passenger Equity (v${ALL_VER}+)`, 'balance', 'Personal boss HP damage share and median DPM by hero in 2–8P Co-Op fights.', `
 SELECT toString(properties.fighter) AS fighter,
   count() AS fights, uniqExact(distinct_id) AS players,

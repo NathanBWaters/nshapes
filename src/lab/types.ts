@@ -621,6 +621,79 @@ export interface LabShopOfferLedger {
   offeredRunItems: string[];
 }
 
+/** Single offer shown on a Shop roll, with exact price & affordability at decision time. */
+export interface LabShopRollOfferSnapshot {
+  id: string;
+  kind: LabShopOfferKind;
+  rarity: LabRarity;
+  price: number;
+  affordable: boolean;
+  /** Weapon offer blocked purely by full belt with no Buy & Fuse partner. */
+  beltBlocked?: boolean;
+  /** Carried lock from a previous Shop or retained locked from an earlier roll. */
+  carried?: boolean;
+  sig?: boolean;
+  gift?: boolean;
+  fit?: boolean;
+}
+
+/** One 4-card roll inside a Shop visit (`roll === 0` is shop entry; `1+` are rerolls). */
+export interface LabShopRollSnapshot {
+  roll: number;
+  coins: number;
+  offers: LabShopRollOfferSnapshot[];
+}
+
+/** Treasure Chest choices & outcome right before a Shop visit. */
+export interface LabShopChestLog {
+  choices: { id: string; kind: LabShopOfferKind; rarity: LabRarity }[];
+  pickedId: string | null;
+  skippedCoins?: number;
+}
+
+/** Chronological player decision recorded during a Shop / Chest visit. */
+export type LabShopActionRecord =
+  | { type: 'chest_claim'; itemId: string; kind: LabShopOfferKind; choices: string[] }
+  | { type: 'chest_skip'; coins: number; choices: string[] }
+  | { type: 'buy'; itemId: string; kind: LabShopOfferKind; price: number; pay: 'coin' | 'heart' | 'gift'; roll: number; targetSlot?: number }
+  | { type: 'buy_fuse'; itemId: string; partnerId: string; unionId: string; price: number; fuseFee: number; pay: 'coin' | 'heart' | 'gift'; roll: number }
+  | { type: 'fuse'; weaponA: string; weaponB: string; unionId: string; fee: number }
+  | { type: 'evolve'; weaponId: string; branch: 'A' | 'B' }
+  | { type: 'lock'; itemId: string; price: number; roll: number }
+  | { type: 'unlock'; itemId: string; price: number; roll: number }
+  | { type: 'reroll'; cost: number; free: boolean; roll: number }
+  | { type: 'heal'; cost: number; heartsAfter: number }
+  | { type: 'forge_slot'; slot: number; cost: number }
+  | { type: 'forge_link'; cost: number };
+
+/** Compact lossless trace of one Shop + Treasure Chest visit (emitted on single `fight_ended` event). */
+export interface LabShopVisitLog {
+  /** Upcoming floor this Shop prepared for (e.g. `2` = Shop after Floor 1). */
+  forFloor: number;
+  coinsIn: number;
+  coinsOut: number;
+  heartsIn: number;
+  heartsOut: number;
+  maxHeartsIn: number;
+  maxHeartsOut: number;
+  beltIn: number;
+  beltMax: number;
+  chest?: LabShopChestLog;
+  rolls: LabShopRollSnapshot[];
+  truncatedRolls?: number;
+  actions: LabShopActionRecord[];
+  truncatedActions?: number;
+  offeredIds: string[];
+  affordableIds: string[];
+  boughtIds: string[];
+  skippedIds: string[];
+  skippedAffordableIds: string[];
+  lockedOutIds: string[];
+  healed: boolean;
+  /** True while player is still in Shop (remains true on staged Floor N event if they abandon in Shop). */
+  leftInShop?: boolean;
+}
+
 /** Full cross-floor RunCarryoverState (the Summit Peak persistence contract). */
 export interface LabRunState {
   runId: string;
@@ -724,10 +797,16 @@ export interface LabRunState {
     shopRerolls: number;
     /** Number of floor retries actually consumed during this climb (Gate D). */
     retriesUsed?: number;
+    /** 1-indexed attempt number on the current floor (`1` = first try, `2+` = retry; prevents double-counting pre-floor Shop stats). */
+    floorAttempt?: number;
     /** Shop offer / whiff funnel metrics (Gate D). */
     shopFunnel?: LabShopFunnelStats;
     /** Bounded ledger of shop & chest item IDs offered (Gate D). */
     shopOffers?: LabShopOfferLedger;
+    /** In-progress lossless Shop/Chest visit trace while `phase === 'shop'`. */
+    activeShopLog?: LabShopVisitLog | null;
+    /** Finalized lossless Shop/Chest visit trace for the Shop immediately preceding the current floor. */
+    lastShopLog?: LabShopVisitLog | null;
     /** For the story told at the end (`crewStory.ts`), added up as each floor is won. */
     mistakes?: number;
     fastestFindMs?: number;

@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.503",
+  "version": "0.1.504",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -69,6 +69,7 @@
     "analytics:posthog:sync": "npx tsx scripts/posthog-dashboards.ts sync",
     "analytics:posthog:pull": "npx tsx scripts/posthog-dashboards.ts pull",
     "analytics:posthog:pull-balance": "npx tsx scripts/posthog-dashboards.ts pull-balance",
+    "analytics:shop": "npx tsx scripts/analyze-shop.ts",
     "feedback:pull": "npx tsx scripts/feedback-cli.ts pull",
     "feedback:pull:fx": "npx tsx scripts/feedback-cli.ts pull --fx",
     "feedback:pull:sfx": "npx tsx scripts/feedback-cli.ts pull --sfx",

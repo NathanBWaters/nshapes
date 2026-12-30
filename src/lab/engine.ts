@@ -135,6 +135,14 @@ import {
   type ColorPatternKey,
   type LabCrimsonDareRuntimeState,
 } from './bigBrainEngine';
+import {
+  appendShopActionToLog,
+  appendShopRollToLog,
+  cloneShopVisitLog,
+  createShopVisitLog,
+  finalizeShopVisitLog,
+  refreshLatestRollAffordability,
+} from './shopTrace';
 import type {
   BoardSlotStamp,
   ChainStep,
@@ -158,7 +166,9 @@ import type {
   LabRunState,
   LabShopOffer,
   LabShopOfferKind,
+  LabShopRollOfferSnapshot,
   LabShopState,
+  LabShopVisitLog,
   LabTreasureChestChoice,
   LabWeaponDef,
   LabWeaponSlot,
@@ -671,7 +681,29 @@ export const fuseLabWeapons = (
 
   const syncedRun: LabRunState = { ...run, weaponSlots: syncedSlots };
   const res = fuseWeaponSlots(syncedRun, uidA, uidB, undefined, allowAll666);
-  if (res.ok) return res.run;
+  if (res.ok) {
+    if (run.stats.activeShopLog) {
+      const slotA = syncedSlots.find(s => s.uid === uidA);
+      const slotB = syncedSlots.find(s => s.uid === uidB);
+      const fusedSlot = (res.run.weaponSlots ?? []).find(s => s.uid === uidA || s.uid === uidB);
+      let nextLog = appendShopActionToLog(
+        run.stats.activeShopLog,
+        {
+          type: 'fuse',
+          weaponA: slotA?.id ?? uidA,
+          weaponB: slotB?.id ?? uidB,
+          unionId: fusedSlot?.unionId ?? 'union',
+          fee: Math.max(0, run.coins - res.run.coins),
+        },
+        { coins: res.run.coins, hearts: res.run.hearts, maxHearts: res.run.maxHearts }
+      );
+      if (res.run.shop) {
+        nextLog = refreshShopRollAffordabilityForRun(nextLog, res.run, res.run.shop.offers);
+      }
+      return { ...res.run, stats: { ...res.run.stats, activeShopLog: nextLog } };
+    }
+    return res.run;
+  }
 
   // Backward-compatible fallback when a test fuses an iconic pair without pre-evolving either weapon
   if (typeof slotAOrIdx === 'number' && typeof slotBOrIdx === 'number') {
@@ -697,12 +729,30 @@ export const fuseLabWeapons = (
       unionName: isSelf ? `Super ${LAB_WEAPON_MAP.get(slotA.id)?.name ?? slotA.id}` : crossUnion!.name,
     };
     const nextSlots = syncedSlots.filter((_, i) => i !== dropIdx).map((s, i) => (i === keepIdx ? fusedSlot : s));
-    return {
+    const fusedRun: LabRunState = {
       ...run,
       coins: run.coins - fee,
       weapons: nextSlots.map(s => s.id),
       weaponSlots: nextSlots,
     };
+    if (run.stats.activeShopLog) {
+      let nextLog = appendShopActionToLog(
+        run.stats.activeShopLog,
+        {
+          type: 'fuse',
+          weaponA: slotA.id,
+          weaponB: slotB.id,
+          unionId: fusedSlot.unionId ?? 'union',
+          fee,
+        },
+        { coins: fusedRun.coins, hearts: fusedRun.hearts, maxHearts: fusedRun.maxHearts }
+      );
+      if (fusedRun.shop) {
+        nextLog = refreshShopRollAffordabilityForRun(nextLog, fusedRun, fusedRun.shop.offers);
+      }
+      return { ...fusedRun, stats: { ...fusedRun.stats, activeShopLog: nextLog } };
+    }
+    return fusedRun;
   }
   return run;
 };
@@ -2522,6 +2572,7 @@ export const createLabRunForFighter = (
       shopBuys: 0,
       shopRerolls: 0,
       retriesUsed: 0,
+      floorAttempt: 1,
       shopFunnel: {
         visits: 0,
         offersSeen: 0,
@@ -2537,6 +2588,8 @@ export const createLabRunForFighter = (
         _sawArchThisVisit: false,
       },
       shopOffers: { lastShop: [], lastChest: [], offeredRunItems: [] },
+      activeShopLog: null,
+      lastShopLog: null,
     },
   };
   return initialRun;
@@ -2632,9 +2685,24 @@ export const startLabFloor = (
     : run.lockedShopOffers;
 
   const prevRt = asRunRt(run);
+  const finalizingShop = !opts?.rejoining && !opts?.preserveEntrySnapshot;
+  const finalizedLastShopLog: LabShopVisitLog | null = finalizingShop
+    ? run.stats.activeShopLog
+      ? finalizeShopVisitLog(run.stats.activeShopLog, {
+          coinsOut: run.coins,
+          heartsOut: run.hearts,
+          maxHeartsOut: run.maxHearts,
+          lockedOutIds: carriedLocks.map(o => o.itemId),
+          leftInShop: false,
+        })
+      : cloneShopVisitLog(run.stats.lastShopLog)
+    : cloneShopVisitLog(run.stats.lastShopLog);
   // Gate D: finalize whiff-shop tracking when leaving a Shop visit into combat (before snapshot so retries don't double-count!)
   const preFightStats: LabRunState['stats'] = {
     ...run.stats,
+    floorAttempt: finalizingShop ? 1 : (run.stats.floorAttempt ?? 1),
+    activeShopLog: finalizingShop ? null : cloneShopVisitLog(run.stats.activeShopLog),
+    lastShopLog: finalizedLastShopLog,
     ...(run.stats.shopFunnel
       ? {
           shopFunnel: {
@@ -2658,6 +2726,8 @@ export const startLabFloor = (
   };
   const cloneStatsForSnap = (st: LabRunState['stats']): LabRunState['stats'] => ({
     ...st,
+    activeShopLog: null,
+    lastShopLog: cloneShopVisitLog(st.lastShopLog),
     ...(st.shopFunnel ? { shopFunnel: { ...st.shopFunnel } } : null),
     ...(st.shopOffers
       ? {
@@ -3254,6 +3324,9 @@ export const prepareRetryLabFloorRun = (run: LabRunState): LabRunState | null =>
     stats: {
       ...(snap ? { ...snap.stats } : { ...run.stats }),
       retriesUsed: (run.stats.retriesUsed ?? 0) + 1,
+      floorAttempt: (run.stats.floorAttempt ?? 1) + 1,
+      activeShopLog: null,
+      lastShopLog: cloneShopVisitLog(snap?.stats.lastShopLog ?? run.stats.lastShopLog),
     },
     floorDamageHistory: snap
       ? (run.floorDamageHistory ?? []).slice(0, snap.floorDamageHistoryLen)
@@ -10748,6 +10821,87 @@ const ensureShopOffers = (stats: LabRunState['stats']): import('./types').LabSho
   offeredRunItems: [...(stats.shopOffers?.offeredRunItems ?? [])],
 });
 
+const ensureActiveShopLog = (run: LabRunState): LabShopVisitLog =>
+  cloneShopVisitLog(run.stats.activeShopLog) ??
+  createShopVisitLog({
+    forFloor: run.floor,
+    coinsIn: run.coins,
+    heartsIn: run.hearts,
+    maxHeartsIn: run.maxHearts,
+    beltIn: run.weapons.length,
+    beltMax: maxLabWeaponsFor(run),
+    chestChoices: run.pendingTreasure?.choices.map(c => ({ id: c.itemId, kind: c.kind, rarity: c.rarity })),
+  });
+
+const evaluateShopOfferAffordability = (
+  run: LabRunState,
+  offer: LabShopOffer
+): { affordable: boolean; beltBlocked?: boolean } => {
+  if (offer.sold) return { affordable: false };
+  const isTabby = run.fighter === 'Orange Tabby' || Boolean(run.bloodShopHearts);
+  const canBloodHeart =
+    isTabby &&
+    !offer.gift &&
+    offer.price > 0 &&
+    run.maxHearts > HERO.tabbyMinMaxHearts &&
+    !(offer.kind === 'relic' && MAX_HEART_GRANTING_RELICS.has(offer.itemId));
+
+  if (offer.kind === 'weapon') {
+    const hasSpace = run.weapons.length < maxLabWeaponsFor(run);
+    if (hasSpace) {
+      return { affordable: run.coins >= offer.price || canBloodHeart };
+    }
+    const syncedRun: LabRunState = { ...run, weaponSlots: syncWeaponSlots(run) };
+    const fuseCheck = canBuyAndFuse(syncedRun, offer.itemId, offer.price);
+    if (fuseCheck.matches.length === 0) {
+      return { affordable: false, beltBlocked: true };
+    }
+    const minTotal = Math.min(...fuseCheck.matches.map(m => m.totalCost));
+    const minFee = Math.min(...fuseCheck.matches.map(m => m.fuseFee));
+    return { affordable: run.coins >= minTotal || (canBloodHeart && run.coins >= minFee) };
+  }
+  if (offer.kind === 'relic' && !canOfferRelic(run, offer.itemId)) return { affordable: false };
+  if (offer.kind === 'craft' && !canOfferCraft(run, offer.itemId)) return { affordable: false };
+  if (offer.kind === 'dare' && !LAB_CRIMSON_DARE_MAP.has(offer.itemId)) return { affordable: false };
+  return { affordable: run.coins >= offer.price || canBloodHeart };
+};
+
+const snapshotShopRollOffers = (
+  run: LabRunState,
+  offers: readonly LabShopOffer[],
+  carriedCount: number
+): LabShopRollOfferSnapshot[] =>
+  offers.map((o, idx) => {
+    const { affordable, beltBlocked } = evaluateShopOfferAffordability(run, o);
+    return {
+      id: o.itemId,
+      kind: o.kind,
+      rarity: o.rarity,
+      price: o.price,
+      affordable,
+      ...(beltBlocked ? { beltBlocked: true } : {}),
+      ...(idx < carriedCount ? { carried: true } : {}),
+      ...(o.signature ? { sig: true } : {}),
+      ...(o.gift ? { gift: true } : {}),
+      ...(o.fitsHero || o.synergyCallout ? { fit: true } : {}),
+    };
+  });
+
+const refreshShopRollAffordabilityForRun = (
+  log: LabShopVisitLog,
+  run: LabRunState,
+  offers: readonly LabShopOffer[]
+): LabShopVisitLog =>
+  refreshLatestRollAffordability(
+    log,
+    offers
+      .filter(o => !o.sold)
+      .map(o => {
+        const { affordable, beltBlocked } = evaluateShopOfferAffordability(run, o);
+        return { id: o.itemId, price: o.price, affordable, beltBlocked };
+      })
+  );
+
 const buildCurrentProfile = (run: LabRunState) => {
   const produced = new Set<LabAttrId>();
   const consumed = new Set<LabAttrId>();
@@ -11385,9 +11539,14 @@ export const generateLabShop = (
     rIdx += 1;
   }
 
-  // Gate D: record freshly generated (non-locked-carry) Shop offers into funnel & bounded ledger!
+  // Gate D: record carried locks in `lastShop` too so carried items are never omitted from offer ledgers
   const funnel = ensureShopFunnel(nextRun.stats);
   const ledger = ensureShopOffers(nextRun.stats);
+  for (const co of lockedCarry) {
+    if (!ledger.lastShop.includes(co.itemId) && ledger.lastShop.length < 32) {
+      ledger.lastShop.push(co.itemId);
+    }
+  }
   const freshOffers = offers.slice(lockedCarry.length);
   for (const fo of freshOffers) {
     funnel.offersSeen += 1;
@@ -11421,7 +11580,6 @@ export const generateLabShop = (
       ledger.offeredRunItems.push(fo.itemId);
     }
   }
-  nextRun.stats = { ...nextRun.stats, shopFunnel: funnel, shopOffers: ledger };
 
   // Black Market (T3 Raccoon Signature): 1 random paid Shop item is FREE every visit (`rerolls === 0`)!
   if (rerolls === 0 && relicCount(nextRun, 'black-market') > 0 && offers.length > 0) {
@@ -11431,6 +11589,20 @@ export const generateLabShop = (
       offers[freeIdx] = { ...offers[freeIdx], price: 0, gift: true };
     }
   }
+
+  // Record exact 4-card roll snapshot (AFTER Black Market gift applies) into activeShopLog
+  const nextActiveShopLog = appendShopRollToLog(
+    ensureActiveShopLog(nextRun),
+    rerolls,
+    nextRun.coins,
+    snapshotShopRollOffers(nextRun, offers, lockedCarry.length)
+  );
+  nextRun.stats = {
+    ...nextRun.stats,
+    shopFunnel: funnel,
+    shopOffers: ledger,
+    activeShopLog: nextActiveShopLog,
+  };
 
   const computedBaseFree = (getLabFighterPassive(nextRun.fighter).freeShopRolls ?? 0) + relicCount(nextRun, 'lucky-bunny') * 2;
   const existingBaseFree = run.shop?.baseFreeRerolls;
@@ -11478,15 +11650,24 @@ export const enterLabShop = (run: LabRunState): LabRunState => {
       };
     }
   }
-  // Gate D: start a new Shop visit ledger when entering Shop (after pending treasure or immediately)
+  // Gate D: start a new Shop visit ledger & lossless trace when entering Shop (after pending treasure or immediately)
   const enterFunnel = ensureShopFunnel(next.stats);
   const enterLedger = ensureShopOffers(next.stats);
   enterFunnel.visits += 1;
   enterFunnel._sawArchThisVisit = false;
   enterLedger.lastShop = [];
+  const visitLog = createShopVisitLog({
+    forFloor: next.floor,
+    coinsIn: next.coins,
+    heartsIn: next.hearts,
+    maxHeartsIn: next.maxHearts,
+    beltIn: next.weapons.length,
+    beltMax: maxLabWeaponsFor(next),
+    chestChoices: next.pendingTreasure?.choices.map(c => ({ id: c.itemId, kind: c.kind, rarity: c.rarity })),
+  });
   next = {
     ...next,
-    stats: { ...next.stats, shopFunnel: enterFunnel, shopOffers: enterLedger },
+    stats: { ...next.stats, shopFunnel: enterFunnel, shopOffers: enterLedger, activeShopLog: visitLog },
   };
   return next.pendingTreasure
     ? { ...next, shop: null }
@@ -11806,6 +11987,7 @@ export const claimLabTreasureChoice = (
   const fits = kind === 'weapon' ? run.weapons.length < maxWeapons : canOfferRelic(run, itemId);
   if (!fits) return { run, claimed: null };
 
+  const chestChoices = run.pendingTreasure?.choices.map(c => c.itemId) ?? [itemId];
   const opened = openLabChest(run, 0);
   const nextWeapons = kind === 'weapon' ? [...run.weapons, itemId] : run.weapons;
   const nextSlots = kind === 'weapon'
@@ -11818,9 +12000,15 @@ export const claimLabTreasureChoice = (
       : kind === 'relic' && itemId === 'prism-chrysalis'
         ? appendChrysalisCardsToDeck(opened, 6)
         : opened.deck;
+  const heartDelta = applyLabItemHeartDelta(kind, itemId, run.hearts, run.maxHearts);
+  const chestLog = appendShopActionToLog(
+    ensureActiveShopLog(opened),
+    { type: 'chest_claim', itemId, kind, choices: chestChoices },
+    { coins: opened.coins, hearts: heartDelta.hearts, maxHearts: heartDelta.maxHearts }
+  );
   const next: LabRunState = {
     ...opened,
-    ...applyLabItemHeartDelta(kind, itemId, run.hearts, run.maxHearts),
+    ...heartDelta,
     weapons: nextWeapons,
     weaponSlots: nextSlots,
     relics: kind === 'relic' ? [...run.relics, itemId] : run.relics,
@@ -11828,6 +12016,7 @@ export const claimLabTreasureChoice = (
     ...(kind === 'relic' && itemId === 'prism-veil' ? { prismVeilNextFloor: opened.floor } : {}),
     freeEvoTokens: opened.freeEvoTokens + masterAnvilBonus,
     attrs: itemId === 'duplicator-mirror' ? { ...opened.attrs, nextRelicDuplicate: (opened.attrs.nextRelicDuplicate ?? 0) + 1 } : opened.attrs,
+    stats: { ...opened.stats, activeShopLog: chestLog },
   };
   return { run: stockShopAfterChest(next), claimed: choice };
 };
@@ -11846,7 +12035,18 @@ const openLabChest = (run: LabRunState, coins: number): LabRunState => {
   };
 };
 
-const cashLabChest = (run: LabRunState): LabRunState => openLabChest(run, Math.max(0, run.pendingTreasure?.skipCoins ?? 0));
+const cashLabChest = (run: LabRunState): LabRunState => {
+  const skipCoins = Math.max(0, run.pendingTreasure?.skipCoins ?? 0);
+  const chestChoices = run.pendingTreasure?.choices.map(c => c.itemId) ?? [];
+  const cashed = openLabChest(run, skipCoins);
+  const paid = Math.max(0, cashed.coins - run.coins);
+  const skipLog = appendShopActionToLog(
+    ensureActiveShopLog(cashed),
+    { type: 'chest_skip', coins: paid, choices: chestChoices },
+    { coins: cashed.coins, hearts: cashed.hearts, maxHearts: cashed.maxHearts }
+  );
+  return { ...cashed, stats: { ...cashed.stats, activeShopLog: skipLog } };
+};
 
 export const skipLabTreasureChest = (run: LabRunState): LabRunState =>
   run.pendingTreasure ? stockShopAfterChest(cashLabChest(run)) : run;
@@ -11857,9 +12057,9 @@ export const toggleLabShopLock = (run: LabRunState, offerIndex: number): LabRunS
   if (!run.shop) return run;
   const offer = run.shop.offers[offerIndex];
   if (!offer || offer.sold) return run;
+  const willLock = !offer.locked;
   const nextOffers = run.shop.offers.map((o, idx) => {
     if (idx !== offerIndex) return o;
-    const willLock = !o.locked;
     // Abyssal Hook only discounts locked offers AFTER they survive a battle into the next Shop (`lockedFromPrevShop`).
     if (!willLock) {
       return {
@@ -11872,7 +12072,12 @@ export const toggleLabShopLock = (run: LabRunState, offerIndex: number): LabRunS
     }
     return { ...o, locked: true };
   });
-  return { ...run, shop: { ...run.shop, offers: nextOffers } };
+  const lockLog = appendShopActionToLog(
+    ensureActiveShopLog(run),
+    { type: willLock ? 'lock' : 'unlock', itemId: offer.itemId, price: offer.price, roll: run.shop.rerolls },
+    { coins: run.coins, hearts: run.hearts, maxHearts: run.maxHearts }
+  );
+  return { ...run, stats: { ...run.stats, activeShopLog: lockLog }, shop: { ...run.shop, offers: nextOffers } };
 };
 
 export const buyLabShopOffer = (
@@ -11992,7 +12197,21 @@ export const buyLabShopOffer = (
     if ((offer.fitsHero || offer.synergyCallout) && !isShopOfferDeadForBuild(run, offer.kind, offer.itemId)) {
       craftFunnel.archBuys += 1;
     }
-    nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: craftFunnel };
+    const craftPay: 'coin' | 'heart' | 'gift' = offer.gift || offer.price === 0 ? 'gift' : canPayWithHeart ? 'heart' : 'coin';
+    const craftLog = appendShopActionToLog(
+      ensureActiveShopLog(run),
+      {
+        type: 'buy',
+        itemId: offer.itemId,
+        kind: 'craft',
+        price: canPayWithHeart ? 0 : offer.price,
+        pay: craftPay,
+        roll: run.shop.rerolls,
+        ...(opts?.targetSlot !== undefined ? { targetSlot: opts.targetSlot } : {}),
+      },
+      { coins: nextRun.coins, hearts: nextRun.hearts, maxHearts: nextRun.maxHearts }
+    );
+    nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: craftFunnel, activeShopLog: craftLog };
     nextRun.shop = {
       ...run.shop,
       offers: nextOffers.map(o => (o.sold ? o : { ...o, synergyCallout: computeShopSynergyCallout(nextRun, o.kind, o.itemId) })),
@@ -12033,7 +12252,22 @@ export const buyLabShopOffer = (
     const nextOffers = run.shop.offers.map((o, idx) =>
       idx === offerIndex ? { ...o, sold: true, locked: false, preLockPrice: undefined, lockedFromPrevShop: undefined } : o
     );
-    nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1 };
+    const dareFunnel = ensureShopFunnel(run.stats);
+    dareFunnel.buys = run.stats.shopBuys + 1;
+    const darePay: 'coin' | 'heart' | 'gift' = offer.gift || offer.price === 0 ? 'gift' : canPayWithHeart ? 'heart' : 'coin';
+    const dareLog = appendShopActionToLog(
+      ensureActiveShopLog(run),
+      {
+        type: 'buy',
+        itemId: offer.itemId,
+        kind: 'dare',
+        price: canPayWithHeart ? 0 : offer.price,
+        pay: darePay,
+        roll: run.shop.rerolls,
+      },
+      { coins: nextRun.coins, hearts: nextRun.hearts, maxHearts: nextRun.maxHearts }
+    );
+    nextRun.stats = { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: dareFunnel, activeShopLog: dareLog };
     nextRun.shop = {
       ...run.shop,
       offers: nextOffers.map(o => (o.sold ? o : { ...o, synergyCallout: computeShopSynergyCallout(nextRun, o.kind, o.itemId) })),
@@ -12155,6 +12389,20 @@ export const buyLabShopOffer = (
   if ((offer.fitsHero || offer.synergyCallout) && !isShopOfferDeadForBuild(run, offer.kind, offer.itemId)) {
     buyFunnel.archBuys += 1;
   }
+  const nextCoinsAfterBuy = canPayWithHeart ? run.coins : run.coins - offer.price;
+  const buyPay: 'coin' | 'heart' | 'gift' = offer.gift || offer.price === 0 ? 'gift' : canPayWithHeart ? 'heart' : 'coin';
+  let buyLog = appendShopActionToLog(
+    ensureActiveShopLog(run),
+    {
+      type: 'buy',
+      itemId: offer.itemId,
+      kind: offer.kind,
+      price: canPayWithHeart ? 0 : offer.price,
+      pay: buyPay,
+      roll: run.shop.rerolls,
+    },
+    { coins: nextCoinsAfterBuy, hearts: nextHearts, maxHearts: nextMaxHearts }
+  );
   const nextDeck =
     offer.kind === 'relic' && offer.itemId === 'tardigrade-shell'
       ? appendTardigradeTrapToDeck(run, gainedItemCopies)
@@ -12163,7 +12411,7 @@ export const buyLabShopOffer = (
         : run.deck;
   const updated: LabRunState = {
     ...run,
-    coins: canPayWithHeart ? run.coins : run.coins - offer.price,
+    coins: nextCoinsAfterBuy,
     maxHearts: nextMaxHearts,
     hearts: nextHearts,
     weapons: nextWeapons,
@@ -12173,9 +12421,13 @@ export const buyLabShopOffer = (
     ...(offer.kind === 'relic' && offer.itemId === 'prism-veil' ? { prismVeilNextFloor: run.floor } : {}),
     freeEvoTokens: nextFreeEvoTokens,
     attrs: nextAttrs,
-    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: buyFunnel },
+    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: buyFunnel, activeShopLog: buyLog },
     shop: nextShop,
   };
+  if (offer.kind === 'relic' && (offer.itemId === 'coupon-clip' || offer.itemId === 'cursed-hook')) {
+    buyLog = refreshShopRollAffordabilityForRun(buyLog, updated, nextShop.offers);
+    updated.stats = { ...updated.stats, activeShopLog: buyLog };
+  }
   const nextLive = computeLabLiveStats(updated);
   return {
     ...updated,
@@ -12204,11 +12456,21 @@ export const rerollLabShop = (run: LabRunState): LabRunState => {
   const rerollFunnel = ensureShopFunnel(run.stats);
   rerollFunnel.rerolls = run.stats.shopRerolls + 1;
   if (run.shop.freeRerollsLeft > 0) rerollFunnel.freeRerolls += 1;
+  const paidCoins = run.coins - cost;
+  let paidHeartsAfterBone = run.hearts;
+  if (boneCount > 0 && paidHeartsAfterBone > 1) {
+    paidHeartsAfterBone -= Math.min(boneCount, paidHeartsAfterBone - 1);
+  }
+  const rerollLog = appendShopActionToLog(
+    ensureActiveShopLog(run),
+    { type: 'reroll', cost, free: run.shop.freeRerollsLeft > 0, roll: nextRerolls },
+    { coins: paidCoins, hearts: paidHeartsAfterBone, maxHearts: run.maxHearts }
+  );
   const paid: LabRunState = {
     ...run,
     attrs: { ...run.attrs },
-    coins: run.coins - cost,
-    stats: { ...run.stats, shopRerolls: run.stats.shopRerolls + 1, shopFunnel: rerollFunnel },
+    coins: paidCoins,
+    stats: { ...run.stats, shopRerolls: run.stats.shopRerolls + 1, shopFunnel: rerollFunnel, activeShopLog: rerollLog },
   };
   if (boneCount > 0 && paid.hearts > 1) {
     const paidHearts = Math.min(boneCount, paid.hearts - 1);
@@ -12247,10 +12509,19 @@ export const forgeLabBoardSlot = (run: LabRunState, slotIndex: number): LabRunSt
   const nextSlotPower = [...run.slotPower];
   while (nextSlotPower.length < LAB_MAX_BOARD) nextSlotPower.push(0);
   nextSlotPower[slotIndex] = (nextSlotPower[slotIndex] ?? 0) + 8;
+  const nextCoins = run.coins - cost;
+  const forgeLog = run.stats.activeShopLog
+    ? appendShopActionToLog(
+        run.stats.activeShopLog,
+        { type: 'forge_slot', slot: slotIndex, cost },
+        { coins: nextCoins, hearts: run.hearts, maxHearts: run.maxHearts }
+      )
+    : undefined;
   return {
     ...run,
-    coins: run.coins - cost,
+    coins: nextCoins,
     slotPower: nextSlotPower,
+    ...(forgeLog ? { stats: { ...run.stats, activeShopLog: forgeLog } } : {}),
     shop: { ...run.shop, slotForgeCount: run.shop.slotForgeCount + 1 },
   };
 };
@@ -12261,10 +12532,19 @@ export const forgeLabStartingLink = (run: LabRunState): LabRunState => {
     Math.round(LAB_LINK_FORGE_COST * (getLabFighterPassive(run.fighter).shopPriceMult ?? 1) * Math.pow(0.9, relicCount(run, 'coupon-clip')))
   );
   if (!run.shop || run.coins < cost || run.attrs.startingLinks >= LAB_MAX_ACTIVE_LINKS) return run;
+  const nextCoins = run.coins - cost;
+  const forgeLog = run.stats.activeShopLog
+    ? appendShopActionToLog(
+        run.stats.activeShopLog,
+        { type: 'forge_link', cost },
+        { coins: nextCoins, hearts: run.hearts, maxHearts: run.maxHearts }
+      )
+    : undefined;
   return {
     ...run,
-    coins: run.coins - cost,
+    coins: nextCoins,
     attrs: { ...run.attrs, startingLinks: run.attrs.startingLinks + 1 },
+    ...(forgeLog ? { stats: { ...run.stats, activeShopLog: forgeLog } } : {}),
     shop: { ...run.shop, linkForgeCount: run.shop.linkForgeCount + 1 },
   };
 };
@@ -12292,12 +12572,20 @@ export const evolveLabWeapon = (
     if (s.unionPartnerId === weaponId) return { ...s, partnerEvolvedBranch: branch };
     return s;
   });
+  const evoLog = run.stats.activeShopLog
+    ? appendShopActionToLog(
+        run.stats.activeShopLog,
+        { type: 'evolve', weaponId, branch },
+        { coins: run.coins, hearts: run.hearts, maxHearts: run.maxHearts }
+      )
+    : undefined;
   return {
     ...run,
     freeEvoTokens: run.freeEvoTokens - 1,
     evolvedWeapons: [...run.evolvedWeapons, weaponId],
     evolvedBranches: nextBranches,
     weaponSlots: nextSlots,
+    ...(evoLog ? { stats: { ...run.stats, activeShopLog: evoLog } } : {}),
   };
 };
 
@@ -12311,10 +12599,18 @@ export const healLabRun = (run: LabRunState): LabRunState => {
   const cost = computeLabHealCost(run);
   if (!run.shop || run.shop.healed || run.coins < cost || run.hearts >= run.maxHearts) return run;
   const healAmt = 2;
+  const nextHearts = Math.min(run.maxHearts, run.hearts + healAmt);
+  const nextCoins = run.coins - cost;
+  const healLog = appendShopActionToLog(
+    ensureActiveShopLog(run),
+    { type: 'heal', cost, heartsAfter: nextHearts },
+    { coins: nextCoins, hearts: nextHearts, maxHearts: run.maxHearts, healed: true }
+  );
   return {
     ...run,
-    coins: run.coins - cost,
-    hearts: Math.min(run.maxHearts, run.hearts + healAmt),
+    coins: nextCoins,
+    hearts: nextHearts,
+    stats: { ...run.stats, activeShopLog: healLog },
     shop: { ...run.shop, healed: true },
   };
 };
@@ -12374,10 +12670,26 @@ export const buyAndFuseLabShopOffer = (
   if ((offer.fitsHero || offer.synergyCallout) && !isShopOfferDeadForBuild(run, offer.kind, offer.itemId)) {
     fuseFunnel.archBuys += 1;
   }
+  const fusedSlot = (fused.run.weaponSlots ?? []).find(s => s.uid === partnerUid || s.uid === tempUid);
+  const buyFusePay: 'coin' | 'heart' | 'gift' = offer.gift || offer.price === 0 ? 'gift' : payHeart ? 'heart' : 'coin';
+  const buyFuseLog = appendShopActionToLog(
+    ensureActiveShopLog(run),
+    {
+      type: 'buy_fuse',
+      itemId: offer.itemId,
+      partnerId: match.partnerSlot.id,
+      unionId: fusedSlot?.unionId ?? match.union.id,
+      price: payHeart ? 0 : offer.price,
+      fuseFee: match.fuseFee,
+      pay: buyFusePay,
+      roll: run.shop.rerolls,
+    },
+    { coins: fused.run.coins, hearts: fused.run.hearts, maxHearts: fused.run.maxHearts }
+  );
   const fusedLive = computeLabLiveStats(fused.run);
   return {
     ...fused.run,
-    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: fuseFunnel },
+    stats: { ...run.stats, shopBuys: run.stats.shopBuys + 1, shopFunnel: fuseFunnel, activeShopLog: buyFuseLog },
     shop: {
       ...run.shop,
       rarityOdds: computeLabRarityOdds(fused.run.floor, fusedLive.luck),

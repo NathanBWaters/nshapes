@@ -65,7 +65,13 @@ import type { Rect } from '@/fx/types';
 import { BIG_NUMBER, CHEST_FLY, EASE, MS, exitMs } from '@/utils/motion';
 import { registerInterval } from '@/utils/perfWatchdog';
 import type { AttributeName, Card, CharacterName } from '@/types';
-import { commitLabFight, getLastLabFightId, rateLabFight, stageLabFight } from './analytics';
+import {
+  commitLabFight,
+  getLastLabFightId,
+  rateLabFight,
+  stageLabFight,
+  syncStagedLabPostShop,
+} from './analytics';
 import { buildLabClimbDamageStory } from './damageStory';
 import { labDifficultyFromRank, labDifficultyRank, labEnemyFor } from './difficulty';
 import { labSourceCopy } from './LabBullets';
@@ -756,6 +762,10 @@ export const LabMode: React.FC<LabModeProps> = ({
         phase: 'fight',
         hearts: liveSync?.localCaged ? 0 : Math.max(1, syncedHearts),
       };
+      if (!liveSync?.rejoining && baseRun.phase === 'shop') {
+        syncStagedLabPostShop(getLastLabFightId(), baseRun, { leftInShop: false });
+        commitLabFight('lab_coop_next_floor');
+      }
       const { run: nextRun, fight: rawFight } = startLabFloor(alignedRun, {
         foeMaxHpOverride,
         coopPartySize: partySizeOverride,
@@ -1188,6 +1198,11 @@ export const LabMode: React.FC<LabModeProps> = ({
       }
     } catch { /* audio optional in headless/test */ }
   }, [phase, fightKey, run, fight, displayHp, isKillCamActive]);
+
+  useEffect(() => {
+    if (!lastFightId || !run || run.phase !== 'shop' || !run.stats.activeShopLog) return;
+    syncStagedLabPostShop(lastFightId, run, { leftInShop: true });
+  }, [lastFightId, run]);
 
   const handleExitToMenu = useCallback(() => {
     clearChainTimers();
@@ -1970,6 +1985,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       coopRef.current.setShopReady(!coopRef.current.localReadyInShop);
       return;
     }
+    syncStagedLabPostShop(lastFightId ?? getLastLabFightId(), run, { leftInShop: false });
     commitLabFight('lab_next_floor');
     sfx('confirm');
     clearChainTimers();
@@ -2006,7 +2022,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDopamineBursts([]);
     setImpactStamps([]);
     setTraitShiftNotice(null);
-  }, [run, clearChainTimers, clearKillCamTimer, devForceHiddenChestSlot, startFloorRecorder, victoryZoom]);
+  }, [run, lastFightId, clearChainTimers, clearKillCamTimer, devForceHiddenChestSlot, startFloorRecorder, victoryZoom]);
 
   const handleStartNextFloor = useCallback(() => {
     if (!run) return;

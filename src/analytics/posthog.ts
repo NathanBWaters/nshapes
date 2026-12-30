@@ -331,6 +331,27 @@ export const updateFightFeedbackInAnalytics = (
   return true;
 };
 
+/**
+ * Patches additional summary properties onto an already-staged `fight_ended` event in place
+ * (e.g. post-fight Shop decisions before Floor N+1 or abandon-in-shop), preserving the strict
+ * one-event-per-fight rule without emitting any extra PostHog event.
+ */
+export const patchStagedFightProperties = (
+  fightId: string,
+  patch: Record<string, unknown>
+): boolean => {
+  if (!analyticsEnabled() || !fightId || Object.keys(patch).length === 0) return false;
+  const staged = readStaged();
+  if (!staged || staged.fightId !== fightId) return false;
+  writeStaged({ ...staged, properties: { ...staged.properties, ...patch } });
+  let updated = false;
+  const nextHist = readArray<LocalAnalyticsEvent>(KEYS.localHistory).map(item =>
+    item.properties.fight_id === fightId ? ((updated = true), { ...item, properties: { ...item.properties, ...patch } }) : item
+  );
+  if (updated) writeKey(KEYS.localHistory, JSON.stringify(nextHist));
+  return true;
+};
+
 export const commitStagedEvent = (reason = 'navigation', flushNow = true): boolean => {
   const staged = readStaged();
   if (!staged) return false;

@@ -100,6 +100,18 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
   const appVersion = parseSemverClean(firstStr(p.app_version, p.$app_version, p.appVersion));
   const equipped = asStringRecord(p.equipped_evolutions ?? p.equippedEvolutions);
   const peakBase = optNum(p.peak_base_damage ?? p.peakBaseDamage), synScore = optNum(p.synergy_score_total ?? p.synergyScoreTotal);
+  const mode = normalizeMode(p.mode, levelId);
+  const floorAttempt = num(p.lab_floor_attempt, 1);
+  const rawWeaponsOffered = asStringArray(p.weapons_offered);
+  const rawWeaponsBought = asStringArray(p.weapons_bought);
+  const labWeaponOffers =
+    mode === 'lab' && rawWeaponsOffered.length === 0 && floorAttempt <= 1
+      ? asStringArray(p.lab_shop_offered_items).filter(id => LAB_WEAPON_MAP.has(id))
+      : rawWeaponsOffered;
+  const labWeaponBuys =
+    mode === 'lab' && rawWeaponsBought.length === 0 && floorAttempt <= 1
+      ? asStringArray(p.lab_shop_bought_items).filter(id => LAB_WEAPON_MAP.has(id))
+      : rawWeaponsBought;
   return {
     fightId: firstStr(p.fight_id, p.fightId, raw.uuid) ?? `${timestampMs}-${levelId}`,
     distinctId: firstStr(raw.distinct_id, raw.distinctId, p.distinct_id) ?? 'anon',
@@ -108,7 +120,7 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     balanceEra: typeof p.balance_era === 'string' && p.balance_era.trim() ? p.balance_era.trim() : (getEraForVersion(appVersion)?.id ?? null),
     env: typeof p.env === 'string' && p.env.trim() ? p.env.trim().toLowerCase() : undefined,
     practice: asBool(p.practice) || outcome === 'practice', tailwindActive: asBool(p.tailwindActive ?? p.tailwind_active),
-    mode: normalizeMode(p.mode, levelId), levelId, levelName: firstStr(p.level_name) ?? meta?.name ?? levelId,
+    mode, levelId, levelName: firstStr(p.level_name) ?? meta?.name ?? levelId,
     levelOrder: num(p.level_order, meta?.order ?? 0), world: num(p.world, 1),
     spireAct: optNum(p.spire_act ?? p.spireAct), spireFloor: optNum(p.spire_floor ?? p.spireFloor),
     spireAscension: optNum(p.spire_ascension ?? p.spireAscension), spireNodeKind: firstStr(p.spire_node_kind, p.spireNodeKind),
@@ -119,8 +131,8 @@ export const normalizePostHogLikeEvent = (raw: Record<string, unknown>): Normali
     biggestHitShare: num(p.biggest_hit_share ?? p.biggestHitShare, 0), triggeredDamageShare: num(p.triggered_damage_share, 0),
     medianFindMs: optNum(p.median_find_ms), maxDroughtMs: num(p.max_drought_ms, num(p.duration_ms, 0)),
     closeCall: asBool(p.close_call ?? p.closeCall), diedWithHints: asBool(p.died_with_hints ?? p.diedWithHints),
-    weapons: uniqueIds(asStringArray(p.weapons)), weaponsOffered: asStringArray(p.weapons_offered),
-    weaponsPicked: asStringArray(p.weapons_picked), weaponsBought: asStringArray(p.weapons_bought),
+    weapons: uniqueIds(asStringArray(p.weapons)), weaponsOffered: labWeaponOffers,
+    weaponsPicked: asStringArray(p.weapons_picked), weaponsBought: labWeaponBuys,
     evolutions: asStringArray(p.evolutions ?? p.lab_evolved_weapons ?? p.evolutions_forged),
     ...(Object.keys(equipped).length > 0 ? { equippedEvolutions: equipped } : {}),
     ...(peakBase !== null ? { peakBaseDamage: peakBase } : {}), ...(synScore !== null ? { synergyScoreTotal: synScore } : {}),

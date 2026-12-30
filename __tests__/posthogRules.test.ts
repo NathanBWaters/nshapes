@@ -82,6 +82,8 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
     const objectCols = [
       'lab_shop_offers',
       'lab_shop_funnel',
+      'lab_shop_log',
+      'lab_post_shop_log',
       'lab_evolved_branches',
       'lab_source_damage',
       'lab_archetype_shares',
@@ -95,30 +97,47 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
       'lab_evolved_weapons',
       'lab_evolved_branch_list',
       'lab_unions_forged',
+      'lab_active_dares',
+      'lab_shop_offered_items',
+      'lab_shop_offered_affordable',
+      'lab_shop_bought_items',
+      'lab_shop_skipped_items',
+      'lab_shop_skipped_affordable',
+      'lab_shop_locked_items',
+      'lab_chest_offered_items',
       'lab_top_chain_sources',
       'fun_tags',
     ];
 
-    for (const col of [...objectCols, ...arrayCols, 'lab_primary_archetype', 'lab_shop_whiff_shops', 'lab_retries_used', 'lab_shop_arch_offer_rate', 'lab_coop_dmg_share']) {
+    for (const col of [
+      ...objectCols, ...arrayCols,
+      'lab_primary_archetype', 'lab_shop_whiff_shops', 'lab_retries_used', 'lab_floor_attempt',
+      'lab_shop_arch_offer_rate', 'lab_coop_dmg_share', 'lab_chest_picked_item', 'lab_chest_skipped',
+    ]) {
       expect(BALANCE_SELECT_COLUMNS).toContain(`AS ${col}`);
     }
     expect(BALANCE_SELECT_COLUMNS).not.toMatch(/toInt32OrZero|toInt32OrNull|\bOFFSET\b|toBool\(/i);
 
     const columns = [
       'uuid', 'event', 'distinct_id', 'timestamp', 'session_id', 'mode',
-      'lab_primary_archetype', 'lab_shop_whiff_shops', 'lab_retries_used',
-      'lab_shop_arch_offer_rate', 'lab_coop_dmg_share', 'lab_is_coop',
+      'lab_primary_archetype', 'lab_shop_whiff_shops', 'lab_retries_used', 'lab_floor_attempt',
+      'lab_shop_arch_offer_rate', 'lab_coop_dmg_share', 'lab_is_coop', 'lab_chest_picked_item', 'lab_chest_skipped',
       ...arrayCols,
       ...objectCols,
     ];
 
     const populatedRow = [
       'u-1', 'fight_ended', 'player-1', '2026-12-28T20:00:00Z', 'sess-1', 'lab',
-      'marks', 1, 0, 0.42, 0.53, 'true',
+      'marks', 1, 0, 1, 0.42, 0.53, 'true', 'pinata', 'false',
       '["magnet","crossbow-sight"]', '["magnet"]', '["mark-dominion"]', '["magnet"]',
-      '["magnet:A"]', '["union-bounty-corral"]', '["weapon:magnet×5"]', '["great_build"]',
+      '["magnet:A"]', '["union-bounty-corral"]', '["tight_box_vow"]',
+      '["mark-dominion","coupon-clip"]', '["mark-dominion","coupon-clip"]', '["mark-dominion"]',
+      '["coupon-clip"]', '["coupon-clip"]', '[]', '["pinata","magnet"]',
+      '["weapon:magnet×5"]', '["great_build"]',
       '{"lastShop":["mark-dominion"],"lastChest":["pinata"],"offeredRunItems":["mark-dominion"]}',
       '{"visits":2,"offersSeen":8,"archOffersSeen":3,"nonSigRelicsSeen":4,"craftsSeen":2,"buys":3,"archBuys":2,"rerolls":1,"freeRerolls":0,"whiffShops":0,"chestsOpened":1}',
+      '{"forFloor":2,"coinsIn":40,"coinsOut":20,"rolls":[],"actions":[]}',
+      '{"forFloor":3,"coinsIn":50,"coinsOut":50,"rolls":[],"actions":[],"leftInShop":true}',
       '{"magnet":"A"}',
       '{"weapon:magnet":420,"board":180}',
       '{"marks":0.7,"base":0.3}',
@@ -129,6 +148,15 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
     const parsedPop = parseRowToEvent(columns, populatedRow);
     const props = parsedPop.properties as Record<string, unknown>;
     expect(props.lab_is_coop).toBe(true);
+    expect(props.lab_floor_attempt).toBe(1);
+    expect(props.lab_chest_picked_item).toBe('pinata');
+    expect(props.lab_chest_skipped).toBe(false);
+    expect(props.lab_active_dares).toEqual(['tight_box_vow']);
+    expect(props.lab_shop_offered_items).toEqual(['mark-dominion', 'coupon-clip']);
+    expect(props.lab_shop_bought_items).toEqual(['mark-dominion']);
+    expect(props.lab_shop_skipped_affordable).toEqual(['coupon-clip']);
+    expect((props.lab_shop_log as Record<string, unknown>).forFloor).toBe(2);
+    expect((props.lab_post_shop_log as Record<string, unknown>).leftInShop).toBe(true);
     expect(props.lab_primary_archetype).toBe('marks');
     expect(props.lab_evolved_branch_list).toEqual(['magnet:A']);
     expect(props.lab_unions_forged).toEqual(['union-bounty-corral']);
@@ -139,16 +167,20 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
     expect((props.lab_deck_mods as Record<string, unknown>).peakBoardMarks).toBe(4);
     expect((props.lab_coop_context as Record<string, unknown>).partnerHeroes).toEqual(['Chill Capybara']);
 
-    // Legacy rows with '', 'null', null, or malformed JSON never crash and fall back to [] / {}
+    // Legacy rows with '', 'null', null, or malformed JSON never crash and fall back to [] / {} / null
     const legacyRow = [
       'u-legacy', 'fight_ended', 'player-old', '2026-11-01T00:00:00Z', '', 'lab',
-      '', 0, 0, null, null, 'false',
-      '', 'null', null, undefined, 'not-json', 'null', '[]', '',
-      '', 'null', null, undefined, '{broken', '[]', 'null',
+      '', 0, 0, 0, null, null, 'false', '', 'false',
+      '', 'null', null, undefined, 'not-json', 'null', '[]',
+      '', '', '', '', '', '', '',
+      '[]', '',
+      '', 'null', '{}', 'null', null, undefined, '{broken', '[]', 'null',
     ];
     const parsedLegacy = parseRowToEvent(columns, legacyRow);
     const legacyProps = parsedLegacy.properties as Record<string, unknown>;
     expect(legacyProps.lab_is_coop).toBe(false);
+    expect(legacyProps.lab_chest_picked_item).toBeNull();
+    expect(legacyProps.lab_chest_skipped).toBe(false);
     for (const col of arrayCols) {
       expect(legacyProps[col]).toEqual([]);
     }
@@ -170,9 +202,9 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
     }
   });
 
-  it('enforces all live PostHog HogQL guardrails and solo/coop stratification across all 19 dashboard tiles', () => {
+  it('enforces all live PostHog HogQL guardrails and solo/coop stratification across all 21 dashboard tiles', () => {
     const allTiles = POSTHOG_DASHBOARDS.flatMap(d => d.tiles);
-    expect(allTiles).toHaveLength(19);
+    expect(allTiles).toHaveLength(21);
 
     const byId = new Map(allTiles.map(t => [t.id, t]));
     for (const requiredId of [
@@ -183,6 +215,8 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
       'balance-archetypes',
       'balance-evo-branches',
       'balance-shop-reachability',
+      'balance-shop-item-picks',
+      'balance-chest-picks',
       'balance-coop-parity',
     ]) {
       expect(byId.has(requiredId)).toBe(true);
@@ -196,6 +230,8 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
       'balance-archetypes',
       'balance-evo-branches',
       'balance-shop-reachability',
+      'balance-shop-item-picks',
+      'balance-chest-picks',
     ]) {
       expect(byId.get(soloId)!.hogql).toContain(`properties.lab_is_coop), 'false')) NOT IN ('true', '1')`);
     }

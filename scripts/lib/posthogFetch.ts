@@ -32,10 +32,10 @@ const jsonObjCol = (p: string) => `coalesce(toString(properties.${p}), '{}') AS 
 const STR_PROPS = [
   'fight_id', 'app_version', 'balance_era', 'env', 'platform', 'player_code', 'journey_stage', 'level_id', 'level_name',
   'fighter', 'foe', 'outcome', 'end_reason', 'fun_rating', 'lab_run_id', 'lab_difficulty', 'lab_biome', 'lab_active_traits',
-  'lab_primary_archetype',
+  'lab_primary_archetype', 'lab_chest_picked_item',
 ];
 const INT0_PROPS = [
-  'level_order', 'world', 'stars', 'sets', 'mistakes', 'hints_used', 'coins', 'lab_floor', 'lab_relic_count', 'lab_unlocked_items',
+  'level_order', 'world', 'stars', 'sets', 'mistakes', 'hints_used', 'coins', 'lab_floor', 'lab_floor_attempt', 'lab_relic_count', 'lab_unlocked_items',
   'lab_coop_party_size', 'lab_longest_chain_steps', 'lab_crits', 'lab_heals', 'lab_luck', 'lab_board_size', 'lab_shop_buys', 'lab_shop_rerolls',
   'lab_shop_whiff_shops', 'lab_retries_used',
 ];
@@ -45,14 +45,17 @@ const FLTN_PROPS = [
   'foe_hp_left', 'foe_max_hp', 'foe_hp_pct_left', 'median_find_ms',
   'lab_shop_arch_offer_rate', 'lab_coop_dmg_share',
 ];
-const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints', 'lab_is_coop', 'lab_is_elite', 'lab_is_endless'];
+const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints', 'lab_is_coop', 'lab_is_elite', 'lab_is_endless', 'lab_chest_skipped'];
 const ARRAY_PROPS = [
   'weapons', 'evolutions', 'lab_relics', 'lab_evolved_weapons', 'lab_top_chain_sources', 'fun_tags',
-  'lab_evolved_branch_list', 'lab_unions_forged',
+  'lab_evolved_branch_list', 'lab_unions_forged', 'lab_active_dares',
+  'lab_shop_offered_items', 'lab_shop_offered_affordable', 'lab_shop_bought_items',
+  'lab_shop_skipped_items', 'lab_shop_skipped_affordable', 'lab_shop_locked_items',
+  'lab_chest_offered_items',
 ];
 const OBJECT_PROPS = [
-  'lab_shop_offers', 'lab_shop_funnel', 'lab_evolved_branches',
-  'lab_source_damage', 'lab_archetype_shares', 'lab_deck_mods', 'lab_coop_context',
+  'lab_shop_offers', 'lab_shop_funnel', 'lab_shop_log', 'lab_post_shop_log',
+  'lab_evolved_branches', 'lab_source_damage', 'lab_archetype_shares', 'lab_deck_mods', 'lab_coop_context',
 ];
 
 export const BALANCE_SELECT_COLUMNS = [
@@ -72,7 +75,7 @@ export const BALANCE_SELECT_COLUMNS = [
 const ARRAY_COLUMNS = new Set(ARRAY_PROPS);
 const OBJECT_COLUMNS = new Set(OBJECT_PROPS);
 const BOOLEAN_COLUMNS = new Set(BOOL_PROPS);
-const NULLABLE_STRING_COLUMNS = new Set(['fun_rating', 'end_reason']);
+const NULLABLE_STRING_COLUMNS = new Set(['fun_rating', 'end_reason', 'lab_chest_picked_item']);
 const escapeSql = (s: string): string => s.replace(/\\/g, '\\\\').replace(/'/g, "''");
 
 const tryJson = (raw: string, fallback: unknown): unknown => {

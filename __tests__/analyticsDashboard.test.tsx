@@ -80,13 +80,13 @@ describe('analytics dashboard engine & PostHog dashboard specs', () => {
     expect(bad.rows).toHaveLength(0);
   });
 
-  it('exports 4 PostHog dashboards with 19 HogQL queries referencing only minimal events', () => {
+  it('exports 4 PostHog dashboards with 21 HogQL queries referencing only minimal events', () => {
     const bundle = buildPostHogExportBundle();
     expect(bundle.projectId).toBe(738615);
     expect(bundle.eventSchema.oneEventPerGameRule).toBe(true);
     expect(POSTHOG_DASHBOARDS).toHaveLength(4);
     const allTiles = POSTHOG_DASHBOARDS.flatMap(d => d.tiles);
-    expect(allTiles).toHaveLength(19);
+    expect(allTiles).toHaveLength(21);
     for (const tile of allTiles) {
       expect(tile.query.kind).toBe('DataTableNode');
       expect(tile.query.source.kind).toBe('HogQLQuery');

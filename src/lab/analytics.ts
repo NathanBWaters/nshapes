@@ -11,7 +11,12 @@
  *  - Keeps `mode: 'lab'` strictly separated from `adventure` and `spire` PostHog cohorts.
  */
 import { FIGHT_EVENT, rateFight, type FunRating, type FunTag } from '@/analytics/fightEvent';
-import { commitStagedEvent, stageEvent, type FightProfileUpdate } from '@/analytics/posthog';
+import {
+  commitStagedEvent,
+  patchStagedFightProperties,
+  stageEvent,
+  type FightProfileUpdate,
+} from '@/analytics/posthog';
 import type { CharacterName } from '@/types';
 import { classifySourceToArchetype } from './balance/archetypeManifest';
 import { getLabFighterPassive } from './catalog';
@@ -24,7 +29,14 @@ import {
   serializeLabRecording,
   type LabFightRecording,
 } from './replay';
-import type { LabFightState, LabRunState, LabShopFunnelStats, LabShopOfferLedger } from './types';
+import { cloneShopVisitLog, finalizeShopVisitLog } from './shopTrace';
+import type {
+  LabFightState,
+  LabRunState,
+  LabShopFunnelStats,
+  LabShopOfferLedger,
+  LabShopVisitLog,
+} from './types';
 
 export type LabFightOutcome = 'won' | 'lost' | 'left';
 export type LabEndReason = 'ko' | 'timeout' | 'hearts' | 'left';
@@ -131,6 +143,26 @@ export const buildLabFightEventProps = (
     labShopFunnel && labShopFunnel.offersSeen > 0
       ? round3(labShopFunnel.archOffersSeen / labShopFunnel.offersSeen)
       : null;
+
+  // Lossless per-visit Shop & Chest decision trace (preceding Shop that prepared this floor)
+  const labShopLog: LabShopVisitLog | null = run.stats.lastShopLog
+    ? cloneShopVisitLog(run.stats.lastShopLog)
+    : null;
+  const labFloorAttempt = Math.max(1, Math.round(run.stats.floorAttempt ?? 1));
+  const labActiveDares = [...(run.activeDares ?? [])];
+  const labShopOfferedItems = labShopLog ? [...labShopLog.offeredIds] : [];
+  const labShopOfferedAffordable = labShopLog ? [...labShopLog.affordableIds] : [];
+  const labShopBoughtItems = labShopLog ? [...labShopLog.boughtIds] : [];
+  const labShopSkippedItems = labShopLog ? [...labShopLog.skippedIds] : [];
+  const labShopSkippedAffordable = labShopLog ? [...labShopLog.skippedAffordableIds] : [];
+  const labShopLockedItems = labShopLog ? [...labShopLog.lockedOutIds] : [];
+  const labChestOfferedItems = labShopLog?.chest ? labShopLog.chest.choices.map(c => c.id) : [];
+  const labChestPickedItem = labShopLog?.chest ? labShopLog.chest.pickedId : null;
+  const labChestSkipped = Boolean(
+    labShopLog?.chest &&
+      labShopLog.chest.pickedId === null &&
+      labShopLog.chest.skippedCoins !== undefined
+  );
 
   const ownedWeapons = collectOwnedLabWeapons(run);
 
@@ -308,6 +340,18 @@ export const buildLabFightEventProps = (
     lab_shop_funnel: labShopFunnel,
     lab_shop_whiff_shops: labShopWhiffShops,
     lab_shop_arch_offer_rate: labShopArchOfferRate,
+    lab_floor_attempt: labFloorAttempt,
+    lab_active_dares: labActiveDares,
+    lab_shop_offered_items: labShopOfferedItems,
+    lab_shop_offered_affordable: labShopOfferedAffordable,
+    lab_shop_bought_items: labShopBoughtItems,
+    lab_shop_skipped_items: labShopSkippedItems,
+    lab_shop_skipped_affordable: labShopSkippedAffordable,
+    lab_shop_locked_items: labShopLockedItems,
+    lab_chest_offered_items: labChestOfferedItems,
+    lab_chest_picked_item: labChestPickedItem,
+    lab_chest_skipped: labChestSkipped,
+    lab_shop_log: labShopLog,
     lab_deck_mods: labDeckMods,
     lab_coop_context: labCoopContext,
     lab_coop_dmg_share: personalDmgShare,
@@ -347,3 +391,40 @@ export const rateLabFight = (
   feedback: { funRating: FunRating | null; funTags: FunTag[] }
 ): { updatedStaged: boolean } =>
   rateFight(fightId, feedback, { source: 'lab' });
+
+/**
+ * Builds a finalized snapshot of the player's current in-progress Shop / Chest visit
+ * (for patching onto the staged Floor N `fight_ended` event so abandon-in-shop visits
+ * are never lost).
+ */
+export const buildStagedLabPostShopSnapshot = (
+  run: LabRunState | null | undefined,
+  opts?: { leftInShop?: boolean }
+): LabShopVisitLog | null => {
+  if (!run || run.phase !== 'shop' || !run.stats.activeShopLog) return null;
+  const lockedOutIds = run.shop
+    ? run.shop.offers.filter(o => !o.sold && o.locked).map(o => o.itemId)
+    : run.lockedShopOffers.map(o => o.itemId);
+  return finalizeShopVisitLog(run.stats.activeShopLog, {
+    coinsOut: run.coins,
+    heartsOut: run.hearts,
+    maxHeartsOut: run.maxHearts,
+    lockedOutIds,
+    leftInShop: opts?.leftInShop ?? true,
+  });
+};
+
+/**
+ * Patches `lab_post_shop_log` in-place onto the staged Floor N `fight_ended` event
+ * while the player browses/buys/rerolls in the post-fight Shop (zero extra PostHog events).
+ */
+export const syncStagedLabPostShop = (
+  fightId: string | null | undefined,
+  run: LabRunState | null | undefined,
+  opts?: { leftInShop?: boolean }
+): boolean => {
+  if (!fightId) return false;
+  const snapshot = buildStagedLabPostShopSnapshot(run, opts);
+  if (!snapshot) return false;
+  return patchStagedFightProperties(fightId, { lab_post_shop_log: snapshot });
+};
