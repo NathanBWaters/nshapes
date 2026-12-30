@@ -17,8 +17,8 @@ import type {
   LabShopVisitLog,
 } from './types';
 
-export const MAX_SHOP_TRACE_ROLLS = 10;
-export const MAX_SHOP_TRACE_ACTIONS = 32;
+export const MAX_SHOP_TRACE_ROLLS = 16;
+export const MAX_SHOP_TRACE_ACTIONS = 64;
 export const MAX_SHOP_TRACE_OFFERED_IDS = 32;
 export const MAX_SHOP_TRACE_BOUGHT_IDS = 24;
 export const MAX_SHOP_TRACE_LOCKED_IDS = 8;
@@ -334,7 +334,9 @@ export const formatShopVisitLines = (log: LabShopVisitLog, heading?: string): st
         case 'lock': return `lock:${a.itemId}`;
         case 'unlock': return `unlock:${a.itemId}`;
         case 'reroll': return `reroll(${a.free ? 'free' : `${a.cost}¢`})`;
+        case 'free_reroll_gift': return 'gift_reroll';
         case 'heal': return `heal(${a.cost}¢->${a.heartsAfter}♥)`;
+        case 'reorder': return `reorder(${a.from}->${a.to})`;
         case 'forge_slot': return `forge_slot(#${a.slot},${a.cost}¢)`;
         case 'forge_link': return `forge_link(${a.cost}¢)`;
       }

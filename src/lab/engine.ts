@@ -662,7 +662,19 @@ export const reorderLabWeapon = (run: LabRunState, fromIdx: number, toIdx: numbe
   const nextSlots = syncWeaponSlots(run);
   const [movedSlot] = nextSlots.splice(fromIdx, 1);
   nextSlots.splice(toIdx, 0, movedSlot);
-  return { ...run, weapons: nextWeapons, weaponSlots: nextSlots };
+  const reorderLog = run.stats.activeShopLog
+    ? appendShopActionToLog(
+        run.stats.activeShopLog,
+        { type: 'reorder', from: fromIdx, to: toIdx },
+        { coins: run.coins, hearts: run.hearts, maxHearts: run.maxHearts }
+      )
+    : undefined;
+  return {
+    ...run,
+    weapons: nextWeapons,
+    weaponSlots: nextSlots,
+    ...(reorderLog ? { stats: { ...run.stats, activeShopLog: reorderLog } } : {}),
+  };
 };
 
 /**
@@ -685,13 +697,17 @@ export const fuseLabWeapons = (
   const res = fuseWeaponSlots(syncedRun, uidA, uidB, undefined, allowAll666);
   if (res.ok) {
     if (run.stats.activeShopLog) {
-      const slotA = syncedSlots.find(s => s.uid === uidA);
-      const slotB = syncedSlots.find(s => s.uid === uidB);
+      const slotIndexA = syncedSlots.findIndex(s => s.uid === uidA);
+      const slotIndexB = syncedSlots.findIndex(s => s.uid === uidB);
+      const slotA = slotIndexA >= 0 ? syncedSlots[slotIndexA] : undefined;
+      const slotB = slotIndexB >= 0 ? syncedSlots[slotIndexB] : undefined;
       const fusedSlot = (res.run.weaponSlots ?? []).find(s => s.uid === uidA || s.uid === uidB);
       let nextLog = appendShopActionToLog(
         run.stats.activeShopLog,
         {
           type: 'fuse',
+          ...(slotIndexA >= 0 ? { slotIndexA } : {}),
+          ...(slotIndexB >= 0 ? { slotIndexB } : {}),
           weaponA: slotA?.id ?? uidA,
           weaponB: slotB?.id ?? uidB,
           unionId: fusedSlot?.unionId ?? 'union',
@@ -742,6 +758,8 @@ export const fuseLabWeapons = (
         run.stats.activeShopLog,
         {
           type: 'fuse',
+          slotIndexA: slotAOrIdx,
+          slotIndexB: slotBOrIdx,
           weaponA: slotA.id,
           weaponB: slotB.id,
           unionId: fusedSlot.unionId ?? 'union',
@@ -2482,6 +2500,7 @@ export const createLabRunForFighter = (
     fighter,
     difficulty,
     unlockedItems: [...(opts?.unlockedItems ?? [])],
+    ...(opts?.isFirstRun ? { isFirstRun: true } : {}),
     floorTraitPlan,
     floor: 1,
     phase: 'fight',
@@ -12010,7 +12029,7 @@ export const claimLabTreasureChoice = (
   const heartDelta = applyLabItemHeartDelta(kind, itemId, run.hearts, run.maxHearts);
   const chestLog = appendShopActionToLog(
     ensureActiveShopLog(opened),
-    { type: 'chest_claim', itemId, kind, choices: chestChoices },
+    { type: 'chest_claim', choiceIndex, itemId, kind, choices: chestChoices },
     { coins: opened.coins, hearts: heartDelta.hearts, maxHearts: heartDelta.maxHearts }
   );
   const next: LabRunState = {
@@ -12081,10 +12100,30 @@ export const toggleLabShopLock = (run: LabRunState, offerIndex: number): LabRunS
   });
   const lockLog = appendShopActionToLog(
     ensureActiveShopLog(run),
-    { type: willLock ? 'lock' : 'unlock', itemId: offer.itemId, price: offer.price, roll: run.shop.rerolls },
+    { type: willLock ? 'lock' : 'unlock', offerIndex, itemId: offer.itemId, price: offer.price, roll: run.shop.rerolls },
     { coins: run.coins, hearts: run.hearts, maxHearts: run.maxHearts }
   );
   return { ...run, stats: { ...run.stats, activeShopLog: lockLog }, shop: { ...run.shop, offers: nextOffers } };
+};
+
+/** Grants a 1-time tutorial Spotlight free Shop Roll while logging it for deterministic run replay. */
+export const grantLabShopFreeReroll = (run: LabRunState): LabRunState => {
+  if (!run.shop || run.shop.freeRerollsLeft >= 1) return run;
+  const giftLog = appendShopActionToLog(
+    ensureActiveShopLog(run),
+    { type: 'free_reroll_gift' },
+    { coins: run.coins, hearts: run.hearts, maxHearts: run.maxHearts }
+  );
+  return {
+    ...run,
+    stats: { ...run.stats, activeShopLog: giftLog },
+    shop: {
+      ...run.shop,
+      freeRerollsLeft: 1,
+      baseFreeRerolls: (run.shop.baseFreeRerolls ?? 0) + 1,
+      rerollCost: 0,
+    },
+  };
 };
 
 export const buyLabShopOffer = (
@@ -12209,6 +12248,7 @@ export const buyLabShopOffer = (
       ensureActiveShopLog(run),
       {
         type: 'buy',
+        offerIndex,
         itemId: offer.itemId,
         kind: 'craft',
         price: canPayWithHeart ? 0 : offer.price,
@@ -12266,6 +12306,7 @@ export const buyLabShopOffer = (
       ensureActiveShopLog(run),
       {
         type: 'buy',
+        offerIndex,
         itemId: offer.itemId,
         kind: 'dare',
         price: canPayWithHeart ? 0 : offer.price,
@@ -12402,6 +12443,7 @@ export const buyLabShopOffer = (
     ensureActiveShopLog(run),
     {
       type: 'buy',
+      offerIndex,
       itemId: offer.itemId,
       kind: offer.kind,
       price: canPayWithHeart ? 0 : offer.price,
@@ -12677,12 +12719,15 @@ export const buyAndFuseLabShopOffer = (
   if ((offer.fitsHero || offer.synergyCallout) && !isShopOfferDeadForBuild(run, offer.kind, offer.itemId)) {
     fuseFunnel.archBuys += 1;
   }
+  const partnerSlotIndex = baseSlots.findIndex(s => s.uid === partnerUid);
   const fusedSlot = (fused.run.weaponSlots ?? []).find(s => s.uid === partnerUid || s.uid === tempUid);
   const buyFusePay: 'coin' | 'heart' | 'gift' = offer.gift || offer.price === 0 ? 'gift' : payHeart ? 'heart' : 'coin';
   const buyFuseLog = appendShopActionToLog(
     ensureActiveShopLog(run),
     {
       type: 'buy_fuse',
+      offerIndex,
+      ...(partnerSlotIndex >= 0 ? { partnerSlotIndex } : {}),
       itemId: offer.itemId,
       partnerId: match.partnerSlot.id,
       unionId: fusedSlot?.unionId ?? match.union.id,

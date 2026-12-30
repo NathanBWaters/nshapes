@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "currentEraId": "E115",
-  "currentAppVersion": "0.1.508",
+  "currentAppVersion": "0.1.511",
   "eras": [
     {
       "id": "E0",
@@ -2163,7 +2163,7 @@
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "1ce90ff738c4ded8",
+      "src/lab/engine.ts": "0820e19c8b7c54bf",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "8d948acdd94bac20",
       "src/lab/difficulty.ts": "a32472100dc619c8",

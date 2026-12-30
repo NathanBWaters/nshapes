@@ -300,10 +300,10 @@ describe('Summit Peak Persistence, Quarantine, Entropy, Replay & Pure-Node PBT',
     }
   });
 
-  it('Property 4: src/lab/replay.ts achieves 100% deterministic bit-for-bit replay parity & compact <= 8KB payload', () => {
+  it('Property 4: src/lab/replay.ts achieves 100% deterministic bit-for-bit replay parity & compact payload', () => {
     const replay = loadReplayModule();
     expect(replay.LAB_RECORDING_VERSION).toBe(1);
-    expect(replay.MAX_LAB_RECORDING_BYTES).toBe(8192);
+    expect(replay.MAX_LAB_RECORDING_BYTES).toBe(24_576);
 
     fc.assert(
       fc.property(arbLabFighter, arbLabSeed, (fighter, seed) => {

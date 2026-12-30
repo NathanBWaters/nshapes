@@ -704,16 +704,18 @@ export interface LabShopChestLog {
 
 /** Chronological player decision recorded during a Shop / Chest visit. */
 export type LabShopActionRecord =
-  | { type: 'chest_claim'; itemId: string; kind: LabShopOfferKind; choices: string[] }
+  | { type: 'chest_claim'; choiceIndex?: number; itemId: string; kind: LabShopOfferKind; choices: string[] }
   | { type: 'chest_skip'; coins: number; choices: string[] }
-  | { type: 'buy'; itemId: string; kind: LabShopOfferKind; price: number; pay: 'coin' | 'heart' | 'gift'; roll: number; targetSlot?: number }
-  | { type: 'buy_fuse'; itemId: string; partnerId: string; unionId: string; price: number; fuseFee: number; pay: 'coin' | 'heart' | 'gift'; roll: number }
-  | { type: 'fuse'; weaponA: string; weaponB: string; unionId: string; fee: number }
+  | { type: 'buy'; offerIndex?: number; itemId: string; kind: LabShopOfferKind; price: number; pay: 'coin' | 'heart' | 'gift'; roll: number; targetSlot?: number }
+  | { type: 'buy_fuse'; offerIndex?: number; partnerSlotIndex?: number; itemId: string; partnerId: string; unionId: string; price: number; fuseFee: number; pay: 'coin' | 'heart' | 'gift'; roll: number }
+  | { type: 'fuse'; slotIndexA?: number; slotIndexB?: number; weaponA: string; weaponB: string; unionId: string; fee: number }
   | { type: 'evolve'; weaponId: string; branch: 'A' | 'B' }
-  | { type: 'lock'; itemId: string; price: number; roll: number }
-  | { type: 'unlock'; itemId: string; price: number; roll: number }
+  | { type: 'lock'; offerIndex?: number; itemId: string; price: number; roll: number }
+  | { type: 'unlock'; offerIndex?: number; itemId: string; price: number; roll: number }
   | { type: 'reroll'; cost: number; free: boolean; roll: number }
+  | { type: 'free_reroll_gift' }
   | { type: 'heal'; cost: number; heartsAfter: number }
+  | { type: 'reorder'; from: number; to: number }
   | { type: 'forge_slot'; slot: number; cost: number }
   | { type: 'forge_link'; cost: number };
 
@@ -756,6 +758,8 @@ export interface LabRunState {
   difficulty?: LabDifficultyId;
   /** Signature items this player has won (`progress.ts`), so shops and chests may offer cameos. */
   unlockedItems?: string[];
+  /** True when this climb started with `isFirstRun: true` (affects Floor 1-2 trait plan for deterministic replay). */
+  isFirstRun?: boolean;
   /** Seeded randomized per-floor active trait plan (anchors `hero.requiredTrait`). */
   floorTraitPlan?: Record<number, LabFloorTraitPlanEntry>;
   floor: number;

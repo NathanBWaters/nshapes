@@ -746,8 +746,8 @@ async function main(): Promise<void> {
     return { verdict: 'PROVED (Bounded)', detail: 'Adversarial u=0 dry-streak ceiling holds across p=10,20,35,50' };
   });
 
-  check('INV-SP-029', 'Replay/PureNode', 'Deterministic Replay Parity (<=8KB) & Pure-Node Import Guard', 'src/lab/replay.ts + 6 pure modules', 'P0', () => {
-    const pureFiles = ['src/lab/engine.ts', 'src/lab/deckEngine.ts', 'src/lab/enemyEngine.ts', 'src/lab/bigBrainEngine.ts', 'src/lab/replay.ts', 'src/lab/entropy.ts'];
+  check('INV-SP-029', 'Replay/PureNode', 'Deterministic Replay Parity (<=24KB cap, F6<=8KB) & Pure-Node Import Guard', 'src/lab/replay.ts + runReplay.ts + 6 pure modules', 'P0', () => {
+    const pureFiles = ['src/lab/engine.ts', 'src/lab/deckEngine.ts', 'src/lab/enemyEngine.ts', 'src/lab/bigBrainEngine.ts', 'src/lab/replay.ts', 'src/lab/shopTrace.ts', 'src/lab/runReplay.ts', 'src/lab/entropy.ts'];
     const badImport = /(?:from\s+['"]|require\(\s*['"])(react-native|react-native-mmkv|react-native-reanimated|@react-native-async-storage|expo-)/;
     for (const rel of pureFiles) {
       const full = path.join(REPO_ROOT, rel);

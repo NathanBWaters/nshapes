@@ -45,10 +45,10 @@ const FLTN_PROPS = [
   'foe_hp_left', 'foe_max_hp', 'foe_hp_pct_left', 'median_find_ms',
   'lab_shop_arch_offer_rate', 'lab_coop_dmg_share',
 ];
-const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints', 'lab_is_coop', 'lab_is_elite', 'lab_is_endless', 'lab_chest_skipped'];
+const BOOL_PROPS = ['boss', 'practice', 'close_call', 'died_with_hints', 'lab_is_coop', 'lab_is_elite', 'lab_is_endless', 'lab_is_first_run', 'lab_chest_skipped'];
 const ARRAY_PROPS = [
   'weapons', 'evolutions', 'lab_relics', 'lab_evolved_weapons', 'lab_top_chain_sources', 'fun_tags',
-  'lab_evolved_branch_list', 'lab_unions_forged', 'lab_active_dares',
+  'lab_evolved_branch_list', 'lab_unions_forged', 'lab_active_dares', 'lab_unlocked_item_ids',
   'lab_shop_offered_items', 'lab_shop_offered_affordable', 'lab_shop_bought_items',
   'lab_shop_skipped_items', 'lab_shop_skipped_affordable', 'lab_shop_locked_items',
   'lab_chest_offered_items',

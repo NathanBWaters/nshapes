@@ -34,6 +34,7 @@ interface CliArgs {
   asJson: boolean;
   fullRun: boolean;
   replayInRun: boolean;
+  replayFromScratch: boolean;
   help: boolean;
 }
 
@@ -45,6 +46,7 @@ function parseArgs(argv: readonly string[]): CliArgs {
   let asJson = false;
   let fullRun = false;
   let replayInRun = false;
+  let replayFromScratch = false;
   let help = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -53,6 +55,7 @@ function parseArgs(argv: readonly string[]): CliArgs {
     else if (a === '--json') asJson = true;
     else if (a === '--run') fullRun = true;
     else if (a === '--replay') replayInRun = true;
+    else if (a === '--replay-run' || a === '--replay-from-scratch') { replayFromScratch = true; fullRun = true; }
     else if (a === '--run-id' && argv[i + 1]) { runIdFilter = argv[++i]; fullRun = true; }
     else if (a.startsWith('--run-id=')) { runIdFilter = a.slice('--run-id='.length); fullRun = true; }
     else if (a === '--save-json' && argv[i + 1]) saveJsonPath = argv[++i];
@@ -62,7 +65,7 @@ function parseArgs(argv: readonly string[]): CliArgs {
     else if (!a.startsWith('-') && !id) id = a;
   }
 
-  return { id, fromFile, runIdFilter, saveJsonPath, asJson, fullRun, replayInRun, help };
+  return { id, fromFile, runIdFilter, saveJsonPath, asJson, fullRun, replayInRun, replayFromScratch, help };
 }
 
 function printShopSection(d: LabGameInspection): void {
@@ -211,6 +214,31 @@ function printRunTimeline(run: LabRunDossier, sourceLabel: string): void {
       }
     }
   }
+  if (run.runReplay) {
+    const rr = run.runReplay;
+    const label = rr.fullScratchParity
+      ? 'PASS (100% continuous bit-for-bit parity from Floor 1 seed!)'
+      : rr.allFloorsParity
+        ? 'PARTIAL (all floors matched; used per-floor snapshot fallback on >=1 floor)'
+        : 'DRIFT / INCOMPLETE';
+    console.log(`\nFull-Run Replay (from scratch, seed=${rr.seed}): ${label}`);
+    for (const s of rr.shops) {
+      console.log(
+        `  Shop -> F${s.forFloor}: ${s.shopParity ? 'PASS' : 'DRIFT'} (${s.actionsReplayed} actions, coins ${s.actualCoinsOut}¢ vs ${s.expectedCoinsOut}¢)`
+      );
+      for (const err of s.actionErrors) console.log(`    ! ${err}`);
+    }
+    for (const f of rr.floors) {
+      console.log(
+        `  Floor ${f.floor}${f.floorAttempt > 1 ? ` (attempt #${f.floorAttempt})` : ''}: ${f.parity ? 'PASS' : 'DRIFT'} [${f.mode}] · ${f.actionsReplayed} actions`
+      );
+      for (const diff of f.diffs) {
+        console.log(`    - ${diff.field}: expected=${diff.expected} actual=${diff.actual}`);
+      }
+      if (f.error) console.log(`    ! ${f.error}`);
+    }
+    for (const err of rr.errors) console.log(`  Note: ${err}`);
+  }
   console.log('');
 }
 
@@ -238,8 +266,8 @@ async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   if (args.help || (!args.id && !args.fromFile)) {
     console.log(
-      'Usage: npx tsx scripts/fetch-game.ts <fight_id | lab_run_id | posthog_uuid | url> [--run] [--replay] [--json] [--save-json <path>]\n' +
-      '       npx tsx scripts/fetch-game.ts --from-file <event-or-bundle.json> [--run] [--run-id <lab_run_id>] [--json]'
+      'Usage: npx tsx scripts/fetch-game.ts <fight_id | lab_run_id | posthog_uuid | url> [--run] [--replay] [--replay-run] [--json] [--save-json <path>]\n' +
+      '       npx tsx scripts/fetch-game.ts --from-file <event-or-bundle.json> [--run] [--replay-run] [--run-id <lab_run_id>] [--json]'
     );
     process.exit(args.help ? 0 : 1);
   }
@@ -260,10 +288,16 @@ async function main(): Promise<void> {
       if (matching.length === 0) {
         throw new Error(`No events found in ${args.fromFile}${targetRunId ? ` for lab_run_id="${targetRunId}"` : ''}.`);
       }
-      dossier = inspectLabRunEvents(matching, { runReplay: args.replayInRun });
+      dossier = inspectLabRunEvents(matching, {
+        runReplay: args.replayInRun,
+        replayFromScratch: args.replayFromScratch,
+      });
       sourceLabel = 'FILE';
     } else {
-      const fetched = await fetchRunById(args.id!, { runReplay: args.replayInRun });
+      const fetched = await fetchRunById(args.id!, {
+        runReplay: args.replayInRun,
+        replayFromScratch: args.replayFromScratch,
+      });
       dossier = fetched.dossier;
       sourceLabel = fetched.source.toUpperCase();
     }
@@ -271,6 +305,19 @@ async function main(): Promise<void> {
     const cleanDossier = {
       ...dossier,
       floors: dossier.floors.map(({ rawProperties: _raw, recording: _rec, ...rest }) => rest),
+      runReplay: dossier.runReplay
+        ? {
+            ok: dossier.runReplay.ok,
+            fullScratchParity: dossier.runReplay.fullScratchParity,
+            allFloorsParity: dossier.runReplay.allFloorsParity,
+            runId: dossier.runReplay.runId,
+            seed: dossier.runReplay.seed,
+            hero: dossier.runReplay.hero,
+            shops: dossier.runReplay.shops,
+            floors: dossier.runReplay.floors,
+            errors: dossier.runReplay.errors,
+          }
+        : null,
     };
     if (args.saveJsonPath) {
       const abs = path.resolve(args.saveJsonPath);

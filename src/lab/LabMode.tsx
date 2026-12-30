@@ -104,6 +104,7 @@ import {
   findValidLabSets,
   fuseLabWeapons,
   getVisibleLabAttributes,
+  grantLabShopFreeReroll,
   healLabRun,
   isLabCardMarked,
   LAB_FINAL_FLOOR,
@@ -2622,19 +2623,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         if (!triggerSpotlightTour('lab_shop_intro', { speaker: runFighter, bodyOverride: `You have ${runCoins} coins. Spend them here to get stronger!` })) return;
         setFirstShopFloor(runFloor);
         // The Roll it asks for is on the house (and bumps `baseFreeRerolls` so the first paid Roll stays 5¢!).
-        setRun(prev =>
-          prev?.shop && prev.shop.freeRerollsLeft < 1
-            ? {
-                ...prev,
-                shop: {
-                  ...prev.shop,
-                  freeRerollsLeft: 1,
-                  baseFreeRerolls: (prev.shop.baseFreeRerolls ?? 0) + 1,
-                  rerollCost: 0,
-                },
-              }
-            : prev
-        );
+        setRun(prev => (prev ? grantLabShopFreeReroll(prev) : prev));
       }, 260);
       return () => clearTimeout(t);
     }

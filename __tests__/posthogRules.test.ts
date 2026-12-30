@@ -98,6 +98,7 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
       'lab_evolved_branch_list',
       'lab_unions_forged',
       'lab_active_dares',
+      'lab_unlocked_item_ids',
       'lab_shop_offered_items',
       'lab_shop_offered_affordable',
       'lab_shop_bought_items',
@@ -113,6 +114,7 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
       ...objectCols, ...arrayCols,
       'lab_primary_archetype', 'lab_shop_whiff_shops', 'lab_retries_used', 'lab_floor_attempt',
       'lab_shop_arch_offer_rate', 'lab_coop_dmg_share', 'lab_chest_picked_item', 'lab_chest_skipped',
+      'lab_is_first_run',
     ]) {
       expect(BALANCE_SELECT_COLUMNS).toContain(`AS ${col}`);
     }
@@ -121,16 +123,16 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
     const columns = [
       'uuid', 'event', 'distinct_id', 'timestamp', 'session_id', 'mode',
       'lab_primary_archetype', 'lab_shop_whiff_shops', 'lab_retries_used', 'lab_floor_attempt',
-      'lab_shop_arch_offer_rate', 'lab_coop_dmg_share', 'lab_is_coop', 'lab_chest_picked_item', 'lab_chest_skipped',
+      'lab_shop_arch_offer_rate', 'lab_coop_dmg_share', 'lab_is_coop', 'lab_is_first_run', 'lab_chest_picked_item', 'lab_chest_skipped',
       ...arrayCols,
       ...objectCols,
     ];
 
     const populatedRow = [
       'u-1', 'fight_ended', 'player-1', '2026-12-28T20:00:00Z', 'sess-1', 'lab',
-      'marks', 1, 0, 1, 0.42, 0.53, 'true', 'pinata', 'false',
+      'marks', 1, 0, 1, 0.42, 0.53, 'true', 'true', 'pinata', 'false',
       '["magnet","crossbow-sight"]', '["magnet"]', '["mark-dominion"]', '["magnet"]',
-      '["magnet:A"]', '["union-bounty-corral"]', '["tight_box_vow"]',
+      '["magnet:A"]', '["union-bounty-corral"]', '["tight_box_vow"]', '["nine-lives","black-market"]',
       '["mark-dominion","coupon-clip"]', '["mark-dominion","coupon-clip"]', '["mark-dominion"]',
       '["coupon-clip"]', '["coupon-clip"]', '[]', '["pinata","magnet"]',
       '["weapon:magnet×5"]', '["great_build"]',
@@ -148,6 +150,8 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
     const parsedPop = parseRowToEvent(columns, populatedRow);
     const props = parsedPop.properties as Record<string, unknown>;
     expect(props.lab_is_coop).toBe(true);
+    expect(props.lab_is_first_run).toBe(true);
+    expect(props.lab_unlocked_item_ids).toEqual(['nine-lives', 'black-market']);
     expect(props.lab_floor_attempt).toBe(1);
     expect(props.lab_chest_picked_item).toBe('pinata');
     expect(props.lab_chest_skipped).toBe(false);
@@ -170,8 +174,8 @@ describe('Gate D PostHog fetch deserialization, HogQL guardrails, solo/coop stra
     // Legacy rows with '', 'null', null, or malformed JSON never crash and fall back to [] / {} / null
     const legacyRow = [
       'u-legacy', 'fight_ended', 'player-old', '2026-11-01T00:00:00Z', '', 'lab',
-      '', 0, 0, 0, null, null, 'false', '', 'false',
-      '', 'null', null, undefined, 'not-json', 'null', '[]',
+      '', 0, 0, 0, null, null, 'false', 'false', '', 'false',
+      '', 'null', null, undefined, 'not-json', 'null', '[]', '',
       '', '', '', '', '', '', '',
       '[]', '',
       '', 'null', '{}', 'null', null, undefined, '{broken', '[]', 'null',

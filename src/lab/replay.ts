@@ -23,6 +23,7 @@ import {
   type LabFightRuntimeState,
   type LabRunRuntimeState,
 } from './engine';
+import { createCrimsonDareRuntimeState } from './bigBrainEngine';
 import type { LabDeckState } from './deckEngine';
 import type {
   CardMaterial,
@@ -39,7 +40,7 @@ import type {
 export const LAB_RECORDING_VERSION = 1 as const;
 
 /** Target compact payload budget for attaching recordings onto PostHog `fight_ended`. */
-export const MAX_LAB_RECORDING_BYTES = 8192;
+export const MAX_LAB_RECORDING_BYTES = 24_576;
 
 /** Maximum synthetic tick iterations allowed per compacted RLE `TICK` entry (DoS safety). */
 export const MAX_REPLAY_TICKS_PER_ENTRY = 4000;
@@ -514,6 +515,21 @@ const compactNumericMap = (raw: Record<string, unknown>, defaults: Record<string
   return out;
 };
 
+const NON_COMBAT_STATS_KEYS: readonly string[] = [
+  'shopOffers',
+  'shopFunnel',
+  'activeShopLog',
+  'lastShopLog',
+  'bestSet',
+  'fastestFindMs',
+  'mistakes',
+  'retriesUsed',
+  'floorAttempt',
+  'chestsOpened',
+];
+
+const DEFAULT_DARE_RUNTIME_JSON = JSON.stringify(createCrimsonDareRuntimeState());
+
 const stripRunForInitial = (run: LabRunState): { stripped: Record<string, unknown>; deck?: CompactDeckEntry[] } => {
   const {
     deck,
@@ -531,7 +547,25 @@ const stripRunForInitial = (run: LabRunState): { stripped: Record<string, unknow
 
   const cleaned = stripProto(rest);
   if (isObject(cleaned.attrs)) cleaned.attrs = compactNumericMap(cleaned.attrs, DEFAULT_ATTRS);
-  if (isObject(cleaned.stats)) cleaned.stats = compactNumericMap(cleaned.stats, DEFAULT_STATS);
+  if (isObject(cleaned.stats)) {
+    const combatStats: Record<string, unknown> = { ...cleaned.stats };
+    for (const k of NON_COMBAT_STATS_KEYS) delete combatStats[k];
+    cleaned.stats = compactNumericMap(combatStats, DEFAULT_STATS);
+  }
+  if (isObject(cleaned.dareRuntime) && JSON.stringify(cleaned.dareRuntime) === DEFAULT_DARE_RUNTIME_JSON) {
+    delete cleaned.dareRuntime;
+  }
+  const curFloor = typeof run.floor === 'number' ? run.floor : 1;
+  if (isObject(cleaned.floorTraitPlan)) {
+    const entry = cleaned.floorTraitPlan[String(curFloor)];
+    if (entry !== undefined) cleaned.floorTraitPlan = { [curFloor]: entry };
+    else delete cleaned.floorTraitPlan;
+  }
+  if (isObject(cleaned.floorEnemySlugs)) {
+    const slug = cleaned.floorEnemySlugs[String(curFloor)];
+    if (slug !== undefined) cleaned.floorEnemySlugs = { [curFloor]: slug };
+    else delete cleaned.floorEnemySlugs;
+  }
   if (Array.isArray(cleaned.slotPower) && cleaned.slotPower.every(v => v === 0)) {
     cleaned._spLen = cleaned.slotPower.length;
     delete cleaned.slotPower;
@@ -567,6 +601,7 @@ const restoreRunFromInitial = (initial: CompactInitialState): LabRunRuntimeState
     shop: null,
     lastVictory: null,
     lockedShopOffers: [],
+    dareRuntime: createCrimsonDareRuntimeState(),
     ...base,
     attrs: { ...DEFAULT_ATTRS, ...(isObject(base.attrs) ? base.attrs : {}) },
     stats: { ...DEFAULT_STATS, ...(isObject(base.stats) ? base.stats : {}) },
@@ -679,7 +714,7 @@ const restoreFightFromInitial = (
 const isFightStateArg = (v: unknown): v is LabFightState =>
   isObject(v) && Array.isArray(v.board) && typeof v.foeHp === 'number' && typeof v.status === 'string';
 
-const summarizeState = (run: LabRunState, fight: LabFightState): LabReplaySummary => ({
+export const summarizeLabReplayState = (run: LabRunState, fight: LabFightState): LabReplaySummary => ({
   status: fight.status,
   foeHp: Math.round(fight.foeHp),
   foeMaxHp: Math.round(fight.foeMaxHp),
@@ -692,6 +727,132 @@ const summarizeState = (run: LabRunState, fight: LabFightState): LabReplaySummar
   maxHearts: run.maxHearts,
   boardSize: fight.board.length,
 });
+
+const summarizeState = summarizeLabReplayState;
+
+export const diffLabReplaySummaries = (
+  expected: LabReplaySummary,
+  actual: LabReplaySummary
+): LabReplayParityDiff[] => {
+  const diffs: LabReplayParityDiff[] = [];
+  const fields: (keyof LabReplaySummary)[] = [
+    'status',
+    'foeHp',
+    'foeMaxHp',
+    'setsFound',
+    'mistakes',
+    'hintsUsed',
+    'totalDamage',
+    'totalCoins',
+    'hearts',
+    'maxHearts',
+    'boardSize',
+  ];
+  for (const field of fields) {
+    if (actual[field] !== expected[field]) {
+      diffs.push({ field, expected: expected[field], actual: actual[field] });
+    }
+  }
+  return diffs;
+};
+
+/**
+ * Shared pure action executor for both single-floor (`replayLabFight`) and full-run (`replayLabRun`)
+ * deterministic replay so both paths execute identical engine calls.
+ */
+export function executeLabRecordedActions(
+  startRun: LabRunState,
+  startFight: LabFightState,
+  actions: readonly LabRecordedAction[]
+): { run: LabRunState; fight: LabFightState; actionsReplayed: number } {
+  let run = startRun;
+  let fight = startFight;
+  let actionsReplayed = 0;
+
+  for (const action of actions) {
+    if (action.type === 'TICK') {
+      const count = Math.min(MAX_REPLAY_TICKS_PER_ENTRY, Math.max(1, Math.floor(action.n)));
+      for (let i = 0; i < count; i++) {
+        if (fight.status !== 'playing') break;
+        const ticked = tickLabFightEnemy(fight, run, action.ms, {
+          isChainPlaying: action.isChainPlaying,
+          partySize: action.partySize,
+          coopMode: action.coopMode,
+        });
+        fight = ticked.fight;
+        run = ticked.run;
+      }
+      actionsReplayed += 1;
+      continue;
+    }
+
+    if (action.type === 'MATCH') {
+      if (fight.status !== 'playing') {
+        actionsReplayed += 1;
+        continue;
+      }
+      const [i, j, k] = action.slots;
+      const c0 = fight.board[i];
+      const c1 = fight.board[j];
+      const c2 = fight.board[k];
+      if (c0 && c1 && c2) {
+        const preFight =
+          typeof action.atMs === 'number' && action.atMs > fight.elapsedMs
+            ? { ...fight, elapsedMs: action.atMs }
+            : fight;
+        const res = resolveLabMatch(run, preFight, [c0, c1, c2], {
+          hinted: action.hinted,
+          usedFullWild: action.usedFullWild,
+          coopMode: action.coopMode,
+          partySize: action.partySize,
+        });
+        run = res.run;
+        fight = res.fight;
+      }
+      actionsReplayed += 1;
+      continue;
+    }
+
+    if (action.type === 'MISTAKE') {
+      if (fight.status === 'playing') {
+        const preFight =
+          typeof action.atMs === 'number' && action.atMs > fight.elapsedMs
+            ? { ...fight, elapsedMs: action.atMs }
+            : fight;
+        const res = applyLabMistake(run, preFight, {
+          isCoop: action.isCoop,
+          partySize: action.partySize,
+        });
+        run = res.run;
+        fight = res.fight;
+      }
+      actionsReplayed += 1;
+      continue;
+    }
+
+    if (action.type === 'HINT') {
+      if (fight.status === 'playing' && !fight.caged && run.hints > 0) {
+        const dareRt = (fight as LabFightRuntimeState).dareRuntime ?? (run as LabRunRuntimeState).dareRuntime;
+        if (canUseHintWithDare(dareRt)) {
+          run = { ...run, hints: Math.max(0, run.hints - 1) };
+          fight = { ...fight, hintsUsed: fight.hintsUsed + 1 };
+        }
+      }
+      actionsReplayed += 1;
+      continue;
+    }
+
+    if (action.type === 'SHRINK') {
+      if (fight.status === 'playing') {
+        const shrunk = applyLabBoardShrink(fight, action.newSize);
+        fight = shrunk.fight;
+      }
+      actionsReplayed += 1;
+    }
+  }
+
+  return { run, fight, actionsReplayed };
+}
 
 // ─── Public Recorder API ─────────────────────────────────────────────────────
 
@@ -990,111 +1151,12 @@ export function replayLabFight(recordingOrJson: LabFightRecording | string): Lab
       fight = started.fight;
     }
 
-    let actionsReplayed = 0;
-
-    for (const action of recording.actions) {
-      if (action.type === 'TICK') {
-        const count = Math.min(MAX_REPLAY_TICKS_PER_ENTRY, Math.max(1, Math.floor(action.n)));
-        for (let i = 0; i < count; i++) {
-          if (fight.status !== 'playing') break;
-          const ticked = tickLabFightEnemy(fight, run, action.ms, {
-            isChainPlaying: action.isChainPlaying,
-            partySize: action.partySize,
-            coopMode: action.coopMode,
-          });
-          fight = ticked.fight;
-          run = ticked.run;
-        }
-        actionsReplayed += 1;
-        continue;
-      }
-
-      if (action.type === 'MATCH') {
-        if (fight.status !== 'playing') {
-          actionsReplayed += 1;
-          continue;
-        }
-        const [i, j, k] = action.slots;
-        const c0 = fight.board[i];
-        const c1 = fight.board[j];
-        const c2 = fight.board[k];
-        if (c0 && c1 && c2) {
-          const preFight =
-            typeof action.atMs === 'number' && action.atMs > fight.elapsedMs
-              ? { ...fight, elapsedMs: action.atMs }
-              : fight;
-          const res = resolveLabMatch(run, preFight, [c0, c1, c2], {
-            hinted: action.hinted,
-            usedFullWild: action.usedFullWild,
-            coopMode: action.coopMode,
-            partySize: action.partySize,
-          });
-          run = res.run;
-          fight = res.fight;
-        }
-        actionsReplayed += 1;
-        continue;
-      }
-
-      if (action.type === 'MISTAKE') {
-        if (fight.status === 'playing') {
-          const preFight =
-            typeof action.atMs === 'number' && action.atMs > fight.elapsedMs
-              ? { ...fight, elapsedMs: action.atMs }
-              : fight;
-          const res = applyLabMistake(run, preFight, {
-            isCoop: action.isCoop,
-            partySize: action.partySize,
-          });
-          run = res.run;
-          fight = res.fight;
-        }
-        actionsReplayed += 1;
-        continue;
-      }
-
-      if (action.type === 'HINT') {
-        if (fight.status === 'playing' && !fight.caged && run.hints > 0) {
-          const dareRt = (fight as LabFightRuntimeState).dareRuntime ?? (run as LabRunRuntimeState).dareRuntime;
-          if (canUseHintWithDare(dareRt)) {
-            run = { ...run, hints: Math.max(0, run.hints - 1) };
-            fight = { ...fight, hintsUsed: fight.hintsUsed + 1 };
-          }
-        }
-        actionsReplayed += 1;
-        continue;
-      }
-
-      if (action.type === 'SHRINK') {
-        if (fight.status === 'playing') {
-          const shrunk = applyLabBoardShrink(fight, action.newSize);
-          fight = shrunk.fight;
-        }
-        actionsReplayed += 1;
-      }
-    }
+    const execRes = executeLabRecordedActions(run, fight, recording.actions);
+    run = execRes.run;
+    fight = execRes.fight;
 
     const actual = summarizeState(run, fight);
-    const expected = recording.summary;
-    const diffs: LabReplayParityDiff[] = [];
-    const fields: (keyof LabReplaySummary)[] = [
-      'status',
-      'foeHp',
-      'foeMaxHp',
-      'setsFound',
-      'mistakes',
-      'hintsUsed',
-      'totalDamage',
-      'totalCoins',
-      'hearts',
-      'maxHearts',
-      'boardSize',
-    ];
-    for (const field of fields) {
-      if (actual[field] !== expected[field]) {
-        diffs.push({ field, expected: expected[field], actual: actual[field] });
-      }
-    }
+    const diffs = diffLabReplaySummaries(recording.summary, actual);
 
     return {
       ok: true,
@@ -1102,7 +1164,7 @@ export function replayLabFight(recordingOrJson: LabFightRecording | string): Lab
       diffs,
       run,
       fight,
-      actionsReplayed,
+      actionsReplayed: execRes.actionsReplayed,
       summary: actual,
     };
   } catch (err) {

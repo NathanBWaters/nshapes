@@ -17,6 +17,11 @@ import {
   type LabFightRecording,
   type LabReplayResult,
 } from '../../src/lab/replay';
+import {
+  buildLabRunReplayInputFromEvents,
+  replayLabRun,
+  type LabRunReplayResult,
+} from '../../src/lab/runReplay';
 import type { LabShopVisitLog } from '../../src/lab/types';
 import { loadLocalEnv, runHogql } from './posthogFetch';
 
@@ -148,6 +153,8 @@ export interface LabGameInspection {
   unionsForged: string[];
   relics: string[];
   activeDares: string[];
+  unlockedItemIds: string[];
+  isFirstRun: boolean;
   topChainSources: string[];
   shopLog: LabShopVisitLog | null;
   postShopLog: LabShopVisitLog | null;
@@ -173,13 +180,18 @@ export interface LabRunDossier {
   finalOutcome: string;
   totalRetries: number;
   abandonedInShop: boolean;
+  unlockedItemIds: string[];
+  isFirstRun: boolean;
   floors: LabGameInspection[];
   shopVisits: LabShopVisitLog[];
+  runReplay: LabRunReplayResult | null;
 }
 
 export interface InspectLabGameOptions {
   /** Set false to skip running deterministic `replayLabFight` (faster when inspecting whole runs). */
   runReplay?: boolean;
+  /** Set true to deterministically replay the entire run from Floor 1 seed (`replayLabRun`). */
+  replayFromScratch?: boolean;
 }
 
 /**
@@ -246,6 +258,8 @@ export function inspectLabGameEvent(
     unionsForged: asStrArray(p.lab_unions_forged),
     relics: asStrArray(p.lab_relics),
     activeDares: asStrArray(p.lab_active_dares),
+    unlockedItemIds: asStrArray(p.lab_unlocked_item_ids),
+    isFirstRun: asBool(p.lab_is_first_run),
     topChainSources: asStrArray(p.lab_top_chain_sources),
     shopLog: parseShopVisitLog(p.lab_shop_log),
     postShopLog: parseShopVisitLog(p.lab_post_shop_log),
@@ -316,6 +330,9 @@ export function inspectLabRunEvents(
     0
   );
 
+  const replayInput = opts.replayFromScratch ? buildLabRunReplayInputFromEvents(events) : null;
+  const runReplay = replayInput ? replayLabRun(replayInput) : null;
+
   return {
     runId: first?.runId ?? last?.runId ?? 'unknown',
     hero: first?.hero ?? 'unknown',
@@ -330,8 +347,11 @@ export function inspectLabRunEvents(
       : (last?.outcome ?? 'unknown'),
     totalRetries: maxRetries,
     abandonedInShop,
+    unlockedItemIds: first?.unlockedItemIds ?? [],
+    isFirstRun: Boolean(first?.isFirstRun),
     floors,
     shopVisits,
+    runReplay,
   };
 }
 
@@ -341,6 +361,7 @@ export interface FetchGameByIdOptions {
   posthogProjectId?: number;
   fetchImpl?: typeof fetch;
   runReplay?: boolean;
+  replayFromScratch?: boolean;
 }
 
 export interface FetchedLabGameResult {
@@ -449,7 +470,10 @@ export async function fetchLabRunFromPostHog(
       properties: parseRawProps(r[2]),
     }));
 
-  const dossier = inspectLabRunEvents(events, { runReplay: options.runReplay ?? false });
+  const dossier = inspectLabRunEvents(events, {
+    runReplay: options.runReplay ?? false,
+    replayFromScratch: options.replayFromScratch ?? false,
+  });
   return { source: 'posthog', runId: dossier.runId || runId, dossier };
 }
 
