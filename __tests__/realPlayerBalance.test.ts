@@ -3,8 +3,16 @@
  */
 import { createLabRunForFighter, findValidLabSets, resolveLabMatch, startLabFloor } from '../src/lab/engine';
 import { LAB_FIGHTER_PASSIVES } from '../src/lab/catalog';
+import { HERO } from '../src/lab/heroRules';
 import { pickPlayerSet, samplePlayerFindMs } from '../src/lab/balance/playerModel';
-import { compareWithRealFights, gradeRealPlayerRows, simulateRealPlayerRow, type RealPlayerRow } from '../src/lab/balance/realPlayerAudit';
+import {
+  compareWithRealFights,
+  gradeRealPlayerRows,
+  REAL_PLAYER_EXTRA_PROFILES,
+  runRealPlayerAudit,
+  simulateRealPlayerRow,
+  type RealPlayerRow,
+} from '../src/lab/balance/realPlayerAudit';
 
 const dice = (seed: number) => {
   let s = seed;
@@ -91,5 +99,47 @@ describe('real-player hero balance', () => {
     // The same lost build retried twice is one piece of evidence, not three.
     const retried = [fight(1, 3, 'lost', 1), fight(1, 3, 'lost', 2), fight(1, 3, 'lost', 3)];
     expect(compareWithRealFights([row()], retried)[0]).toMatchObject({ fights: 1, lost: 1, verdict: 'too few fights' });
+  });
+
+  it('models a patient Sleepy Sloth style that always waits for the 4-second rule unless time is almost up', () => {
+    const { run, fight } = startLabFloor({ ...createLabRunForFighter('Sleepy Sloth', 11), floor: 1 });
+    const draws = Array.from({ length: 200 }, (_, i) => i / 199);
+    const defaultSamples = draws.map(u => samplePlayerFindMs(run, fight, 12, () => u));
+    const patientSamples = draws.map(u =>
+      samplePlayerFindMs(run, fight, 12, () => u, { style: 'sloth_4s', timeLeftMs: 30_000, clockSpeedMult: run.clockSpeedMult })
+    );
+    expect(defaultSamples.some(ms => ms < HERO.slothWaitMs)).toBe(true);
+    expect(patientSamples.every(ms => ms >= HERO.slothWaitMs)).toBe(true);
+    // Natural long looks (> 4.25s) stay unchanged
+    const slowIdx = defaultSamples.findIndex(ms => ms > HERO.slothWaitMs + 1000);
+    expect(slowIdx).toBeGreaterThanOrEqual(0);
+    expect(patientSamples[slowIdx]).toBe(defaultSamples[slowIdx]);
+    // Nearly dry clock: clicks immediately instead of waiting past 0s
+    const fastIdx = defaultSamples.findIndex(ms => ms < 2500);
+    expect(fastIdx).toBeGreaterThanOrEqual(0);
+    const urgent = samplePlayerFindMs(run, fight, 12, () => draws[fastIdx], {
+      style: 'sloth_4s',
+      timeLeftMs: 2_000,
+      clockSpeedMult: run.clockSpeedMult,
+    });
+    expect(urgent).toBe(defaultSamples[fastIdx]);
+  });
+
+  it('audits Sleepy Sloth (4s wait) alongside the default Sleepy Sloth without colliding in PostHog comparisons', () => {
+    expect(REAL_PLAYER_EXTRA_PROFILES.some(p => p.hero === 'Sleepy Sloth' && p.style === 'sloth_4s')).toBe(true);
+    const audit = runRealPlayerAudit({ climbsPerShopper: 2, difficulties: ['standard'], heroes: ['Sleepy Sloth'] });
+    expect(audit.rows).toHaveLength(2);
+    expect(audit.rows.map(r => r.label ?? r.hero)).toEqual(['Sleepy Sloth', 'Sleepy Sloth (4s wait)']);
+    expect(audit.rows[1].style).toBe('sloth_4s');
+    // compareWithRealFights keys against the baseline row, never overwritten by the alternate style row
+    const baseRow = row({ hero: 'Sleepy Sloth', floors: Object.fromEntries([1, 2, 3, 4, 5, 6].map(f => [f, { tries: 100, wins: 95 }])) });
+    const altRow = row({ hero: 'Sleepy Sloth', style: 'sloth_4s', label: 'Sleepy Sloth (4s wait)', floors: Object.fromEntries([1, 2, 3, 4, 5, 6].map(f => [f, { tries: 100, wins: 50 }])) });
+    const events = Array.from({ length: 6 }, (_, i) => ({
+      timestamp: `2026-12-30T00:0${i}:00Z`,
+      properties: { mode: 'lab', fighter: 'Sleepy Sloth', lab_difficulty: 'standard', lab_run_id: `r${i}`, lab_floor: 1, outcome: 'won' },
+    }));
+    const compared = compareWithRealFights([baseRow, altRow], events);
+    expect(compared).toHaveLength(1);
+    expect(compared[0].expectedLost).toBeLessThan(1);
   });
 });

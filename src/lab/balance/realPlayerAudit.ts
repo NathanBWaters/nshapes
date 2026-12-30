@@ -9,11 +9,23 @@
 import type { CharacterName } from '@/types';
 import { LAB_FIGHTER_PASSIVES } from '../catalog';
 import type { LabDifficultyId } from '../types';
+import type { RealPlayerStyle } from './playerModel';
 import { simulateSummitPeakRun, type SimBotPersona } from './simBot';
 
 /** A shopper who never rerolls and one who follows a plan: real players sit between them. */
 const SHOPPERS: readonly SimBotPersona[] = ['ZeroRerollHumanBot', 'Dual2Bot'];
 const FLOORS = [1, 2, 3, 4, 5, 6] as const;
+
+export interface RealPlayerProfile {
+  hero: CharacterName;
+  style: RealPlayerStyle;
+  label: string;
+}
+
+/** Extra simulator characters representing deliberate hero playstyles audited beside the 15 default heroes. */
+export const REAL_PLAYER_EXTRA_PROFILES: readonly RealPlayerProfile[] = [
+  { hero: 'Sleepy Sloth', style: 'sloth_4s', label: 'Sleepy Sloth (4s wait)' },
+] as const;
 
 /** What `--check` holds every hero to on Standard, climbing with both Retries. */
 export const REAL_PLAYER_GATES = {
@@ -30,6 +42,10 @@ export interface RealPlayerFloor {
 
 export interface RealPlayerRow {
   hero: CharacterName;
+  /** Optional alternate player style (e.g. `'sloth_4s'` for a patient Sleepy Sloth who always waits 4s). */
+  style?: RealPlayerStyle;
+  /** Display label in reports when `style` is set; defaults to `hero`. */
+  label?: string;
   difficulty: LabDifficultyId;
   climbs: number;
   /** Share of climbs that reach the top using up to 2 Retries. */
@@ -51,7 +67,8 @@ export const simulateRealPlayerRow = (
   hero: CharacterName,
   difficulty: LabDifficultyId,
   climbsPerShopper: number,
-  seedBase = 11_000_000
+  seedBase = 11_000_000,
+  opts?: { style?: RealPlayerStyle; label?: string }
 ): RealPlayerRow => {
   const floors: Record<number, RealPlayerFloor> = Object.fromEntries(FLOORS.map(f => [f, { tries: 0, wins: 0 }]));
   let clears = 0;
@@ -59,7 +76,13 @@ export const simulateRealPlayerRow = (
   const byShopper = SHOPPERS.map(persona => {
     let won = 0;
     for (let i = 0; i < climbsPerShopper; i++) {
-      const run = simulateSummitPeakRun(hero, seedBase + i * 199, { difficulty, persona, setPicker: 'real_player', useRetries: true });
+      const run = simulateSummitPeakRun(hero, seedBase + i * 199, {
+        difficulty,
+        persona,
+        setPicker: 'real_player',
+        ...(opts?.style ? { playerStyle: opts.style } : {}),
+        useRetries: true,
+      });
       if (run.clearedMainClimb) won += 1;
       if (run.clearedMainClimb && run.floors.every(f => f.won)) flawless += 1;
       for (const f of run.floors) {
@@ -73,7 +96,17 @@ export const simulateRealPlayerRow = (
     return won / climbsPerShopper;
   });
   const climbs = climbsPerShopper * SHOPPERS.length;
-  return { hero, difficulty, climbs, clearRate: clears / climbs, flawlessRate: flawless / climbs, byShopper, floors };
+  return {
+    hero,
+    ...(opts?.style ? { style: opts.style } : {}),
+    ...(opts?.label ? { label: opts.label } : {}),
+    difficulty,
+    climbs,
+    clearRate: clears / climbs,
+    flawlessRate: flawless / climbs,
+    byShopper,
+    floors,
+  };
 };
 
 export const gradeRealPlayerRows = (rows: readonly RealPlayerRow[]): string[] => {
@@ -82,13 +115,14 @@ export const gradeRealPlayerRows = (rows: readonly RealPlayerRow[]): string[] =>
   const failures: string[] = [];
   const pct = (x: number) => `${Math.round(x * 100)}%`;
   for (const r of standard) {
+    const name = r.label ?? r.hero;
     if (r.clearRate < REAL_PLAYER_GATES.weakestStandardClear) {
-      failures.push(`${r.hero} clears Standard ${pct(r.clearRate)} of the time (needs ${pct(REAL_PLAYER_GATES.weakestStandardClear)})`);
+      failures.push(`${name} clears Standard ${pct(r.clearRate)} of the time (needs ${pct(REAL_PLAYER_GATES.weakestStandardClear)})`);
     }
     for (const f of [1, 2]) {
       const floor = r.floors[f];
       if (floor.tries > 0 && floor.wins / floor.tries < REAL_PLAYER_GATES.warmUpFloorWin) {
-        failures.push(`${r.hero} wins Floor ${f} only ${pct(floor.wins / floor.tries)} of the time (needs ${pct(REAL_PLAYER_GATES.warmUpFloorWin)})`);
+        failures.push(`${name} wins Floor ${f} only ${pct(floor.wins / floor.tries)} of the time (needs ${pct(REAL_PLAYER_GATES.warmUpFloorWin)})`);
       }
     }
   }
@@ -104,13 +138,26 @@ export const runRealPlayerAudit = (opts: {
   climbsPerShopper: number;
   difficulties?: readonly LabDifficultyId[];
   heroes?: readonly CharacterName[];
+  includeExtraProfiles?: boolean;
   onRow?: (row: RealPlayerRow) => void;
 }): RealPlayerReport => {
   const heroes = opts.heroes ?? LAB_FIGHTER_PASSIVES.map(p => p.fighter);
+  const extraProfiles =
+    opts.includeExtraProfiles === false
+      ? []
+      : REAL_PLAYER_EXTRA_PROFILES.filter(p => heroes.includes(p.hero));
   const rows: RealPlayerRow[] = [];
   for (const difficulty of opts.difficulties ?? (['standard', 'challenging', 'big_brain'] as const)) {
     for (const hero of heroes) {
       const row = simulateRealPlayerRow(hero, difficulty, opts.climbsPerShopper);
+      rows.push(row);
+      opts.onRow?.(row);
+    }
+    for (const extra of extraProfiles) {
+      const row = simulateRealPlayerRow(extra.hero, difficulty, opts.climbsPerShopper, 11_000_000, {
+        style: extra.style,
+        label: extra.label,
+      });
       rows.push(row);
       opts.onRow?.(row);
     }
@@ -152,7 +199,7 @@ export const compareWithRealFights = (
   rows: readonly RealPlayerRow[],
   events: readonly Record<string, unknown>[]
 ): HeroSurprise[] => {
-  const predicted = new Map(rows.map(r => [`${r.hero}|${r.difficulty}`, r]));
+  const predicted = new Map(rows.filter(r => !r.style || r.style === 'default').map(r => [`${r.hero}|${r.difficulty}`, r]));
   const fights = events
     .map(e => ({ at: String(e.timestamp ?? ''), p: (e.properties ?? e) as Record<string, unknown> }))
     .filter(({ p }) => p.mode === 'lab' && p.lab_is_coop !== true && (p.outcome === 'won' || p.outcome === 'lost'))

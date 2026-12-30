@@ -11,9 +11,24 @@
  */
 import type { LabBoardCard } from '../deckEngine';
 import { classifyLabMatch, LAB_GRID_COLS } from '../engine';
+import { HERO } from '../heroRules';
 import type { LabFightState, LabRunState } from '../types';
 
 type PlayerFight = Pick<LabFightState, 'board' | 'activeAttributes' | 'simplifiedTrait' | 'goldenBallSlot'>;
+
+/**
+ * Human playstyle variants for `setPicker: 'real_player'`.
+ *  - `default`: clicks the first Set spotted at natural human pace.
+ *  - `sloth_4s`: always waits for Sleepy Sloth's 4-second ring (~4.25s) before clicking, unless the clock is nearly dry.
+ */
+export type RealPlayerStyle = 'default' | 'sloth_4s';
+
+export interface PlayerFindOptions {
+  style?: RealPlayerStyle;
+  /** Remaining fight clock in ms, so a patient player does not wait past 0s. */
+  timeLeftMs?: number;
+  clockSpeedMult?: number;
+}
 
 export const REAL_PLAYER = {
   /** Pull of a Set for each share of its traits that are the same on all 3 cards. */
@@ -35,6 +50,10 @@ export const REAL_PLAYER = {
   hintChance: { after6s: 0.075, after16s: 0.46 },
   /** Orange Tabby can pay with hearts. Over 3 real climbs that happened once, so a plain shopper never does. */
   plainShopperHeartsSpent: 0,
+  /** Patient Sleepy Sloth players hold quick spots until one 250ms tick past the 4s ring (4.25s), matching real replays. */
+  slothWaitBufferMs: 250,
+  /** Real-time safety cushion left on the clock before a patient player stops waiting and clicks immediately. */
+  slothWaitSafetyMs: 500,
 } as const;
 
 const traitCount = (fight: PlayerFight): number =>
@@ -45,7 +64,8 @@ export const samplePlayerFindMs = (
   run: Pick<LabRunState, 'fighter'>,
   fight: PlayerFight,
   setsOnBoard: number,
-  rng: () => number
+  rng: () => number,
+  opts?: PlayerFindOptions
 ): number => {
   const f = REAL_PLAYER.find;
   const traits = traitCount(fight);
@@ -60,7 +80,18 @@ export const samplePlayerFindMs = (
   const low = Math.floor(at);
   const high = Math.min(steps.length - 1, low + 1);
   const residual = steps[low] + (steps[high] - steps[low]) * (at - low);
-  return Math.max(500, Math.round((1000 * Math.exp(mean + residual)) / 250) * 250);
+  const findMs = Math.max(500, Math.round((1000 * Math.exp(mean + residual)) / 250) * 250);
+  if (opts?.style === 'sloth_4s' && run.fighter === 'Sleepy Sloth') {
+    const waitTargetMs = HERO.slothWaitMs + REAL_PLAYER.slothWaitBufferMs;
+    const realLeftMs =
+      opts.timeLeftMs !== undefined
+        ? opts.timeLeftMs / Math.max(0.1, opts.clockSpeedMult ?? 1)
+        : Infinity;
+    if (findMs < waitTargetMs && realLeftMs > waitTargetMs + REAL_PLAYER.slothWaitSafetyMs) {
+      return waitTargetMs;
+    }
+  }
+  return findMs;
 };
 
 export const playerTakesHint = (run: Pick<LabRunState, 'hints'>, findMs: number, rng: () => number): boolean => {

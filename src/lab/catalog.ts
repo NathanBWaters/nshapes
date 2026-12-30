@@ -233,7 +233,7 @@ const HEROES: readonly Omit<LabFighterPassiveDef, 'summary' | 'isTradeoff'>[] = 
     scope: 'run',
     synergies: ['crit', 'slot_power', 'board'],
     clockSpeedMult: 0.75,
-    starterWeapons: ['field-stone', 'sniper-lens'],
+    starterWeapons: ['proximity-mine', 'sniper-lens'],
     starterCoins: 25,
     starterHints: 3,
     maxHearts: 8,

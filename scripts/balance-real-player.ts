@@ -33,7 +33,7 @@ const toMarkdown = (report: RealPlayerReport): string =>
     '',
     `Every hero, ${report.climbsPerHero} climbs a row, played by the measured player in \`src/lab/balance/playerModel.ts\`. Written by \`npm run balance:real-player -- --write\`.`,
     '',
-    '**Cleared** uses up to 2 Retries. **No fight lost** is the same climb with none.',
+    '**Cleared** uses up to 2 Retries. **No fight lost** is the same climb with none. Alternate playstyle rows (such as **Sleepy Sloth (4s wait)**) test deliberate hero habits alongside the default player.',
     ...(Object.keys(NAMES) as LabDifficultyId[]).flatMap(d => {
       const rows = report.rows.filter(r => r.difficulty === d).sort((a, b) => b.clearRate - a.clearRate);
       if (rows.length === 0) return [];
@@ -44,7 +44,7 @@ const toMarkdown = (report: RealPlayerReport): string =>
         ...mdTable(
           ['Hero', 'Cleared', 'No fight lost', 'Fights won on Floors 1–6'],
           ['l', 'r', 'r', 'l'],
-          rows.map(r => [r.hero, pct(r.clearRate), pct(r.flawlessRate), floorWins(r)])
+          rows.map(r => [r.label ?? r.hero, pct(r.clearRate), pct(r.flawlessRate), floorWins(r)])
         ),
       ];
     }),
@@ -85,7 +85,7 @@ const audit = (flags: Record<string, string | boolean>) => {
   const report = runRealPlayerAudit({
     climbsPerShopper: climbs,
     ...(only ? { difficulties: [only] } : {}),
-    onRow: r => console.log(`${NAMES[r.difficulty].padEnd(12)}${r.hero.padEnd(17)}cleared ${pct(r.clearRate).padStart(4)}  no fight lost ${pct(r.flawlessRate).padStart(4)}  floors ${floorWins(r)}`),
+    onRow: r => console.log(`${NAMES[r.difficulty].padEnd(12)}${(r.label ?? r.hero).padEnd(24)}cleared ${pct(r.clearRate).padStart(4)}  no fight lost ${pct(r.flawlessRate).padStart(4)}  floors ${floorWins(r)}`),
   });
   if (flags.write) {
     fs.mkdirSync(path.dirname(OUT_JSON), { recursive: true });

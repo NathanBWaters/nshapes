@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E113",
-  "currentAppVersion": "0.1.502",
+  "currentEraId": "E114",
+  "currentAppVersion": "0.1.503",
   "eras": [
     {
       "id": "E0",
@@ -2133,6 +2133,19 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E114",
+      "minVersion": "0.1.503",
+      "date": "2026-12-30",
+      "commit": "79b0c9bb",
+      "summary": "Give Sleepy Sloth Proximity Mine + Sniper Lens starters for a punchier opening and add Sleepy Sloth (4s wait) simulator playstyle",
+      "scope": "item",
+      "invalidated": {
+        "fighters": [
+          "Sleepy Sloth"
+        ]
+      }
     }
   ],
   "fingerprints": {
@@ -2362,7 +2375,7 @@
         "Orange Tabby": "8e17a1304efa1dd3",
         "Panda": "15004e95e00c75a1",
         "Plump Pig": "5ce44b3231f260cc",
-        "Sleepy Sloth": "6e2f0e5adde7f826",
+        "Sleepy Sloth": "171cde200a6d3ce3",
         "Sly Fox": "1308db4dd77e8bba"
       },
       "levels": {

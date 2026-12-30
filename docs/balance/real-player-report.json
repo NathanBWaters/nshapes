@@ -264,36 +264,36 @@
       "hero": "Sleepy Sloth",
       "difficulty": "standard",
       "climbs": 200,
-      "clearRate": 0.94,
-      "flawlessRate": 0.815,
+      "clearRate": 0.97,
+      "flawlessRate": 0.905,
       "byShopper": [
-        0.9,
-        0.98
+        0.95,
+        0.99
       ],
       "floors": {
         "1": {
-          "tries": 202,
+          "tries": 200,
           "wins": 200
         },
         "2": {
-          "tries": 212,
-          "wins": 199
+          "tries": 200,
+          "wins": 200
         },
         "3": {
-          "tries": 211,
-          "wins": 199
+          "tries": 200,
+          "wins": 200
         },
         "4": {
-          "tries": 208,
-          "wins": 195
+          "tries": 206,
+          "wins": 198
         },
         "5": {
-          "tries": 204,
-          "wins": 191
+          "tries": 213,
+          "wins": 196
         },
         "6": {
-          "tries": 202,
-          "wins": 188
+          "tries": 206,
+          "wins": 194
         }
       }
     },
@@ -553,6 +553,45 @@
         "6": {
           "tries": 194,
           "wins": 193
+        }
+      }
+    },
+    {
+      "hero": "Sleepy Sloth",
+      "style": "sloth_4s",
+      "label": "Sleepy Sloth (4s wait)",
+      "difficulty": "standard",
+      "climbs": 200,
+      "clearRate": 0.99,
+      "flawlessRate": 0.89,
+      "byShopper": [
+        0.99,
+        0.99
+      ],
+      "floors": {
+        "1": {
+          "tries": 200,
+          "wins": 200
+        },
+        "2": {
+          "tries": 200,
+          "wins": 200
+        },
+        "3": {
+          "tries": 202,
+          "wins": 200
+        },
+        "4": {
+          "tries": 204,
+          "wins": 200
+        },
+        "5": {
+          "tries": 210,
+          "wins": 199
+        },
+        "6": {
+          "tries": 211,
+          "wins": 198
         }
       }
     },
@@ -819,36 +858,36 @@
       "hero": "Sleepy Sloth",
       "difficulty": "challenging",
       "climbs": 200,
-      "clearRate": 0.715,
-      "flawlessRate": 0.545,
+      "clearRate": 0.895,
+      "flawlessRate": 0.76,
       "byShopper": [
-        0.58,
-        0.85
+        0.86,
+        0.93
       ],
       "floors": {
         "1": {
-          "tries": 206,
+          "tries": 200,
           "wins": 200
         },
         "2": {
-          "tries": 236,
-          "wins": 192
+          "tries": 202,
+          "wins": 200
         },
         "3": {
           "tries": 217,
-          "wins": 181
+          "wins": 199
         },
         "4": {
-          "tries": 215,
-          "wins": 164
+          "tries": 220,
+          "wins": 193
         },
         "5": {
-          "tries": 200,
-          "wins": 153
+          "tries": 215,
+          "wins": 184
         },
         "6": {
-          "tries": 172,
-          "wins": 143
+          "tries": 200,
+          "wins": 179
         }
       }
     },
@@ -1108,6 +1147,45 @@
         "6": {
           "tries": 199,
           "wins": 192
+        }
+      }
+    },
+    {
+      "hero": "Sleepy Sloth",
+      "style": "sloth_4s",
+      "label": "Sleepy Sloth (4s wait)",
+      "difficulty": "challenging",
+      "climbs": 200,
+      "clearRate": 0.935,
+      "flawlessRate": 0.805,
+      "byShopper": [
+        0.91,
+        0.96
+      ],
+      "floors": {
+        "1": {
+          "tries": 200,
+          "wins": 200
+        },
+        "2": {
+          "tries": 200,
+          "wins": 200
+        },
+        "3": {
+          "tries": 202,
+          "wins": 200
+        },
+        "4": {
+          "tries": 219,
+          "wins": 198
+        },
+        "5": {
+          "tries": 216,
+          "wins": 195
+        },
+        "6": {
+          "tries": 213,
+          "wins": 187
         }
       }
     },
@@ -1374,36 +1452,36 @@
       "hero": "Sleepy Sloth",
       "difficulty": "big_brain",
       "climbs": 200,
-      "clearRate": 0.6,
-      "flawlessRate": 0.29,
+      "clearRate": 0.91,
+      "flawlessRate": 0.695,
       "byShopper": [
-        0.54,
-        0.66
+        0.87,
+        0.95
       ],
       "floors": {
         "1": {
-          "tries": 342,
-          "wins": 170
+          "tries": 204,
+          "wins": 200
         },
         "2": {
-          "tries": 219,
-          "wins": 150
+          "tries": 202,
+          "wins": 200
         },
         "3": {
-          "tries": 161,
-          "wins": 145
+          "tries": 213,
+          "wins": 197
         },
         "4": {
-          "tries": 155,
-          "wins": 142
+          "tries": 200,
+          "wins": 197
         },
         "5": {
-          "tries": 154,
-          "wins": 132
+          "tries": 211,
+          "wins": 195
         },
         "6": {
-          "tries": 153,
-          "wins": 120
+          "tries": 249,
+          "wins": 182
         }
       }
     },
@@ -1663,6 +1741,45 @@
         "6": {
           "tries": 222,
           "wins": 186
+        }
+      }
+    },
+    {
+      "hero": "Sleepy Sloth",
+      "style": "sloth_4s",
+      "label": "Sleepy Sloth (4s wait)",
+      "difficulty": "big_brain",
+      "climbs": 200,
+      "clearRate": 0.875,
+      "flawlessRate": 0.665,
+      "byShopper": [
+        0.87,
+        0.88
+      ],
+      "floors": {
+        "1": {
+          "tries": 202,
+          "wins": 200
+        },
+        "2": {
+          "tries": 202,
+          "wins": 200
+        },
+        "3": {
+          "tries": 211,
+          "wins": 200
+        },
+        "4": {
+          "tries": 206,
+          "wins": 198
+        },
+        "5": {
+          "tries": 218,
+          "wins": 194
+        },
+        "6": {
+          "tries": 257,
+          "wins": 175
         }
       }
     }

@@ -64,7 +64,7 @@ import {
   toggleLabShopLock,
 } from '../engine';
 import { foxFastWindowMs, HERO, heroSetWorth } from '../heroRules';
-import { pickPlayerSet, playerMakesMistake, playerTakesHint, REAL_PLAYER, samplePlayerFindMs } from './playerModel';
+import { pickPlayerSet, playerMakesMistake, playerTakesHint, REAL_PLAYER, samplePlayerFindMs, type RealPlayerStyle } from './playerModel';
 import { canBuyAndFuse, canFuseWeaponSlots, normalizeWeaponSlots } from '../unions';
 import type {
   LabAttrId,
@@ -114,6 +114,8 @@ export interface SimBotConfig {
    * The persona still does the shopping.
    */
   setPicker?: 'best_set' | 'real_player';
+  /** Optional human playstyle when `setPicker: 'real_player'` (e.g. `'sloth_4s'` always waits for Sleepy Sloth's 4s ring). */
+  playerStyle?: RealPlayerStyle;
   /** Spend the climb's 2 Retries on a lost floor, as the game offers. */
   useRetries?: boolean;
   /** Persona driving Set selection, Shop drafting, Craft/Forge, Evos, Unions & Hint behavior. */
@@ -1782,31 +1784,38 @@ export const simulateSummitPeakRun = (
         totalS4ZeroBoards += 1;
       }
 
-      const findMs = realPlayer ? samplePlayerFindMs(run, fight, sets.length, botRng) : sampleLognormalFindTimeMs({
-        profile,
-        activeTraitCount,
-        simplifiedTrait: fight.simplifiedTrait !== null,
-        boardSize: fight.board.length,
-        validSetsCount: sets.length,
-        cairnSlotZeroSets,
-        fighter: run.fighter,
-        weapons: run.weapons,
-        wildsOnBoard,
-        paceMult,
-        timeLeftMs: fight.timeLeftMs,
-        habitHunt,
-        habitDensity,
-        rng: botRng,
-      });
-
-      // Strictly causal Hint decision (ZERO clairvoyant timeout teleport, ZERO 1.2s-before-0s time rewind!).
-      const hasUrgentBomb = fight.board.some(c => Boolean(c.isTrapBomb));
       const chronoFastMult =
         fight.enemyAbilityId === 'boss_chrono_zero' &&
         ((fight as { enemyRuntime?: { chronoPhase?: 'fast' | 'freeze' } }).enemyRuntime?.chronoPhase ?? 'fast') === 'fast'
           ? 1.75
           : 1;
       const clockMultForHint = (run.clockSpeedMult ?? 1) * chronoFastMult;
+
+      const findMs = realPlayer
+        ? samplePlayerFindMs(run, fight, sets.length, botRng, {
+            style: config.playerStyle,
+            timeLeftMs: fight.timeLeftMs,
+            clockSpeedMult: clockMultForHint,
+          })
+        : sampleLognormalFindTimeMs({
+            profile,
+            activeTraitCount,
+            simplifiedTrait: fight.simplifiedTrait !== null,
+            boardSize: fight.board.length,
+            validSetsCount: sets.length,
+            cairnSlotZeroSets,
+            fighter: run.fighter,
+            weapons: run.weapons,
+            wildsOnBoard,
+            paceMult,
+            timeLeftMs: fight.timeLeftMs,
+            habitHunt,
+            habitDensity,
+            rng: botRng,
+          });
+
+      // Strictly causal Hint decision (ZERO clairvoyant timeout teleport, ZERO 1.2s-before-0s time rewind!).
+      const hasUrgentBomb = fight.board.some(c => Boolean(c.isTrapBomb));
       const hintDecision = config.disableHints
         ? { useHint: false, effectiveFindMs: findMs, reason: 'none' as const }
         : realPlayer
