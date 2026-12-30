@@ -30,15 +30,15 @@ export const HERO = {
   defaultMaxWeapons: 6,
   defaultStarterCoins: 25,
 
-  // 1. Cairn Turtle (Pinned Middle Spot 4, +6 start / +6 grow, 0.80x without)
+  // 1. Cairn Turtle (Pinned Middle Spot 4, +6 start / +12 grow, 0.90x without)
   turtleSlot: HERO_CAIRN_SLOT,
   turtleStart: 6,
-  turtleGrow: 6,
-  turtleOther: 0.8,
+  turtleGrow: 12,
+  turtleOther: 0.9,
 
-  // 2. Emperor Penguin (Color anchor, Rainbow free Laser +1 per 15 Rainbows, 0.55x non-Rainbow)
-  penguinOther: 0.55,
-  penguinRainbowsPerLaser: 15,
+  // 2. Emperor Penguin (Color anchor, Rainbow free Laser +1 per 4 Rainbows, 0.75x non-Rainbow)
+  penguinOther: 0.75,
+  penguinRainbowsPerLaser: 4,
 
   // 3. Axolotl (+96% Echo, every Echo heals 1 heart, 0.99x on Sets you make)
   axolotlEcho: 96,
@@ -57,22 +57,22 @@ export const HERO = {
   platypusBaseMult: 0,
   platypusGearMult: 3,
 
-  // 7. March Hare (Sets 1 & 2 0.65x damage; Every 3rd Set Crits & fires chain 3x)
+  // 7. March Hare (Sets 1 & 2 0.75x damage; Every 3rd Set Crits & fires chain 3x)
   hareBeat: 3,
   hareOnBeat: 1,
   hareSalvoReplays: 3,
-  hareOffBeat: 0.65,
+  hareOffBeat: 0.75,
 
-  // 8. Sleepy Sloth (0.75x clock speed, wait 4s for x1.22 damage, <4s half damage, +4s stall buffer)
+  // 8. Sleepy Sloth (0.75x clock speed, wait 4s for x1.4 damage, <4s 0.65x damage, +4s stall buffer)
   slothWaitMs: 4000,
   slothClockSpeedMult: 0.75,
-  slothWaited: 1.22,
-  slothRushed: 0.5,
+  slothWaited: 1.4,
+  slothRushed: 0.65,
   slothStallBufferMs: 4000,
 
-  // 9. Plump Pig (+8% Shop interest, +1% damage per 6 coins held, 80 starter coins)
+  // 9. Plump Pig (+8% Shop interest, +1% damage per 4 coins held, 80 starter coins)
   pigInterestPct: 8,
-  pigCoinsPerPct: 6,
+  pigCoinsPerPct: 4,
   pigStarterCoins: 80,
 
   // 10. Bandit Raccoon (9 Weapon slots, +18% damage for each weapon, 2 free Shop Rolls, 55 starter coins)
@@ -81,24 +81,25 @@ export const HERO = {
   raccoonPerWeapon: 0.18,
   raccoonStarterCoins: 55,
 
-  // 11. Orange Tabby (12 Max Hearts, Blood Shop 1 Max Heart/item min 4, +45% dmg per spent Max Heart up to 3, 1.0x fight coins)
+  // 11. Orange Tabby (12 Max Hearts, Blood Shop 1 Max Heart/item min 4, +120% dmg, +20% more per spent Max Heart up to 3, 1.0x fight coins)
   tabbyMaxHearts: 12,
   tabbyMinMaxHearts: 4,
-  tabbyBloodDmgPerHeart: 0.45,
+  tabbyBaseDmg: 1.2,
+  tabbyBloodDmgPerHeart: 0.2,
   tabbyBloodMaxBonusHearts: 3,
   tabbyCoinMult: 1.0,
 
-  // 12. Sly Fox (Clocks 4% shorter; Sets <5s [<6.5s on 3T, <10s on 4T] fire all Weapons 2x & +2s)
+  // 12. Sly Fox (Clocks 12% shorter; Sets <5s [<6.5s on 3T, <10s on 4T] fire all Weapons 2x & +1s)
   foxFastMs: HERO_FAST_MS,
   foxFast3tMs: HERO_FAST_3T_MS,
   foxFast4tMs: HERO_FAST_4T_MS,
-  foxClockStartMult: 0.96,
-  foxSeconds: 2,
+  foxClockStartMult: 0.88,
+  foxSeconds: 1,
   foxWeaponRepeats: 2,
 
-  // 13. Corgi (match the golden ball -> +168 damage, x1.25 Set, and the card turns Holo & Gold for good)
+  // 13. Corgi (match the golden ball -> +168 damage, x2 Set, and the card turns Holo & Gold for good)
   corgiFetchBurst: 168,
-  corgiBallMult: 1.25,
+  corgiBallMult: 2,
   corgiAlreadyUpgradedPower: 115,
 
   // 14. Ember Tiger (Color anchor, All-Orange free Fire & Oil Slick Orange refills, non-Orange 0.45x)
@@ -153,10 +154,13 @@ export const foxFastWindowMs = (activeTraitCount?: number): number => {
   return HERO.foxFastMs;
 };
 
-/** Orange Tabby Blood Shop damage multiplier (+25% per spent Max Heart, front-loaded & capped at 4 spent hearts = ×2.0). */
+/**
+ * Orange Tabby's damage: a flat bonus, plus more for each Max Heart spent in the Shop (up to 3).
+ * The flat part matters: over 3 real climbs one heart was spent in total, so a bonus that needs hearts is no bonus.
+ */
 export const tabbyBloodDamageMult = (maxHearts: number): number => {
   const spent = Math.min(HERO.tabbyBloodMaxBonusHearts, Math.max(0, HERO.tabbyMaxHearts - maxHearts));
-  return 1 + spent * HERO.tabbyBloodDmgPerHeart;
+  return 1 + HERO.tabbyBaseDmg + spent * HERO.tabbyBloodDmgPerHeart;
 };
 
 /**
@@ -190,7 +194,7 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
         ? times(HERO.slothWaited, 'Rested')
         : times(HERO.slothRushed, 'Too soon');
     case 'Plump Pig':
-      // Pig scales via +1% damage per 3 coins held (`HERO.pigCoinsPerPct`, computed live from `run.coins`).
+      // Pig scales via +1% damage per few coins held (`HERO.pigCoinsPerPct`, computed live from `run.coins`).
       return { mult: 1 };
     case 'Bandit Raccoon':
     case 'Orange Tabby':
@@ -263,7 +267,7 @@ export const heroTell = (
       kind: 'ring',
       share,
       good: share >= 1,
-      says: share >= 1 ? `Now: ×${HERO.slothWaited} damage` : 'Wait: half damage',
+      says: share >= 1 ? `Now: ×${HERO.slothWaited} damage` : `Wait: −${Math.round((1 - HERO.slothRushed) * 100)}% damage`,
     };
   }
   if (hero === 'March Hare') {

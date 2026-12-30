@@ -45,7 +45,7 @@ import {
   startLabFloor,
   tickLabFightEnemy,
 } from '@/lab/engine';
-import { getMirrorSlot, HERO, HERO_CAIRN_SLOT, LAB_MAX_HINTS, LAB_STARTING_HINTS } from '@/lab/heroRules';
+import { getMirrorSlot, HERO, HERO_CAIRN_SLOT, LAB_MAX_HINTS, LAB_STARTING_HINTS, NEUTRAL_SIM_FIGHTER } from '@/lab/heroRules';
 import { LAB_SIGNATURE_ITEM } from '@/lab/signatures';
 import { grantLabHintWithOverflow } from '@/lab/bigBrainEngine';
 import type { LabCard, LabDeckCard, LabFightState, LabRunState } from '@/lab/types';
@@ -187,7 +187,7 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
   });
 
   it('B4: Unified Whole-Chain formula scales Base + Weapons + Procs + Relics identically (no coreMatchDmg-only leak)', () => {
-    const make = (activeAttributes: AttributeName[], fighter: CharacterName = 'Orange Tabby') =>
+    const make = (activeAttributes: AttributeName[], fighter: CharacterName = NEUTRAL_SIM_FIGHTER) =>
       setupClean(
         fighter,
         {
@@ -364,7 +364,7 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     expect(wildBoards).toBeLessThanOrEqual(45); // ~20 expected (5% of 400), nowhere near legacy 372!
 
     // 2. Full Wildcard applies ×0.5 Half Damage + 1-tier step-down; Single-Trait Wildcard earns FULL ×8 on 4T!
-    const { run, fight } = setupClean('Orange Tabby', {}, { activeAttributes: ['shape', 'color', 'number', 'shading'], baseAttributes: ['shape', 'color', 'number', 'shading'] });
+    const { run, fight } = setupClean(NEUTRAL_SIM_FIGHTER, {}, { activeAttributes: ['shape', 'color', 'number', 'shading'], baseAttributes: ['shape', 'color', 'number', 'shading'] });
     const manualRes = resolveLabMatch(run, fight, fight.board.slice(0, 3));
 
     const fullWildBoard = fight.board.map((c, i) => (i === 0 ? { ...c, isWild: true } : c));
@@ -519,7 +519,7 @@ describe('Master Plan v3 — Base 12, ×1/×2/×8 Active-Trait Multipliers & 1-T
   it('applies exact Base 12 ×1/×2/×8 manual, 1-tier Hint step-down, and Echo Hint inheritance in resolveLabMatch', () => {
     const runMatch = (traits: AttributeName[], opts?: { hinted?: boolean }) => {
       // Plain non-Rainbow, non-Unique Set so rawBaseCore === exact 12!
-      const s = setupClean('Orange Tabby', {}, { activeAttributes: traits, baseAttributes: traits });
+      const s = setupClean(NEUTRAL_SIM_FIGHTER, {}, { activeAttributes: traits, baseAttributes: traits });
       const b = [...s.fight.board];
       b[0] = mkCard('p0', 'red', 'oval', 1, 'solid');
       b[1] = mkCard('p1', 'red', 'diamond', 1, 'solid');
@@ -742,9 +742,9 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
   });
 
   it('Crafty Platypus 0 Base / ×3 Gear, Sleepy Sloth 0.5× Clock, Plump Pig +25% Interest/+25% Prices, Sly Fox 0.75× Clock, Axolotl Echo Ramp, March Hare 1·2·★3, Emperor Penguin 5-Rainbow Laser, Ember Tiger Oil', () => {
-    // 1. Crafty Platypus: base Set = 0, Laser proc = ×3 vs neutral Orange Tabby!
+    // 1. Crafty Platypus: base Set = 0, Laser proc = ×3 vs a hero with no rule!
     const plat = setupClean('Crafty Platypus', { weapons: ['prismatic-ray'], attrs: { ...createLabRunForFighter('Crafty Platypus', 777).attrs, bonusLaserPct: 100 } });
-    const neutral = setupClean('Orange Tabby', { weapons: ['prismatic-ray'], attrs: { ...createLabRunForFighter('Orange Tabby', 777).attrs, bonusLaserPct: 100 } });
+    const neutral = setupClean(NEUTRAL_SIM_FIGHTER, { weapons: ['prismatic-ray'], attrs: { ...createLabRunForFighter(NEUTRAL_SIM_FIGHTER, 777).attrs, bonusLaserPct: 100 } });
     const rPlat = resolveLabMatch(plat.run, plat.fight, plat.fight.board.slice(0, 3));
     const rNeut = resolveLabMatch(neutral.run, neutral.fight, neutral.fight.board.slice(0, 3));
     expect(rPlat.steps.find(s => s.sourceRef === 'board')!.damageDelta).toBe(0);

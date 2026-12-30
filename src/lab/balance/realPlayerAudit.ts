@@ -1,0 +1,188 @@
+/**
+ * Hero balance as real players meet it (`realPlayerAudit.ts`), and the check that keeps it honest.
+ *
+ *  1. `runRealPlayerAudit` climbs with every hero on every difficulty using the measured player (`playerModel.ts`),
+ *     not a bot that always takes the best Set, and grades the spread between heroes.
+ *  2. `compareWithRealFights` puts those predictions beside real `fight_ended` events. If people lose far more
+ *     (or less) than predicted with a hero, the simulator is wrong about that hero: fix it before tuning anything.
+ */
+import type { CharacterName } from '@/types';
+import { LAB_FIGHTER_PASSIVES } from '../catalog';
+import type { LabDifficultyId } from '../types';
+import { simulateSummitPeakRun, type SimBotPersona } from './simBot';
+
+/** A shopper who never rerolls and one who follows a plan: real players sit between them. */
+const SHOPPERS: readonly SimBotPersona[] = ['ZeroRerollHumanBot', 'Dual2Bot'];
+const FLOORS = [1, 2, 3, 4, 5, 6] as const;
+
+/** What `--check` holds every hero to on Standard, climbing with both Retries. */
+export const REAL_PLAYER_GATES = {
+  weakestStandardClear: 0.72,
+  standardSpread: 0.28,
+  /** No one should lose a warm-up floor. */
+  warmUpFloorWin: 0.93,
+} as const;
+
+export interface RealPlayerFloor {
+  tries: number;
+  wins: number;
+}
+
+export interface RealPlayerRow {
+  hero: CharacterName;
+  difficulty: LabDifficultyId;
+  climbs: number;
+  /** Share of climbs that reach the top using up to 2 Retries. */
+  clearRate: number;
+  /** Share of climbs that reach the top without losing a fight. */
+  flawlessRate: number;
+  /** Clear rate for each shopper, plain first. */
+  byShopper: number[];
+  floors: Record<number, RealPlayerFloor>;
+}
+
+export interface RealPlayerReport {
+  climbsPerHero: number;
+  rows: RealPlayerRow[];
+  failures: string[];
+}
+
+export const simulateRealPlayerRow = (
+  hero: CharacterName,
+  difficulty: LabDifficultyId,
+  climbsPerShopper: number,
+  seedBase = 11_000_000
+): RealPlayerRow => {
+  const floors: Record<number, RealPlayerFloor> = Object.fromEntries(FLOORS.map(f => [f, { tries: 0, wins: 0 }]));
+  let clears = 0;
+  let flawless = 0;
+  const byShopper = SHOPPERS.map(persona => {
+    let won = 0;
+    for (let i = 0; i < climbsPerShopper; i++) {
+      const run = simulateSummitPeakRun(hero, seedBase + i * 199, { difficulty, persona, setPicker: 'real_player', useRetries: true });
+      if (run.clearedMainClimb) won += 1;
+      if (run.clearedMainClimb && run.floors.every(f => f.won)) flawless += 1;
+      for (const f of run.floors) {
+        const floor = floors[f.floor];
+        if (!floor) continue;
+        floor.tries += 1;
+        if (f.won) floor.wins += 1;
+      }
+    }
+    clears += won;
+    return won / climbsPerShopper;
+  });
+  const climbs = climbsPerShopper * SHOPPERS.length;
+  return { hero, difficulty, climbs, clearRate: clears / climbs, flawlessRate: flawless / climbs, byShopper, floors };
+};
+
+export const gradeRealPlayerRows = (rows: readonly RealPlayerRow[]): string[] => {
+  const standard = rows.filter(r => r.difficulty === 'standard');
+  if (standard.length === 0) return [];
+  const failures: string[] = [];
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  for (const r of standard) {
+    if (r.clearRate < REAL_PLAYER_GATES.weakestStandardClear) {
+      failures.push(`${r.hero} clears Standard ${pct(r.clearRate)} of the time (needs ${pct(REAL_PLAYER_GATES.weakestStandardClear)})`);
+    }
+    for (const f of [1, 2]) {
+      const floor = r.floors[f];
+      if (floor.tries > 0 && floor.wins / floor.tries < REAL_PLAYER_GATES.warmUpFloorWin) {
+        failures.push(`${r.hero} wins Floor ${f} only ${pct(floor.wins / floor.tries)} of the time (needs ${pct(REAL_PLAYER_GATES.warmUpFloorWin)})`);
+      }
+    }
+  }
+  const rates = standard.map(r => r.clearRate);
+  const spread = Math.max(...rates) - Math.min(...rates);
+  if (spread > REAL_PLAYER_GATES.standardSpread) {
+    failures.push(`Best and worst hero on Standard are ${Math.round(spread * 100)} points apart (limit ${Math.round(REAL_PLAYER_GATES.standardSpread * 100)})`);
+  }
+  return failures;
+};
+
+export const runRealPlayerAudit = (opts: {
+  climbsPerShopper: number;
+  difficulties?: readonly LabDifficultyId[];
+  heroes?: readonly CharacterName[];
+  onRow?: (row: RealPlayerRow) => void;
+}): RealPlayerReport => {
+  const heroes = opts.heroes ?? LAB_FIGHTER_PASSIVES.map(p => p.fighter);
+  const rows: RealPlayerRow[] = [];
+  for (const difficulty of opts.difficulties ?? (['standard', 'challenging', 'big_brain'] as const)) {
+    for (const hero of heroes) {
+      const row = simulateRealPlayerRow(hero, difficulty, opts.climbsPerShopper);
+      rows.push(row);
+      opts.onRow?.(row);
+    }
+  }
+  return { climbsPerHero: opts.climbsPerShopper * SHOPPERS.length, rows, failures: gradeRealPlayerRows(rows) };
+};
+
+// ─── Predictions beside real fights ──────────────────────────────────────────
+
+export interface HeroSurprise {
+  hero: string;
+  /** First tries at a floor. Retries of the same lost build are left out: they are not new evidence. */
+  fights: number;
+  lost: number;
+  expectedLost: number;
+  /** Chance of a result at least this far from the prediction, if the prediction were right. */
+  chance: number;
+  verdict: 'as predicted' | 'harder than predicted' | 'easier than predicted' | 'too few fights';
+}
+
+const MIN_FIGHTS = 5;
+const SURPRISE = 0.05;
+
+/** Chance of each number of losses, given each fight's own chance of being lost. */
+const lossDistribution = (lossChances: readonly number[]): number[] => {
+  let dist = [1];
+  for (const p of lossChances) {
+    const next = new Array<number>(dist.length + 1).fill(0);
+    dist.forEach((mass, k) => {
+      next[k] += mass * (1 - p);
+      next[k + 1] += mass * p;
+    });
+    dist = next;
+  }
+  return dist;
+};
+
+export const compareWithRealFights = (
+  rows: readonly RealPlayerRow[],
+  events: readonly Record<string, unknown>[]
+): HeroSurprise[] => {
+  const predicted = new Map(rows.map(r => [`${r.hero}|${r.difficulty}`, r]));
+  const fights = events
+    .map(e => ({ at: String(e.timestamp ?? ''), p: (e.properties ?? e) as Record<string, unknown> }))
+    .filter(({ p }) => p.mode === 'lab' && p.lab_is_coop !== true && (p.outcome === 'won' || p.outcome === 'lost'))
+    .sort((a, b) => a.at.localeCompare(b.at));
+
+  const seen = new Set<string>();
+  const byHero = new Map<string, { chances: number[]; lost: number }>();
+  for (const { p } of fights) {
+    const floor = Number(p.lab_floor);
+    const row = predicted.get(`${String(p.fighter)}|${String(p.lab_difficulty ?? 'standard')}`);
+    const cell = row?.floors[floor];
+    if (!row || !cell || cell.tries === 0) continue;
+    const firstTry = `${String(p.lab_run_id)}|${floor}`;
+    if (seen.has(firstTry)) continue;
+    seen.add(firstTry);
+    const hero = byHero.get(row.hero) ?? { chances: [], lost: 0 };
+    hero.chances.push((cell.tries - cell.wins + 1) / (cell.tries + 2));
+    if (p.outcome === 'lost') hero.lost += 1;
+    byHero.set(row.hero, hero);
+  }
+
+  return [...byHero]
+    .map(([hero, { chances, lost }]): HeroSurprise => {
+      const expectedLost = chances.reduce((s, x) => s + x, 0);
+      const dist = lossDistribution(chances);
+      const harder = lost >= expectedLost;
+      const chance = dist.reduce((s, mass, k) => s + ((harder ? k >= lost : k <= lost) ? mass : 0), 0);
+      const verdict =
+        chances.length < MIN_FIGHTS ? 'too few fights' : chance > SURPRISE ? 'as predicted' : harder ? 'harder than predicted' : 'easier than predicted';
+      return { hero, fights: chances.length, lost, expectedLost, chance, verdict };
+    })
+    .sort((a, b) => a.chance - b.chance);
+};

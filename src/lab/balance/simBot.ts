@@ -56,6 +56,7 @@ import {
   reorderLabWeapon,
   rerollLabShop,
   resolveLabMatch,
+  retryLabFloor,
   skipLabTreasureChest,
   startLabFloor,
   targetLabBoardSize,
@@ -63,6 +64,7 @@ import {
   toggleLabShopLock,
 } from '../engine';
 import { foxFastWindowMs, HERO, heroSetWorth } from '../heroRules';
+import { pickPlayerSet, playerMakesMistake, playerTakesHint, REAL_PLAYER, samplePlayerFindMs } from './playerModel';
 import { canBuyAndFuse, canFuseWeaponSlots, normalizeWeaponSlots } from '../unions';
 import type {
   LabAttrId,
@@ -106,6 +108,14 @@ export const ALL_SIM_PERSONAS: readonly SimBotPersona[] = [
 
 export interface SimBotConfig {
   maxFloor?: number;
+  /**
+   * Who finds and picks the Sets. `best_set` (default) takes the best-scoring Set it can see.
+   * `real_player` takes the first Set that catches the eye, as measured from replays (`playerModel.ts`).
+   * The persona still does the shopping.
+   */
+  setPicker?: 'best_set' | 'real_player';
+  /** Spend the climb's 2 Retries on a lost floor, as the game offers. */
+  useRetries?: boolean;
   /** Persona driving Set selection, Shop drafting, Craft/Forge, Evos, Unions & Hint behavior. */
   persona?: SimBotPersona;
   /** Optional explicit PostHog calibration profile override. */
@@ -1074,7 +1084,12 @@ const runPersonaShopPhase = (
   const bloodMinMaxHearts = cur.difficulty === 'standard' ? 3 : 4;
   // Sane-Heart human default (`<= 3` Max Hearts spent on Orange Tabby) vs Aggressive expert (`<= 7`)!
   const maxBloodHeartsSpent =
-    config.maxBloodHeartsSpent ?? (isExpertEcon ? 7 : 3);
+    config.maxBloodHeartsSpent ??
+    (config.setPicker === 'real_player' && persona === 'ZeroRerollHumanBot'
+      ? REAL_PLAYER.plainShopperHeartsSpent
+      : isExpertEcon
+        ? 7
+        : 3);
   const maxShopPasses = persona === 'VeteranEconBot' ? 9 : 6;
 
   for (let pass = 0; pass < maxShopPasses; pass++) {
@@ -1710,8 +1725,13 @@ export const simulateSummitPeakRun = (
   let lastShopExitCoins = 0;
   let lastShopExitCoinsEarned = 0;
 
+  const realPlayer = config.setPicker === 'real_player';
+  const setLimit = realPlayer ? 400 : 64;
+  let retry: { run: LabRunState; fight: LabFightState } | null = null;
+
   for (let floorIdx = 1; floorIdx <= maxFloor; floorIdx++) {
-    const started = startLabFloor(run);
+    const started: { run: LabRunState; fight: LabFightState } = retry ?? startLabFloor(run);
+    retry = null;
     run = started.run;
     let fight: LabFightState = started.fight;
     let floorTrapsTriggered = 0;
@@ -1723,7 +1743,7 @@ export const simulateSummitPeakRun = (
     let guard = 0;
     while (fight.status === 'playing' && fight.timeLeftMs > 0 && guard < 180) {
       guard += 1;
-      const sets = findValidLabSets(fight.board, fight.activeAttributes, { limit: 64 });
+      const sets = findValidLabSets(fight.board, fight.activeAttributes, { limit: setLimit });
       if (sets.length === 0) {
         floorLossReason = 'no_sets';
         fight = { ...fight, status: 'lost' };
@@ -1753,7 +1773,7 @@ export const simulateSummitPeakRun = (
         totalS4ZeroBoards += 1;
       }
 
-      const findMs = sampleLognormalFindTimeMs({
+      const findMs = realPlayer ? samplePlayerFindMs(run, fight, sets.length, botRng) : sampleLognormalFindTimeMs({
         profile,
         activeTraitCount,
         simplifiedTrait: fight.simplifiedTrait !== null,
@@ -1780,6 +1800,8 @@ export const simulateSummitPeakRun = (
       const clockMultForHint = (run.clockSpeedMult ?? 1) * chronoFastMult;
       const hintDecision = config.disableHints
         ? { useHint: false, effectiveFindMs: findMs, reason: 'none' as const }
+        : realPlayer
+        ? { useHint: playerTakesHint(run, findMs, botRng), effectiveFindMs: findMs, reason: 'none' as const }
         : decideHumanHint({
             profile,
             activeTraitCount,
@@ -1828,13 +1850,15 @@ export const simulateSummitPeakRun = (
       // Realistic PostHog mistakes (tests Shields, Phoenix Feather, Nine Lives, Tardigrade, Snowball, Flawless Crystal!)
       if (
         !config.disableMistakes &&
-        rollHumanMistake({
-          profile,
-          activeTraitCount,
-          simplifiedTrait: fight.simplifiedTrait !== null,
-          boardSize: fight.board.length,
-          rng: botRng,
-        })
+        (realPlayer
+          ? playerMakesMistake(activeTraitCount, botRng)
+          : rollHumanMistake({
+              profile,
+              activeTraitCount,
+              simplifiedTrait: fight.simplifiedTrait !== null,
+              boardSize: fight.board.length,
+              rng: botRng,
+            }))
       ) {
         const mRes = applyLabMistake(run, fight);
         run = mRes.run;
@@ -1857,7 +1881,7 @@ export const simulateSummitPeakRun = (
       }
 
       // Re-fetch valid sets if enemy tick shrunk/froze board
-      const liveSets = findValidLabSets(fight.board, fight.activeAttributes, { limit: 64 });
+      const liveSets = findValidLabSets(fight.board, fight.activeAttributes, { limit: setLimit });
       if (liveSets.length === 0) {
         floorLossReason = 'no_sets';
         fight = { ...fight, status: 'lost' };
@@ -1869,6 +1893,8 @@ export const simulateSummitPeakRun = (
       let chosen: Card[];
       if (hintedThisTurn) {
         chosen = pickLabHintSet(fight, run, liveSets) ?? liveSets[0];
+      } else if (realPlayer) {
+        chosen = [...(pickPlayerSet(run, fight, liveSets, cairnSlot, botRng) ?? liveSets[0])];
       } else {
         // Apply density-aware bounded human attention window (never hides urgent Trap Bombs or Cairn Middle Spot!)
         const visibleSets =
@@ -1971,6 +1997,14 @@ export const simulateSummitPeakRun = (
       sourceTriggers: { ...fight.sourceTriggers },
       sourceDamage: { ...fight.sourceDamage },
     });
+
+    if (!won && config.useRetries) {
+      retry = retryLabFloor(run);
+      if (retry) {
+        floorIdx -= 1;
+        continue;
+      }
+    }
 
     if (!won) {
       lossFloor = fight.floor;

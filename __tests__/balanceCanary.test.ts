@@ -80,9 +80,10 @@ describe('Summit Peak Fast CI Balance Canary', () => {
 
   it('prevents BlindSoupBot from cruising through Standard (< 30% clear rate)', () => {
     let clears = 0;
-    const total = 8;
+    // 3 climbs with every hero: 8 climbs swing 12 points on one lucky shop.
+    const total = LAB_FIGHTER_PASSIVES.length * 3;
     for (let i = 0; i < total; i++) {
-      const hero = LAB_FIGHTER_PASSIVES[(i * 2) % LAB_FIGHTER_PASSIVES.length].fighter;
+      const hero = LAB_FIGHTER_PASSIVES[i % LAB_FIGHTER_PASSIVES.length].fighter;
       const sim = simulateSummitPeakRun(hero, 9300 + i * 41, {
         difficulty: 'standard',
         persona: 'BlindSoupBot',

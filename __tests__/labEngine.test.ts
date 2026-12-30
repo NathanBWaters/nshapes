@@ -267,7 +267,7 @@ describe('Summit Peak Engine', () => {
     expect([...f2Start.fight.activeAttributes].sort()).not.toEqual([...f1.fight.activeAttributes].sort());
     const expectedF2Shift = [...(f2Start.fight.enemy.shiftTraits ?? [])];
     const f2Sets = allSets(f2Start.fight.board, f2Start.fight.activeAttributes);
-    const f2Res = resolveLabMatch(f2Start.run, { ...f2Start.fight, foeHp: 155, foeMaxHp: 300 }, f2Sets[0]);
+    const f2Res = resolveLabMatch(f2Start.run, { ...f2Start.fight, foeHp: 1155, foeMaxHp: 2300 }, f2Sets[0]);
     expect(f2Res.fight.traitShifted).toBe(true);
     expect(f2Res.fight.activeAttributes).toEqual(expectedF2Shift);
     expect(f2Res.fight.traitShiftBanner).toContain('New traits');

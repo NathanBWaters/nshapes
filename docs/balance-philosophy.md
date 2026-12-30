@@ -29,8 +29,17 @@ A winning run should feel **earned, exciting, and tense** — never a 9-second d
   - **`fast_sloppy` (Speed-clicker, high mistakes):** Heart-loss pressure makes survival & healing relics matter!
 - **15-Hero Tight Band:** Weakest-to-strongest hero power spread `<= 1.40×`, every hero `>= 50%` Standard clear, and **zero** heroes auto-clearing `>= 95%` on both Standard and Challenging in `< 28s` average fights.
 
-## 4. Guardrails Enforced Automatically
+## 4. Tune Heroes for Real Players, Not the Best-Set Bot
+
+The personas above pick the best-scoring Set they can see. Real players take the first Set they notice (`src/lab/balance/playerModel.ts`, measured from replays). On 142 real fights from Dec 28–29 2026 the best-Set bot predicted 91% wins; players won 67%.
+
+1. **Before shipping hero or foe numbers:** `npm run balance:real-player -- --write --check`. Every hero must clear Standard at least 72% of the time with Retries, within 28 points of the best hero, and win Floors 1–2 at least 93% of the time.
+2. **After people play the new version:** `npm run balance:real-player:compare`. It puts those predictions beside real fights. If a hero is far off, the player model is wrong about that hero: fix the model first, then the numbers.
+3. **A hero must work when its trick is ignored.** Corgi's ball was picked no more than chance, and Orange Tabby players spent one heart over 3 climbs. A bonus nobody uses is not a bonus.
+
+## 5. Guardrails Enforced Automatically
 
 1. **Fast CI Canary (`__tests__/balanceCanary.test.ts` inside `npm run test:fast`):** Blocks any commit that creates Standard clock blowouts (`> 58%` left), 2-Set Veteran Boss deletions, timeout walls, or broken `BlindSoup`.
-2. **Comprehensive Audit (`npm run balance:summit-peak` / `--mode deep` / `--mode marathon`):** Benchmarks all 6 personas × 3 difficulties, 5 orthogonal player skill archetypes, all 15 Hero Red-Team shells, Cross-Lane Pair Epistasis, Evolutionary Combo Hunter, and both Nathan PostHog probes (`seed=66294` Penguin Big Brain & `seed=99740` Axolotl Standard).
-3. **Balance Eras (`npm run balance:era:record`):** Every number change records a new Era so PostHog telemetry never mixes pre-patch and post-patch runs.
+2. **Real-Player Canary (`__tests__/realPlayerBalance.test.ts` inside `npm run test:fast`):** Fails when a hero falls off a cliff for a real player.
+3. **Comprehensive Audit (`npm run balance:summit-peak` / `--mode deep` / `--mode marathon`):** Benchmarks all 6 personas × 3 difficulties, 5 orthogonal player skill archetypes, all 15 Hero Red-Team shells, Cross-Lane Pair Epistasis, Evolutionary Combo Hunter, and both Nathan PostHog probes (`seed=66294` Penguin Big Brain & `seed=99740` Axolotl Standard).
+4. **Balance Eras (`npm run balance:era:record`):** Every number change records a new Era so PostHog telemetry never mixes pre-patch and post-patch runs.

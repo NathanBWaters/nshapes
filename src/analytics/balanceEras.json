@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E110",
-  "currentAppVersion": "0.1.499",
+  "currentEraId": "E111",
+  "currentAppVersion": "0.1.500",
   "eras": [
     {
       "id": "E0",
@@ -2094,13 +2094,26 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E111",
+      "minVersion": "0.1.500",
+      "date": "2026-12-30",
+      "commit": "3c3f4c8f",
+      "summary": "Tune all heroes against how real players pick Sets: lift Turtle, Penguin, Hare, Sloth, Pig, Tabby and Corgi, trim Fox and Rally Horn, ease Floors 3-4, golden ball lands on a usable card",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "03c6890bb62068fc",
+      "src/lab/engine.ts": "6c9f11e21bd62265",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
-      "src/lab/heroRules.ts": "035b5cb461cdbd8a",
+      "src/lab/heroRules.ts": "8d948acdd94bac20",
       "src/lab/difficulty.ts": "a32472100dc619c8",
       "src/lab/deckEngine.ts": "6ebcc66d72816d02",
       "src/lab/enemyEngine.ts": "a11e18d86e0f37c7",
@@ -2135,7 +2148,7 @@
         "prism-compass": "b570d0421656391b",
         "prismatic-ray": "efc59305f038f48a",
         "proximity-mine": "8099f488247e22fc",
-        "rally-horn": "92a18586ac198e7a",
+        "rally-horn": "156155b224127fe4",
         "sniper-lens": "c6f6530cc68ae789",
         "snowball": "894fbb71aabc5aab",
         "trash-compactor": "695c7f7acad32c0f",
@@ -2325,15 +2338,15 @@
         "Monkey": "3919ced6343380ad",
         "Orange Tabby": "8e17a1304efa1dd3",
         "Panda": "15004e95e00c75a1",
-        "Plump Pig": "37beb7b3bbfd6cff",
+        "Plump Pig": "5ce44b3231f260cc",
         "Sleepy Sloth": "6e2f0e5adde7f826",
-        "Sly Fox": "f2c1621cd5701f08"
+        "Sly Fox": "1308db4dd77e8bba"
       },
       "levels": {
         "lab-floor-1": "d42b5edc9498b00b",
         "lab-floor-2": "8b4cbe9b1f456ed0",
-        "lab-floor-3": "aec4a3247736f518",
-        "lab-floor-4": "ae9f695765f6e8a1",
+        "lab-floor-3": "1fbfbfdeaf00cc4b",
+        "lab-floor-4": "f45d25483a1c170b",
         "lab-floor-5": "42134b9eb565a379",
         "lab-floor-6": "2b4191871b8435fb"
       }

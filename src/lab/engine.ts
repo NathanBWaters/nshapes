@@ -770,6 +770,24 @@ export const findValidLabSets = (
   return triples.slice(0, limit).map(([i, j, k]) => [board[i], board[j], board[k]]);
 };
 
+/**
+ * Where Corgi's golden ball lands: the open card that is in the most Sets right now.
+ * Players take the first Set they see and rarely hunt for the ball, so a ball on a dead card is a dead hero.
+ */
+const pickGoldenBallSlot = (
+  board: readonly LabBoardCard[],
+  activeAttributes: readonly AttributeName[],
+  open: readonly number[],
+  rng: () => number
+): number | undefined => {
+  const uses = new Array<number>(board.length).fill(0);
+  for (const trio of allValidSetsWithWilds(board, activeAttributes)) {
+    for (const slot of trio) uses[slot] += 1;
+  }
+  const most = Math.max(0, ...open.map(i => uses[i]));
+  return shuffle(open.filter(i => uses[i] === most), rng)[0];
+};
+
 export interface LabMatchTraits {
   effectiveAttrs: AttributeName[];
   colorActive: boolean;
@@ -2930,12 +2948,15 @@ export const startLabFloor = (
     }
   }
 
-  // Corgi Golden Ball: place 1 Golden Ball on a guaranteed-solvable Class M card!
+  // Corgi Golden Ball: starts on the card that is in the most Sets
   let goldenBallSlot: number | null = null;
   let goldenBallCardId: string | null = null;
   if (nextRun.fighter === 'Corgi') {
-    const bSlot = pickOpenSlot();
-    if (bSlot !== null) {
+    const open = Array.from({ length: boardSize }, (_, i) => i).filter(
+      i => !isSlotOrchard(board[i]) && board[i].material !== 'steel' && !board[i].locked
+    );
+    const bSlot = pickGoldenBallSlot(board, baseAttributes, open, rng);
+    if (bSlot !== undefined) {
       goldenBallSlot = bSlot;
       goldenBallCardId = board[bSlot].id;
       board[bSlot] = { ...board[bSlot], isGoldenBall: true };
@@ -3351,7 +3372,8 @@ const applyReactiveDefenseEffects = (
     }
     let nextGoldenBallSlot = nextFight.goldenBallSlot;
     if (needBounceBall) {
-      const bounceSlot = pickOne(wipeable, rng);
+      const bounceSlot =
+        pickGoldenBallSlot(nextBoard as LabBoardCard[], nextFight.activeAttributes, wipeable, rng) ?? wipeable[0];
       nextBoard[bounceSlot] = { ...nextBoard[bounceSlot], isGoldenBall: true };
       nextGoldenBallSlot = bounceSlot;
     }
@@ -5007,12 +5029,14 @@ export const resolveLabMatch = (
       }
 
       if (needBounceBall) {
-        const open = shuffle(
+        const open = pickGoldenBallSlot(
+          fight.board,
+          fight.activeAttributes,
           Array.from({ length: fight.board.length }, (_, i) => i).filter(
             i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i])
           ),
           rng
-        )[0];
+        );
         if (open !== undefined) {
           fight.board[open] = { ...fight.board[open], isGoldenBall: true };
           fight.goldenBallSlot = open;
@@ -6457,7 +6481,7 @@ export const resolveLabMatch = (
       const rallyCopies = effectiveWeaponTriggers(run, 'rally-horn', weaponTrigOpts);
       if (rallyCopies > 0) {
         const rallyBranch = getLabWeaponEvoBranch(run, 'rally-horn');
-        const addCharge = (rallyBranch === 'A' ? 14 : 9) * rallyCopies;
+        const addCharge = (rallyBranch === 'A' ? 8 : 5) * rallyCopies;
         run.attrs.boltCharge += addCharge;
         boltRefillCount = Math.max(boltRefillCount, 2);
         if (rallyBranch === 'A' || rallyBranch === 'B') freeLasers += rallyCopies;
@@ -8704,12 +8728,14 @@ export const resolveLabMatch = (
     // Bounce Corgi's Golden Ball AFTER Wave 0 clear/refill so Wave 0 AoE/Link/Twin can NEVER erase it & it never lands on locked/frozen/steel!
     if (pendingCorgiBallBounce) {
       pendingCorgiBallBounce = false;
-      const openBall = shuffle(
+      const openBall = pickGoldenBallSlot(
+        fight.board,
+        fight.activeAttributes,
         Array.from({ length: fight.board.length }, (_, i) => i).filter(
           i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i]) && !fight.board[i].isGoldenBall
         ),
         rng
-      )[0];
+      );
       if (openBall !== undefined) {
         fight.board[openBall] = { ...fight.board[openBall], isGoldenBall: true };
         fight.goldenBallSlot = openBall;
@@ -10138,12 +10164,14 @@ export const resolveLabMatch = (
 
         // Corgi Golden Ball unconditional conservation invariant (`#18 B7/D3`)!
         if (run.fighter === 'Corgi' && !fight.board.some(c => Boolean(c.isGoldenBall))) {
-          const openBall = shuffle(
+          const openBall = pickGoldenBallSlot(
+            fight.board,
+            fight.activeAttributes,
             Array.from({ length: fight.board.length }, (_, i) => i).filter(
               i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i]) && fight.board[i].material !== 'steel'
             ),
             rng
-          )[0];
+          );
           if (openBall !== undefined) {
             fight.board[openBall] = { ...fight.board[openBall], isGoldenBall: true };
             fight.goldenBallSlot = openBall;
@@ -10450,12 +10478,14 @@ export const resolveLabMatch = (
 
   // Final Corgi Golden Ball guarantee after enemyPost / dareRes / Trait Shift (`#18 B7/D3`)
   if (run.fighter === 'Corgi' && fight.foeHp > 0 && !fight.board.some(c => Boolean(c.isGoldenBall))) {
-    const openBall = shuffle(
+    const openBall = pickGoldenBallSlot(
+      fight.board,
+      fight.activeAttributes,
       Array.from({ length: fight.board.length }, (_, i) => i).filter(
         i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i]) && fight.board[i].material !== 'steel'
       ),
       rng
-    )[0];
+    );
     if (openBall !== undefined) {
       fight.board[openBall] = { ...fight.board[openBall], isGoldenBall: true };
       fight.goldenBallSlot = openBall;

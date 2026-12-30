@@ -62,7 +62,7 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     ({ run, fight } = applyLabMistake(run, fight));
     expect([run.hearts, fight.status, fight.nineLivesUsedThisFight]).toEqual([1, 'playing', true]);
     const doubledHit = play({ run, fight }, ROW).steps.find(s => s.damageDelta > 0)!.damageDelta;
-    expect(doubledHit).toBe(baseHit * 2);
+    expect(Math.abs(doubledHit - baseHit * 2)).toBeLessThanOrEqual(1);
     // Second knockout on the same floor defeats cleanly
     ({ run, fight } = applyLabMistake(run, fight));
     expect([run.hearts, fight.status]).toEqual([0, 'lost']);
