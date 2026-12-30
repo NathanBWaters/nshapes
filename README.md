@@ -30,7 +30,7 @@ Open `/dev` while developing. The most useful one is `/dev/lab`, which opens any
 ## Clips and playtesting
 
 - **Guide & SEO Pages:** [public/guide/index.html](./public/guide/index.html) & [public/guide/styles.css](./public/guide/styles.css) (zero `/dojo` URLs; served on `https://trioevo.com/` via Cloudflare Workers with Static Assets)
-- **OpenGraph Hero Card (`1200×630`):** Regenerate [public/og-hero.png](./public/og-hero.png) via `node scripts/store/generate-og-hero.mjs`
+- **Link picture (`1200×630`), what a chat shows for trioevo.com:** built from the game's own art at `/dev/link-card`; regenerate [public/link-card.jpg](./public/link-card.jpg) via `npm run store:link-card` (needs `npm run web`)
 - **Clips:** `npm run pr:clip -- lab-set --slowmo-impact` captures any motion shot as a video.
 - **10-Person Silent First-Timer Playtest Kit (Sakurai Ep. #246):** Protocol in [docs/playtest/silent-first-timer-protocol.md](./docs/playtest/silent-first-timer-protocol.md) · Printable sheet & triage scorecard in [docs/playtest/observation-sheet.md](./docs/playtest/observation-sheet.md)
 

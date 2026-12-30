@@ -1,6 +1,6 @@
 {
   "name": "trioevo",
-  "version": "0.1.509",
+  "version": "0.1.510",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -58,6 +58,7 @@
     "validate:balance-eras": "npx tsx scripts/balance-eras.ts check",
     "validate:store": "npx tsx scripts/validate-store-readiness.ts",
     "store:assets": "node scripts/store/generate-brand-assets.mjs",
+    "store:link-card": "node scripts/store/generate-link-card.mjs",
     "store:screenshots": "node scripts/store/generate-screenshots.mjs",
     "mobile:doctor": "npx --yes expo-doctor",
     "mobile:prebuild:check": "CI=1 npx expo prebuild --clean --no-install && rm -rf ios android",

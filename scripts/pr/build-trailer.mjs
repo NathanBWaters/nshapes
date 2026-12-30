@@ -16,7 +16,7 @@ export const TRAILER_SEGMENTS = [
   { id: 'lab-chest-reveal', label: 'A treasure chest', startSec: 3.0, durationSec: 2.5 },
   { id: 'lab-finisher', label: 'The blow that beats a foe', startSec: 5.5, durationSec: 3.0 },
   { id: 'lab-win-prizes', label: 'The top: a style, a hero, an item', startSec: 8.5, durationSec: 3.0 },
-  { id: 'og-hero', label: 'Title Card & Playable CTA', startSec: 11.5, durationSec: 3.5, imagePath: 'public/og-hero.png' },
+  { id: 'og-hero', label: 'Title Card & Playable CTA', startSec: 11.5, durationSec: 3.5, imagePath: 'public/link-card.jpg' },
 ];
 
 export const ASPECT_PRESETS = {
@@ -78,7 +78,7 @@ function main() {
   if (!hasFfmpeg()) { console.log(`\nℹ ffmpeg is not installed in PATH. Install via \`brew install ffmpeg\` and re-run:\n  node scripts/pr/build-trailer.mjs --label ${label}`); return; }
   if (missing.length) {
     console.error('\n✖ Missing captured PR showcase clips. Capture them first while Expo web runs on :8099:');
-    missing.forEach((s) => console.error(s.imagePath ? '  node scripts/store/generate-og-hero.mjs' : `  node scripts/motion/capture.mjs ${s.id} --label ${label} --clip --slowmo-impact`));
+    missing.forEach((s) => console.error(s.imagePath ? '  npm run store:link-card' : `  node scripts/motion/capture.mjs ${s.id} --label ${label} --clip --slowmo-impact`));
     process.exit(1);
   }
 

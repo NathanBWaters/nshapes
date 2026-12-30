@@ -175,6 +175,7 @@ Parked, not used by the game: `remotion/`, `workers/clip-renderer/` and `src/dir
 ## Dev pages (`/dev`)
 
 * **`/dev/lab`**: any moment of a climb a bot has really played: `?view=fight|shop|evo|victory|defeat|demo` (`view=demo&lesson=quiz` begins there) with `&floor=5&fighter=Panda&seed=7&difficulty=big_brain`; `view=fight&crowd=18` puts every badge on every card, `view=fight&states=true` shows each card state once, `view=fight&floor=6&seed=39&foe=2000` sets the foe's full health (the Set's number at any heat), `view=victory&crew=4&unlock=none` the end with a team; `view=chest-reveal` a chest opened before the Shop; `against=boss_draconis` any foe, by its ability or its slug (fight and shop); `start=true`; `learn=true` a player who is still learning (the Set check, the lesson, the first Shop).
+* **`/dev/link-card`** the picture a chat shows for a link to trioevo.com, made of the game's own art; `npm run store:link-card` photographs it into `public/link-card.jpg`.
 * **`/dev/looks`** every look, worn by the hero who wins it (`?hero=panda`) · **`/dev/fighters`** creatures and their moods · **`/dev/rig-studio`** hero rigs · **`/dev/living-items`** wardrobe pieces that move · **`/dev/sound`** · **`/dev/spotlight`** guides · **`/dev/analytics`** · **`/dev/assets`**, **`/dev/svg-pipeline`** pictures.
 
 ## Tests

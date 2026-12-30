@@ -8,7 +8,7 @@ It opens on a live board. No logo, no fade, no story: whoever is watching unders
 | 0:03 – 0:05.5 | `lab-chest-reveal` | A treasure chest drops onto the board, shudders and bursts |
 | 0:05.5 – 0:08.5 | `lab-finisher` | The blow that beats a foe, in slow motion, torn cards sailing past |
 | 0:08.5 – 0:11.5 | `lab-win-prizes` | The top: a new style, a new hero, a new item |
-| 0:11.5 – 0:15 | `public/og-hero.png` | The title card: **Play free in your browser · trioevo.com** |
+| 0:11.5 – 0:15 | `public/link-card.jpg` | The title card: **Find 3 cards. Beat the boss!** |
 
 ## Make it
 

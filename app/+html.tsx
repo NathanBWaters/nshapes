@@ -596,13 +596,13 @@ export default function Root({ children }: PropsWithChildren) {
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="TrioEvo" />
         <meta property="og:url" content="https://trioevo.com/" />
-        <meta property="og:image" content="https://trioevo.com/og-hero.png" />
+        <meta property="og:image" content="https://trioevo.com/link-card.jpg" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
-        <meta property="og:image:type" content="image/png" />
+        <meta property="og:image:type" content="image/jpeg" />
         <meta
           property="og:image:alt"
-          content="TrioEvo — Orange Tabby hero and glowing Circle, Triangle, and Bolt cards erupting in an explosive combo starburst"
+          content="TrioEvo: a cat, a panda and an axolotl throw three cards at a three-headed dragon. Find 3 cards. Beat the boss!"
         />
 
         {/* Twitter Card */}
@@ -612,7 +612,7 @@ export default function Root({ children }: PropsWithChildren) {
           name="twitter:description"
           content="Spot 3-card trios, set off huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike."
         />
-        <meta name="twitter:image" content="https://trioevo.com/og-hero.png" />
+        <meta name="twitter:image" content="https://trioevo.com/link-card.jpg" />
 
         <link rel="manifest" href="/manifest.json" />
 
@@ -633,7 +633,7 @@ export default function Root({ children }: PropsWithChildren) {
               "@type": "VideoGame",
               name: "TrioEvo",
               url: "https://trioevo.com/",
-              image: "https://trioevo.com/og-hero.png",
+              image: "https://trioevo.com/link-card.jpg",
               description:
                 "TrioEvo is a 100% free, offline-first pattern-matching roguelike for Web, iOS, and Android. Spot 3-card trios to set off your weapons, build with 38 weapons and 153 items, and climb Summit Peak as one of 15 animal heroes, alone or in online Co-Op for up to 8.",
               genre: ["Puzzle", "Roguelike", "Card Game"],

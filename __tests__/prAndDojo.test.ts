@@ -10,41 +10,47 @@ function readText(relPath: string): string {
   return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 }
 
-function readPngHeader(relPath: string): { width: number; height: number; colorType: number; bytes: number } {
-  const full = path.join(ROOT, relPath);
-  const buf = fs.readFileSync(full);
-  const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  expect(buf.length).toBeGreaterThan(26);
-  expect(buf.subarray(0, 8).equals(sig)).toBe(true);
-  return {
-    width: buf.readUInt32BE(16),
-    height: buf.readUInt32BE(20),
-    colorType: buf.readUInt8(25),
-    bytes: buf.length,
-  };
+function readJpegHeader(relPath: string): { width: number; height: number; bytes: number } {
+  const buf = fs.readFileSync(path.join(ROOT, relPath));
+  expect(buf.readUInt16BE(0)).toBe(0xffd8);
+  let at = 2;
+  // Step over the segments until the one that says how big the picture is (SOF0 to SOF2).
+  while (buf[at + 1] < 0xc0 || buf[at + 1] > 0xc2) at += 2 + buf.readUInt16BE(at + 2);
+  return { width: buf.readUInt16BE(at + 7), height: buf.readUInt16BE(at + 5), bytes: buf.length };
 }
 
 describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-20])', () => {
   describe('[TP-06] OG hero artwork, HTML metadata, and unified elevator pitch', () => {
-    it('ships public/og-hero.png as an opaque 1200x630 RGB PNG with reproducible generator', () => {
-      const info = readPngHeader('public/og-hero.png');
+    it('ships public/link-card.jpg as a 1200x630 JPEG light enough for every chat, photographed from the real art', () => {
+      const info = readJpegHeader('public/link-card.jpg');
       expect(info.width).toBe(1200);
       expect(info.height).toBe(630);
-      expect(info.colorType).toBe(2); // True 8-bit RGB, zero alpha channel
-      expect(info.bytes).toBeGreaterThan(15_000);
+      expect(info.bytes).toBeGreaterThan(60_000);
+      expect(info.bytes).toBeLessThan(300_000);
 
-      const genSrc = readText('scripts/store/generate-og-hero.mjs');
-      expect(genSrc).toContain('#DF5A00');
-      expect(genSrc).toContain('#007ED9');
-      expect(genSrc).toContain('#940E65');
-      expect(genSrc).toContain('public/og-hero.png');
+      expect(readText('scripts/store/generate-link-card.mjs')).toContain('/dev/link-card');
+      expect(readText('app/dev/link-card.tsx')).toContain('testID="link-card"');
     });
 
-    it('upgrades app/+html.tsx to summary_large_image, og-hero.png (1200x630), #F3EAD8 theme-color, TrioEvo title, VideoGame JSON-LD, and unified pitch', () => {
+    it('throws a real Set in the link picture', () => {
+      const cards = [...readText('app/dev/link-card.tsx').matchAll(/shape: '(\w+)', color: '(\w+)', number: (\d), shading: '(\w+)'/g)].map(m => m.slice(1));
+      expect(cards).toHaveLength(3);
+      for (let trait = 0; trait < 4; trait++) expect(new Set(cards.map(c => c[trait])).size).not.toBe(2);
+    });
+
+    it('points every page at the link picture', () => {
+      for (const page of ['about', 'guide', 'games-like-balatro', 'pattern-matching-roguelike', 'colorblind-friendly-card-puzzle']) {
+        const html = readText(`public/${page}/index.html`);
+        expect(html).toContain('property="og:image" content="https://trioevo.com/link-card.jpg"');
+        expect(html).not.toContain('og-hero');
+      }
+    });
+
+    it('upgrades app/+html.tsx to summary_large_image, link-card.jpg (1200x630), #F3EAD8 theme-color, TrioEvo title, VideoGame JSON-LD, and unified pitch', () => {
       const html = readText('app/+html.tsx');
       expect(html).toContain('name="twitter:card" content="summary_large_image"');
-      expect(html).toContain('property="og:image" content="https://trioevo.com/og-hero.png"');
-      expect(html).toContain('name="twitter:image" content="https://trioevo.com/og-hero.png"');
+      expect(html).toContain('property="og:image" content="https://trioevo.com/link-card.jpg"');
+      expect(html).toContain('name="twitter:image" content="https://trioevo.com/link-card.jpg"');
       expect(html).toContain('property="og:image:width" content="1200"');
       expect(html).toContain('property="og:image:height" content="630"');
       expect(html).toContain('name="theme-color" content="#F3EAD8"');
@@ -75,7 +81,7 @@ describe('PR, OpenGraph, DOJO Landing, Trailer & Playtest Suite ([TP-06..09, TP-
       const html = readText('public/guide/index.html');
       const css = readText('public/guide/styles.css');
 
-      expect(html).toContain('/og-hero.png');
+      expect(html).toContain('/link-card.jpg');
       expect(html).toContain('/guide/styles.css');
       expect(html).toContain(UNIFIED_PITCH);
       expect(html).toContain('Play Free in Browser');

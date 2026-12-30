@@ -32,7 +32,7 @@ const STRIP_ALWAYS = [
   'manifest.json',
   'robots.txt',
   'sitemap.xml',
-  'og-hero.png',
+  'link-card.jpg',
   'privacy.html',
   'support.html',
   'about',
