@@ -113,7 +113,13 @@ const canonicalPairKey = (idA: string, idB: string): string =>
   idA <= idB ? `${idA}+${idB}` : `${idB}+${idA}`;
 
 export const LAB_SELF_UNIONS: readonly LabComposedUnion[] = LAB_WEAPONS.map(w => {
-  const bullets: LabBullets = { ...LAB_SELF_UNION_BULLETS, bad: LAB_WEAPON_BULLETS[w.id].bad };
+  const base = LAB_WEAPON_BULLETS[w.id];
+  const mergedWords = [...new Set([...(LAB_SELF_UNION_BULLETS.words ?? []), ...(base.words ?? [])])];
+  const bullets: LabBullets = {
+    ...LAB_SELF_UNION_BULLETS,
+    bad: base.bad,
+    ...(mergedWords.length ? { words: mergedWords } : null),
+  };
   return {
     id: `union-self-${w.id}`,
     pairKey: canonicalPairKey(w.id, w.id),

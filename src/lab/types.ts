@@ -58,6 +58,53 @@ export type LabBulletIcon =
 
 export interface LabBullet { icon: LabBulletIcon; text: string }
 
+/** Game-specific glossary terms beyond the 20 run attributes, stored on cards in `itemBullets.ts`. */
+export type LabGlossaryTermId =
+  | 'sticky'
+  | 'gold'
+  | 'glass'
+  | 'steel'
+  | 'wild'
+  | 'deck'
+  | 'trait'
+  | 'all_climb'
+  | 'this_floor'
+  | 'oil'
+  | 'mine'
+  | 'copy_mark'
+  | 'replay'
+  | 'pinata'
+  | 'growing'
+  | 'hidden_chest'
+  | 'spike_trap'
+  | 'timed_trap'
+  | 'roll'
+  | 'lock'
+  | 'evolve'
+  | 'hint'
+  | 'elite_boss'
+  | 'board_wipe'
+  | 'weapon'
+  | 'touch'
+  | 'line'
+  | 'between'
+  | 'fast_set'
+  | 'upgraded_card'
+  | 'full_hearts'
+  | 'fuse';
+
+/** Every explainable game word shown in the Shop's "What do these words mean?" glossary. */
+export type LabWordId = LabAttrId | LabGlossaryTermId;
+
+/** Display metadata for a non-attribute glossary term in `itemBullets.ts`. */
+export interface LabGlossaryTermMeta {
+  label: string;
+  icon: IconName;
+  color: string;
+  bg: string;
+  meaning: string;
+}
+
 /** What a hero, weapon or item does: at most two good bullets and one bad one (`itemBullets.ts`). */
 export interface LabBullets {
   /** What sets it off, said once. */
@@ -66,6 +113,8 @@ export interface LabBullets {
   set?: LabSetPattern;
   good: readonly LabBullet[];
   bad?: LabBullet;
+  /** Game-specific words on this card to explain in the Shop's "What do these words mean?" list. */
+  words?: readonly LabWordId[];
 }
 
 /** 20 First-Class Live Run Attributes (progressively revealed only when active in your build!). */

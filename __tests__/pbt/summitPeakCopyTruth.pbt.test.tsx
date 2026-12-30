@@ -61,6 +61,7 @@ import { HERO } from '@/lab/heroRules';
 import {
   LAB_CRAFT_BULLETS,
   LAB_DARE_BULLETS,
+  LAB_EXTRA_WORDS,
   LAB_HERO_BULLETS,
   LAB_RELIC_BULLETS,
   LAB_UNION_BULLETS,
@@ -266,6 +267,10 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
     const allStrings: { label: string; text: string }[] = [];
     for (const a of LAB_ATTRIBUTES) {
       allStrings.push({ label: `wordMeaning:${a.id}`, text: LAB_WORD_MEANINGS[a.id] });
+    }
+    for (const [wid, meta] of Object.entries(LAB_EXTRA_WORDS)) {
+      allStrings.push({ label: `extraWordLabel:${wid}`, text: meta.label });
+      allStrings.push({ label: `extraWordMeaning:${wid}`, text: meta.meaning });
     }
     for (const h of LAB_FIGHTER_PASSIVES) {
       allStrings.push({ label: `hero:${h.fighter}`, text: labBulletsText(LAB_HERO_BULLETS[h.fighter]!) });

@@ -1,11 +1,11 @@
-/** What a card says: at most two good lines and one bad one, short, plain, and the same words everywhere. */
+/** What a card says: at most two good lines and one bad one, short, plain, with its own glossary words stored right on the card. */
 import { LAB_ICONIC_CROSS_UNIONS, LAB_SELF_UNIONS } from '@/lab/unions';
 import { LAB_CRIMSON_DARES, LAB_FIGHTER_PASSIVES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } from '@/lab/catalog';
 import {
-  LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_HERO_BULLETS, LAB_RELIC_BULLETS, LAB_SELF_UNION_BULLETS, LAB_UNION_BULLETS,
+  LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_EXTRA_WORDS, LAB_HERO_BULLETS, LAB_RELIC_BULLETS, LAB_SELF_UNION_BULLETS, LAB_UNION_BULLETS,
   LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS, labBulletsText,
 } from '@/lab/itemBullets';
-import { labWordsIn } from '@/lab/LabBullets';
+import { labWordInfo, labWordsIn } from '@/lab/LabBullets';
 import type { LabBullets } from '@/lab/types';
 
 const WRITTEN: Readonly<Record<string, Readonly<Record<string, LabBullets>>>> = {
@@ -54,8 +54,40 @@ describe('Summit Peak item bullets', () => {
     expect(failing(b => b.good.some(g => g.text.startsWith('−')))).toEqual([]);
   });
 
-  it('finds the words worth explaining on a set of cards', () => {
-    expect(labWordsIn([LAB_RELIC_BULLETS['holo-fuse'], LAB_RELIC_BULLETS['razor-links']])).toEqual(expect.arrayContaining(['holo', 'blast', 'links', 'crit']));
+  it('stores valid, non-duplicate glossary words directly on every card and resolves each to plain English', () => {
+    for (const { owner, bullets } of entries) {
+      const words = bullets.words ?? [];
+      expect(new Set(words).size).toBe(words.length);
+      for (const id of words) {
+        const info = labWordInfo(id);
+        expect(info).toBeDefined();
+        expect(info.label.trim().length).toBeGreaterThan(0);
+        expect(info.meaning.trim().length).toBeGreaterThan(0);
+        expect(info.icon).toContain('/');
+      }
+      // Smoke sanity: owner string preserved on failure
+      expect(owner.length).toBeGreaterThan(0);
+    }
+    expect(Object.keys(LAB_EXTRA_WORDS).length).toBeGreaterThanOrEqual(25);
+  });
+
+  it('reads card-stored glossary words in order, covering game-unique terms a new player would ask about', () => {
+    expect(labWordsIn([LAB_RELIC_BULLETS['holo-fuse'], LAB_RELIC_BULLETS['razor-links']])).toEqual(['holo', 'blast', 'crit', 'links', 'laser']);
     expect(labWordsIn([LAB_RELIC_BULLETS['midas-debt']])).toEqual([]);
+    // Previously missed lowercase / verb / roguelike-specific terms are now stored right on each card:
+    expect(labWordsIn([LAB_WEAPON_BULLETS['blast-powder']])).toContain('blast');
+    expect(labWordsIn([LAB_WEAPON_BULLETS['flint-spark']])).toContain('fire');
+    expect(labWordsIn([LAB_WEAPON_BULLETS['oil-canister']])).toEqual(['oil', 'fire']);
+    expect(labWordsIn([LAB_WEAPON_BULLETS['proximity-mine']])).toEqual(['mine', 'blast']);
+    expect(labWordsIn([LAB_WEAPON_BULLETS['pinata']])).toEqual(['pinata']);
+    expect(labWordsIn([LAB_WEAPON_BULLETS['golden-goose']])).toEqual(['growing', 'holo', 'gold']);
+    expect(labWordsIn([LAB_RELIC_BULLETS['kintsugi-gold']])).toEqual(['glass', 'all_climb']);
+    expect(labWordsIn([LAB_RELIC_BULLETS['smelt-hammer']])).toEqual(['blast', 'steel', 'deck']);
+    expect(labWordsIn([LAB_RELIC_BULLETS['silver-bullet']])).toEqual(['elite_boss']);
+    expect(labWordsIn([LAB_RELIC_BULLETS['harvest-scythe']])).toEqual(['growing']);
+    expect(labWordsIn([LAB_RELIC_BULLETS['tardigrade-shell']])).toEqual(['shields', 'spike_trap', 'deck']);
+    expect(labWordsIn([LAB_CRAFT_BULLETS['craft-sticky-7']])).toEqual(['deck', 'sticky']);
+    expect(labWordsIn([LAB_CRAFT_BULLETS['craft-retrigger']])).toEqual(['deck', 'replay']);
+    expect(labWordsIn([LAB_DARE_BULLETS['guillotine_crown']])).toEqual(['timed_trap', 'all_climb']);
   });
 });

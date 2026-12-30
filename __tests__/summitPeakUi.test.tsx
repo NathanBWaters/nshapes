@@ -554,4 +554,125 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
       dimSpy.mockRestore();
     }
   });
+
+  it('dynamically updates "What do these words mean?" from the 4 active Shop cards on buy, reroll, and Buy & Fuse', () => {
+    const started = startLabFloor(createLabRunForFighter('Corgi', 1337));
+    const baseShopRun = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+    const makeRunWithOffers = (
+      offers: NonNullable<typeof baseShopRun.shop>['offers'],
+      weapons = baseShopRun.weapons
+    ) => ({
+      ...baseShopRun,
+      coins: 200,
+      weapons,
+      weaponSlots: weapons.map((id, i) => ({ uid: `w-${i}`, id })),
+      shop: { ...baseShopRun.shop!, offers },
+    });
+
+    const initialOffers: NonNullable<typeof baseShopRun.shop>['offers'] = [
+      { id: 'o0', kind: 'craft', itemId: 'craft-sticky-7', rarity: 2, price: 25, sold: false },
+      { id: 'o1', kind: 'relic', itemId: 'kintsugi-gold', rarity: 3, price: 36, sold: false },
+      { id: 'o2', kind: 'relic', itemId: 'silver-bullet', rarity: 3, price: 36, sold: false },
+      { id: 'o3', kind: 'weapon', itemId: 'pinata', rarity: 2, price: 24, sold: false },
+    ];
+
+    const screen = render(
+      wrap(
+        <LabShopView
+          run={makeRunWithOffers(initialOffers, ['pinata'])}
+          funRating={null}
+          funTags={[]}
+          onboardingStage={2}
+          onRateFight={noop}
+          onBuyOffer={noop}
+          onToggleLock={noop}
+          onReroll={noop}
+          onHeal={noop}
+          onBuyAndFuse={noop}
+          onOpenBuild={noop}
+          onNextFloor={noop}
+          onExit={noop}
+        />
+      )
+    );
+
+    // Tap "What do these words mean?" to reveal definitions for all 4 active cards (plus Fuse for Piñata self-fuse)
+    fireEvent.press(screen.getByTestId('lab-shop-words'));
+    const listText1 = collectText(screen.getByTestId('lab-shop-word-list'));
+    expect(listText1).toContain('Deck');
+    expect(listText1).toContain('Sticky');
+    expect(listText1).toContain('Glass card');
+    expect(listText1).toContain('All climb');
+    expect(listText1).toContain('Elites & Bosses');
+    expect(listText1).toContain('Piñata');
+    expect(listText1).toContain('Fuse');
+    // Unrelated terms not on the 4 cards above must not clutter the list
+    expect(listText1).not.toContain('Steel card');
+    expect(listText1).not.toContain('Spike trap');
+
+    // Buying card 1 (Kintsugi Gold) removes Glass card & All climb while keeping the remaining 3 cards' words
+    const afterBuyOffers = initialOffers.map((o, i) => (i === 1 ? { ...o, sold: true } : o));
+    screen.rerender(
+      wrap(
+        <LabShopView
+          run={makeRunWithOffers(afterBuyOffers, ['pinata'])}
+          funRating={null}
+          funTags={[]}
+          onboardingStage={2}
+          onRateFight={noop}
+          onBuyOffer={noop}
+          onToggleLock={noop}
+          onReroll={noop}
+          onHeal={noop}
+          onBuyAndFuse={noop}
+          onOpenBuild={noop}
+          onNextFloor={noop}
+          onExit={noop}
+        />
+      )
+    );
+    const listText2 = collectText(screen.getByTestId('lab-shop-word-list'));
+    expect(listText2).not.toContain('Glass card');
+    expect(listText2).not.toContain('All climb');
+    expect(listText2).toContain('Sticky');
+    expect(listText2).toContain('Elites & Bosses');
+    expect(listText2).toContain('Piñata');
+
+    // Rerolling to 4 new cards swaps the glossary dynamically to match the new 4 cards
+    const rerolledOffers: NonNullable<typeof baseShopRun.shop>['offers'] = [
+      { id: 'r0', kind: 'relic', itemId: 'smelt-hammer', rarity: 2, price: 24, sold: false },
+      { id: 'r1', kind: 'relic', itemId: 'tardigrade-shell', rarity: 2, price: 26, sold: false },
+      { id: 'r2', kind: 'relic', itemId: 'harvest-scythe', rarity: 3, price: 38, sold: false },
+      { id: 'r3', kind: 'relic', itemId: 'midas-debt', rarity: 3, price: 42, sold: false },
+    ];
+    screen.rerender(
+      wrap(
+        <LabShopView
+          run={makeRunWithOffers(rerolledOffers, ['blast-powder'])}
+          funRating={null}
+          funTags={[]}
+          onboardingStage={2}
+          onRateFight={noop}
+          onBuyOffer={noop}
+          onToggleLock={noop}
+          onReroll={noop}
+          onHeal={noop}
+          onBuyAndFuse={noop}
+          onOpenBuild={noop}
+          onNextFloor={noop}
+          onExit={noop}
+        />
+      )
+    );
+    const listText3 = collectText(screen.getByTestId('lab-shop-word-list'));
+    expect(listText3).toContain('Blast');
+    expect(listText3).toContain('Steel card');
+    expect(listText3).toContain('Deck');
+    expect(listText3).toContain('Shields');
+    expect(listText3).toContain('Spike trap');
+    expect(listText3).toContain('Growing card');
+    expect(listText3).not.toContain('Sticky');
+    expect(listText3).not.toContain('Piñata');
+    expect(listText3).not.toContain('Fuse');
+  });
 });

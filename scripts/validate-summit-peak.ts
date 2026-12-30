@@ -43,6 +43,7 @@ import { LAB_ARCHETYPE_MANIFEST } from '../src/lab/balance/archetypeManifest';
 import {
   LAB_CRAFT_BULLETS,
   LAB_DARE_BULLETS,
+  LAB_EXTRA_WORDS,
   LAB_HERO_BULLETS,
   LAB_RELIC_BULLETS,
   LAB_UNION_BULLETS,
@@ -52,7 +53,7 @@ import {
   LAB_WORD_MEANINGS,
   labBulletsText,
 } from '../src/lab/itemBullets';
-import type { LabAttrId, LabBullets } from '../src/lab/types';
+import type { LabAttrId, LabBullets, LabGlossaryTermId, LabWordId } from '../src/lab/types';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const errors: string[] = [];
@@ -105,7 +106,54 @@ const checkCopy = (owner: string, text: string, maxLen = 135) => {
   }
 };
 
-/** Pure Green + / Red − bullets: 1–2 good, 0–1 bad, concise, zero banned words or punctuation. */
+const ALL_GLOSSARY_IDS = new Set<string>([
+  ...LAB_ATTRIBUTES.map(a => a.id),
+  ...Object.keys(LAB_EXTRA_WORDS),
+]);
+
+/** Bidirectional drift guard: any card mentioning these game-specific words MUST list them in `words` (`itemBullets.ts`). */
+const REQUIRED_CARD_WORD_RULES: readonly (readonly [LabWordId, RegExp])[] = [
+  ['blast', /\bBlasts?\b|\bblast\b/],
+  ['fire', /\bFire\b|\bFires (?:burn|deal)|\bOil Fires\b|\bburns?\b|\bBurned\b/],
+  ['laser', /\bLasers?\b/],
+  ['ricochet', /\bBounces?\b/],
+  ['echo', /\bEcho(?:es)?\b/],
+  ['crit', /\bCrits?\b/],
+  ['holo', /\bHolo\b/],
+  ['links', /\bLinks?\b/],
+  ['shields', /\bShields?\b/],
+  ['marks', /\bMarks?\b|\bMarked\b/],
+  ['luck', /\bLuck\b/],
+  ['bolts', /\bBolt damage\b/],
+  ['rainbow', /\bRainbows?\b/],
+  ['sticky', /\bSticky\b/],
+  ['gold', /\bGold\b/],
+  ['glass', /\bGlass\b/],
+  ['steel', /\bSteel\b/],
+  ['wild', /\bWild\b|\bwild trait\b/],
+  ['deck', /\bdeck\b/i],
+  ['trait', /\btraits?\b/i],
+  ['all_climb', /\ball climb\b/i],
+  ['this_floor', /\bthis floor\b/i],
+  ['oil', /\bOil\b/],
+  ['mine', /\bMines?\b/],
+  ['copy_mark', /\bCopy marks?\b/],
+  ['replay', /\bReplay\b/],
+  ['pinata', /Piñatas?/],
+  ['hidden_chest', /\b(?:Hidden|Treasure) Chests?\b/],
+  ['spike_trap', /\bSpike trap\b/],
+  ['timed_trap', /\bMatch the Trap\b/],
+  ['roll', /\bRolls?\b/],
+  ['lock', /\bLock\b/],
+  ['evolve', /\bEvolve\b/],
+  ['hint', /\bHints?\b/],
+  ['elite_boss', /\bElites?\b|\bBosses?\b/],
+  ['weapon', /\bweapons?\b/i],
+  ['full_hearts', /\bfull hearts\b/i],
+  ['fast_set', /\bSets under 5 seconds\b|\bfast Set/i],
+];
+
+/** Pure Green + / Red − bullets: 1–2 good, 0–1 bad, concise, zero banned words or punctuation, complete card glossary. */
 const checkBullets = (owner: string, b: LabBullets | undefined) => {
   if (!b || b.good.length < 1 || b.good.length > 2) {
     errors.push(`${owner}: needs 1 or 2 good bullets in itemBullets.ts`);
@@ -133,15 +181,37 @@ const checkBullets = (owner: string, b: LabBullets | undefined) => {
   if (wordCount(rendered) > 20) errors.push(`${owner}: ${wordCount(rendered)} words on one card, at most 20: "${rendered}"`);
   const hard = rendered.match(hardWords);
   if (hard) errors.push(`${owner}: "${hard[0]}" is a word a new player has to be taught: "${rendered}"`);
+  // Validate card-stored glossary words (all valid, deduped, and covering every game keyword in the card text).
+  const declaredWords = b.words ?? [];
+  const seenWords = new Set<string>();
+  for (const wid of declaredWords) {
+    if (!ALL_GLOSSARY_IDS.has(wid)) {
+      errors.push(`${owner}: unknown glossary word "${wid}" in itemBullets.ts`);
+    }
+    if (seenWords.has(wid)) {
+      errors.push(`${owner}: duplicate glossary word "${wid}" in itemBullets.ts`);
+    }
+    seenWords.add(wid);
+  }
+  for (const [wid, re] of REQUIRED_CARD_WORD_RULES) {
+    if (re.test(rendered) && !seenWords.has(wid)) {
+      errors.push(`${owner}: mentions "${rendered.match(re)![0]}" — add '${wid}' to its words list in src/lab/itemBullets.ts`);
+    }
+  }
 };
 
-// 2. Validate 20 Attributes & Word Meanings
+// 2. Validate 20 Attributes & Full Card Glossary Meanings
 const attrIds = new Set<string>();
 for (const a of LAB_ATTRIBUTES) {
   if (attrIds.has(a.id)) errors.push(`Duplicate attribute id: ${a.id}`);
   attrIds.add(a.id);
   if (!validIcons.has(a.icon)) errors.push(`Attribute ${a.id} uses unregistered icon: ${a.icon}`);
   checkCopy(`Word meaning ${a.id}`, LAB_WORD_MEANINGS[a.id], 100);
+}
+for (const [tid, meta] of Object.entries(LAB_EXTRA_WORDS) as [LabGlossaryTermId, (typeof LAB_EXTRA_WORDS)[LabGlossaryTermId]][]) {
+  if (!validIcons.has(meta.icon)) errors.push(`Glossary word ${tid} uses unregistered icon: ${meta.icon}`);
+  checkCopy(`Glossary label ${tid}`, meta.label, 30);
+  checkCopy(`Glossary meaning ${tid}`, meta.meaning, 100);
 }
 if (!attrIds.has('crit') || !attrIds.has('vitality') || !attrIds.has('clones')) {
   errors.push('Summit Peak must include first-class `crit`, `vitality`, and `clones` attributes.');

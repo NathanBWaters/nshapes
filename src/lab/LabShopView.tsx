@@ -297,7 +297,16 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
   if (!shop) return null;
 
-  const words = labWordsIn(shop.offers.filter(o => !o.sold).flatMap(o => labItemInfo(o.kind, o.itemId)?.bullets ?? []));
+  const activeOffers = shop.offers.filter(o => !o.sold);
+  const words = labWordsIn(activeOffers.flatMap(o => labItemInfo(o.kind, o.itemId)?.bullets ?? []));
+  if (
+    stage >= 2 &&
+    onBuyAndFuse &&
+    activeOffers.some(o => o.kind === 'weapon' && canBuyAndFuse(run, o.itemId, o.price).eligible) &&
+    !words.includes('fuse')
+  ) {
+    words.push('fuse');
+  }
   const isFreeReroll = shop.freeRerollsLeft > 0;
   const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
   const healAmount = 2;
@@ -780,7 +789,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           <View style={st.words}>
             <TactilePressable
               testID="lab-shop-words"
-              onPress={() => setShowWords(w => !w)}
+              onPress={() => {
+                sfx('click');
+                setShowWords(w => !w);
+              }}
               translateY={0}
               style={st.wordsBtn}
               accessibilityRole="button"

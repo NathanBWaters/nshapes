@@ -21,8 +21,8 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { DamageSourceSummary } from '@/components/damageStory/story';
 import { LAB_ATTR_MAP } from './catalog';
 import { describeLabDamageSource } from './damageStory';
-import { LAB_SET_WORDS, LAB_WORD_MEANINGS, labBulletsText } from './itemBullets';
-import type { LabAttrId, LabBullet, LabBulletIcon, LabBullets as Bullets, LabRunState, LabSetPattern } from './types';
+import { LAB_EXTRA_WORDS, LAB_SET_WORDS, LAB_WORD_MEANINGS, labBulletsText } from './itemBullets';
+import type { LabAttrId, LabBullet, LabBulletIcon, LabBullets as Bullets, LabGlossaryTermMeta, LabRunState, LabSetPattern, LabWordId } from './types';
 
 const GOOD = '#1C6B43';
 const BAD = '#B42318';
@@ -161,32 +161,45 @@ export const labSourceCopy = (run: LabRunState) => (src: DamageSourceSummary) =>
 
 // ─── What the words mean ─────────────────────────────────────────────────────
 
-/** The effect words a player meets in these bullets, each once, in reading order. */
-export const labWordsIn = (all: readonly Bullets[]): LabAttrId[] => {
-  const seen = new Set<LabAttrId>();
-  for (const b of all) for (const text of [b.when ?? '', ...b.good.map(g => g.text), b.bad?.text ?? '']) {
-    for (const id of Object.keys(WORDS) as LabAttrId[]) if (WORDS[id]!.test(text)) seen.add(id);
+/** The game-specific words stored on these cards, each once, in card reading order. */
+export const labWordsIn = (all: readonly Bullets[]): LabWordId[] => {
+  const seen = new Set<LabWordId>();
+  for (const b of all) {
+    if (b.words) for (const id of b.words) seen.add(id);
   }
   return [...seen];
 };
-const WORDS: Partial<Record<LabAttrId, RegExp>> = {
-  blast: /\bBlast/, fire: /\bFire/, laser: /\bLaser/, ricochet: /\bBounce/, echo: /\bEcho/, crit: /\bCrit/, holo: /\bHolo/,
-  links: /\bLink/, shields: /\bShield/, marks: /\bMark/, luck: /\bLuck/, bolts: /\bBolt damage/, slot_power: /\bspots?\b|\bSpot damage/,
+
+const isAttrWord = (id: LabWordId): id is LabAttrId => id in LAB_ATTR_MAP;
+
+/** Display label, icon, color, background, and plain-English meaning for any glossary word. */
+export const labWordInfo = (id: LabWordId): LabGlossaryTermMeta => {
+  if (isAttrWord(id)) {
+    const a = LAB_ATTR_MAP[id];
+    return {
+      label: a.label.replace(/ %$/, ''),
+      icon: a.icon,
+      color: a.color,
+      bg: a.bg,
+      meaning: LAB_WORD_MEANINGS[id],
+    };
+  }
+  return LAB_EXTRA_WORDS[id];
 };
 
 /** One line for each word: its picture, the word, what it does. */
-export const LabWordList: React.FC<{ words: readonly LabAttrId[]; testID?: string }> = memo(function LabWordList({ words, testID }) {
+export const LabWordList: React.FC<{ words: readonly LabWordId[]; testID?: string }> = memo(function LabWordList({ words, testID }) {
   const textScale = useTextScale();
   const px = scaleText(14, textScale);
   return (
     <View style={s.words} testID={testID}>
       {words.map(id => {
-        const a = LAB_ATTR_MAP[id];
+        const w = labWordInfo(id);
         return (
-          <View key={id} style={s.word} accessible accessibilityLabel={`${a.label.replace(/ %$/, '')}: ${LAB_WORD_MEANINGS[id]}`}>
-            <View style={[s.dot, s.wordDot, { backgroundColor: a.bg }]}><Icon name={a.icon} size={20} color={a.color} noShadow /></View>
+          <View key={id} style={s.word} accessible accessibilityLabel={`${w.label}: ${w.meaning}`}>
+            <View style={[s.dot, s.wordDot, { backgroundColor: w.bg }]}><Icon name={w.icon} size={20} color={w.color} noShadow /></View>
             <Text style={[s.wordText, { fontSize: px, lineHeight: Math.round(px * 1.3) }]}>
-              <Text style={s.wordName}>{a.label.replace(/ %$/, '')}  </Text>{LAB_WORD_MEANINGS[id]}
+              <Text style={s.wordName}>{w.label}  </Text>{w.meaning}
             </Text>
           </View>
         );
