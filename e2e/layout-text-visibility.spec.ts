@@ -88,6 +88,20 @@ for (const size of SCREENS) {
     }
   });
 
+  test(`Auto Buy, while it shops and when it is done (${at})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await calm(page);
+    await page.goto('/dev/lab?view=shop&floor=5&seed=7&fighter=Panda', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('lab-shop-auto-buy').click({ timeout: 60_000 });
+    await expect(page.getByTestId('lab-stall-note')).toBeVisible({ timeout: 5_000 });
+    await assertNothingScrolls(page, `Auto Buy at work ${at}`);
+    await expect(page.getByTestId('lab-stall-note-done')).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(400);
+    await assertAllTextVisible(page, `Auto Buy done ${at}`);
+    await assertNothingScrolls(page, `Auto Buy done ${at}`);
+  });
+
   test(`a new trait's lesson (${at})`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize(size);

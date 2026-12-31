@@ -48,6 +48,7 @@ import {
 } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
 import { LabItemCard, LabPriceTag, labItemInfo } from './LabItemCard';
+import { useFitDensity, type CardDensity } from './useFitDensity';
 import type { LabPendingTreasureChest, LabRarity } from './types';
 
 export interface LabTreasureChestModalProps {
@@ -195,9 +196,6 @@ const BurstMote: React.FC<{ spec: BurstMoteSpec; active: boolean; reduced: boole
   );
 });
 
-/** How much air a card has, by the room on the phone. */
-type Density = 'roomy' | 'compact' | 'tight';
-
 /** Staggered rarity-colored draft card emerging straight out of the chest's golden glow. */
 const TreasureChoiceCard: React.FC<{
   choice: LabPendingTreasureChest['choices'][number];
@@ -206,7 +204,7 @@ const TreasureChoiceCard: React.FC<{
   claimingState: 'idle' | 'chosen' | 'dismissed';
   reduced: boolean;
   compact: boolean;
-  density: Density;
+  density: CardDensity;
   onClaim: () => void;
 }> = memo(function TreasureChoiceCard({ choice, index, visible, claimingState, reduced, compact, density, onClaim }) {
   const prog = useSharedValue(visible ? 1 : 0);
@@ -282,11 +280,10 @@ const TreasureChoiceCard: React.FC<{
         testID={`lab-treasure-choice-${index}`}
         item={{ ...item, rarity: choice.rarity }}
         layout={compact ? 'row' : 'tile'}
-        compact={compact && density !== 'roomy'}
-        tight={compact && density === 'tight'}
+        density={compact ? density : 'roomy'}
         style={compact ? undefined : st.choiceTall}
         borderColor={claimingState === 'chosen' ? '#FACC15' : undefined}
-        corner={<LabPriceTag word="TAKE FREE" tone="free" />}
+        price={<LabPriceTag word="FREE" tone="free" slim={compact && density === 'tight'} />}
         onPress={onClaim}
         disabled={!visible || claimingState !== 'idle'}
         accessibilityLabel={`Take ${item.name} for free`}
@@ -311,7 +308,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
   /** Room for the open lid on a phone. */
   const phoneScreen = !shortScreen && roomH < 900;
   const compactCards = winW < 540;
-  const density: Density = roomH < 745 ? 'tight' : roomH < 830 ? 'compact' : 'roomy';
+  const { density, fit } = useFitDensity(roomH < 640 ? 'tight' : roomH < 720 ? 'snug' : roomH < 830 ? 'compact' : 'roomy', `${winW}x${roomH}`);
   const edge = shortScreen ? 8 : 16;
   const aura = useMemo(() => chestAuraForRarity(chest.peakRarity), [chest.peakRarity]);
 
@@ -683,6 +680,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
 
       <ScrollView
         style={st.scroll}
+        {...fit}
         contentContainerStyle={[st.scrollContent, { paddingTop: edge + topInset, paddingBottom: edge + bottomInset }]}
         showsVerticalScrollIndicator={false}
         bounces={false}

@@ -1,15 +1,8 @@
 /**
- * Papercraft Shopping Ledger for Shop Auto Buy (`src/lab/LabAutoBuyLedger.tsx`).
- *
- * A compact, cutesy storybook receipt slip taped directly below the Shop tools row:
- *  - Shows the hero's detected build pill (e.g. "Laser build") + running coin tally.
- *  - Places the MOST RECENT rationale right at the top so the player can glance down
- *    from the stamped card and immediately laugh/nod at *why* Auto Buy picked it.
- *  - Capped at 3 visible rows by default (`MAX_VISIBLE = 3`) with an optional toggle
- *    for longer sweeps so it never fills up an iPhone screen or overflows 320px width.
- *  - Transform + opacity animations only (`SHOP_AUTO.ledger*` tokens, full Reduced Motion).
+ * Everything Auto Buy did in this Shop, newest first: a paper receipt on a page of its own. The hero says each step as it
+ * happens (`LabStallNote` in `LabStall.tsx`); a tap on that bubble afterwards opens this.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -37,9 +30,6 @@ import { LabItemArt, type LabItemInfo } from './LabItemCard';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
-/** Default max rows shown so the receipt stays compact and never fills an iPhone screen. */
-export const AUTO_BUY_LEDGER_MAX_VISIBLE = 3;
-
 export interface AutoBuyLedgerEntry {
   id: string;
   kind: 'buy' | 'buy_fuse' | 'roll';
@@ -59,8 +49,6 @@ export interface LabAutoBuyLedgerProps {
   totalSpent: number;
   boughtCount: number;
   reducedMotion: boolean;
-  /** As many rows as there is room for. */
-  maxVisible?: number;
   onDismiss: () => void;
 }
 
@@ -119,7 +107,7 @@ const LedgerRowMotion: React.FC<{
   return <Animated.View style={animStyle}>{children}</Animated.View>;
 };
 
-const EntryThumb: React.FC<{ entry: AutoBuyLedgerEntry; latest: boolean }> = ({ entry, latest }) => {
+export const EntryThumb: React.FC<{ entry: AutoBuyLedgerEntry; latest: boolean }> = ({ entry, latest }) => {
   const boxSize = latest ? 38 : 34;
   if (entry.item) {
     return <LabItemArt item={entry.item} size={boxSize} evolved={entry.kind === 'buy_fuse'} />;
@@ -150,11 +138,9 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
   totalSpent,
   boughtCount,
   reducedMotion,
-  maxVisible = AUTO_BUY_LEDGER_MAX_VISIBLE,
   onDismiss,
 }) => {
   const textScale = useTextScale();
-  const [expanded, setExpanded] = useState(false);
 
   const openOp = useSharedValue(IS_TEST ? 1 : 0);
   const openY = useSharedValue(IS_TEST || reducedMotion ? 0 : SHOP_AUTO.ledgerOpenShiftPx);
@@ -214,8 +200,6 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
   if (entries.length === 0) return null;
 
   const attrMeta = LAB_ATTR_MAP[build.lane];
-  const visibleEntries = expanded ? entries : entries.slice(0, maxVisible);
-  const hiddenCount = Math.max(0, entries.length - maxVisible);
 
   return (
     <Animated.View
@@ -223,7 +207,6 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
       style={[st.outer, cardAnimStyle]}
       accessible={false}
     >
-      {/* Cute serrated washi tape pinning the parchment receipt right below the Auto Buy tools */}
       <WashiTape
         variant="plaid"
         angle={-2.2}
@@ -302,7 +285,7 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
 
         {/* Newest-first Receipt Rows */}
         <View style={st.rows}>
-          {visibleEntries.map((entry, idx) => {
+          {entries.map((entry, idx) => {
             const latest = idx === 0;
             const pal = TAG_PALETTE[entry.tone];
             return (
@@ -361,23 +344,6 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
             );
           })}
         </View>
-
-        {/* Optional compact expand toggle when more than 3 beats occurred */}
-        {hiddenCount > 0 && (
-          <TactilePressable
-            testID="lab-auto-buy-ledger-toggle"
-            translateY={0}
-            onPress={() => setExpanded(e => !e)}
-            style={st.toggleBtn}
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            accessibilityLabel={expanded ? 'Show fewer shop notes' : `Show all ${entries.length} shop notes`}
-          >
-            <Text style={[st.toggleText, { fontSize: scaleText(11.5, textScale) }]}>
-              {expanded ? 'Show fewer ▴' : `See all ${entries.length} notes ▾`}
-            </Text>
-          </TactilePressable>
-        )}
 
         {/* Friendly finish stamp once Auto Buy completes */}
         {!active && doneLine && (
@@ -609,20 +575,6 @@ const st = StyleSheet.create({
     flexShrink: 1,
   },
 
-  toggleBtn: {
-    alignSelf: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    backgroundColor: '#F6ECD4',
-    borderWidth: 1,
-    borderColor: '#D6BE92',
-  },
-  toggleText: {
-    fontFamily: DISPLAY_FONT,
-    fontWeight: '800',
-    color: '#5E4226',
-  },
 
   doneBar: {
     flexDirection: 'row',

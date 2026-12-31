@@ -89,7 +89,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
                 {(['A', 'B'] as const).map(branch => {
                   const item = labItemInfo('weapon', weapon, true, branch);
                   return item ? (
-                    <LabItemCard key={branch} testID={`lab-evolve-${weapon}${branch === 'B' ? '-B' : ''}`} item={item} layout="row" compact={short} evolved
+                    <LabItemCard key={branch} testID={`lab-evolve-${weapon}${branch === 'B' ? '-B' : ''}`} item={item} layout="row" density={short ? 'snug' : 'roomy'} evolved
                       onPress={() => onPickBranch(weapon, branch)} accessibilityLabel={`Make ${plain.name} into ${item.name}, for free`} />
                   ) : null;
                 })}

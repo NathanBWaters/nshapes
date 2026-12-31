@@ -36,7 +36,7 @@ export const LabHeroCard: React.FC<{ fighter: CharacterName; visible: boolean; o
             <Text style={[s.name, { fontSize: scaleText(21, textScale) }]}>{fighter}</Text>
             <LabBullets bullets={labHeroBullets(fighter)} size={15.5} testID="lab-hero-bullets" />
             <Text style={[s.lead, { fontSize: scaleText(14.5, textScale) }]}>Starts with. They work by themselves!</Text>
-            {weapons.map(w => <LabItemCard key={w.id} item={w} layout="row" compact testID={`lab-starter-weapon-${w.id}`} />)}
+            {weapons.map(w => <LabItemCard key={w.id} item={w} layout="row" density="snug" testID={`lab-starter-weapon-${w.id}`} />)}
           </ScrollView>
           <StitchedButton testID="lab-hero-card-close" variant="gold" size="md" fullWidth label="Got it!" onPress={onClose} />
         </Animated.View>

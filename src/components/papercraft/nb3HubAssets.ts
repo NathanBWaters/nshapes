@@ -18,6 +18,9 @@ export const NB3_HUB_ASSETS = {
   pillTeal: require('../../../assets/papercraft/hub-pill-teal.webp') as Img,
   tabGold: require('../../../assets/papercraft/hub-tab-gold.webp') as Img,
   tabDark: require('../../../assets/papercraft/hub-tab-dark.webp') as Img,
+  /** The back wall and the sign of the Shop. */
+  stallPlanks: require('../../../assets/papercraft/battle-stage-apron.webp') as Img,
+  stallSign: require('../../../assets/papercraft/hub-workbench-header.webp') as Img,
   ribbonNewRed: require('../../../assets/papercraft/hub-ribbon-new-red.webp') as Img,
 } as const;
 
@@ -31,5 +34,6 @@ export const NB3_HUB_SLICES = {
   pillTeal: ns(23, 31, 25, 31, 9, 13, 10, 13),
   tabGold: ns(25, 45, 10, 45, 11, 18, 4, 18),
   tabDark: ns(25, 45, 10, 45, 11, 18, 4, 18),
+  stallSign: ns(36, 40, 40, 40, 13, 14, 14, 14),
   ribbonNewRed: ns(12, 28, 14, 34, 5, 10, 6, 13),
 } as const satisfies Record<string, NineSlicePreset>;

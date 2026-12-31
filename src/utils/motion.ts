@@ -182,7 +182,10 @@ export const FOE_SCREEN = { dropPx: -46, foeFrom: 0.82, wordsAtMs: 130, wordsRis
 /** Shop Buy, Roll & Auto Buy choreography: a steady 500 ms beat where bought cards pop, rolled cards deal in, and Shop Notes snap in at the top. */
 export const SHOP_AUTO = {
   beatMs: 500,
-  buyPopScale: SCALE.pop,
+  /** The cards are nearly as wide as the screen: more than this and a bought one leaves it. */
+  buyPopScale: 1.035,
+  stampFrom: 0.84,
+  stampPop: 1.12,
   buyLiftPx: -5,
   buyFlashMs: MS.move,
   rollDealMs: MS.quick,
@@ -194,6 +197,10 @@ export const SHOP_AUTO = {
   ledgerOpenMs: MS.quick,
   ledgerOpenShiftPx: 8,
   ledgerOpenScale: 0.98,
+  /** The hero's bubble grows from its tail. */
+  noteOpenScale: 0.9,
+  /** Something new is said: the words are there at once, and the bubble hops. */
+  noteSayScale: 0.95,
   ledgerRowMs: MS.quick,
   ledgerRowDropPx: -10,
   ledgerRowScale: 0.96,

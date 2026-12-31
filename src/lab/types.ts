@@ -43,6 +43,10 @@ export interface LabRarityMeta {
   /** Soft tinted icon tray surface inside rarity-colored cards. */
   iconBg: string;
   border: string;
+  /** The colored paper behind the picture on a card, a lighter sheet on it, and its cut edge. */
+  paper: string;
+  paperLight: string;
+  paperEdge: string;
 }
 
 /** A Set worth looking for, drawn as three small cards. */

@@ -6,10 +6,12 @@
  *    (`LabFoeIntro`), and what you own, fusing, luck and the words are on the Build page (`LabBuildDrawer`).
  *  - A first Shop has the cards, Roll and the way out. Auto Buy joins in the second one, and Lock, Fuse and a look at
  *    the next foe once somebody knows their way around (`stage`).
- *  - Buttons that belong to one card (Lock, pay with a heart, Fuse) stand beside it, not on it.
+ *  - Buttons that belong to one card (Lock, pay with a heart, Fuse) are paper tabs on its side.
+ *  - It is one market stall (`LabStall`): the awning and its sign on top, a wall of planks with the cards on shelves that
+ *    share all the room there is, and the counter with the way on.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -21,11 +23,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import { CraftIcon } from '@/components/papercraft';
 import { RollingNumber } from '@/components/RollingNumber';
+import { MotionModal } from '@/components/MotionModal';
 import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
 import { INK, TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
+import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SpotlightTarget } from '@/spotlight';
 import { useAppActive } from '@/hooks/useAppActive';
@@ -68,7 +72,9 @@ import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModa
 import { nextLabFoe } from './LabFoeIntro';
 import { fusablePairs } from './LabBuildDrawer';
 import { LabItemCard, labItemInfo, LabPriceTag, LabToolButton } from './LabItemCard';
-import { LabPlace, LabSign, LabTag } from './LabPlace';
+import { useFitDensity } from './useFitDensity';
+import { LabPlace, LabTag } from './LabPlace';
+import { LabStallNote, StallShelf, StallSign, StallWall } from './LabStall';
 import { getSummitOnboardingStage, loadSummitProgress } from './progress';
 import { canBuyAndFuse, normalizeWeaponSlots } from './unions';
 import type { LabRunState } from './types';
@@ -102,7 +108,7 @@ const ShopOfferMotion: React.FC<{
   const ty = useSharedValue(0);
   const opacity = useSharedValue(1);
   const flashOp = useSharedValue(0);
-  const stampScale = useSharedValue(0.84);
+  const stampScale = useSharedValue<number>(SHOP_AUTO.stampFrom);
   const prevBuy = useRef(buyStamp);
   const prevRoll = useRef(rollWave);
 
@@ -119,9 +125,9 @@ const ShopOfferMotion: React.FC<{
         withTiming(SHOP_AUTO.buyLiftPx, { duration: MS.feedback, easing: EASE.enter }),
         withSpring(0, SPRING.snappy)
       );
-      stampScale.value = 0.84;
+      stampScale.value = SHOP_AUTO.stampFrom;
       stampScale.value = withSequence(
-        withTiming(1.06, { duration: MS.feedback, easing: EASE.enter }),
+        withTiming(SHOP_AUTO.stampPop, { duration: MS.feedback, easing: EASE.enter }),
         withSpring(1, SPRING.snappy)
       );
     } else {
@@ -165,10 +171,8 @@ const ShopOfferMotion: React.FC<{
     opacity: opacity.value,
     transform: [{ translateY: ty.value }, { scale: scale.value }],
   }));
-  const flashStyle = useAnimatedStyle(() => ({
-    opacity: flashOp.value,
-    transform: [{ scale: stampScale.value }],
-  }));
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flashOp.value }));
+  const stampStyle = useAnimatedStyle(() => ({ transform: [{ rotate: '-5deg' }, { scale: stampScale.value }] }));
 
   return (
     <Animated.View style={[style, cardStyle]}>
@@ -177,9 +181,9 @@ const ShopOfferMotion: React.FC<{
         pointerEvents="none"
         style={[st.buyStampOverlay, buyKind === 'fuse' && st.buyStampFuseOverlay, flashStyle]}
       >
-        <View style={[st.buyStampPill, buyKind === 'fuse' && st.buyStampFusePill]}>
+        <Animated.View style={[st.buyStampPill, buyKind === 'fuse' && st.buyStampFusePill, stampStyle]}>
           <Text style={st.buyStampText}>{buyKind === 'fuse' ? '⇄ Fused!' : '✓ Bought'}</Text>
-        </View>
+        </Animated.View>
       </Animated.View>
     </Animated.View>
   );
@@ -210,16 +214,19 @@ const ToolPulseWrap: React.FC<{
   return <Animated.View style={[style, animStyle]}>{children}</Animated.View>;
 };
 
-/** One small job that belongs to one card: a picture and a word, beside it. */
+/** One small job that belongs to one card: a picture and a word, on a paper tab that sticks out from behind it. */
 const CardButton: React.FC<{
   testID: string; icon: 'lock' | 'heart' | 'recycle'; word: string; tone: 'plain' | 'on' | 'heart' | 'fuse'; disabled?: boolean; onPress: () => void; accessibilityLabel: string; selected?: boolean;
-}> = ({ testID, icon, word, tone, disabled = false, onPress, accessibilityLabel, selected }) => {
+  /** On a narrow or short phone. */
+  small?: boolean;
+}> = ({ testID, icon, word, tone, disabled = false, onPress, accessibilityLabel, selected, small = false }) => {
+  const px = small ? (word.length > 5 ? 10 : 11) : 11.5;
   const textScale = useTextScale();
   return (
     <TactilePressable testID={testID} translateY={BTN_PRESS.smallTranslateY} disabled={disabled} onPress={onPress}
-      style={[st.side, st[`side_${tone}`], disabled && st.sideOff]} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}>
-      <CraftIcon name={icon} size={20} />
-      <Text style={[st.sideText, st[`sideText_${tone}`], { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{word}</Text>
+      style={[st.side, small && st.sideSmall, st[`side_${tone}`], disabled && st.sideOff]} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}>
+      <CraftIcon name={icon} size={small ? 16 : 20} />
+      <Text style={[st.sideText, st[`sideText_${tone}`], { fontSize: scaleText(px, textScale), lineHeight: Math.round(scaleText(px, textScale) * 1.2) }]} numberOfLines={1}>{word}</Text>
     </TactilePressable>
   );
 };
@@ -290,8 +297,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const [buyStamps, setBuyStamps] = useState<readonly number[]>(() => Array.from({ length: LAB_SHOP_SIZE }, () => 0));
   const [buyKinds, setBuyKinds] = useState<readonly ('buy' | 'fuse')[]>(() => Array.from({ length: LAB_SHOP_SIZE }, () => 'buy' as const));
   const [rollPulse, setRollPulse] = useState(0);
-  /** The space left under the tools: the notes of Auto Buy show as many lines as fit in it. */
-  const [notesH, setNotesH] = useState(0);
+  /** Everything Auto Buy did, on a page of its own. */
+  const [notesOpen, setNotesOpen] = useState(false);
+  const notesModal = useModalMotion(notesOpen);
   const latestRunRef = useRef(run);
   const autoBuyActiveRef = useRef(false);
   const autoBuyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -564,6 +572,17 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     executeAutoBuyStep();
   }, [executeAutoBuyStep, onAutoBuyStart, stage, stopAutoBuy]);
 
+  const isTabbyBloodShop = Boolean(run.bloodShopHearts || run.fighter === 'Orange Tabby');
+  const canPayBloodHeart = !first && isTabbyBloodShop && run.maxHearts > HERO.tabbyMinMaxHearts && run.hearts > 1 && Boolean(onBuyWithHeart);
+  const knowsShop = stage >= 2;
+  /** What is left between the notch and the home bar. */
+  const roomH = winH - topInset - bottomInset;
+  /** A phone on its side: three small cards beside each other. Everywhere else they stand one above the other. */
+  const across = winW > winH && roomH < 560;
+  /** Tabs beside the cards (Lock, Fuse, a heart) take room from the words. */
+  const reach = roomH - (knowsShop || canPayBloodHeart ? 50 : 0);
+  const { density, fit } = useFitDensity(across ? 'snug' : winW >= 700 && reach >= 820 ? 'grand' : reach >= 800 ? 'roomy' : reach >= 730 ? 'compact' : reach >= 670 ? 'snug' : 'tight', `${winW}x${roomH}`);
+
   if (!shop) return null;
 
   const isFreeReroll = shop.freeRerollsLeft > 0;
@@ -571,21 +590,16 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const noHeartToRoll = rollHearts > 0 && run.hearts <= rollHearts;
   // Evolutions happen only with a Free Evolution somebody earned (Elite floors, Master's Anvil).
   const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0 && run.freeEvoTokens > 0;
-  const isTabbyBloodShop = Boolean(run.bloodShopHearts || run.fighter === 'Orange Tabby');
-  const canPayBloodHeart = !first && isTabbyBloodShop && run.maxHearts > HERO.tabbyMinMaxHearts && run.hearts > 1 && Boolean(onBuyWithHeart);
-  const knowsShop = stage >= 2;
-
   const slimDock = winW < 350;
   const tagSize = winW < 360 ? 'slim' : 'normal';
-  const wide = winW >= 760;
-  /** What is left between the notch and the home bar. */
-  const roomH = winH - topInset - bottomInset;
   const short = roomH < 700;
   /** The smallest phones give the stall's place to the cards. */
   const tiny = roomH < 620;
-  /** Small rows on every phone that is not a tall one: three cards, the tools and the dock are always all there. */
-  const compact = !wide && roomH < 880;
-  const tight = !wide && roomH < 745;
+  const grand = density === 'grand';
+  const compact = !grand && density !== 'roomy';
+  const tight = density === 'tight';
+  /** The hero has something to say about what Auto Buy did. */
+  const noted = !ledgerHidden && ledgerEntries.length > 0;
   const beltFullNow = weaponSlots.length >= maxWeapons;
   /** Two weapons you own can become one, and you can pay for it: a mark on Build says so. */
   const canFuse = knowsShop && !first && fusablePairs(run).some(p => p.fee <= run.coins);
@@ -655,16 +669,17 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         <LabItemCard
           testID={`lab-shop-offer-${idx}`}
           item={{ ...item, rarity: offer.rarity }}
-          layout={wide ? 'tile' : 'row'}
-          compact={compact}
-          tight={tight}
+          layout="row"
+          density={density}
           style={st.offerFill}
           used={offer.sold}
           dimmed={!offer.sold && !canBuy && !heartPays && !match}
           disabled={!canBuy}
-          corner={
+          price={
             <LabPriceTag
               testID={`lab-shop-price-${idx}`}
+              slim={tight}
+              big={grand}
               locked={locked}
               lockedTestID={locked ? `lab-shop-held-${idx}` : undefined}
               coins={offer.price > 0 ? offer.price : undefined}
@@ -679,19 +694,20 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     );
 
     return (
-      <View key={`slot-${idx}`} style={[st.offer, wide && st.offerWide]}>
+      <View key={`slot-${idx}`} style={[st.offer, grand && st.offerGrand, across && st.offerAcross]}>
+        <View style={st.offerCard}>
         <SpotlightTarget id={first && idx === boughtAt ? 'lab:shop-bought' : null} style={st.offerFill}>{card}</SpotlightTarget>
         {(canLock || heartPays || match) && (
-          <View style={[st.sides, slimDock && st.sidesSlim, wide && st.sidesWide]}>
+          <View style={[st.sides, (slimDock || tight) && st.sidesSlim]}>
             {canLock && (
               <SpotlightTarget id={idx === firstTooDear ? 'lab:shop-lock' : null} style={st.sideSlot}>
-              <CardButton testID={`lab-shop-lock-${idx}`} icon="lock" word={locked ? 'Locked' : 'Lock'} tone={locked ? 'on' : 'plain'} selected={locked}
+              <CardButton small={slimDock || tight} testID={`lab-shop-lock-${idx}`} icon="lock" word={locked ? 'Locked' : 'Lock'} tone={locked ? 'on' : 'plain'} selected={locked}
                 onPress={() => { stopAutoBuy(); onToggleLock(idx); }}
                 accessibilityLabel={locked ? `${item.name} is locked for the next Shop. Unlock it` : `Lock ${item.name} for the next Shop`} />
               </SpotlightTarget>
             )}
             {heartPays && (
-              <CardButton testID={`lab-shop-buy-heart-${idx}`} icon="heart" word="Pay 1" tone="heart"
+              <CardButton small={slimDock || tight} testID={`lab-shop-buy-heart-${idx}`} icon="heart" word="Pay 1" tone="heart"
                 onPress={() => {
                   stopAutoBuy();
                   if (tileStamp) {
@@ -706,7 +722,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 accessibilityLabel={`Buy ${item.name} for 1 heart`} />
             )}
             {match && (
-              <CardButton testID={`lab-shop-buy-fuse-${idx}`} icon="recycle" word={fuseWithHeart ? `Fuse 1♥` : `Fuse ${match.totalCost}`} tone="fuse" disabled={!match.canAfford && !fuseWithHeart}
+              <CardButton small={slimDock || tight} testID={`lab-shop-buy-fuse-${idx}`} icon="recycle" word={fuseWithHeart ? `Fuse 1♥` : `Fuse ${match.totalCost}`} tone="fuse" disabled={!match.canAfford && !fuseWithHeart}
                 onPress={() => {
                   stopAutoBuy();
                   setBoughtAt(idx);
@@ -721,6 +737,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             )}
           </View>
         )}
+        </View>
+        <StallShelf thin={tight} joined={across} />
       </View>
     );
   };
@@ -756,24 +774,33 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           </>
         }
       >
-        {!tiny && <View style={[st.stall, short && st.stallShort]}>
-          <View style={st.stallSide}><FighterAvatar character={run.fighter} size={short ? 50 : 78} mood="idle" lightweight paperCutout showStandeeBase /></View>
-          <LabSign text="Shop" size={short ? 19 : 25} />
-          <View style={st.stallSide}>
-            {knowsShop && !first && onSeeFoe && (
-              <TactilePressable testID="lab-shop-see-foe" onPress={() => { stopAutoBuy(); onSeeFoe(); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                style={st.foe} accessibilityRole="button" accessibilityLabel={`Next foe: ${nextFoe.name}. See what it does`}>
-                <EnemyAvatar enemy={nextFoe.enemy} size={short ? 46 : 66} mood="idle" animate={false} lightweight paperCutout />
-                <View style={st.foeTag}><Text style={[st.foeTagText, { fontSize: scaleText(11.5, textScale) }]}>Next</Text></View>
-              </TactilePressable>
-            )}
-          </View>
+        {(!tiny || noted) && <View style={[st.stall, short && st.stallShort]}>
+          <View style={[st.stallSide, short && st.stallSideShort]}><FighterAvatar character={run.fighter} size={short ? 52 : 82} mood={noted ? 'victory' : 'idle'} lightweight paperCutout showStandeeBase /></View>
+          {noted ? (
+            <LabStallNote entry={ledgerEntries[0]} count={ledgerEntries.length} active={autoBuying} doneLine={ledgerDoneLine} totalSpent={ledgerTotals.spent} small={short} reducedMotion={reducedMotion}
+              onOpen={() => { sfx('click'); setNotesOpen(true); }} onDismiss={() => { sfx('click'); setLedgerHidden(true); }} />
+          ) : (
+            <>
+              <StallSign text="Shop" size={short ? 20 : 27} />
+              <View style={[st.stallSide, short && st.stallSideShort]}>
+                {knowsShop && !first && onSeeFoe && (
+                  <TactilePressable testID="lab-shop-see-foe" onPress={() => { stopAutoBuy(); onSeeFoe(); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    style={st.foe} accessibilityRole="button" accessibilityLabel={`Next foe: ${nextFoe.name}. See what it does`}>
+                    <EnemyAvatar enemy={nextFoe.enemy} size={short ? 46 : 66} mood="idle" animate={false} lightweight paperCutout />
+                    <View style={st.foeTag}><Text style={[st.foeTagText, { fontSize: scaleText(11.5, textScale) }]}>Next</Text></View>
+                  </TactilePressable>
+                )}
+              </View>
+            </>
+          )}
         </View>}
       </LabPlace>
 
-      <ScrollView style={st.scroll} bounces={false} contentContainerStyle={[st.content, compact && st.contentCompact, tiny && !wide && st.contentTiny, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
+      <View style={st.shelves}>
+      <StallWall />
+      <ScrollView style={st.scroll} {...fit} bounces={false} contentContainerStyle={[st.content, compact && st.contentCompact, tiny && st.contentTiny, grand && st.contentGrand, across && st.contentAcross]} showsVerticalScrollIndicator={false}>
         {coopBanner}
-        <SpotlightTarget id={first ? 'lab:shop-offers' : null} style={[st.offers, compact && st.offersCompact, tiny && !wide && st.offersTiny, wide && st.offersWide]}>
+        <SpotlightTarget id={first ? 'lab:shop-offers' : null} style={[st.offers, compact && st.offersCompact, tiny && st.offersTiny, across && st.offersAcross]}>
           {shop.offers.map(offerCard)}
         </SpotlightTarget>
 
@@ -824,23 +851,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             </View>
           )}
         </View>
-
-        <View style={st.notes} onLayout={e => setNotesH(e.nativeEvent.layout.height)}>
-          {!ledgerHidden && ledgerEntries.length > 0 && (
-            <LabAutoBuyLedger
-              entries={ledgerEntries}
-              build={buildIdentity}
-              active={autoBuying}
-              doneLine={ledgerDoneLine}
-              totalSpent={ledgerTotals.spent}
-              boughtCount={ledgerTotals.bought}
-              reducedMotion={reducedMotion}
-              maxVisible={IS_TEST ? undefined : Math.max(1, Math.min(3, Math.floor((notesH - 78) / 52)))}
-              onDismiss={() => { sfx('click'); setLedgerHidden(true); }}
-            />
-          )}
-        </View>
       </ScrollView>
+      </View>
 
       <ModeDock bottomInset={bottomInset} narrow={slimDock}>
         <View style={st.dockLeft} testID="lab-shop-dock-left">
@@ -868,6 +880,21 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </SpotlightTarget>
       </ModeDock>
 
+      {/* Everything Auto Buy did in this Shop, newest first. */}
+      <MotionModal visible={notesModal.rendered} interactive={!notesModal.closing} onRequestClose={() => setNotesOpen(false)} accessibilityLabel="Shop notes">
+        <View style={[st.notesOver, { paddingTop: topInset + 14, paddingBottom: bottomInset + 14 }]} pointerEvents={notesModal.closing ? 'none' : 'auto'}>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.notesDark, notesModal.backdropStyle]} />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setNotesOpen(false)} accessibilityLabel="Close" />
+          <Animated.View style={[st.notesPage, notesModal.panelStyle]}>
+            <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+              <LabAutoBuyLedger entries={ledgerEntries} build={buildIdentity} active={autoBuying} doneLine={ledgerDoneLine} totalSpent={ledgerTotals.spent} boughtCount={ledgerTotals.bought}
+                reducedMotion={reducedMotion}
+                onDismiss={() => { sfx('click'); setNotesOpen(false); }} />
+            </ScrollView>
+          </Animated.View>
+        </View>
+      </MotionModal>
+
       {/* The board, to pick the place of a Board Tile somebody is buying. */}
       {pendingTilePurchase && (
         <LabBoardForgeModal
@@ -894,37 +921,44 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
 const st = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
-  stall: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 14, paddingTop: 6, paddingBottom: 8 },
-  stallShort: { gap: 10, paddingTop: 0, paddingBottom: 5 },
+  stall: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, paddingTop: 2, paddingBottom: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  stallShort: { paddingTop: 0, paddingBottom: 5 },
   /** Both sides are as wide, so the sign stays in the middle with or without a foe. */
-  stallSide: { width: 92, alignItems: 'center' },
+  stallSide: { width: 96, alignItems: 'center' },
+  stallSideShort: { width: 70 },
   foe: { alignItems: 'center' },
   foeTag: { marginTop: -7, paddingHorizontal: 9, paddingVertical: 1, borderRadius: 9, backgroundColor: '#FFFDF7', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#CBB28B' },
   foeTagText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   purseText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
 
+  shelves: { flex: 1, minHeight: 0 },
   scroll: { flex: 1 },
-  content: { flexGrow: 1, padding: 12, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center' },
-  contentCompact: { padding: 9, gap: 8 },
-  contentTiny: { paddingVertical: 6, gap: 6 },
-  contentWide: { maxWidth: 940 },
-  offers: { gap: 11 },
-  offersCompact: { gap: 7 },
+  content: { flexGrow: 1, paddingHorizontal: 13, paddingTop: 14, paddingBottom: 11, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  contentCompact: { paddingHorizontal: 11, paddingTop: 11, paddingBottom: 9, gap: 9 },
+  contentTiny: { paddingHorizontal: 9, paddingTop: 6, paddingBottom: 5, gap: 5 },
+  contentGrand: { maxWidth: 740, paddingTop: 22, paddingBottom: 18, gap: 18 },
+  contentAcross: { maxWidth: 1000, paddingHorizontal: 14, paddingTop: 12, gap: 9 },
+  /** Three shelves share the room there is. On a very tall screen they stop growing and stand further apart. */
+  offers: { flexGrow: 1, justifyContent: 'space-evenly', gap: 11 },
+  offersCompact: { gap: 8 },
   offersTiny: { gap: 5 },
-  offersWide: { flexDirection: 'row', alignItems: 'stretch', gap: 14, minHeight: 250 },
-  offer: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
-  offerWide: { flex: 1, flexDirection: 'column' },
-  offerFill: { flex: 1, minWidth: 0 },
+  offersAcross: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'center', gap: 16 },
+  offer: { flexGrow: 1, maxHeight: 186 },
+  offerGrand: { maxHeight: 268 },
+  offerAcross: { flex: 1, minWidth: 0, maxHeight: 200 },
+  offerCard: { flexGrow: 1, flexDirection: 'row', alignItems: 'stretch' },
+  offerFill: { flex: 1, minWidth: 0, zIndex: 2 },
 
-  sides: { width: 58, gap: 5 },
-  sidesSlim: { width: 52 },
-  sideSlot: { flex: 1 },
-  sidesWide: { width: '100%', flexDirection: 'row' },
-  side: { flexGrow: 1, flexBasis: 0, minHeight: 38, alignItems: 'center', justifyContent: 'center', gap: 0, paddingHorizontal: 2, paddingVertical: 2, borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5 },
-  side_plain: { backgroundColor: PAPER.stickerWhite, borderColor: '#BCA380' },
-  side_on: { backgroundColor: '#8A4B0F', borderColor: '#5F320A' },
-  side_heart: { backgroundColor: '#FDE7E4', borderColor: '#B42318' },
-  side_fuse: { backgroundColor: '#EDE9FE', borderColor: '#6D28D9' },
+  /** Tabs stick out from behind the card. */
+  sides: { zIndex: 1, width: 50, marginLeft: -5, gap: 6, paddingVertical: 8, justifyContent: 'center' },
+  sidesSlim: { width: 45, paddingVertical: 5, gap: 4 },
+  sideSlot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 34, maxHeight: 58 },
+  sideSmall: { minHeight: 34, paddingLeft: 5, paddingRight: 0, paddingVertical: 0, borderBottomWidth: 3 },
+  side: { flexGrow: 1, flexBasis: 0, minHeight: 38, maxHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 0, paddingLeft: 5, paddingRight: 2, paddingVertical: 2, borderTopRightRadius: 13, borderBottomRightRadius: 13, borderWidth: 1.5, borderLeftWidth: 0, borderBottomWidth: 3.5 },
+  side_plain: { backgroundColor: '#EAD7B2', borderColor: '#A98654' },
+  side_on: { backgroundColor: '#C8641B', borderColor: '#7F3B0B' },
+  side_heart: { backgroundColor: '#F7DDD2', borderColor: '#C07B6B' },
+  side_fuse: { backgroundColor: '#DCCDF6', borderColor: '#7E5DBE' },
   sideOff: { opacity: 0.45 },
   sideText: { fontFamily: DISPLAY_FONT, fontWeight: '900' },
   sideText_plain: { color: INK },
@@ -937,19 +971,24 @@ const st = StyleSheet.create({
     borderRadius: 15,
     borderWidth: 3,
     borderColor: '#D97706',
-    backgroundColor: 'rgba(254, 243, 199, 0.42)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: 'rgba(254, 243, 199, 0.28)',
+    // In the corner: the words of the card stay readable.
+    alignItems: 'flex-end',
+    justifyContent: 'flex-end',
+    paddingRight: 8,
+    paddingBottom: 8,
     zIndex: 8,
   },
   buyStampFuseOverlay: { borderColor: '#6D28D9', backgroundColor: 'rgba(237, 233, 254, 0.46)' },
   buyStampPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 2, borderColor: PAPER.stickerWhite },
   buyStampFusePill: { backgroundColor: '#6D28D9' },
-  buyStampText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 13, color: '#FFFDF7' },
+  buyStampText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14.5, color: '#FFFDF7' },
 
   tools: { flexDirection: 'row', gap: 8 },
   toolSlot: { flex: 1, minWidth: 0 },
-  notes: { flex: 1, minHeight: 0 },
+  notesOver: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  notesDark: { backgroundColor: 'rgba(24, 17, 10, 0.74)' },
+  notesPage: { width: '100%', maxWidth: 460, maxHeight: '100%' },
   dockLeft: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   plateSlot: { flex: 1, minWidth: 0, maxWidth: 300 },
 });

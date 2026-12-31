@@ -30,3 +30,18 @@
 
 **Reduced motion (`reduced`):** Verified via `motion-out/lab-shop-auto-buy/reduced/contact.png` — zero vertical drop-in, zero scale bounce, zero smooth-scroll drift; crisp `80–96 ms` opacity crossfades on newest Shop Notes rows, `✓ Bought` stamps, and rolled cards, with identical `500 ms` cadence and sound cues (`f0.3`, `f31.5`, `f62.8`, `f94`).
 **Meant:** The short pauses (`f78–f93`, `f101–f124`) between the 180 ms entry settle and the next 500 ms beat are intentional reading time so the player can read each rationale before the next pick lands.
+
+## Rounds (Part 3: the market stall, v0.1.524)
+
+The receipt under the tools was cut off by the dock on every phone, and following it scrolled the cards away. What it said is now said by the hero, in a bubble where the sign of the stall hangs. The receipt is a page of its own that opens with a tap afterwards.
+
+**Brief:** each beat has one hero, the bought card. The bubble answers it: the new words are there on the frame of the purchase, and the bubble hops once from its tail (`noteSayScale` 0.95 → 1, `SPRING.snappy`). It opens once (`noteOpenScale` 0.9 → 1 with a fade, `MS.quick`). Banned: an empty bubble, a card that leaves the screen, a stamp over the words.
+
+| Round | Scores (Resp / Read / Mot / Stag / Rhy / Iden / Sync) | What the frames showed | Change |
+|---|---|---|---|
+| `before` (v0.1.523) | `9/5/8/6/8/8/9` | The lower rows of the receipt are behind the dock from `f69` on. A bought card is 1.08 as big and touches both edges of the screen. | The stall and the bubble. |
+| `r1` | `9/6/6/7/8/9/9` | The bubble is empty on `f32`, `f63`, `f94` and `f125` (POP-OUT: old words gone, new ones still at opacity 0). The cards are bigger now, so the pop goes past both edges. "Bought" covers the first line of the card. | Words swap in one frame and the bubble hops; `buyPopScale` 1.08 → 1.035; the stamp sits in the lower right corner, turned 5°, and pops by itself (`stampFrom` 0.84, `stampPop` 1.12) over a still wash. |
+| `r2` | `9/9/8/9/8/9/9` | No POP-OUT left. New words on the frame of the purchase (`f32`), the card stays inside the shelf, its words stay readable. | Accepted. |
+
+**Reduced motion:** the bubble fades in once, its words change without a hop, the stamp fades. Same beat, same sounds.
+**Meant:** nothing moves from `f78` to `f93`: that is the time to read the line.

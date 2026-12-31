@@ -96,10 +96,10 @@ export const LAB_SCOPE_MAP: Readonly<Record<LabEffectScope, LabScopeMeta>> = {
 
 /** 4-tier rarity visual palette — full-card background color communicates rarity instantly. */
 export const LAB_RARITIES: readonly LabRarityMeta[] = [
-  { tier: 1, label: 'Common', short: 'T1', color: '#475569', bg: '#F1F5F9', cardBg: '#F8F5EC', iconBg: '#ECE6D6', border: '#94A3B8' },
-  { tier: 2, label: 'Uncommon', short: 'T2', color: '#1D4ED8', bg: '#DBEAFE', cardBg: '#E0EEFF', iconBg: '#BFDBFE', border: '#2563EB' },
-  { tier: 3, label: 'Rare', short: 'T3', color: '#6D28D9', bg: '#EDE9FE', cardBg: '#EFE5FF', iconBg: '#DDD6FE', border: '#7C3AED' },
-  { tier: 4, label: 'Legendary', short: 'T4', color: '#B91C1C', bg: '#FEE2E2', cardBg: '#FFE2E0', iconBg: '#FECACA', border: '#DC2626' },
+  { tier: 1, label: 'Common', short: 'T1', color: '#475569', bg: '#F1F5F9', cardBg: '#F8F5EC', iconBg: '#ECE6D6', border: '#94A3B8', paper: '#E3CFA8', paperLight: '#F4E8CE', paperEdge: '#B99A68' },
+  { tier: 2, label: 'Uncommon', short: 'T2', color: '#1D4ED8', bg: '#DBEAFE', cardBg: '#E0EEFF', iconBg: '#BFDBFE', border: '#2563EB', paper: '#8DBBE8', paperLight: '#C6DFF6', paperEdge: '#4C82BC' },
+  { tier: 3, label: 'Rare', short: 'T3', color: '#6D28D9', bg: '#EDE9FE', cardBg: '#EFE5FF', iconBg: '#DDD6FE', border: '#7C3AED', paper: '#B79BE6', paperLight: '#DCCDF6', paperEdge: '#7E5DBE' },
+  { tier: 4, label: 'Legendary', short: 'T4', color: '#B91C1C', bg: '#FEE2E2', cardBg: '#FFE2E0', iconBg: '#FECACA', border: '#DC2626', paper: '#E98A7C', paperLight: '#F8C5B8', paperEdge: '#B84A3C' },
 ] as const;
 
 export const LAB_RARITY_MAP: Readonly<Record<LabRarity, LabRarityMeta>> = {

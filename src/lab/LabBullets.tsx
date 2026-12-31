@@ -119,7 +119,7 @@ const NUMBER = /([+−×]?\d+(?:\.\d+)?(?:%|st|nd|rd|th|s(?!\w))?)/g;
 
 const Bullet: React.FC<{ bullet: LabBullet; bad?: boolean; px: number; tight?: boolean }> = ({ bullet, bad = false, px, tight = false }) => {
   const [icon, color] = iconOf(bullet.icon);
-  const lineHeight = Math.round(px * 1.28);
+  const lineHeight = Math.round(px * (tight ? 1.2 : 1.28));
   const dot = Math.round(px * (tight ? 1.36 : 1.56));
   const words = bullet.text.replace('all climb', 'all\u00a0climb');
   return (
@@ -222,7 +222,7 @@ export const LabWordList: React.FC<{ words: readonly LabWordId[]; testID?: strin
 
 const s = StyleSheet.create({
   root: { gap: 6, minWidth: 0 },
-  rootTight: { gap: 3 },
+  rootTight: { gap: 2 },
   when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 3, marginBottom: 1 },
   whenText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1F' },
   bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, minWidth: 0 },

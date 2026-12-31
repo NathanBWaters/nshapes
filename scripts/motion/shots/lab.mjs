@@ -371,7 +371,7 @@ export default {
   },
   'lab-shop-auto-buy': {
     id: 'lab-shop-auto-buy',
-    about: 'Summit Peak Shop Auto Buy: tapping Auto Buy beside Roll steps through build-smart buys and rolls on a 500 ms beat with card stamp pops, staggered roll deal-ins, and the newest-first papercraft Shop Notes ledger unfolding below',
+    about: 'Summit Peak Shop Auto Buy: tapping Auto Buy beside Roll steps through build-smart buys and rolls on a 500 ms beat: the bought card is stamped in its corner, rolled cards are dealt in, and the hero says why in a bubble at the stall',
     path: '/dev/lab?view=shop&floor=4&fighter=Emperor%20Penguin&seed=7',
     ready: async (p, h) => {
       await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));

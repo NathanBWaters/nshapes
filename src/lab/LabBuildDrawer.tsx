@@ -367,8 +367,8 @@ const BuildTab: React.FC<{
             return (
               <View key={`${a.uid}-${b.uid}`} style={s.fuse}>
                 <Text style={[s.quiet, { fontSize: scaleText(13.5, textScale) }]}>{parents}</Text>
-                <LabItemCard testID={`lab-build-fuse-${a.id}-${b.id}`} layout="row" compact evolved item={labUnionItemInfo(union)} disabled={!can} dimmed={!can}
-                  corner={<LabPriceTag coins={fee} tone={can ? 'gold' : 'cant'} />} onPress={() => onFuseWeapons?.(a.uid, b.uid)} accessibilityLabel={`Fuse ${parents} into ${union.name} for ${fee} coins`} />
+                <LabItemCard testID={`lab-build-fuse-${a.id}-${b.id}`} layout="row" density="compact" evolved item={labUnionItemInfo(union)} disabled={!can} dimmed={!can}
+                  price={<LabPriceTag coins={fee} tone={can ? 'gold' : 'cant'} />} onPress={() => onFuseWeapons?.(a.uid, b.uid)} accessibilityLabel={`Fuse ${parents} into ${union.name} for ${fee} coins`} />
               </View>
             );
           })}

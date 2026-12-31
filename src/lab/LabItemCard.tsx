@@ -3,11 +3,13 @@
  *
  * ONE canonical item card across the entire mode: weapons, relics, 2-way evolutions, unions, craft actions,
  * and Risk/Dare items all render through `LabItemCard` + pure Green `+` / Red `−` `LabBullets`.
- * Card colors strictly reflect 4-tier Rarity (`Common` / `Uncommon` / `Rare` / `Legendary` Red) with zero floating tabs above items.
- * Never draw a second item card. Pass `corner`, `footer`, or `compact` for layout variations.
+ * A card is a sheet of cream paper with a big picture on colored paper: the color is the rarity (sand, blue, purple, red), and
+ * Rare and Legendary shine. What it costs hangs under the picture (`price`), as on a market stall. The words stand beside it.
+ * Never draw a second item card. Pass `price`, `corner`, `footer`, or `density` for layout variations.
  */
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Svg, { Polygon } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { CraftIcon, type CraftIconName, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/components/ui';
@@ -20,6 +22,7 @@ import { LAB_VOICE_MAP } from './engine';
 import { LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets, LabWhen } from './LabBullets';
 import type { LabComposedUnion } from './unions';
+import type { CardDensity } from './useFitDensity';
 import type { LabAttrId, LabBullets as Bullets, LabRarity, LabShopOfferKind } from './types';
 
 export type LabItemKind = LabShopOfferKind;
@@ -98,6 +101,49 @@ export const LabItemArt: React.FC<{ item: LabItemInfo; size?: number; evolved?: 
   );
 });
 
+/** Rays of paper behind something Rare. Twelve, wide enough to reach the corners of any panel. */
+const RAYS = Array.from({ length: 12 }, (_, i) => {
+  const at = (deg: number) => `${(50 + 90 * Math.cos((deg * Math.PI) / 180)).toFixed(1)},${(50 + 90 * Math.sin((deg * Math.PI) / 180)).toFixed(1)}`;
+  return `50,50 ${at(i * 30 - 7)} ${at(i * 30 + 7)}`;
+});
+
+/** How big a card is drawn, by the room the screen has for it. */
+const DENSITY = {
+  grand: { panel: 132, name: 23, line: 18.5 },
+  roomy: { panel: 94, name: 17.5, line: 15 },
+  compact: { panel: 82, name: 16.5, line: 14 },
+  snug: { panel: 78, name: 15.5, line: 13.25 },
+  tight: { panel: 58, name: 14, line: 12.5 },
+} as const satisfies Record<CardDensity, { panel: number; name: number; line: number }>;
+
+/** The thing itself, big, on the colored paper of its rarity, with its price under it. */
+const ItemOnShow: React.FC<{ item: LabItemInfo; density: CardDensity; evolved: boolean; faded: boolean; tile: boolean; price?: React.ReactNode }> = memo(function ItemOnShow({ item, density, evolved, faded, tile, price }) {
+  const paper = LAB_RARITY_MAP[item.rarity];
+  // Fixed steps, so CI can check that the picture is sharp at each one.
+  const art = density === 'grand' ? 84 : density === 'roomy' ? 56 : density === 'compact' ? 48 : density === 'snug' ? 44 : 38;
+  const painted = 38;
+  const { panel } = DENSITY[density];
+  return (
+    <View style={[s.show, tile ? s.showTile : { width: panel }, density === 'tight' && s.showTight, { backgroundColor: faded ? '#D9CDB6' : paper.paper }]}>
+      <View pointerEvents="none" style={s.showPaper}><PaperTextureLayer tone="cream" opacity={0.35} /></View>
+      <View style={[s.showArt, { width: art + 12, height: art + 12 }]}>
+        <View pointerEvents="none" style={s.showLight}>
+          {item.rarity >= 3 && !faded && <Svg width={360} height={360} viewBox="-40 -40 180 180" style={s.showRays}>{RAYS.map(points => <Polygon key={points} points={points} fill={paper.paperLight} />)}</Svg>}
+          <View style={{ width: art + 14, height: art + 14, borderRadius: (art + 14) / 2, backgroundColor: faded ? '#E8DFCC' : paper.paperLight }} />
+        </View>
+        <View style={faded && s.showArtFaded}>
+        {item.kind === 'weapon'
+          ? <WeaponArtIcon weaponId={LAB_VOICE_MAP[item.id] ?? item.id} fallbackIcon={item.icon} size={art} color={item.accent} />
+          : item.artId ? <PassiveArtIcon passiveId={item.artId} fallbackIcon={item.icon} size={painted} color={item.accent} />
+          : <Icon name={item.icon} size={art === 84 ? 64 : art === 56 ? 50 : art === 48 ? 44 : art === 44 ? 40 : 36} color={item.accent} noShadow />}
+        </View>
+      </View>
+      {(evolved || item.rarity === 4) && <View style={s.showStar}><CraftIcon name={evolved ? 'sparkles' : 'star'} size={density === 'tight' ? 16 : 20} /></View>}
+      {price}
+    </View>
+  );
+});
+
 const Glyph: React.FC<{ id: LabAttrId; size: number }> = ({ id, size }) => {
   const a = LAB_ATTR_MAP[id];
   return (
@@ -141,18 +187,21 @@ export const LabPriceTag: React.FC<{
   tone?: 'gold' | 'cant' | 'free' | 'quiet' | 'saved' | 'blood';
   locked?: boolean;
   lockedTestID?: string;
+  /** Under the picture of a `tight` card. */
+  slim?: boolean;
+  big?: boolean;
   testID?: string;
-}> = ({ coins, word, tone = 'gold', locked = false, lockedTestID, testID }) => {
+}> = ({ coins, word, tone = 'gold', locked = false, lockedTestID, slim = false, big = false, testID }) => {
   const textScale = useTextScale();
   return (
-    <View testID={testID} style={[s.price, s[`price_${tone}`]]}>
+    <View testID={testID} style={[s.price, s[`price_${tone}`], slim && s.priceSlim, big && s.priceBig]}>
       {locked ? (
         <View testID={lockedTestID} style={s.lockBadge}>
           <CraftIcon name="lock" size={13} />
         </View>
       ) : null}
-      {tone === 'blood' ? <CraftIcon name="heart" size={14} /> : word === undefined ? <CraftIcon name="coin" size={16} /> : null}
-      <Text style={[s.priceText, { fontSize: scaleText(word ? 12 : 14, textScale), color: PRICE_INK[tone] }]} numberOfLines={1}>{word ?? coins}</Text>
+      {tone === 'blood' ? <CraftIcon name="heart" size={14} /> : word === undefined ? <CraftIcon name="coin" size={slim ? 13 : big ? 22 : 16} /> : null}
+      <Text style={[s.priceText, { fontSize: scaleText(slim ? (word ? 11 : 13) : big ? (word ? 16 : 20) : word ? 12.5 : 15, textScale), color: PRICE_INK[tone] }]} numberOfLines={word ? 2 : 1}>{word ?? coins}</Text>
     </View>
   );
 };
@@ -162,13 +211,14 @@ export interface LabItemCardProps {
   item: LabItemInfo;
   /** `tile` stands in a grid; `row` runs the full width. */
   layout?: 'tile' | 'row';
-  /** Compact density for slim Craft / Dare strip tiles (`~88px`). */
-  compact?: boolean;
-  /** A compact row with less air, and "Every 3rd Set" beside the name: three of them fit a short phone. */
-  tight?: boolean;
+  /** How big, from `roomy` down to `tight`: three of those fit the shortest phone. A screen of three finds its own (`useFitDensity`). */
+  density?: CardDensity;
   /** The weapon's name before it evolved, shown small above the new one. */
   formerName?: string;
   evolved?: boolean;
+  /** What it costs, under the picture. */
+  price?: React.ReactNode;
+  /** A mark beside the name. */
   corner?: React.ReactNode;
   footer?: React.ReactNode;
   borderColor?: string;
@@ -183,51 +233,43 @@ export interface LabItemCardProps {
 }
 
 export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard({
-  item, layout = 'tile', compact: small = false, tight = false, formerName, evolved = false, corner, footer, borderColor,
+  item, layout = 'tile', density = 'roomy', formerName, evolved = false, price, corner, footer, borderColor,
   dimmed = false, used = false, disabled = false, onPress, accessibilityLabel, accessibilityExpanded, testID, style,
 }) {
   const textScale = useTextScale();
-  const rarity = LAB_RARITY_MAP[item.rarity];
+  const paper = LAB_RARITY_MAP[item.rarity];
   const isRow = layout === 'row';
-  const compact = small || tight;
-  /** A Set drawn as cards keeps its own line. */
-  const when = tight && isRow && !item.bullets.set ? item.bullets.when : undefined;
-  const name = (
-    <View style={[s.nameCol, tight && s.nameColTight]}>
-      {formerName ? <Text style={[s.former, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{formerName} becomes</Text> : null}
-      <Text style={[s.name, { fontSize: scaleText(compact ? 13.5 : isRow ? 15.5 : 15, textScale) }]} numberOfLines={compact && isRow ? 1 : 2}>{item.name}</Text>
-      {when ? <LabWhen when={when} size={12.5} /> : null}
-    </View>
-  );
+  const tight = density === 'tight';
+  const size = DENSITY[density];
+  /** Out of reach or already yours: the paper loses its color, the words stay easy to read. */
+  const faded = dimmed || used;
+  /** "Every 3rd Set" goes beside the name when both fit on a line. A Set drawn as cards keeps its own line. */
+  const when = item.bullets.set ? undefined : item.bullets.when;
   const body = (
-    <>
-      <PaperTextureLayer tone="cream" opacity={0.3} borderRadius={13} />
-      <View style={[s.body, isRow && s.bodyRow, compact && s.bodyCompact, tight && s.bodyTight, used && s.used]}>
-        {isRow ? (
-          <View style={[s.rowHead, compact && s.rowHeadCompact]}>
-            <LabItemArt item={item} size={compact ? 34 : 50} evolved={evolved} />
-            {name}
-            {corner}
-          </View>
-        ) : (
-          <>
-            <View style={[s.tileHead, compact && s.tileHeadCompact]}>
-              <LabItemArt item={item} size={compact ? 34 : 54} evolved={evolved} />
-              <View style={s.tileCorner}>{corner}</View>
+    <View style={[s.inside, isRow ? s.insideRow : s.insideTile]}>
+      <ItemOnShow item={item} density={density} evolved={evolved} faded={faded} tile={!isRow} price={price} />
+      <View style={[s.copy, density === 'grand' ? s.copyGrand : density !== 'roomy' && s.copyCompact, tight && s.copyTight, !isRow && s.copyTile]}>
+        <PaperTextureLayer tone="cream" opacity={0.3} />
+        <View style={s.nameRow}>
+          <View style={s.nameCol}>
+            {formerName ? <Text style={[s.former, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{formerName} becomes</Text> : null}
+            <View style={s.nameLine}>
+              <Text style={[s.name, { fontSize: scaleText(size.name, textScale) }]} numberOfLines={2}>{item.name}</Text>
+              {when ? <LabWhen when={when} size={size.line - 0.5} /> : null}
             </View>
-            {name}
-          </>
-        )}
-        <LabBullets bullets={item.bullets} size={compact ? 12.5 : isRow ? 15 : 14.5} tight={tight} withoutWhen={Boolean(when)} />
+          </View>
+          {corner}
+        </View>
+        <LabBullets bullets={item.bullets} size={size.line} tight={tight} withoutWhen={Boolean(when)} />
         {footer}
       </View>
-    </>
+    </View>
   );
   const interactive = Boolean(onPress) && !used && !disabled;
   const box = [
     s.card, PAPER_SHADOW.sm,
-    { backgroundColor: used ? '#EFE8DA' : rarity.cardBg, borderColor: borderColor ?? (used ? PAPER.kraftRim : rarity.border) },
-    interactive ? s.raised : s.flat, dimmed && s.dimmed, style,
+    { backgroundColor: faded ? '#EFE6D3' : '#FFFBF1', borderColor: borderColor ?? (faded ? '#B5A17F' : paper.paperEdge) },
+    interactive ? s.raised : s.flat, style,
   ];
   return onPress ? (
     <TactilePressable testID={testID} onPress={onPress} disabled={disabled} style={box} accessibilityRole="button"
@@ -275,19 +317,24 @@ export const LabToolButton: React.FC<{
 }> = memo(function LabToolButton({ row = false, tight = false, craftIcon, label, coins, hearts = 0, note, tone = 'plain', onPress, disabled = false, selected, accessibilityLabel, testID, style }) {
   const textScale = useTextScale();
   const ink = tone === 'on' || tone === 'free' ? '#FFFDF7' : tone === 'stop' ? '#991B1B' : INK;
+  // Set close: both lines stay inside the stitching, with large letters too.
+  const said = (px: number) => ({ color: ink, fontSize: scaleText(px, textScale), lineHeight: Math.round(scaleText(px, textScale) * 1.16) });
+  const name = said(row ? (tight ? 14 : 15.5) : tight ? 11.5 : 12.5);
+  const cost = said(tight ? 11 : 12);
   return (
     <TactilePressable testID={testID} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
       style={[s.tool, row && s.toolRow, tight && (row ? s.toolRowTight : s.toolTight), tone === 'on' && s.toolOn, tone === 'free' && s.toolFree, tone === 'stop' && s.toolStop, disabled && s.toolOff, style]}>
-      <CraftIcon name={craftIcon} size={tight ? 22 : 24} />
+      <View pointerEvents="none" style={[s.toolStitch, (tone === 'on' || tone === 'free') && s.toolStitchLight]} />
+      <CraftIcon name={craftIcon} size={row ? (tight ? 26 : 32) : tight ? 22 : 24} />
       <View style={row ? s.toolWords : s.toolWordsUnder}>
-      <Text style={[s.toolLabel, { color: ink, fontSize: scaleText(row ? 13.5 : tight ? 11.5 : 12.5, textScale) }]} numberOfLines={1}>{label}</Text>
+      <Text style={[s.toolLabel, name]} numberOfLines={1}>{label}</Text>
       {coins !== undefined ? (
         <View style={s.toolCost}>
-          <CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]}>{coins}</Text>
-          {hearts > 0 && <><CraftIcon name="heart" size={12} /><Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]}>{hearts}</Text></>}
+          <CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, cost]}>{coins}</Text>
+          {hearts > 0 && <><CraftIcon name="heart" size={12} /><Text style={[s.toolCostText, cost]}>{hearts}</Text></>}
         </View>
-      ) : note ? <Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]} numberOfLines={1}>{note}</Text> : null}
+      ) : note ? <Text style={[s.toolCostText, cost]} numberOfLines={1}>{note}</Text> : null}
       </View>
     </TactilePressable>
   );
@@ -297,19 +344,30 @@ const s = StyleSheet.create({
   card: { position: 'relative', borderRadius: 15, borderWidth: 2, minWidth: 0 },
   raised: { borderBottomWidth: 4.5 },
   flat: { borderBottomWidth: 2 },
-  dimmed: { opacity: 0.62 },
-  used: { opacity: 0.5 },
-  body: { padding: 10, gap: 6, zIndex: 2 },
-  bodyRow: { gap: 7 },
-  bodyCompact: { padding: 8, gap: 4 },
-  bodyTight: { paddingVertical: 5, gap: 3 },
-  tileHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
-  tileHeadCompact: { alignItems: 'center', gap: 4 },
-  tileCorner: { alignItems: 'flex-end', flexShrink: 1 },
-  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rowHeadCompact: { gap: 6 },
-  nameCol: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
-  nameColTight: { gap: 0 },
+
+  inside: { flexGrow: 1, borderRadius: 12.5, overflow: 'hidden', minWidth: 0 },
+  insideRow: { flexDirection: 'row', alignItems: 'stretch' },
+  insideTile: { flexDirection: 'column' },
+
+  show: { position: 'relative', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, paddingHorizontal: 4, flexShrink: 0, borderRightWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(92, 68, 44, 0.34)' },
+  showTile: { width: '100%', paddingVertical: 12, borderRightWidth: 0, borderBottomWidth: 1.5 },
+  showTight: { gap: 3, paddingVertical: 5, paddingHorizontal: 2 },
+  showPaper: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
+  showArt: { alignItems: 'center', justifyContent: 'center' },
+  showLight: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
+  showRays: { position: 'absolute', opacity: 0.5 },
+  showArtFaded: { opacity: 0.5 },
+  showStar: { position: 'absolute', top: 4, right: 4 },
+
+  copy: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 7, paddingVertical: 11, paddingHorizontal: 12 },
+  copyGrand: { gap: 11, paddingVertical: 16, paddingHorizontal: 20 },
+  copyCompact: { gap: 5, paddingVertical: 8, paddingHorizontal: 10 },
+  copyTight: { gap: 3, paddingVertical: 5, paddingHorizontal: 7 },
+  copyTile: { flexGrow: 1, flexBasis: 'auto', justifyContent: 'flex-start' },
+
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  nameCol: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
+  nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
   former: { fontFamily: BODY_FONT, fontWeight: '700', color: '#5C4A3A', flexShrink: 1 },
   lockBadge: { marginRight: 1 },
@@ -331,7 +389,9 @@ const s = StyleSheet.create({
   price_quiet: { backgroundColor: PAPER.creamDeep, borderColor: PAPER.kraftRim, paddingLeft: 8 },
   price_saved: { backgroundColor: '#8A4B0F', borderColor: '#5F320A', paddingLeft: 8 },
   price_blood: { backgroundColor: '#FDE7E4', borderColor: '#B42318', paddingLeft: 6 },
-  priceText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  priceSlim: { gap: 2, paddingLeft: 4, paddingRight: 5, paddingVertical: 2, minHeight: 22 },
+  priceBig: { gap: 5, paddingLeft: 9, paddingRight: 11, paddingVertical: 5, borderRadius: 13 },
+  priceText: { flexShrink: 1, textAlign: 'center', fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
 
   traitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 },
   trait: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
@@ -339,12 +399,14 @@ const s = StyleSheet.create({
 
   tool: { flex: 1, minWidth: 0, minHeight: 70, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 6, paddingHorizontal: 3, backgroundColor: PAPER.stickerWhite, borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#BCA380' },
   toolTight: { paddingHorizontal: 2, minHeight: 66 },
-  toolRow: { flexDirection: 'row', minHeight: 50, gap: 7, paddingVertical: 4 },
-  toolRowTight: { minHeight: 44, paddingVertical: 2 },
+  toolRow: { flexDirection: 'row', minHeight: 56, gap: 8, paddingVertical: 6, borderRadius: 15, backgroundColor: '#FFF8E8' },
+  toolRowTight: { minHeight: 42, paddingVertical: 4, gap: 6 },
+  toolStitch: { position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderRadius: 11, borderWidth: 1.25, borderStyle: 'dashed', borderColor: 'rgba(92, 68, 44, 0.34)' },
+  toolStitchLight: { borderColor: 'rgba(255, 250, 238, 0.6)' },
   toolWords: { flexShrink: 1, minWidth: 0, alignItems: 'flex-start' },
   toolWordsUnder: { maxWidth: '100%', alignItems: 'center', gap: 1 },
   toolOn: { backgroundColor: '#8A4B0F', borderColor: '#5F320A' },
-  toolFree: { backgroundColor: '#15803D', borderColor: '#14532D' },
+  toolFree: { backgroundColor: '#2C7A4B', borderColor: '#17492C' },
   toolStop: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   toolOff: { opacity: 0.45, borderBottomWidth: 1.5 },
   toolLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', flexShrink: 1 },

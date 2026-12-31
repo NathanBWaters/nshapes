@@ -37,6 +37,15 @@ is one tap away (Build), never in front of somebody who did not ask.
 
 What the Shop used to hold (weapon belt and Fuse, luck and odds, what the words mean) is on the Build page.
 
+## The Shop as a market stall (v0.1.524)
+
+Simple was not yet nice: small pictures in a row of pale boxes, an empty lower half on every tall phone and tablet, and the notes of Auto Buy half hidden behind the Fight button. Now it is one place, with no word added:
+
+* **A stall.** Planks from the awning to the counter, a shelf under every card, a wooden sign on two ropes.
+* **The picture sells.** Every card shows its item big, on paper in the color of its rarity, with the price tag under it. Rare and Legendary have rays. A card that is yours, or too dear, loses its color, and its words stay readable.
+* **It fills the screen and never scrolls.** The shelves share the height. The Shop starts with the biggest cards for the room and steps down until they fit (`useFitDensity`), whatever is on them. A tablet gets big cards, a phone on its side gets three beside each other.
+* **Auto Buy talks.** The hero says each step in a bubble at the stall. Every note is one tap away afterwards.
+
 ## Relaxed
 
 `difficulty.ts`: `clockMult: 2.8` (Standard has 1.4), `gentleFoes: true`, health as on Standard. A gentle foe has no habit at all on floors
