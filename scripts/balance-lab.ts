@@ -142,7 +142,7 @@ const play = (job: Job): JobResult => {
         difficulty: job.difficulty,
         seed,
         cleared: floors.some(f => f.floor === FLOORS && f.won),
-        floors: floors.map(f => ({ floor: f.floor, won: f.won, power: round(f.power), sets: f.matches, seconds: round(f.durationMs / 1000, 10) })),
+        floors: floors.map(f => ({ floor: f.floor, won: f.won, power: round(f.power), sets: f.matches, seconds: round(f.durationMs / 1000, 10), purse: f.purse, earned: f.earned, cards: f.cards })),
       });
     }
   }

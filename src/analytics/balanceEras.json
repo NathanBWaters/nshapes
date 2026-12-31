@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E117",
-  "currentAppVersion": "0.1.515",
+  "currentEraId": "E118",
+  "currentAppVersion": "0.1.517",
   "eras": [
     {
       "id": "E0",
@@ -2185,15 +2185,28 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E118",
+      "minVersion": "0.1.517",
+      "date": "2026-12-31",
+      "commit": "65d894e4",
+      "summary": "Hearts are a real price and coins buy none; 21 weak cards hit harder; Sly Fox, Bandit Raccoon, March Hare, Corgi and Sleepy Sloth stronger",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "b1c0f87b2fbeb064",
+      "src/lab/engine.ts": "b45e09ba5751dcb5",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
-      "src/lab/heroRules.ts": "d71d873e3fd04b60",
-      "src/lab/heroNumbers.ts": "a1503244064e2520",
-      "src/lab/prices.ts": "2007be86eeea3c10",
+      "src/lab/heroRules.ts": "00eb5ce2d794fe32",
+      "src/lab/heroNumbers.ts": "630d83b7e5d25c70",
+      "src/lab/prices.ts": "d84a327a68b04a73",
       "src/lab/difficulty.ts": "caf6f85e6fd8a093",
       "src/lab/deckEngine.ts": "8d2b23ee52d48ce2",
       "src/lab/enemyEngine.ts": "572d88c419815530",
@@ -2203,14 +2216,14 @@
       "weapons": {
         "aegis-ward": "5d605fa57dd8bd39",
         "blast-powder": "4e4f8c070e07ac40",
-        "bonsai-sapling": "5fe7791d1cd773a4",
+        "bonsai-sapling": "dec92cbd75516ba7",
         "bowling-ball": "ee3a9c53e88e3498",
         "card-lasso": "51fe9f9586fbf98f",
         "chaos-shard": "8f57af0fa367051d",
         "clone-mirror": "fd97320f234d2e69",
         "crossbow-sight": "7d467bd93a45fcde",
         "echo-stone": "06c59323dd663247",
-        "falling-tiles": "ac567884a8c2c5be",
+        "falling-tiles": "96958f01089f98ad",
         "field-stone": "a0906d4fbfff9dda",
         "flint-spark": "0482338bcf0c06d9",
         "golden-goose": "d54c35e1d3b57c84",
@@ -2350,7 +2363,7 @@
         "master-anvil": "fea0d90643f0025c",
         "medic-pouch": "a16df16890ac4813",
         "midas-debt": "57d1383e91de924b",
-        "miracle-fertilizer": "b3d0e53106c513e6",
+        "miracle-fertilizer": "63a26e4f5eae6d97",
         "mirror-echo": "b03bb9c98187ce27",
         "money-cannon": "1b4718d403b638c4",
         "nine-lives": "bab8abf2ce7bebdd",

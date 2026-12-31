@@ -3,18 +3,26 @@
 `npm run balance` pulls real fights, plays thousands of climbs as many kinds of player, and grades the result against
 Nathan's goals. It replaces guessing which of the older reports to believe; they stay for the questions they answer.
 
-## The goals (Nathan, Dec 30 2026)
+## The goals (Nathan, Dec 30 2026, second round)
 
-| # | Goal | How it is graded |
-|---|---|---|
-| 1 | Wins are close: about 20% of the clock left | Median clock left on won Floors 3–6, typical player |
-| 2 | No hero is a dud or a free win | Best minus worst hero, clear rate and power |
-| 3 | The Shop matters most | Buying at random loses 40–60% of the clears a good shopper gets |
-| 4 | Speed matters, less than the Shop | A slow player loses about 20%, never a cliff |
-| 5 | A good build buys time | Slow with a good build beats quick with a random one |
-| 6 | Total destruction is earned | Blowouts are common for a master's build, rare for random buys |
-| 7 | Choices are real | Few items that help every build with no price; no dead ones; none that decide the climb alone |
-| 8 | The simulator is honest | Predictions beside real fights, floor by floor |
+`goals.ts` holds the numbers and grades them.
+
+| Goal | Wanted |
+|---|---|
+| Wins are close | About 20% of the clock left on a normal win |
+| A normal player gets to the top | About every second time (45 to 70%) |
+| An expert nearly always does, a good shopper too | 75% or more |
+| No hero is a dud or a free win | At most ×1.35 in strength and 20 points in clears |
+| What you buy matters | Buying at random loses 60 to 70% of the climbs |
+| Slow people can win, with a good build | Twice as slow loses about 40% |
+| A good build lets you be slow | It beats quick hands with a random build |
+| Coins buy a few cards, and choosing well pays | 2.5 to 4.5 new cards a Shop |
+| Total destruction is earned | Common for a master, rare for random buys |
+| Items are real choices | Few that are worth it for everybody; none that do nothing or win alone |
+
+**Two words of the item goal.** *Worth buying whatever you play*: the card makes every build stronger, also those it has
+nothing to do with. There is nothing to decide, you just buy it. *Makes no difference you could notice*: even in the build
+it is made for, climbs with the card go as far as climbs without it.
 
 ## What other people do, and what we take
 
@@ -26,7 +34,13 @@ Nathan's goals. It replaces guessing which of the older reports to believe; they
   with different skill, not one agent ([Roohi et al. 2020](https://arxiv.org/abs/2008.12937)). Hence the player styles.
 - **Fixed seeds** make a before/after a comparison and not a re-roll ([Mazocarta 2026](https://arxiv.org/html/2605.08319)).
   That paper also warns that a low win rate can mean a hard game or a weak bot. Hence goal 8.
-- **A well-known arena roguelike** gives most items a price in a stat you may not use. Nathan asks for the same thing in the item wiki
+  Their [GDC talk](https://briefread.pages.dev/en-GB/summary/slay-the-spire-metrics-driven-design) splits the numbers by how
+  good the player is: a card can be a trap for beginners and a favourite of experts. Hence an expert and a newcomer here.
+- **A well-known arena roguelike** steers its Shop and its money and lets the player do the rest: slots are 65% items and
+  35% weapons, a weapon you own comes back 20% of the time and one of its class 15%, prices and Rolls get dearer with every
+  wave, a locked card keeps its price, foes grow on a fixed line. Ours does the same: what is offered leans towards the build,
+  prices rise 12% a floor, Rolls 5, 10, 15, 25 coins. So the lab looks at money and cards on every floor too.
+- **The same game** gives most items a price in a stat you may not use. Nathan asks for the same thing in the item wiki
   ("−30% Laser damage ... may or may not be helpful for you").
 
 ## One number for wins and losses: power
@@ -38,18 +52,23 @@ fewer climbs settle a question. Averages are taken on its logarithm.
 
 ## Player styles
 
-Around one **typical player**, one thing at a time:
+Real people first, all measured (`playerFit.json`, `people`): the **typical** player is the person in the middle of the ten
+who have played, the **expert** and the **newcomer** are two real people. Around the typical one, one thing changes at a time:
 
-- **pace**: how long a Set takes to find
+- **pace**: how long a usual Set takes. **uneven**: how much longer the slow ones take
 - **slips**: how often three cards are not a Set
 - **look**: how many Sets are found before one is played. A second one costs what finding it really takes
-- **shop**: `casual` is how real people shop, `random` buys anything it can pay for, `planner` buys for the build
+- **shop**: `casual` is how real people shop, `random` buys anything it can pay for, `planner` buys for the build,
+  `auto_buy` presses the Shop's Auto Buy button and nothing else, through the same code (`autoBuy.ts`)
+- **habits**: how much more than others somebody likes to buy and to Roll
 
-plus the mixes the goals ask about: slow with a plan, quick at random, and a **master** (quick, careful, with a plan).
-Slow (×1.5), quick (×0.7) and sloppy (×3) are taken from how far apart real players are.
+plus the mixes the goals ask about: twice as slow with a plan, quick at random, and a **master** (quick, careful, with a plan).
 
 `planner` buys by what the experiment below measured, with the build it has in mind; `tier_list` buys the items that are
 best on average and never looks at its build. The gap between those two is what a *build* is worth, apart from good taste.
+
+Auto Buy came in while this was measured. It shops better than people do: the typical player clears 76% with it instead of
+52%, the newcomer 69% instead of 9%. No real fight with it has been recorded yet, so this is a prediction.
 
 ## The typical player is measured, part by part
 
@@ -60,7 +79,7 @@ real parts for simulated ones, one at a time ([the last result](../balance/playe
    hints (`playerModel.ts`).
 2. **The same Shop with the same coins.** The simulated shopper buys, then both builds play the next fight
    (`playerShop.ts`). A visit is rebuilt from the recordings before and after it, and counts only when it ends in exactly
-   the same coins, cards and random state: 93 of 106 did.
+   the same coins, cards and random state: 104 of 118 did.
 3. **Whole climbs**, next to the real ones.
 
 How people shop: they buy about a third of what they can pay for. What pulls is rarity, one they locked, and the second
@@ -68,6 +87,13 @@ copy of a weapon when the fee to fuse the two is there as well; whether it fits 
 two Rolls or more. An evolution is different: of
 everything tried, only "how much stronger would I be in the next fight" explains what they pick, so the simulated player
 asks that too (`strengthNow.ts`).
+
+**How quick people are** is read straight from the replays: 1121 looks at a board, each next to what the simulated player
+needs on that very board, and a look that the clock cut short counts as "at least that long" (`speedOf` in
+`scripts/fit-player.ts`). Slow people turned out not to be slow at every Set. Below the median all of them lie on the same
+curve; what differs is how long they are stuck now and then. Two shortcuts were tried first and were wrong: one average pace a
+person (the newcomer made 40% of the Sets within 5 seconds, simulated 16%), and simulating again and again until the averages
+met (it ran away: that simulated newcomer won 19% of the fights the real one won 35% of).
 
 **The rule this taught us:** the first version was a third too strong, and foes were given ×1.35 health to make up for it.
 That hid the reason (a shopper who bought a third more than people do) and made everything that hangs on pace look
@@ -100,44 +126,60 @@ enough yet (see the end):
   build does not care about "Half Laser damage"; a Laser build does.
 - **A gift that counts**: "+50% Blast damage for every Blast weapon and item" is worth little alone and a lot in its build.
 
-## Where the game stands (v0.1.513, next to v0.1.508 played by the same simulated people)
+## What changed in v0.1.517
 
-The whole table: [lab-report.md](../balance/lab-report.md). Score 15 of 100, was 5. Most goals are **not** met yet.
+- **Hearts are a real price.** A card that costs hearts is not offered to somebody who cannot pay it and live, and cannot be
+  bought or fused; the same for Rolls that cost one (`canPayHearts` in `prices.ts`). It was free at 1 heart before.
+- **Coins buy no hearts.** Items heal, and nothing else.
+- **21 weak cards hit harder**, no card got weaker. Their numbers stand in `itemNumbers.ts`, asked by the card and by the engine.
+- **Five weak heroes are stronger**: Sly Fox (7 seconds, weapons fire 3 times), Bandit Raccoon (+25% a weapon), March Hare (×3),
+  Corgi (the golden ball is ×4 and +150, was ×2 and +400: more late, less on the warm-up floors) and Sleepy Sloth (×1.4 for waiting; they lost the second floor one time in three).
+- **The Shop tells somebody who buys next to nothing** that there is money for another card.
+- **The foes are the same.**
 
-| Goal | v0.1.508 | v0.1.513 | Wanted |
-|---|---|---|---|
-| Clock left on a normal win | 57% | 55% | 20% |
-| Strongest hero next to the weakest | ×1.97 | ×1.40 | ×1.35 |
-| Buying at random loses | 19% | 21% | 40–60% |
-| Buying the best cards, whatever the build, loses | 1% | 2% | 15% |
-| A slow player loses | 42% | 48% | 20% |
-| Items right for every build / that do nothing | 26 / 20 | 7 / 11 | 25 / 0 |
-| Items that decide the climb alone | 4 | 0 | 0 |
-| The best Set next to an average one | ×1.37 | ×1.57 | ×1.8 |
+## Where the game stands
+
+The whole table: [lab-report.md](../balance/lab-report.md). 54 of 100. The columns before it were played by other simulated
+people (a typical player much quicker than the median person), so only the last one says how the game is.
+
+| Goal | v0.1.517 | Wanted |
+|---|---|---|
+| A normal player clears | 52% | 45–70% ✅ |
+| A good shopper clears | 84% | 75–93% ✅ |
+| Strongest hero next to the weakest | ×1.30 | ×1.35 ✅ |
+| Twice as slow with a good build loses | 42% | 30–45% ✅ |
+| Buying at random loses | 55% (50–60) | 60–70% 🟡 |
+| The expert clears | 75% (70–79) | 75–95% 🟡 |
+| Clock left on a normal win | 36% | 20% 🟡 |
+| Slow with a good build next to quick with a random one | 58% and 82% | the first wins ❌ |
+| The best Set next to an average one | ×1.49 | ×1.8 ❌ |
 
 ## What the numbers taught us
 
-- **"Wins with 20% left" and "slow players lose only 20%" pull against each other.** If a normal player wins with 20%
-  left, one who takes 1.5 times as long needs 120% of the clock. What a Retry or a build gives back has to cover that.
-- **Luck inside one fight is most of how it goes** (spread 0.70 on the logarithm; real fights: 0.71). So a floor that is
-  even on average is still won with half the clock left when it goes well. Longer fights do not help: builds grow in them.
+- **Foe health moves everybody alike.** 12% more on floor 4 and 10% on floor 6 bring random buying to 60% lost, and take the
+  same 4 to 6 points from the expert and from slow people with a good build. The gap between good and random buying has to
+  come from cards.
+- **Coins for a quick win do the opposite of what they promise.** One coin for each second left lifts a random buyer from
+  41% to 68% clears, more than anybody else: more coins are more cards, and cards bought at random add up.
+- **Softer early floors help random buyers most** as well (floors 3 and 4 at 0.8: 41% to 53%, a normal player no change).
+- **A win with 20% left and luck pull against each other.** Luck inside one fight is most of how it goes (spread 0.74 on the
+  logarithm; real fights 0.71), so a floor that is even on average is still won with a third of the clock left.
+- **Rarity hardly pays.** A Rare weapon (39 coins) lifts its build as much as a common one (14 coins).
+- **Early Shops hardly matter, late ones do.** What real people buy in Shops 1 to 3 is as good as random (×0.99); in Shops 4
+  and 5 it is a fifth better.
 - **Looking for a better Set does not pay.** Finding a second one costs about a fifth more time, and hits too little harder.
-- **Early Shops hardly matter, late ones do.** Real choices beat random ones only from Shop 4 on.
-- **A Retry with 25% more clock is not the answer.** What slow players lose falls only from 48% to 40%, and random buying
-  costs less still (12% and not 21%): it helps everybody (`npm run balance -- --only styles --retry-clock 0.25`).
 
 ## Where the simulated player is still not a real one
 
-- **The last builds of a climb are too weak.** On floor 5 its Sets do ×0.57 of the real damage (0.42 to 0.78, 13 fights),
-  and after Shops 4 and 5 its next fight is ×0.85 of the real one (0.74 to 0.99, 20 visits). Real people choose better
-  there, and nothing we tried says how: 9 ideas, none better on climbs the fit had not seen. So what the late Shops are
-  worth, and how good a typical late build is, are told too low.
-- **Floor 4 is played too well** (×1.38, 1.03 to 1.85, 19 fights).
-- **`typical` is two regulars, not the median person.** They played 373 of the 473 fights with a measured pace. The person in
-  the middle of the nine takes ×1.27 as long for a Set. At that pace a climb is cleared 60% of the time and not 80%, and a
-  win leaves 39% of the clock and not 49% (210 climbs each). The older `balance:summit-peak` aims at everybody's pace, so its
-  pace check now says DRIFT. Which of the two the goals are for is Nathan's decision.
+Everything below is luck or a gap nobody has explained yet; none of it is corrected for.
+
+- **Late Shops.** After Shops 4 and 5 the simulated shopper's next fight is ×0.87 of the real one (0.75 to 1.00, 22 visits), and
+  on floor 5 it wins 63% where people won 86% (14 fights). Its purchases are as many, only not the right ones. `npm run
+  balance:fit-player -- --reasons` tries one reason after another; none helps on climbs the fit has not seen. So the expert
+  and the typical player are a bit too weak late in a climb.
+- **Floor 4 is played too well** (×1.35, 1.01 to 1.80, 21 fights).
+- **Feats.** The simulated player never aims for "3 Rainbows in a row", so the lab says nothing about the cards that ask for one.
+- **Few people.** Ten have a measured pace, four left recordings, and two of them made nine in ten of the 203 recorded fights.
 - **The good shoppers are ideas, not people:** nobody recorded shops like `planner`, `tier_list` or `master`.
 
 More recorded climbs close these: `npm run balance:fit-player -- --refresh --write`.
-

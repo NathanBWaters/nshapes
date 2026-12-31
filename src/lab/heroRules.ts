@@ -6,7 +6,7 @@
  */
 import type { CharacterName } from '@/types';
 import { getLabFighterPassive, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
-import { HERO, HERO_CAIRN_SLOT, HERO_FAST_3T_MS, HERO_FAST_4T_MS, HERO_FAST_MS } from './heroNumbers';
+import { HERO, HERO_CAIRN_SLOT } from './heroNumbers';
 import type { LabFightState, LabShopOfferKind } from './types';
 
 export * from './heroNumbers';
@@ -40,20 +40,16 @@ export interface HeroSet {
   goldenBall?: boolean;
   /** Uses Cairn Turtle's Middle Spot (pinned logical slot 4). */
   middle: boolean;
-  /** Active trait count on the board (Sly Fox relaxes <5s -> <7s on 4T boards). */
+  /** Active trait count on the board (Sly Fox has more time on boards with 4). */
   activeTraitCount?: number;
 }
 
 /** On March Hare's salvo beat: every 3rd manual Set. */
 export const onHareBeat = (nth: number): boolean => nth > 0 && nth % HERO.hareBeat === 0;
 
-/** Sly Fox's active fast-Set window (5s on 2T; 6.5s on 3T; 9s on 4T). */
-export const foxFastWindowMs = (activeTraitCount?: number): number => {
-  const traits = activeTraitCount ?? 2;
-  if (traits >= 4) return HERO.foxFast4tMs;
-  if (traits >= 3) return HERO.foxFast3tMs;
-  return HERO.foxFastMs;
-};
+/** How quick a Set has to be for Sly Fox. */
+export const foxFastWindowMs = (activeTraitCount?: number): number =>
+  (activeTraitCount ?? 2) >= 4 ? HERO.foxFast4tMs : HERO.foxFastMs;
 
 /**
  * Orange Tabby's damage: a flat bonus, plus more for each Max Heart spent in the Shop (up to 3).
@@ -159,7 +155,7 @@ export const heroTell = (
       kind: 'ring',
       share,
       good: share > 0,
-      says: share > 0 ? 'Be quick: weapons fire twice' : 'Too slow for a bonus',
+      says: share > 0 ? `Be quick: weapons fire ${HERO.foxWeaponRepeats} times` : 'Too slow for a bonus',
     };
   }
   if (hero === 'Sleepy Sloth') {

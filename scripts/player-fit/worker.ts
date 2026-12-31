@@ -38,20 +38,25 @@ const powerOf = (f: any): number => {
 };
 const centerOf = engine.centerSlotForBoard ?? from('deckEngine').centerSlotForBoard;
 
+/** How quick and how careful each person is, next to the simulated player, and how they shop (`fit-player.ts` measures it). */
+interface Person { pace: number; uneven?: number; slips: number; habits?: { buy: number; roll: number } }
+const AVERAGE: Person = { pace: 1, slips: 1 };
+const personOf = (player: string): Person => opts.people?.[player] ?? AVERAGE;
+
 /** One fight by the simulated player, from a state a real player really had. */
-const playFight = (startRun: any, startFight: any, rng: () => number): { run: any; fight: any } => {
+const playFight = (startRun: any, startFight: any, rng: () => number, who = AVERAGE): { run: any; fight: any } => {
   let run = { ...startRun, rngState: Math.floor(rng() * 2 ** 31) };
   let fight = startFight;
   if (!fight) ({ run, fight } = engine.startLabFloor(run));
   for (let guard = 0; guard < 200 && fight.status === 'playing'; guard++) {
     const sets = engine.findValidLabSets(fight.board, fight.activeAttributes, { limit: 400 });
     if (sets.length === 0) break;
-    const ms = model.samplePlayerFindMs(run, fight, sets.length, rng, { timeLeftMs: fight.timeLeftMs, clockSpeedMult: run.clockSpeedMult ?? 1 });
+    const ms = model.samplePlayerFindMs(run, fight, sets.length, rng, { timeLeftMs: fight.timeLeftMs, clockSpeedMult: run.clockSpeedMult ?? 1, paceMult: who.pace, uneven: who.uneven });
     const hint = model.playerTakesHint(run, ms, rng);
     const tick = engine.tickLabFightEnemy(fight, run, ms, { isChainPlaying: false });
     ({ run, fight } = tick);
     if (tick.timedOut || tick.defeated || fight.status !== 'playing' || run.hearts <= 0) break;
-    if (model.playerMakesMistake(fight.activeAttributes.length, rng)) {
+    if (model.playerMakesMistake(fight.activeAttributes.length, rng, who.slips)) {
       const slip = engine.applyLabMistake(run, fight);
       ({ run, fight } = slip);
       if (slip.defeated || fight.status !== 'playing' || run.hearts <= 0) break;
@@ -71,9 +76,15 @@ const playFight = (startRun: any, startFight: any, rng: () => number): { run: an
   return { run, fight };
 };
 
+const gapsOf = (fight: any): number[] => {
+  const at = (fight.matchHistory ?? []).filter((m: any) => !m.isEcho).map((m: any) => m.elapsedMs ?? m.atMs).filter((x: any) => typeof x === 'number');
+  return at.map((x: number, i: number) => (x - (at[i - 1] ?? 0)) / 1000);
+};
 const facts = (fight: any) => ({
   won: fight.status === 'won', power: powerOf(fight), sets: fight.matches, damage: fight.damageDealt,
   seconds: fight.elapsedMs / 1000, slips: fight.mistakes, hints: fight.hintsUsed,
+  /** Seconds from each Set to the next: heroes and items ask whether one was quick. */
+  gaps: gapsOf(fight),
 });
 
 // ─── The Shop, rebuilt ───────────────────────────────────────────────────────
@@ -174,9 +185,11 @@ const rebuild = (before: Row, after: Row, lastOffers: any[]): { visit: Visit; pr
     let budget = 0;
     let withLocks = false;
 
+    /** Hearts were for sale until v0.1.513. */
+    const heal = (r: any) => (engine.healLabRun ? engine.healLabRun(r) : r);
     const fused = (r: any) => (fusedCount(r) < fusedCount(post) ? fusesOf(r) : []);
     const finish = (r: any): any => {
-      for (const a of [r, ...fused(r)]) for (const b of newEvos.length > 0 ? [a, evolve(a)] : [a]) for (const c of [b, engine.healLabRun(b)]) if (isPost(c)) return c;
+      for (const a of [r, ...fused(r)]) for (const b of newEvos.length > 0 ? [a, evolve(a)] : [a]) for (const c of [b, heal(b)]) if (isPost(c)) return c;
       return null;
     };
     const visitRoll = (run: any, looks: Look[]): boolean => {
@@ -193,7 +206,7 @@ const rebuild = (before: Row, after: Row, lastOffers: any[]): { visit: Visit; pr
           }
           const ready = [cur, ...fused(cur)]
             .flatMap(r => (newEvos.length > 0 && r.freeEvoTokens > 0 ? [r, evolve(r)] : [r]))
-            .flatMap(r => { const h = engine.healLabRun(r); return h === r ? [r] : [r, h]; });
+            .flatMap(r => { const h = heal(r); return h === r ? [r] : [r, h]; });
           const free = cur.shop.offers.map((o: any, k: number) => (o.sold || o.gift ? -1 : k)).filter((k: number) => k >= 0);
           const holds: number[][] = [[], ...(withLocks ? [...free.map((k: number) => [k]), ...free.flatMap((k: number, a: number) => free.slice(a + 1).map((m: number) => [k, m]))] : [])];
           for (const hold of holds) for (const r of ready) {
@@ -281,9 +294,41 @@ const jobs: Record<string, () => unknown> = {
     const real = replay.replayLabFight(r.p.lab_fight_recording);
     if (!real.parity) return null;
     const start = replay.replayLabFight({ ...replay.deserializeLabRecording(r.p.lab_fight_recording), actions: [] });
-    const sims = Array.from({ length: opts.times ?? 60 }, (_, k) => facts(playFight(start.run, start.fight, seeded(at * 104_729 + k * 7919 + 17)).fight));
+    const sims = Array.from({ length: opts.times ?? 60 }, (_, k) => facts(playFight(start.run, start.fight, seeded(at * 104_729 + k * 7919 + 17), personOf(r.p.player_code)).fight));
     return { id: r.id, player: r.p.player_code, climb: r.p.lab_run_id, hero: r.p.fighter, floor: r.p.lab_floor, difficulty: r.p.lab_difficulty ?? 'standard', traits: start.fight.activeAttributes.length, real: facts(real.fight), sims };
   }).filter(Boolean),
+
+  /**
+   * Every look at a board, straight from the replays: how long until the next Set or slip, next to what the simulated
+   * player usually needs on that very board. `open` is a look the end of the fight cut short: it took at least this long.
+   */
+  looks: () => rows.flatMap(r => {
+    const rec = replay.deserializeLabRecording(r.p.lab_fight_recording);
+    const real = replay.replayLabFight(rec);
+    // Sloth is paid for waiting, so his times say nothing about looking.
+    if (!real.parity || r.p.fighter === 'Sleepy Sloth') return [];
+    const at = (n: number) => replay.replayLabFight({ ...rec, actions: rec.actions.slice(0, n) });
+    const out: any[] = [];
+    let start = at(0), hinted = false;
+    const close = (end: any, how: 'set' | 'slip' | 'open') => {
+      const seconds = (end.fight.elapsedMs - start.fight.elapsedMs) / 1000;
+      const sets = engine.findValidLabSets(start.fight.board, start.fight.activeAttributes, { limit: 400 }).length;
+      if (sets > 0 && !(how === 'open' && seconds < 0.5)) {
+        const t = start.fight.activeAttributes.length;
+        out.push({ player: r.p.player_code, fight: r.id, how, hinted, sets, x: Math.log(Math.max(0.5, seconds)) - model.usualFindLn(start.run, start.fight, sets), slip: t >= 4 ? model.REAL_PLAYER.mistakeChance.from4Traits : model.REAL_PLAYER.mistakeChance.upTo3Traits });
+      }
+    };
+    rec.actions.forEach((a: any, i: number) => {
+      if (a.type === 'HINT') hinted = true;
+      if (a.type !== 'MATCH' && a.type !== 'MISTAKE') return;
+      // The state just before the tap ends the look, the one after it begins the next.
+      close(at(i), a.type === 'MATCH' ? 'set' : 'slip');
+      start = at(i + 1);
+      hinted = false;
+    });
+    if (start.fight.status === 'playing' && real.fight.status !== 'won') close(real, 'open');
+    return out;
+  }),
 
   visits: () => {
     const out: (Visit | null)[] = [];
@@ -294,8 +339,11 @@ const jobs: Record<string, () => unknown> = {
   /** In every real Shop, with the same coins: what does the simulated shopper leave with, and how strong is that on the next floor? */
   shops: () => {
     const out: unknown[] = [];
-    const strength = (run: any) => {
-      const f = Array.from({ length: opts.times ?? 30 }, (_, k) => facts(playFight(run, null, seeded(k * 7919 + 13)).fight));
+    /** What every card has been measured to be worth, for the shopper who buys for the build. */
+    const { configForStyle, playStyle } = from('balance/styles');
+    const worth = opts.lab ? from('balance/shopExperiment').worthTable(JSON.parse(readFileSync(opts.lab, 'utf8')).items) : undefined;
+    const strength = (run: any, who: Person) => {
+      const f = Array.from({ length: opts.times ?? 30 }, (_, k) => facts(playFight(run, null, seeded(k * 7919 + 13), who).fight));
       return { lnPower: mean(f.map(x => Math.log(x.power))), won: mean(f.map(x => +x.won)) };
     };
     const summary = (r: any, start: any) => ({
@@ -305,13 +353,14 @@ const jobs: Record<string, () => unknown> = {
     eachVisit(({ before, after, pre, post }) => {
       if ((after.p.lab_difficulty ?? 'standard') !== 'standard') return;
       const sims: Record<string, unknown[]> = {};
+      const who = personOf(after.p.player_code);
       for (const [name, cfg] of Object.entries(opts.shoppers as Record<string, any>)) {
         sims[name] = Array.from({ length: opts.tries ?? 9 }, (_, k) => {
-          const run = bot.shopLike(pre, cfg, seeded(out.length * 1009 + k * 9176 + 5), k);
-          return { ...summary(run, pre), ...strength(run) };
+          const run = bot.shopLike(pre, { habits: who.habits, ...(cfg.style ? configForStyle(playStyle(cfg.style), k, worth) : cfg) }, seeded(out.length * 1009 + k * 9176 + 5), k);
+          return { ...summary(run, pre), ...strength(run, who) };
         });
       }
-      out.push({ player: after.p.player_code, climb: after.p.lab_run_id, hero: before.p.fighter, floor: before.p.lab_floor, coinsIn: pre.coins, real: { ...summary(post, pre), ...strength(post) }, sims });
+      out.push({ player: after.p.player_code, climb: after.p.lab_run_id, hero: before.p.fighter, floor: before.p.lab_floor, coinsIn: pre.coins, real: { ...summary(post, pre), ...strength(post, who) }, sims });
     });
     return out;
   },
@@ -379,14 +428,17 @@ const jobs: Record<string, () => unknown> = {
   /** Whole climbs, alone on Standard, by the same heroes in the same numbers. */
   climbs: () => {
     const { configForStyle, playStyle } = from('balance/styles');
-    const heroes = [...climbs.values()].map(c => c[0]).filter(r => (r.p.lab_difficulty ?? 'standard') === 'standard').map(r => r.p.fighter);
+    const starts = [...climbs.values()].map(c => c[0]).filter(r => (r.p.lab_difficulty ?? 'standard') === 'standard');
     const out: unknown[] = [];
-    heroes.forEach((hero, h) => {
+    starts.forEach((start, h) => {
+      const hero = start.p.fighter, who = personOf(start.p.player_code);
       for (let k = 0; k < (opts.times ?? 20); k++) {
-        const r = bot.simulateSummitPeakRun(hero, 9000 + h * 101 + k * 7919, { difficulty: 'standard', ...configForStyle(playStyle(opts.style ?? 'typical'), k) });
+        const r = bot.simulateSummitPeakRun(hero, 9000 + h * 101 + k * 7919, {
+          difficulty: 'standard', ...configForStyle(playStyle(opts.style ?? 'typical'), k), paceMult: who.pace, uneven: who.uneven, slipMult: who.slips, habits: who.habits,
+        });
         const seen = new Set<number>();
         for (const f of r.floors) {
-          out.push({ hero, floor: f.floor, first: !seen.has(f.floor), won: f.won, power: f.power, sets: f.matches, damage: f.damageDealt, seconds: f.durationMs / 1000 });
+          out.push({ hero, player: start.p.player_code, floor: f.floor, first: !seen.has(f.floor), won: f.won, power: f.power, sets: f.matches, damage: f.damageDealt, seconds: f.durationMs / 1000 });
           seen.add(f.floor);
         }
       }

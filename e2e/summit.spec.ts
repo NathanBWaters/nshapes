@@ -220,7 +220,7 @@ test('Auto Buy sits beside Roll, steps through build-smart buys and rolls on a 5
   await page.getByTestId('spotlight-next').click();
   await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 5_000 });
 
-  // Verify layout & zero text clipping on 320px iPhone SE with Lock + Roll + Auto Buy + Heal 2!
+  // Verify layout & zero text clipping on 320px iPhone SE with Lock + Roll + Auto Buy!
   await page.waitForTimeout(300);
   await assertAllTextVisible(page, 'Shop with Auto Buy 320×568');
 

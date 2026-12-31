@@ -3,7 +3,7 @@
  *
  * Covers all 15 rule-breaking Summit Peak heroes with zero pulsing:
  *  - Monkey (`L↔R Mirror`), Panda (`3/3 ×2`), Crafty Platypus (`0 / ×3`), Orange Tabby (`9♥ Blood`),
- *    Bandit Raccoon (`9-Belt`), Sleepy Sloth (`½ Clock · 4s` + fill ring), Sly Fox (`<5s 2×` + countdown ring),
+ *    Bandit Raccoon (`9-Belt`), Sleepy Sloth (`½ Clock · 4s` + fill ring), Sly Fox (`Fast: ×3` + countdown ring),
  *    Cairn Turtle (`Middle +N`), Emperor Penguin (`Lasers`), Chill Capybara (`All-Bolt`),
  *    Ember Tiger (`All-Orange`), Axolotl (`Echo %`), March Hare (`1·2·★3` beat pip),
  *    Plump Pig (`Coins +N%`), Corgi (`Golden Ball`).
@@ -142,8 +142,8 @@ export const getHeroStatusTell = (
       const fast = share > 0;
       return {
         kind: 'ring_pill',
-        label: fast ? 'Fast: twice' : 'Too slow',
-        says: fast ? `Under ${windowSec} seconds: weapons fire twice` : `Over ${windowSec} seconds: no bonus`,
+        label: fast ? `Fast: ×${HERO.foxWeaponRepeats}` : 'Too slow',
+        says: fast ? `Under ${windowSec} seconds: weapons fire ${HERO.foxWeaponRepeats} times` : `Over ${windowSec} seconds: no bonus`,
         icon: passive.icon,
         accent: passive.accent,
         good: fast,

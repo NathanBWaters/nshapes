@@ -53,7 +53,6 @@ import {
   findValidLabSets,
   fuseLabWeapons,
   hasLabWeapon,
-  healLabRun,
   isLabCardMarked,
   maxLabWeaponsFor,
   rerollLabShop,
@@ -210,7 +209,6 @@ const withSingleShopOffer = (run: LabRunState, offer: LabShopOffer): LabRunState
     freeRerollsLeft: 0,
     slotForgeCount: 0,
     linkForgeCount: 0,
-    healed: false,
   },
 });
 
@@ -2422,16 +2420,6 @@ describe('Summit Peak Catalog Contracts — 7. All 10 Floor Enemy Abilities + 6 
       const matched = resolveLabMatch(deepFreeze(ticked.run), deepFreeze(ticked.fight), deepFreeze(sets[0]));
       const missed = applyLabMistake(deepFreeze(matched.run), deepFreeze(matched.fight));
       assertSummitPeakInvariants(missed.run, missed.fight, matched.run, matched.fight, `boss-${boss.slug}`);
-    }
-
-    // 8. healLabRun heals strictly 2 hearts (with or without medic-pouch per simple-cards commit a3e6146!)
-    {
-      const r0 = withSingleShopOffer(
-        makeFreshRun('Corgi', 6200, { hearts: 2, maxHearts: 8, coins: 100, relics: ['medic-pouch', 'medic-pouch'] }),
-        { id: 'h-0', kind: 'relic', itemId: 'lucky-clover', rarity: 1, price: 15, sold: false }
-      );
-      const healed = healLabRun(deepFreeze(r0));
-      expect(healed.hearts).toBe(4);
     }
   });
 });

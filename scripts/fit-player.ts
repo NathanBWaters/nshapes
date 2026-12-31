@@ -4,6 +4,7 @@
  *   npm run balance:fit-player                 how close is the simulated player to the recorded fights?
  *   npm run balance:fit-player -- --refresh    pull the newest recordings first (needs the read-only PostHog key)
  *   npm run balance:fit-player -- --write      fit the Shop again and save it (playerFit.json), with the report (docs/balance/player-fit.md)
+ *                                              --expert CODE --newcomer CODE: whose habits those two styles get (codes are never saved)
  *   npm run balance:fit-player -- --check      exit 1 when the simulated player is off by more than luck explains
  *
  * Every fight and Shop is replayed on the version of the game it was played on, so a patch never looks like a mistake of
@@ -11,15 +12,15 @@
  *   1. Fights: the real build, the real foe, the simulated player.
  *   2. Shops: the real coins and offers, the simulated shopper, then the same fight with both builds.
  *   3. Climbs: everything simulated, next to the real climbs.
- *   4. People: how far apart real players are, for the quick, slow and sloppy ones of `styles.ts`.
+ *   4. People: how far apart real players are: whom `styles.ts` lets climb.
  */
 import { spawn } from 'child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import {
-  affordableBaskets, BASKET_FEATURES, basketRow, BUY_FEATURES, clampGain, LOCK_FEATURES, lockFeatures, ROLL_FEATURES, rollFeatures,
+  affordableBaskets, BASKET_FEATURES, basketRow, BUY_FEATURES, clampGain, dot, LOCK_FEATURES, lockFeatures, ROLL_FEATURES, rollFeatures,
 } from '../src/lab/balance/playerShop';
-import { playStyle, QUICK, SLOW } from '../src/lab/balance/styles';
+import { REAL_PLAYER } from '../src/lab/balance/playerModel';
 import { parseCliFlags } from './lib/posthogFetch';
 import { fitChoices, scoreChoices, scoreUnseen, type Choice } from './player-fit/logit';
 import { CACHE, loadRecordings, pullRecordings, RECORDINGS, unpackVersion, type Recorded } from './player-fit/recordings';
@@ -44,7 +45,8 @@ const runJob = <T,>(dir: string, job: string, version: string, opts: object): Pr
     });
   });
 
-const fitShop = (visits: any[], evolutions: any[]) => {
+/** Every decision of these visits: what they had in front of them, and what they took. */
+const shopChoices = (visits: any[]) => {
   const baskets: Choice[] = [], rolls: Choice[] = [], locks: Choice[] = [], chests: Choice[] = [];
   const byClimb = new Map<string, any[]>();
   for (const v of visits) byClimb.set(v.climb, [...(byClimb.get(v.climb) ?? []), v]);
@@ -74,17 +76,21 @@ const fitShop = (visits: any[], evolutions: any[]) => {
       locks.push({ group: v.climb, options: [row, row.map(() => 0)], chosen: next.carried.includes(o.itemId) ? 0 : 1 });
     }
   }
+  return { baskets, rolls, locks, chests };
+};
+
+const fitShop = (visits: any[], evolutions: any[]) => {
+  const { baskets, rolls, locks, chests } = shopChoices(visits);
   const flat = (c: Choice[]) => mean(c.map(x => -Math.log(x.options.length)));
   const evos: Choice[] = evolutions.map(e => ({ group: e.climb, options: e.options.map((o: any) => [clampGain(o.stronger)]), chosen: e.options.findIndex((o: any) => o.chosen) }));
   const share = (yes: number, of: number, before: number) => round((yes + before * 4) / (of + 4), 2);
-  const fuseable = visits.filter(v => v.couldFuse), hurt = visits.filter(v => v.couldHeal), tabby = visits.filter(v => v.hero === 'Orange Tabby');
+  const fuseable = visits.filter(v => v.couldFuse), tabby = visits.filter(v => v.hero === 'Orange Tabby');
   // Too few chests to learn from yet: until a fit does better than luck on climbs it has not seen, they pick any.
   const chestFit = scoreUnseen(chests, 2) > flat(chests) ? fitChoices(chests, 2) : [0, 0];
   const fit = {
     basket: fitChoices(baskets).map(x => round(x)), roll: fitChoices(rolls).map(x => round(x)), lock: fitChoices(locks).map(x => round(x)),
     chest: { rarity: round(chestFit[0]), synergy: round(chestFit[1]), skip: share(visits.filter(v => v.chest?.taken === -1).length, visits.filter(v => v.chest).length, 0.1) },
     evolve: round(fitChoices(evos, 0.3)[0]),
-    healChance: share(hurt.filter(v => v.healed).length, hurt.length, 0.3),
     fuseChance: share(fuseable.filter(v => v.fused > 0).length, fuseable.length, 0.5),
     heartChance: share(tabby.filter(v => v.looks.some((l: any) => l.hearts.length > 0)).length, tabby.length, 0.2),
   };
@@ -101,10 +107,28 @@ const ratio = (lns: number[]) => {
   return { text: `×${Math.exp(m).toFixed(2)} (${Math.exp(m - 1.96 * se).toFixed(2)} to ${Math.exp(m + 1.96 * se).toFixed(2)})`, off: Math.abs(m) > 1.96 * se && Math.abs(m) > Math.log(1.08), m };
 };
 
-/** How different people are: seconds for a Set and mistakes, next to the two who play the most (whom the fits lean on). */
-const spreadOfPeople = (rows: readonly Recorded[]): string[] => {
+interface Person { pace: number; uneven: number; slips: number; habits: { buy: number; roll: number } }
+
+/** ln(average ÷ median time for a Set) in the fights of everybody: near .24 for quick people, .5 for somebody who gets stuck. */
+const unevenOfAll = (rows: readonly Recorded[]): Map<string, number> => {
+  const by = new Map<string, number[]>();
+  for (const { p } of rows) {
+    const [middle, sets] = [Number(p.median_find_ms), Number(p.sets)];
+    if (!(middle > 0) || sets < 4) continue;
+    const who = String(p.player_code);
+    by.set(who, [...(by.get(who) ?? []), Math.log(Number(p.duration_ms) / sets / middle)]);
+  }
+  const usual = mean([...by.values()].map(mean));
+  return new Map([...by].map(([who, xs]) => [who, (xs.reduce((a, b) => a + b, 0) + 2 * usual) / (xs.length + 2)]));
+};
+
+/**
+ * How quick everybody with a Summit fight is, next to each other. Few of them left recordings, so this goes by the median
+ * time for a Set of each fight, among fights with as many traits, as many players, early or late.
+ */
+const pacesOfAll = (rows: readonly Recorded[]): Map<string, number> => {
   const fights = rows.filter(r => Number(r.p.median_find_ms) > 0 && Number(r.p.sets) >= 3).map(r => ({
-    who: String(r.p.player_code), ln: Math.log(Number(r.p.median_find_ms)), sets: Number(r.p.sets), slips: Number(r.p.mistakes ?? 0),
+    who: String(r.p.player_code), ln: Math.log(Number(r.p.median_find_ms)),
     where: `${String(r.p.lab_active_traits).split(',').length}|${Boolean(r.p.lab_is_coop)}|${Number(r.p.lab_floor) >= 4}`,
   }));
   const people = [...new Set(fights.map(f => f.who))];
@@ -115,15 +139,73 @@ const spreadOfPeople = (rows: readonly Recorded[]): string[] => {
     for (const w of new Set(fights.map(f => f.where))) place.set(w, mean(fights.filter(f => f.where === w).map(f => f.ln - pace.get(f.who)!)));
     for (const p of people) { const mine = fights.filter(f => f.who === p); pace.set(p, mine.reduce((a, f) => a + f.ln - place.get(f.where)!, 0) / (mine.length + 2)); }
   }
-  const most = [...people].sort((a, b) => fights.filter(f => f.who === b).length - fights.filter(f => f.who === a).length);
-  const base = mean(most.slice(0, 2).map(p => pace.get(p)!));
-  const slipsOf = (fs: typeof fights) => fs.reduce((a, f) => a + f.slips, 0) / fs.reduce((a, f) => a + f.sets, 0);
-  const paces = people.map(p => Math.exp(pace.get(p)! - base)).sort((a, b) => a - b);
-  const slips = people.map(p => fights.filter(f => f.who === p)).filter(fs => fs.reduce((a, f) => a + f.sets, 0) >= 25).map(fs => slipsOf(fs) / slipsOf(fights)).sort((a, b) => a - b);
-  return [
-    `  time for a Set: ${paces.map(x => `×${x.toFixed(2)}`).join(', ')}   (simulated: quick ×${QUICK}, slow ×${SLOW})`,
-    `  mistakes: ${slips.map(x => `×${x.toFixed(1)}`).join(', ')} of the average   (simulated: sloppy ×${playStyle('sloppy').slips}, master ×${playStyle('master').slips})`,
-  ];
+  return pace;
+};
+
+/** The one number added to every score that makes these choices likeliest. A person seen little stays near the average. */
+const habitOf = (choices: readonly { scores: number[]; amount: number[]; chosen: number }[]): number => {
+  const worth = (x: number) => choices.reduce((sum, c) => {
+    const at = c.scores.map((s, i) => s + x * c.amount[i]);
+    const top = Math.max(...at);
+    return sum + at[c.chosen] - top - Math.log(at.reduce((a, v) => a + Math.exp(v - top), 0));
+  }, -(x ** 2) / 2);
+  let best = 0;
+  for (let x = -5; x <= 5; x += 0.05) if (worth(x) > worth(best)) best = x;
+  return round(best, 2);
+};
+
+interface Look { player: string; fight: string; how: 'set' | 'slip' | 'open'; hinted: boolean; x: number; slip: number }
+
+/** ln(how likely) a look is for somebody this quick and this uneven. One that the clock cut short took at least that long. */
+const lookLn = (l: Look, lnPace: number, uneven: number): number => {
+  const steps = REAL_PLAYER.findResiduals;
+  const y = l.x - lnPace, r = y > 0 ? y / uneven : y;
+  const each = 1 / (steps.length - 1), i = steps.findIndex((s, n) => r >= s && r < steps[n + 1]);
+  if (l.how === 'open') return Math.log(i < 0 ? (r < steps[0] ? 1 : 0.004) : Math.max(0.004, 1 - each * (i + (r - steps[i]) / (steps[i + 1] - steps[i]))));
+  // Nothing is impossible: one look in fifty is like no other.
+  return Math.log(0.98 * (i < 0 ? 0 : each / (steps[i + 1] - steps[i])) + 0.02 / 5) - (y > 0 ? Math.log(uneven) : 0);
+};
+
+/** The speed and unevenness that make somebody's looks likeliest. Somebody seen little stays near the measured player. */
+const speedOf = (looks: readonly Look[]): { pace: number; uneven: number } => {
+  let best = { pace: 1, uneven: 1, ln: -Infinity };
+  for (let p = -0.6; p <= 1.2; p += 0.02) for (let u = -0.5; u <= 1; u += 0.05) {
+    const ln = looks.reduce((a, l) => a + lookLn(l, p, Math.exp(u)), 0) - (p / 0.5) ** 2 / 2 - (u / 0.3) ** 2 / 2;
+    if (ln > best.ln) best = { pace: Math.exp(p), uneven: Math.exp(u), ln };
+  }
+  return { pace: round(best.pace, 2), uneven: round(best.uneven, 2) };
+};
+
+/** Everybody with recordings, next to the simulated player: looks and slips on the same boards, purchases in the same Shops. */
+const measurePeople = (looks: readonly Look[], visits: readonly any[], shop: { basket: number[]; roll: number[] }): Record<string, Person> => {
+  const out: Record<string, Person> = {};
+  for (const player of new Set(looks.map(l => l.player))) {
+    const mine = looks.filter(l => l.player === player);
+    const slips = (mine.filter(l => l.how === 'slip').length + 2) / (mine.filter(l => l.how !== 'open').reduce((a, l) => a + l.slip, 0) + 2);
+    const { baskets, rolls } = shopChoices(visits.filter(v => v.player === player));
+    const [weapon, dare] = [BUY_FEATURES.indexOf('weapon'), BUY_FEATURES.indexOf('dare')];
+    out[player] = {
+      ...speedOf(mine), slips: round(slips, 2),
+      habits: {
+        buy: habitOf(baskets.map(b => ({ scores: b.options.map(o => dot(shop.basket, o)), amount: b.options.map(o => o.slice(weapon, dare + 1).reduce((x, y) => x + y, 0)), chosen: b.chosen }))),
+        roll: habitOf(rolls.map(r => ({ scores: [dot(shop.roll, r.options[0]), 0], amount: [1, 0], chosen: r.chosen }))),
+      },
+    };
+  }
+  return out;
+};
+
+/**
+ * What helps to say what people buy on climbs the fit has not seen? Leaves out one reason at a time, then lets one count
+ * for more or less in Shops 4 and 5. Nearer to 0 is better; a reason that does not help on unseen climbs is not one.
+ */
+const exploreReasons = (visits: any[]) => {
+  const names = [...BUY_FEATURES, ...BASKET_FEATURES];
+  const rows = (late: readonly string[], out: readonly string[] = []) => visits.flatMap(v => shopChoices([v]).baskets.map(c => ({
+    ...c, options: c.options.map(o => [...o.filter((_, i) => !out.includes(names[i])), ...late.map(n => (v.floor >= 4 ? o[names.indexOf(n as never)] : 0))]),
+  })));
+  console.log(`all of them            ${scoreUnseen(rows([])).toFixed(4)}`);
+  for (const n of names) console.log(`${n.padEnd(14)} left out ${scoreUnseen(rows([], [n])).toFixed(4)}   other in late Shops ${scoreUnseen(rows([n])).toFixed(4)} (${fitChoices(rows([n])).at(-1)!.toFixed(2)})`);
 };
 
 const main = async () => {
@@ -143,26 +225,49 @@ const main = async () => {
   const tried = JSON.parse(readFileSync(visitsFile, 'utf8')) as any[];
   const visits = tried.filter(Boolean);
   const locks = Object.fromEntries(visits.map(v => [v.id, v.locked]));
+  const file = JSON.parse(readFileSync(FIT_FILE, 'utf8'));
+  if (flags.reasons) return exploreReasons(visits);
   if (flags.write || flags.shop) {
     const { fit, lines } = fitShop(visits, await all<any>('evolutions', { locks, times: 1 }));
     say(`\nThe Shop: ${visits.length} of ${tried.length} visits rebuilt exactly\n${lines.join('\n')}`);
     say(`  a basket is worth: ${table([...BUY_FEATURES, ...BASKET_FEATURES], fit.basket)}`);
     say(`  another Roll: ${table(ROLL_FEATURES, fit.roll)}\n  a lock on the way out: ${table(LOCK_FEATURES, fit.lock)}`);
-    say(`  an evolution: stronger +${fit.evolve}; chest ${JSON.stringify(fit.chest)}, heals ${fit.healChance}, fuses ${fit.fuseChance}, pays with a heart (Tabby) ${fit.heartChance}`);
-    if (flags.write) {
-      const file = JSON.parse(readFileSync(FIT_FILE, 'utf8'));
-      writeFileSync(FIT_FILE, `${JSON.stringify({ ...file, shop: fit }, null, 2)}\n`);
-      for (const p of places) unpackVersion(p.version);
-      say('  saved: src/lab/balance/playerFit.json');
-    }
+    say(`  an evolution: stronger +${fit.evolve}; chest ${JSON.stringify(fit.chest)}, fuses ${fit.fuseChance}, pays with a heart (Tabby) ${fit.heartChance}`);
+    file.shop = fit;
   }
-  if (flags.shop) return;
+
+  // Everybody on their own: what is compared below is a fight by somebody as quick and as careful as the one who played it.
+  const looks = await all<Look>('looks');
+  const people = measurePeople(looks, visits, file.shop);
+  const everybody = pacesOfAll(rows);
+  const recordedFights = (who: string) => recorded.filter(r => r.p.player_code === who).length;
+  const toModel = mean(Object.keys(people).filter(p => recordedFights(p) >= 15).map(p => Math.log(people[p].pace) - everybody.get(p)!));
+  const paces = [...everybody.values()].map(x => Math.exp(x + toModel)).sort((a, b) => a - b);
+  const middle = round((paces[Math.floor((paces.length - 1) / 2)] + paces[Math.ceil((paces.length - 1) / 2)]) / 2, 2);
+  // The person in the middle is as uneven as the measured people say somebody with their average ÷ median is.
+  const [unevenAll, measured] = [unevenOfAll(rows), Object.keys(people).filter(p => recordedFights(p) >= 15)];
+  const [mx, my] = [mean(measured.map(p => unevenAll.get(p)!)), mean(measured.map(p => people[p].uneven))];
+  const slope = measured.reduce((a, p) => a + (unevenAll.get(p)! - mx) * (people[p].uneven - my), 0) / Math.max(1e-6, measured.reduce((a, p) => a + (unevenAll.get(p)! - mx) ** 2, 0));
+  const sorted = [...unevenAll.values()].sort((a, b) => a - b);
+  const middleUneven = round(my + slope * ((sorted[Math.floor((sorted.length - 1) / 2)] + sorted[Math.ceil((sorted.length - 1) / 2)]) / 2 - mx), 2);
+  const known = [['expert', flags.expert], ['newcomer', flags.newcomer]].flatMap(([name, code]) => {
+    const who = Object.keys(people).find(p => code && p.startsWith(String(code)));
+    return who ? [[String(name), people[who]] as const] : [];
+  });
+  file.people = { ...file.people, ...Object.fromEntries(known), middle: { pace: middle, uneven: middleUneven, slips: 1, habits: { buy: 0, roll: 0 } } };
+  if (flags.write) {
+    writeFileSync(FIT_FILE, `${JSON.stringify(file, null, 2)}\n`);
+    for (const p of places) unpackVersion(p.version);
+    say('  saved: src/lab/balance/playerFit.json');
+  }
+  if (flags.looks) { writeFileSync(join(CACHE, 'last-looks.json'), JSON.stringify(looks)); console.log(JSON.stringify(people)); }
+  if (flags.shop || flags.looks) return;
   if (flags.builds) return writeFileSync(join(CACHE, 'last-builds.json'), JSON.stringify(await all<any>('builds', { times: 12, list: true })));
 
   const [fights, shops, climbs] = await Promise.all([
-    all<any>('fights', { times: 60 }),
-    all<any>('shops', { times: 30, tries: 9, locks, shoppers: { typical: { shopSkill: 'casual' }, random: { shopSkill: 'random' } } }),
-    all<any>('climbs', { times: Number(flags.climbs ?? 24) }),
+    all<any>('fights', { times: 60, people }),
+    all<any>('shops', { times: 30, tries: 9, locks, people, shoppers: { typical: { shopSkill: 'casual' }, random: { shopSkill: 'random' } } }),
+    all<any>('climbs', { times: Number(flags.climbs ?? 24), people }),
   ]);
   if (flags.keep) writeFileSync(join(CACHE, 'last-comparison.json'), JSON.stringify({ fights, shops, climbs }));
   const bad: string[] = [];
@@ -175,6 +280,17 @@ const main = async () => {
   say(row('strength', cmp(std, x => ln(x.power)), `   won ${(100 * mean(std.map(f => +f.real.won))).toFixed(0)}%, simulated ${(100 * mean(std.map(f => mean(f.sims.map((s: any) => +s.won))))).toFixed(0)}%`));
   say(row('time for a Set', cmp(std, x => perSet(x, 'seconds'))));
   say(row('damage of a Set', cmp(std, x => perSet(x, 'damage'))));
+  // An average can be right while the quick and the slow Sets are not, and heroes and items ask how quick one was.
+  const within = (sec: number, fs: any[]) => {
+    const of = (x: any) => x.gaps.filter((g: number) => g <= sec).length / Math.max(1, x.gaps.length);
+    const real = mean(fs.map(f => of(f.real))), sim = mean(fs.map(f => mean(f.sims.map(of))));
+    const luck = 1.96 * spread(fs.map(f => of(f.real) - mean(f.sims.map(of)))) / Math.sqrt(fs.length);
+    return { real, sim, off: Math.abs(real - sim) > luck && Math.abs(real - sim) > 0.05 };
+  };
+  const timed = std.filter(f => f.real.gaps?.length > 1);
+  const steps = [3, 5, 8, 15].map(sec => ({ sec, ...within(sec, timed) }));
+  if (steps.some(x => x.off)) bad.push('how quick Sets are');
+  say(`  ${steps.some(x => x.off) ? '✗' : '✓'} ${'Sets made within'.padEnd(26)} ${steps.map(x => `${x.sec} s: ${(100 * x.real).toFixed(0)}%, simulated ${(100 * x.sim).toFixed(0)}%`).join('   ')}`);
   for (let f = 1; f <= 6; f++) { const m = std.filter(x => x.floor === f); if (m.length > 5) say(row(`strength on floor ${f}`, cmp(m, x => ln(x.power)), `   ${m.length} fights`)); }
 
   say(`\n2. The same Shop with the same coins (${shops.length} visits): how strong is the next fight, next to what they really bought?`);
@@ -211,8 +327,11 @@ const main = async () => {
     if (off) bad.push(`climbs, floor ${f}`);
     say(`  ${off ? '✗' : '✓'} floor ${f}: won ${(100 * won).toFixed(0)}% of ${a.length}, simulated ${(100 * simWon).toFixed(0)}%   damage of a Set ×${Math.exp(hits).toFixed(2)} (${Math.exp(hits - luck).toFixed(2)} to ${Math.exp(hits + luck).toFixed(2)})`);
   }
-  say(`\n4. How different people are (${new Set(rows.map(r => r.p.player_code)).size} with Summit fights): each next to the two who play the most`);
-  spreadOfPeople(rows).forEach(say);
+  say(`\n4. How different people are (${paces.length} with Summit fights)`);
+  say(`  time for a Set, next to the simulated player: ${paces.map(x => `×${x.toFixed(2)}`).join(', ')}; the person in the middle ×${middle.toFixed(2)}`);
+  for (const [name, p] of Object.entries(file.people as Record<string, Person>)) {
+    say(`  ${name.padEnd(9)} takes ×${p.pace.toFixed(2)} as long for a usual Set, ×${p.uneven.toFixed(2)} as uneven, slips ×${p.slips.toFixed(1)} as often, buying ${p.habits.buy >= 0 ? '+' : '−'}${Math.abs(p.habits.buy)}, Rolling ${p.habits.roll >= 0 ? '+' : '−'}${Math.abs(p.habits.roll)}`);
+  }
   say(bad.length === 0 ? '\nNothing is off by more than luck explains.' : `\nOff: ${bad.join(', ')}`);
   if (flags.write) {
     writeFileSync(REPORT_FILE, [

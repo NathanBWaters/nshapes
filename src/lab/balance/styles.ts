@@ -1,54 +1,65 @@
 /**
  * The kinds of player the game has to be fair to, and what Nathan wants of the game (`docs/plans/2026-12-30-balance-lab-design.md`).
  *
- * Everybody is a change to one **typical** player: the one measured from replays (`playerModel.ts`), shopping `casual`ly.
+ * Everybody is a change to one **typical** player: the median person, playing like `playerModel.ts` and shopping `casual`ly.
  */
 import type { WorthTable } from './itemWorth';
+import FIT from './playerFit.json';
+import { unevenTimeMult } from './playerModel';
 import type { SimBotConfig, SimBotPersona } from './simBot';
 
 /**
  * `planner` knows what every card has been measured to be worth to the build in hand, `tier_list` what it is worth on
- * average: the gap between them is what buying *for your build* is worth. `casual` shops like the recorded players (`playerShop.ts`).
+ * average: the gap between them is what buying *for your build* is worth. `casual` shops like the recorded players (`playerShop.ts`), `auto_buy` presses the
+ * Shop's own Auto Buy button and nothing else (`autoBuy.ts`).
  */
-export type ShopSkill = 'random' | 'casual' | 'tier_list' | 'planner';
+export type ShopSkill = 'random' | 'casual' | 'auto_buy' | 'tier_list' | 'planner';
 
 export interface PlayStyle {
   id: string;
   label: string;
-  /** Time to find a Set, against the measured player. */
+  /** The usual time to find a Set, against the measured player. */
   pace: number;
+  /** How uneven those times are (`playerModel.ts`): slow people get stuck now and then. */
+  uneven: number;
   /** Slips, against the measured player. */
   slips: number;
   /** Sets noticed before one is played. */
   look: number;
   shop: ShopSkill;
+  /** With `casual`: how much more they like to buy and to Roll than the average person (`playerShop.ts`). */
+  habits?: { buy: number; roll: number };
 }
 
-const typical: PlayStyle = { id: 'typical', label: 'Typical', pace: 1, slips: 1, look: 1, shop: 'casual' };
-const style = (id: string, label: string, change: Partial<PlayStyle>): PlayStyle => ({ ...typical, id, label, ...change });
-
 /**
- * How different people are (`npm run balance:fit-player`, part 4). The typical player is the two who play the most. Of the
- * nine people with recorded Summit fights the other seven take 1.2 to 2.1 times as long for a Set, three of them more than
- * 1.5; the one in the middle takes `MIDDLE`. Somebody as quick as 0.7 has been seen in the old modes only. Mistakes run from half to 4 times the average.
+ * Real people, measured next to the simulated player (`npm run balance:fit-player`, part 4). Ten have played Summit Peak:
+ * the quickest needs about as long for a Set as the simulated player, the slowest 2.4 times as long.
  */
-export const QUICK = 0.7;
-export const SLOW = 1.5;
-/** The median person's pace: `typical` is quicker than most people. */
-export const MIDDLE = 1.27;
+const { middle, expert, newcomer } = FIT.people;
+/** As quick as the quickest of them, and somebody who needs twice as long, stuck as often as the newcomer. */
+const QUICK = { pace: 1, uneven: 1 };
+const SLOW = { pace: 2 / unevenTimeMult(newcomer.uneven), uneven: newcomer.uneven };
+
+/** The person in the middle: half of the real players are quicker. */
+const typical: PlayStyle = { id: 'typical', label: 'Typical', look: 1, shop: 'casual', pace: middle.pace, uneven: middle.uneven, slips: middle.slips, habits: middle.habits };
+const style = (id: string, label: string, change: Partial<PlayStyle>): PlayStyle => ({ ...typical, id, label, ...change });
 
 export const PLAY_STYLES: readonly PlayStyle[] = [
   typical,
-  style('quick', 'Quick', { pace: QUICK }),
-  style('slow', 'Slow', { pace: SLOW }),
+  style('expert', 'Expert (measured)', expert),
+  style('newcomer', 'Newcomer (measured)', newcomer),
+  style('quick', 'Quick', QUICK),
+  style('slow', 'Twice as slow', SLOW),
   style('sloppy', 'Sloppy', { slips: 3 }),
   style('random_shop', 'Buys at random', { shop: 'random' }),
+  style('auto_buy', 'Only presses Auto Buy', { shop: 'auto_buy' }),
+  style('newcomer_auto_buy', 'Newcomer who presses Auto Buy', { ...newcomer, shop: 'auto_buy' }),
   style('planner', 'Buys for the build', { shop: 'planner' }),
   style('tier_list', 'Buys the best cards, ignores the build', { shop: 'tier_list' }),
   style('sharp_eye', 'Looks for a better Set', { look: 2 }),
-  style('slow_planner', 'Slow, good build', { pace: SLOW, shop: 'planner' }),
-  style('quick_random', 'Quick, random build', { pace: QUICK, shop: 'random' }),
-  style('master', 'Master', { pace: QUICK, slips: 0.5, shop: 'planner' }),
+  style('slow_planner', 'Twice as slow, good build', { ...SLOW, shop: 'planner' }),
+  style('quick_random', 'Quick, random build', { ...QUICK, shop: 'random' }),
+  style('master', 'Master', { ...QUICK, slips: 0.5, shop: 'planner' }),
 ];
 
 export const playStyle = (id: string): PlayStyle => {
@@ -86,9 +97,10 @@ export const configForStyle = (s: PlayStyle, climb: number, worth?: WorthTable):
   setPicker: 'real_player',
   persona: PLANS[climb % PLANS.length],
   paceMult: s.pace,
+  uneven: s.uneven,
   slipMult: s.slips,
   look: s.look,
-  ...(s.shop === 'random' || s.shop === 'casual' ? { shopSkill: s.shop } : null),
+  ...(s.shop === 'random' || s.shop === 'casual' || s.shop === 'auto_buy' ? { shopSkill: s.shop, habits: s.habits } : null),
   ...(worth && s.shop === 'planner' ? { worth: loyal(worth) } : null),
   ...(worth && s.shop === 'tier_list' ? { worth: onAverage(worth) } : null),
   useRetries: true,

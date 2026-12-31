@@ -15,6 +15,7 @@
  *  - Challenging & Big Brain expose all 6 Dares (guaranteed legal Set on armed Lethal Traps; Instant Defeat
  *    on solo miss; personal Co-Op cage instead of party wipe; 5s Sudden-Death clamp on Hourglass Hoard!).
  */
+import { ITEM } from './itemNumbers';
 import type { AttributeName, CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
 import { LAB_BIG_BRAIN_CHALLENGES, LAB_CRIMSON_DARES, LAB_RELIC_MAP } from './catalog';
@@ -552,13 +553,13 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 5. Five-Star Genius (Hint-Earner #1): 5 All-Different Sets in a row => +1 Hint & +30% damage all climb
+  // 5. Five-Star Genius (Hint-Earner #1): all-different Sets in a row => a Hint and damage for the climb
   if (owned.has('five-star-genius') && !blockedFromAdvancing) {
     if (traits.isAllUnique) {
       const next = getProg('five_star_genius') + 1;
-      if (next >= 5) {
+      if (next >= ITEM.fiveStar.inARow) {
         setProg('five_star_genius', 0);
-        awardCompletion('five_star_genius', { dmgPct: 60, hint: true });
+        awardCompletion('five_star_genius', { dmgPct: ITEM.fiveStar.damagePct, hint: true });
       } else {
         setProg('five_star_genius', next);
       }
@@ -581,14 +582,14 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 7. Chameleon Crown (Hint-Earner #3): 4 Rainbow Sets in a row => +1 Hint & +25% damage all climb
+  // 7. Chameleon Crown (Hint-Earner #3): Rainbow Sets in a row => a Hint and damage for the climb
   const nextChameleonPattern = prevChameleon;
   if (owned.has('chameleon-crown') && !blockedFromAdvancing) {
     if (traits.isRainbow) {
       const next = getProg('chameleon_crown') + 1;
-      if (next >= 4) {
+      if (next >= ITEM.chameleon.inARow) {
         setProg('chameleon_crown', 0);
-        awardCompletion('chameleon_crown', { dmgPct: 60, hint: true });
+        awardCompletion('chameleon_crown', { dmgPct: ITEM.chameleon.damagePct, hint: true });
       } else {
         setProg('chameleon_crown', next);
       }

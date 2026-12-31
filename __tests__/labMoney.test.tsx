@@ -28,7 +28,7 @@ const wonShop = (coins: number): LabRunState => {
   return advanceAfterLabFloorWin(started.run, { ...started.fight, status: 'won', foeHp: 0 });
 };
 const shopOf = (run: LabRunState) => wrap(
-  <LabShopView run={run} funRating={null} funTags={[]} onRateFight={noop} onBuyOffer={noop} onToggleLock={noop} onReroll={noop} onHeal={noop}
+  <LabShopView run={run} funRating={null} funTags={[]} onRateFight={noop} onBuyOffer={noop} onToggleLock={noop} onReroll={noop}
     onOpenEvoModal={noop} onNextFloor={noop} onOpenBuild={noop} onExit={noop} />,
 );
 
@@ -59,6 +59,24 @@ describe('the purse in the Shop', () => {
     expect(purse(s)).toBe(run.coins - 15);
     s.rerender(shopOf(run));
     expect(purse(s)).toBe(run.coins);
+  });
+});
+
+describe('the way out of the Shop', () => {
+  const says = (run: LabRunState) => {
+    const s = render(shopOf(run));
+    const more = s.queryByText('You can buy more!');
+    s.unmount();
+    return more !== null;
+  };
+
+  it('tells somebody who bought next to nothing that there is money for another card', () => {
+    const run = wonShop(200);
+    expect(says(run)).toBe(true);
+    // Not with an empty purse, not to somebody who has bought a few, and not to the hero who is paid for saving.
+    expect(says({ ...run, coins: 0 })).toBe(false);
+    expect(says({ ...run, stats: { ...run.stats, shopBuys: 2 } })).toBe(false);
+    expect(says({ ...run, fighter: 'Plump Pig' })).toBe(false);
   });
 });
 

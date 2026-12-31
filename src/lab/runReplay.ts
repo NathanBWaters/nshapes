@@ -22,7 +22,6 @@ import {
   forgeLabStartingLink,
   fuseLabWeapons,
   grantLabShopFreeReroll,
-  healLabRun,
   LAB_FINAL_FLOOR,
   prepareRetryLabFloorRun,
   reorderLabWeapon,
@@ -322,12 +321,7 @@ export function replayLabShopActions(
         return;
       }
       case 'heal': {
-        const next = healLabRun(run);
-        if (next === run) {
-          actionErrors.push(`heal rejected (coins=${run.coins}, hearts=${run.hearts}/${run.maxHearts})`);
-          return;
-        }
-        run = next;
+        actionErrors.push('heal: hearts are no longer for sale (replay this climb on the version it was played on)');
         return;
       }
       case 'reorder': {

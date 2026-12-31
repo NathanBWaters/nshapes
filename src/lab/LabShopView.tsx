@@ -6,7 +6,7 @@
  *  - Next foe (`LabNextFoe`): what it does, in its own speech bubble, and the cards you will match, as a picture.
  *  - ONE unified 4-card Shop grid (Weapons, Relics, Deck/Tile upgrades, and Risk/Dare items — all rolled & locked together;
  *    buying a Board-Tile item opens the live board grid picker right after you tap it!).
- *  - Tools row: Lock, escalating Roll, build-aware Auto Buy (500 ms beat), Heal, and Free Evolve ONLY when earned at Floor 3 / Floor 5 Elites.
+ *  - Tools row: Lock, escalating Roll, build-aware Auto Buy (500 ms beat), and Free Evolve ONLY when earned at Floor 3 / Floor 5 Elites.
  *  - Inline weapon belt (`3` Panda / `6` default / `9` Raccoon) with `⇄ Fuse` Union preview.
  *  - Bottom dock: Build (it holds the deck and the damage too) and Fight. Two things to press, so the way on is plain.
  */
@@ -60,7 +60,8 @@ import { LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
 import { labEnemyFor } from './difficulty';
 import { BRAIN_EVERY_SETS, DRACONIS_EVERY_SETS, HYDRA_RAINBOW_MULT } from './enemyEngine';
 import {
-  computeLabHealCost,
+  canRollLabShop,
+  labRollHearts,
   computeLabLiveStats,
   getUnderstudyTargets,
   hasLabWeapon,
@@ -69,6 +70,7 @@ import {
   understudyStatus,
 } from './engine';
 import { HERO } from './heroRules';
+import { canPayHearts } from './prices';
 import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModal';
 import { LabWordList, labWordsIn } from './LabBullets';
 import { LabGrowthStrip } from './LabGrowthStrip';
@@ -269,7 +271,6 @@ export interface LabShopViewProps {
   onBuyOffer: (index: number, opts?: { payWithHeart?: boolean; targetSlot?: number; buyStreak?: number }) => void;
   onToggleLock: (index: number) => void;
   onReroll: () => void;
-  onHeal: () => void;
   onAutoBuyStart?: () => void;
   onReorderWeapon?: (fromIdx: number, toIdx: number) => void;
   onOpenEvoModal?: () => void;
@@ -303,7 +304,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onBuyOffer,
   onToggleLock,
   onReroll,
-  onHeal,
   onAutoBuyStart,
   onReorderWeapon,
   onOpenEvoModal,
@@ -338,7 +338,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const [buyStamps, setBuyStamps] = useState<readonly number[]>([0, 0, 0, 0]);
   const [buyKinds, setBuyKinds] = useState<readonly ('buy' | 'fuse')[]>(['buy', 'buy', 'buy', 'buy']);
   const [rollPulse, setRollPulse] = useState(0);
-  const [healPulse, setHealPulse] = useState(0);
   const scrollRef = useRef<ScrollView | null>(null);
   const offersYRef = useRef(0);
   const latestRunRef = useRef(run);
@@ -347,7 +346,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const autoBuyCtxRef = useRef<AutoBuySessionCtx>({ paidRollsUsed: 0, stepsTaken: 0, stage: 2 });
   const autoBuyStreakRef = useRef(0);
   const autoBuyPrevSnapRef = useRef<string | null>(null);
-  const callbacksRef = useRef({ onBuyOffer, onBuyAndFuse, onReroll, onHeal });
+  const callbacksRef = useRef({ onBuyOffer, onBuyAndFuse, onReroll });
 
   const stage: 1 | 2 | 3 = useMemo(() => {
     if (first) return 1;
@@ -360,8 +359,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   }, [run]);
 
   useEffect(() => {
-    callbacksRef.current = { onBuyOffer, onBuyAndFuse, onReroll, onHeal };
-  }, [onBuyOffer, onBuyAndFuse, onReroll, onHeal]);
+    callbacksRef.current = { onBuyOffer, onBuyAndFuse, onReroll };
+  }, [onBuyOffer, onBuyAndFuse, onReroll]);
 
   const stopAutoBuy = useCallback(() => {
     if (autoBuyTimerRef.current !== null) {
@@ -446,7 +445,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     }
     return [...owned].filter(id => !run.evolvedWeapons.includes(id));
   }, [weaponSlots, run.evolvedWeapons]);
-  const healCost = useMemo(() => computeLabHealCost(run), [run]);
 
   // All valid Union pairs currently on the belt (Stage 2+ only)
   const beltFusePairs = useMemo(() => {
@@ -611,10 +609,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           : Math.max(0, offersYRef.current - 6);
       scrollRef.current?.scrollTo({ y: targetY, animated: !reducedMotion });
     }
-    if (action.type === 'heal') {
-      setHealPulse(n => n + 1);
-      cbs.onHeal();
-    } else if (action.type === 'roll') {
+    if (action.type === 'roll') {
       setRollPulse(n => n + 1);
       cbs.onReroll();
     } else if (action.type === 'buy_fuse') {
@@ -674,21 +669,21 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   }
   const isFreeReroll = shop.freeRerollsLeft > 0;
   const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
-  const healAmount = 2;
-  const heartsFull = shop.healed || run.hearts >= run.maxHearts;
+  const rollHearts = labRollHearts(run);
+  const noHeartToRoll = rollHearts > 0 && run.hearts <= rollHearts;
   // Evolutions happen ONLY via earned Free Evolution Sparks (Floor 3 Elite, Floor 5 Elite, Endless Elites, or Master's Anvil at Floor 3+)!
   const hasFreeEvo = run.freeEvoTokens > 0;
   const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0 && hasFreeEvo;
 
   const isTabbyBloodShop = Boolean(run.bloodShopHearts || run.fighter === 'Orange Tabby');
-  const canPayBloodHeart = isTabbyBloodShop && run.maxHearts > HERO.tabbyMinMaxHearts && Boolean(onBuyWithHeart);
+  const canPayBloodHeart = isTabbyBloodShop && run.maxHearts > HERO.tabbyMinMaxHearts && run.hearts > 1 && Boolean(onBuyWithHeart);
   const fightBoardSize = targetLabBoardSize(run);
 
   const narrow = winW < 380;
   /** Two things share the dock, so only the smallest phones need the small ones. */
   const slimDock = winW < 350;
-  /** Four tools (Lock, Roll, Auto Buy, Heal) stack icon-over-label on phones and sit side-by-side on wider views. */
-  const coreToolCount = first ? 3 : 4;
+  /** The tools (Lock, Roll, Auto Buy, Evolve) stack icon-over-label on phones and sit side-by-side on wider views. */
+  const coreToolCount = first ? 2 : 3;
   const evoInOwnRow = canOpenEvo && winW < 440;
   const inlineToolCount = coreToolCount + (canOpenEvo && !evoInOwnRow ? 1 : 0);
   const toolsInRow = inlineToolCount <= 3 ? winW >= 360 : winW >= 500;
@@ -802,6 +797,15 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     );
   };
 
+  /**
+   * Somebody new buys one card a Shop and fights on with a full purse. Who has bought fewer than two a Shop is told that
+   * there is money for another one. Plump Pig is meant to keep coins.
+   */
+  const couldBuyMore =
+    run.fighter !== 'Plump Pig' &&
+    run.stats.shopBuys < 2 * (run.floor - 1) &&
+    shop.offers.some(o => !o.sold && run.coins >= o.price && !(o.kind === 'weapon' && beltFullNow) && canPayHearts(run, o.kind, o.itemId));
+
   return (
     <View style={st.root} testID="lab-shop-view">
       <LabPlace
@@ -898,7 +902,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             const tileStamp = craftDef?.boardTileStamp;
             const canAfford = run.coins >= offer.price;
             const beltFull = item.kind === 'weapon' && beltFullNow;
-            const canBuy = !offer.sold && canAfford && !beltFull;
+            const heartsShort = !offer.sold && !canPayHearts(run, offer.kind, offer.itemId);
+            const canBuy = !offer.sold && canAfford && !beltFull && !heartsShort;
             const picking = lockMode && !offer.sold;
             const place = wide ? st.offerQuarter : winW >= 340 ? st.offerHalf : st.offerFull;
 
@@ -911,6 +916,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               !picking &&
               !beltFull &&
               offer.bloodShopEligible !== false &&
+              canPayHearts(run, offer.kind, offer.itemId, 1) &&
               !(offer.kind === 'relic' && MAX_HEART_BLOCKED_IDS.has(offer.itemId));
 
             // Inline Buy & Fuse union chip for offered weapons (Stage 2+)
@@ -926,6 +932,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               !offer.gift &&
               offer.price > 0 &&
               run.maxHearts > HERO.tabbyMinMaxHearts &&
+              run.hearts > 1 &&
               run.coins < bestFuseMatch.totalCost &&
               run.coins >= bestFuseMatch.fuseFee
             );
@@ -1036,12 +1043,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                             : 'Keep'
                           : beltFull
                             ? 'Belt full'
-                            : offer.gift
+                            : heartsShort
+                              ? 'Low hearts'
+                              : offer.gift
                               ? 'Free'
                               : undefined
                     }
                     tone={
-                      offer.sold || (beltFull && !picking)
+                      offer.sold || ((beltFull || heartsShort) && !picking)
                         ? 'quiet'
                         : picking
                           ? offer.locked
@@ -1147,9 +1156,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   craftIcon="dice"
                   label="Roll"
                   tone={isFreeReroll ? 'free' : 'plain'}
-                  coins={isFreeReroll ? undefined : shop.rerollCost}
-                  note={isFreeReroll ? (shop.freeRerollsLeft > 1 ? `Free ×${shop.freeRerollsLeft}` : 'Free') : undefined}
-                  disabled={run.coins < effectiveRerollCost}
+                  coins={isFreeReroll || noHeartToRoll ? undefined : shop.rerollCost}
+                  hearts={rollHearts}
+                  note={noHeartToRoll ? 'Low hearts' : isFreeReroll ? (rollHearts > 0 ? `${rollHearts} heart${rollHearts > 1 ? 's' : ''}` : shop.freeRerollsLeft > 1 ? `Free ×${shop.freeRerollsLeft}` : 'Free') : undefined}
+                  disabled={!canRollLabShop(run)}
                   onPress={() => {
                     stopAutoBuy();
                     setLockMode(false);
@@ -1159,7 +1169,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   accessibilityLabel={
                     isFreeReroll
                       ? `Roll four new cards for free (${shop.freeRerollsLeft} free rolls left)`
-                      : `Roll four new cards for ${shop.rerollCost} coins`
+                      : `Roll four new cards for ${shop.rerollCost} coins${rollHearts > 0 ? ` and ${rollHearts} heart${rollHearts > 1 ? 's' : ''}` : ''}`
                   }
                 />
               </SpotlightTarget>
@@ -1183,24 +1193,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 }
               />
             </SpotlightTarget>
-            <ToolPulseWrap pulse={healPulse} reducedMotion={reducedMotion} style={st.toolSlot}>
-              <LabToolButton
-                row={toolsInRow}
-                tight={tightTools}
-                testID="lab-shop-heal"
-                craftIcon="heart"
-                label={`Heal ${healAmount}`}
-                coins={heartsFull ? undefined : healCost}
-                note={heartsFull ? 'Full' : undefined}
-                disabled={heartsFull || run.coins < healCost}
-                onPress={() => {
-                  stopAutoBuy();
-                  dismissPay();
-                  onHeal();
-                }}
-                accessibilityLabel={`Heal ${healAmount} hearts for ${healCost} coins`}
-              />
-            </ToolPulseWrap>
             {canOpenEvo && !evoInOwnRow && (
               <LabToolButton
                 row={toolsInRow}
@@ -1389,7 +1381,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             narrow={slimDock}
             label={coopNextFloorLabel ?? `Fight Floor ${run.floor}`}
             labelLines={coopNextFloorLabel ? 2 : 1}
-            sub={coopNextFloorLabel ? undefined : `${nextEnemy.hp.toLocaleString('en-US')} health`}
+            sub={coopNextFloorLabel ? undefined : couldBuyMore ? 'You can buy more!' : `${nextEnemy.hp.toLocaleString('en-US')} health`}
             selected={isCoop ? Boolean(coopNextFloorActive) : undefined}
             leading={<CraftIcon name="swords" size={slimDock ? 28 : 38} />}
             onPress={() => {

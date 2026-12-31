@@ -1,5 +1,5 @@
 /**
- * Is the game what Nathan wants it to be? Ten goals, each a number, a range and a verdict
+ * Is the game what Nathan wants it to be? Every goal is a number, a range and a verdict
  * (`docs/plans/2026-12-30-balance-lab-design.md`). Pure: climbs in, grades out.
  */
 import type { CharacterName } from '@/types';
@@ -13,6 +13,10 @@ export interface LabFloorRow {
   power: number;
   sets: number;
   seconds: number;
+  /** Coins in hand when the fight began, coins earned all climb until then, and weapons and items carried in. */
+  purse?: number;
+  earned?: number;
+  cards?: number;
 }
 
 /** One simulated climb, small enough to send between processes. */
@@ -59,6 +63,23 @@ export const summarizeFights = (fights: readonly LabFloorRow[]): FightSummary =>
 export const lateFights = (climbs: readonly LabClimbRow[]): LabFloorRow[] =>
   climbs.flatMap(c => c.floors.filter(f => LATE.includes(f.floor)));
 
+export interface MoneyRow {
+  floor: number;
+  /** Medians: coins earned so far, coins kept after the Shop, weapons and items owned. */
+  earned: number;
+  purse: number;
+  cards: number;
+}
+
+/** Money and cards at the start of every floor. */
+export const economyOf = (climbs: readonly LabClimbRow[]): MoneyRow[] =>
+  [1, 2, 3, 4, 5, 6].flatMap(floor => {
+    const fights = climbs.flatMap(c => c.floors.filter(f => f.floor === floor && f.earned !== undefined).slice(0, 1));
+    if (fights.length === 0) return [];
+    const of = (key: 'earned' | 'purse' | 'cards') => median(fights.map(f => f[key] ?? 0));
+    return [{ floor, earned: of('earned'), purse: of('purse'), cards: of('cards') }];
+  });
+
 export const clearRate = (climbs: readonly LabClimbRow[]): Estimate => share(climbs.filter(c => c.cleared).length, climbs.length);
 
 export type Verdict = 'good' | 'close' | 'off';
@@ -77,11 +98,15 @@ export interface Goal {
 /** What each goal wants. `reach` is how far outside still counts as close. */
 export const GOAL_RANGES = {
   clockLeft: { low: 0.15, high: 0.3, reach: 0.08 },
+  typicalClear: { low: 0.45, high: 0.7, reach: 0.06 },
+  expertClear: { low: 0.75, high: 0.95, reach: 0.06 },
   heroClear: { low: 0, high: 0.2, reach: 0.1 },
   heroPower: { low: 1, high: 1.35, reach: 0.15 },
-  shopDrop: { low: 0.4, high: 0.6, reach: 0.08 },
+  randomLoses: { low: 0.6, high: 0.7, reach: 0.06 },
   buildDrop: { low: 0.15, high: 0.5, reach: 0.07 },
-  slowDrop: { low: 0.1, high: 0.3, reach: 0.08 },
+  slowLoses: { low: 0.3, high: 0.45, reach: 0.08 },
+  cardsPerShop: { low: 2.5, high: 4.5, reach: 0.5 },
+  randomEarns: { low: 0, high: 1.05, reach: 0.15 },
   buildBeatsSpeed: { low: 0, high: 1, reach: 0.08 },
   masterBlowouts: { low: 0.15, high: 0.5, reach: 0.08 },
   randomBlowouts: { low: 0, high: 0.05, reach: 0.05 },
@@ -147,7 +172,11 @@ export const gradeGoals = ({ climbs, items, choices, heroes: heroTrials }: GoalI
   const goals: Goal[] = [];
   const add = (goal: Goal) => goals.push(goal);
 
-  const shoppers = summarizeFights(lateFights([...typical, ...planner]));
+  const shoppers = summarizeFights(lateFights(typical));
+  const loses = (style: string): Estimate => {
+    const e = clearRate(of(style));
+    return { ...e, value: 1 - e.value, low: 1 - e.high, high: 1 - e.low };
+  };
   const average = clockLeftFor(geoMean(lateFights(typical).map(f => f.power)).value);
   add({
     id: 'close-wins',
@@ -157,6 +186,28 @@ export const gradeGoals = ({ climbs, items, choices, heroes: heroTrials }: GoalI
     value: shoppers.clockLeft,
     verdict: grade(shoppers.clockLeft, GOAL_RANGES.clockLeft),
   });
+
+  const normal = clearRate(typical);
+  add({
+    id: 'typical',
+    title: 'A normal player gets to the top about every second time',
+    now: `clears ${range(normal)}`,
+    target: '45 to 70%',
+    value: normal.value,
+    verdict: grade(normal.value, GOAL_RANGES.typicalClear),
+  });
+
+  const experts = clearRate(of('expert'));
+  if (experts.n > 0) {
+    add({
+      id: 'expert',
+      title: 'An expert nearly always does',
+      now: `clears ${range(experts)}`,
+      target: '75 to 95%',
+      value: experts.value,
+      verdict: grade(experts.value, GOAL_RANGES.expertClear),
+    });
+  }
 
   const good = clearRate(planner);
   add({
@@ -187,14 +238,15 @@ export const gradeGoals = ({ climbs, items, choices, heroes: heroTrials }: GoalI
     });
   }
 
-  const shop = dropOff(clearRate(of('random_shop')), good);
+  const random = loses('random_shop');
+  const powerOf = (style: string) => summarizeFights(lateFights(of(style))).power.value;
   add({
     id: 'shop',
     title: 'What you buy matters',
-    now: `buying at random loses ${range(shop)} of the clears`,
-    target: '40 to 60%',
-    value: shop.value,
-    verdict: grade(shop.value, GOAL_RANGES.shopDrop),
+    now: `buying at random loses ${range(random)} of the climbs; a good build is ×${(powerOf('planner') / Math.max(0.01, powerOf('random_shop'))).toFixed(2)} as strong`,
+    target: 'loses 60 to 70%',
+    value: random.value,
+    verdict: grade(random.value, GOAL_RANGES.randomLoses),
   });
 
   const tierList = dropOff(clearRate(of('tier_list')), good);
@@ -207,14 +259,14 @@ export const gradeGoals = ({ climbs, items, choices, heroes: heroTrials }: GoalI
     verdict: grade(tierList.value, GOAL_RANGES.buildDrop),
   });
 
-  const slow = dropOff(clearRate(of('slow')), clearRate(typical));
+  const slow = loses('slow_planner');
   add({
     id: 'speed',
-    title: 'Speed matters, but is no cliff',
-    now: `a slow player loses ${range(slow)} of the clears`,
-    target: 'about 20% (10 to 30%)',
+    title: 'Slow people can win with a good build',
+    now: `twice as slow with a good build loses ${range(slow)} of the climbs, with a normal one ${pct(loses('slow').value)}`,
+    target: 'loses about 40% (30 to 45%)',
     value: slow.value,
-    verdict: grade(slow.value, GOAL_RANGES.slowDrop),
+    verdict: grade(slow.value, GOAL_RANGES.slowLoses),
   });
 
   const slowBuild = clearRate(of('slow_planner'));
@@ -239,6 +291,21 @@ export const gradeGoals = ({ climbs, items, choices, heroes: heroTrials }: GoalI
     verdict: worst(grade(master.value, GOAL_RANGES.masterBlowouts), grade(lucky.value, GOAL_RANGES.randomBlowouts)),
   });
 
+  const money = economyOf(typical);
+  if (money.length > 1) {
+    const last = (rows: readonly MoneyRow[]) => rows[rows.length - 1].earned;
+    const perShop = mean(money.slice(1).map((m, n) => m.cards - money[n].cards));
+    const lucky = last(economyOf(of('random_shop'))) / Math.max(1, last(money));
+    add({
+      id: 'money',
+      title: 'Coins buy a few cards, and choosing well pays',
+      now: `${perShop.toFixed(1)} new cards a Shop; a random buyer earns ×${lucky.toFixed(2)} what a normal one does`,
+      target: '2.5 to 4.5 cards; random at most ×1.05',
+      value: perShop,
+      verdict: worst(grade(perShop, GOAL_RANGES.cardsPerShop), grade(lucky, GOAL_RANGES.randomEarns)),
+    });
+  }
+
   if (choices.length > 0) {
     const late = choices.filter(c => LATE.includes(c.floor));
     const ratio = median(late.map(c => c.ratio));
@@ -260,8 +327,8 @@ export const gradeGoals = ({ climbs, items, choices, heroes: heroTrials }: GoalI
     add({
       id: 'items',
       title: 'Items are real choices',
-      now: `${count('auto-buy')} of ${known.length} are right for every build, ${count('runaway')} decide the climb, ${count('dead')} do nothing, ${count('hurts')} make you weaker`,
-      target: 'at most 10% right for every build; the rest 0',
+      now: `${count('auto-buy')} of ${known.length} are worth buying whatever you play (no choice to make), ${count('runaway')} win the climb alone, ${count('dead')} make no difference you could notice, ${count('hurts')} make you weaker`,
+      target: 'at most 10% worth it for everybody; the rest 0',
       value: auto,
       verdict: worst(grade(auto, GOAL_RANGES.autoBuys), broken === 0 ? 'good' : broken <= 5 ? 'close' : 'off'),
     });

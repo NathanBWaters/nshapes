@@ -11,7 +11,7 @@ const ROOT = join(__dirname, '../..');
 export const CACHE = join(ROOT, 'node_modules/.cache/player-fit');
 export const RECORDINGS = join(CACHE, 'recordings.json');
 /** Not in node_modules: "@/" imports are not looked up in there. */
-const VERSIONS = join(tmpdir(), 'trioevo-versions');
+export const VERSIONS = join(tmpdir(), 'trioevo-versions');
 
 export interface Recorded { id: string; ts: string; p: Record<string, unknown> }
 
@@ -71,12 +71,14 @@ export const unpackVersion = (version: string): string | null => {
     if (!commit) return null;
     mkdirSync(dir, { recursive: true });
     execFileSync('tar', ['-x', '-C', dir], { input: git('archive', commit, 'src', 'tsconfig.json', 'package.json') });
-    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
     const file = join(dir, 'src/lab/replay.ts');
     writeFileSync(file, readFileSync(file, 'utf8').replace(/^const restoreRunFromInitial/m, 'export const restoreRunFromInitial'));
     const engine = join(dir, 'src/lab/engine.ts');
     if (!readFileSync(engine, 'utf8').includes('export const pickLabHintSet')) appendFileSync(engine, HINT_BEFORE_499);
   }
+  // Linked again every time: the checkout that unpacked it may be gone by now.
+  rmSync(join(dir, 'node_modules'), { force: true });
+  symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
   rmSync(join(dir, 'src/lab/balance'), { recursive: true, force: true });
   cpSync(join(ROOT, 'src/lab/balance'), join(dir, 'src/lab/balance'), { recursive: true });
   if (!existsSync(join(dir, 'src/lab/prices.ts'))) cpSync(join(ROOT, 'src/lab/prices.ts'), join(dir, 'src/lab/prices.ts'));

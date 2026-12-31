@@ -726,6 +726,7 @@ export type LabShopActionRecord =
   | { type: 'unlock'; offerIndex?: number; itemId: string; price: number; roll: number }
   | { type: 'reroll'; cost: number; free: boolean; roll: number }
   | { type: 'free_reroll_gift' }
+  /** Hearts were for sale until v0.1.513: only in older recordings. */
   | { type: 'heal'; cost: number; heartsAfter: number }
   | { type: 'reorder'; from: number; to: number }
   | { type: 'forge_slot'; slot: number; cost: number }
@@ -975,7 +976,6 @@ export interface LabShopState {
   baseFreeRerolls?: number;
   slotForgeCount: number;
   linkForgeCount: number;
-  healed: boolean;
   /** Legacy field preserved as null (high-risk Dare items now roll directly inside `offers`). */
   dareOffer?: CrimsonDareId | null;
 }

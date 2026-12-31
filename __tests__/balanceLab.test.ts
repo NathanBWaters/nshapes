@@ -100,22 +100,24 @@ describe('the goals', () => {
       difficulty: 'standard',
       seed: i,
       cleared: i < cleared,
-      floors: [3, 4, 5, 6].map(floor => ({ floor, won: power >= 1, power, sets: 6, seconds: 40 })),
+      floors: [3, 4, 5, 6].map(floor => ({
+        floor, won: power >= 1, power, sets: 6, seconds: 40, purse: 10, cards: floor * 3, earned: floor * (style === 'random_shop' ? 100 : 110),
+      })),
     }));
   const game = (over: Partial<Record<string, [number, number]>> = {}) =>
     Object.entries({
-      typical: [70, 1.25], planner: [85, 1.25], random_shop: [42, 1.1], tier_list: [65, 1.2], slow: [55, 1.1],
-      slow_planner: [70, 1.1], quick_random: [60, 1.2], master: [98, 1.5], ...over,
+      typical: [60, 1.25], planner: [85, 1.4], random_shop: [35, 1.1], tier_list: [65, 1.2], slow: [30, 1],
+      slow_planner: [62, 1.1], quick_random: [55, 1.2], master: [98, 1.5], expert: [88, 1.5], ...over,
     } as Record<string, [number, number]>).flatMap(([style, [cleared, power]]) => climbs(style, cleared, power));
   const verdict = (id: string, over?: Parameters<typeof game>[0]) =>
     gradeGoals({ climbs: game(over), items: [], choices: [], heroes: [] }).find(g => g.id === id)!.verdict;
 
   it('says yes to the game that was asked for and no to one where the Shop does not matter', () => {
-    for (const id of ['close-wins', 'good-shopper', 'heroes', 'shop', 'build', 'speed', 'build-over-speed']) expect(`${id} ${verdict(id)}`).toBe(`${id} good`);
+    for (const id of ['close-wins', 'typical', 'expert', 'good-shopper', 'heroes', 'shop', 'build', 'speed', 'build-over-speed', 'money']) expect(`${id} ${verdict(id)}`).toBe(`${id} good`);
     expect(verdict('shop', { random_shop: [83, 1.2] })).toBe('off');
     expect(verdict('build', { tier_list: [85, 1.25] })).toBe('off');
-    expect(verdict('speed', { slow: [10, 0.8] })).toBe('off');
-    expect(verdict('close-wins', { typical: [70, 4], planner: [85, 4] })).toBe('off');
+    expect(verdict('speed', { slow_planner: [40, 0.8] })).toBe('off');
+    expect(verdict('close-wins', { typical: [60, 4] })).toBe('off');
   });
 
   it('scores a met goal 1 and a close one a half', () => {

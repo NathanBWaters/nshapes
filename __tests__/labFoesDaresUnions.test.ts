@@ -4,6 +4,7 @@
  *  - `src/lab/bigBrainEngine.ts` (8 Big-Brain Challenges, 4 Hint-Earners, 6 Crimson Dares)
  *  - `src/lab/unions.ts` (36 Self-Fuses, 24 Iconic Cross-Unions, 666 Composable Grammar & Mom-copy lint)
  */
+import { ITEM } from '@/lab/itemNumbers';
 import type { AttributeName, Color, Shading, Shape } from '@/types';
 import { allSets } from '@/utils/setMath';
 import { createMulberry32 } from '@/utils/prng';
@@ -628,15 +629,17 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     });
     expect(rWild.run.challengeProgress?.five_star_genius ?? 0).toBe(0);
 
-    // 4 clean manual All-Different 4T Sets -> 4/5
-    for (let i = 0; i < 4; i++) {
+    // Chameleon Crown is one Rainbow Set from its end already, Five-Star Genius two all-different ones.
+    const steps = ITEM.fiveStar.inARow - 1;
+    run = { ...run, challengeProgress: { chameleon_crown: ITEM.chameleon.inARow - steps } };
+    for (let i = 0; i < steps; i++) {
       const r = advanceBigBrainChallenges(run, fight, { matchedCards: uniqueCards, activeAttributes: attrs4 });
       run = r.run;
       fight = r.fight;
     }
-    expect(run.challengeProgress?.five_star_genius).toBe(4);
+    expect(run.challengeProgress?.five_star_genius).toBe(steps);
 
-    // Echo Set is 100% transparent (neither advances to 5 nor breaks 4!)
+    // Echo Set is 100% transparent (neither advances nor breaks the row!)
     const nonUnique = [
       makeCard('n1', 'oval', 'red', 1, 'solid'),
       makeCard('n2', 'oval', 'red', 1, 'solid'),
@@ -647,11 +650,11 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       activeAttributes: attrs4,
       isEcho: true,
     });
-    expect(rEcho.run.challengeProgress?.five_star_genius).toBe(4);
+    expect(rEcho.run.challengeProgress?.five_star_genius).toBe(steps);
     expect(rEcho.completions).toHaveLength(0);
 
-    // 4th Rainbow already completed Chameleon Crown (+1 overflow Hint, +25c, +35% dmg).
-    // 5th clean Set (killing foe with 0 mistakes/hints) completes Five-Star Genius (+1) & Clean Floor (+1) -> 3 total overflow Hints!
+    // The Set before this one completed Chameleon Crown (+1 overflow Hint).
+    // The last clean Set (killing foe with 0 mistakes/hints) completes Five-Star Genius (+1) & Clean Floor (+1) -> 3 total overflow Hints!
     const rFinal = advanceBigBrainChallenges(run, fight, {
       matchedCards: uniqueCards,
       activeAttributes: attrs4,
@@ -662,9 +665,9 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
       expect.arrayContaining(['five_star_genius', 'clean_floor'])
     );
     expect(rFinal.run.challengeProgress?.chameleon_crown).toBe(1);
-    // 3 total Hint overflows (Chameleon on 4th + Five-Star + Clean Floor on 5th) -> +75 coins & +30% overflow dmg + (+60% Chameleon + +60% Five-Star + +30% Clean Floor) = +180% dmg!
+    // 3 Hints too many (Chameleon, Five-Star, Clean Floor), and what each of the three pays.
     expect(rFinal.run.coins).toBe(100 + 3 * BIG_BRAIN_HINT_OVERFLOW_COINS);
-    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(60 + 60 + 30 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
+    expect(rFinal.run.attrs.bonusMatchDmgPct).toBe(ITEM.chameleon.damagePct + ITEM.fiveStar.damagePct + 30 + 3 * BIG_BRAIN_HINT_OVERFLOW_DMG_PCT);
 
     // Direct helper test: 4 -> 5 grants 1 Hint; 5 -> 5 overflows +25c & +10% dmg
     const g1 = grantLabHintWithOverflow(makeRun({ hints: 4, coins: 0 }), 2);
@@ -746,7 +749,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     }
     expect(rDone.completions.map(c => c.challengeId)).toContain('chameleon_crown');
     expect(rDone.run.hints).toBe(3); // 2 -> 3!
-    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(130); // 70 (Ladder) + 60 (Chameleon)
+    expect(rDone.run.attrs.bonusMatchDmgPct).toBe(70 + ITEM.chameleon.damagePct); // Ascending Ladder, then Chameleon Crown
   });
 });
 

@@ -121,7 +121,6 @@ const withShop = (run: LabRunState, offers: LabShopOffer[], extra?: Partial<NonN
     freeRerollsLeft: 0,
     slotForgeCount: 0,
     linkForgeCount: 0,
-    healed: false,
     ...extra,
   },
 });

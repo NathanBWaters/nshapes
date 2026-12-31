@@ -13,6 +13,7 @@
  *
  * Every icon key is verified against `ICON_REGISTRY` in `src/components/Icon.tsx`.
  */
+import { ITEM } from './itemNumbers';
 import type { AttributeName, CharacterName } from '@/types';
 import type { IconName } from '@/components/Icon';
 import { HERO } from './heroNumbers';
@@ -2620,9 +2621,9 @@ export const LAB_BIG_BRAIN_CHALLENGES: readonly BigBrainChallengeDef[] = [
   { id: 'color_waltz', relicId: 'color-waltz', name: 'Color Waltz', targetSteps: 3, earnsHint: false, ruleStamp: 'Match orange. Then blue. Then purple.' },
   { id: 'count_cadence', relicId: 'count-cadence', name: 'Count Cadence', targetSteps: 3, earnsHint: false, ruleStamp: 'Match all 1s. Then all 2s. Then all 3s.' },
   { id: 'shape_carousel', relicId: 'shape-carousel', name: 'Shape Carousel', targetSteps: 3, earnsHint: false, ruleStamp: 'Match circles. Then triangles. Then bolts.' },
-  { id: 'five_star_genius', relicId: 'five-star-genius', name: 'Five-Star Genius', targetSteps: 5, earnsHint: true, ruleStamp: 'Make 5 all-different Sets in a row.' },
+  { id: 'five_star_genius', relicId: 'five-star-genius', name: 'Five-Star Genius', targetSteps: ITEM.fiveStar.inARow, earnsHint: true, ruleStamp: `Make ${ITEM.fiveStar.inARow} all-different Sets in a row.` },
   { id: 'clean_floor', relicId: 'clean-floor', name: 'Clean Floor', targetSteps: 1, earnsHint: true, ruleStamp: 'Win a floor with no mistake and no Hint.' },
-  { id: 'chameleon_crown', relicId: 'chameleon-crown', name: 'Chameleon Crown', targetSteps: 4, earnsHint: true, ruleStamp: 'Make 4 Rainbow Sets in a row. −20% damage on same-color Sets.' },
+  { id: 'chameleon_crown', relicId: 'chameleon-crown', name: 'Chameleon Crown', targetSteps: ITEM.chameleon.inARow, earnsHint: true, ruleStamp: `Make ${ITEM.chameleon.inARow} Rainbow Sets in a row. −10% damage on same-color Sets.` },
 ];
 
 const DARES: readonly Omit<CrimsonDareDef, 'summary'>[] = [
@@ -3660,7 +3661,7 @@ export const LAB_PRESETS: readonly LabPresetDef[] = [
     id: 'speed_overdrive',
     name: 'Blitz Drum Overdrive',
     badge: 'SPEED STREAK',
-    tagline: 'War Drum + Snowball + Speed Sparks — match under 5 seconds to fire all Weapons twice!',
+    tagline: 'War Drum + Snowball + Speed Sparks — match under 7 seconds to fire all Weapons 3 times!',
     fighter: 'Sly Fox',
     weapons: ['war-drum', 'snowball'],
     relics: ['speed-sparks'],

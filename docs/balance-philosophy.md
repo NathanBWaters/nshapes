@@ -4,12 +4,12 @@ Restored and adapted from Adventure Mode's `balance-philosophy.md` (`81fec0e8~1`
 
 ## 0. The goals, and the one command that grades them
 
-`npm run balance` (about 5 minutes) plays thousands of climbs as eleven kinds of player, measures every item, evolution and hero, puts real PostHog fights beside them and grades the result against Nathan's goals of Dec 30 2026. How it works: [the design](./plans/2026-12-30-balance-lab-design.md). The last report: [lab-report.md](./balance/lab-report.md). How close the simulated player is to real ones: [player-fit.md](./balance/player-fit.md).
+`npm run balance` (about 5 minutes) plays thousands of climbs as fifteen kinds of player, measures every item, evolution and hero, puts real PostHog fights beside them and grades the result against Nathan's goals of Dec 30 2026 (`goals.ts`). How it works: [the design](./plans/2026-12-30-balance-lab-design.md). The last report: [lab-report.md](./balance/lab-report.md). How close the simulated player is to real ones: [player-fit.md](./balance/player-fit.md).
 
 1. **Wins are close:** about 20% of the clock left.
 2. **No hero is a dud** or a free win.
-3. **The Shop matters most:** buying at random costs 40–60% of the climbs a good shopper finishes.
-4. **Speed matters, less than the Shop:** a slow player loses about 20%, never everything. A good build buys you time.
+3. **The Shop matters most:** buying at random loses 60–70% of the climbs. A normal player clears about every second one, a good shopper four in five.
+4. **Slow people can win by playing the build better:** twice as slow with a good build loses about 40%.
 5. **Total destruction is earned:** a great build, played fast and with the right Sets, may flatten the last boss in 3 Sets. A random build may not.
 6. **Items are choices.** An item that is right for every build is a bug in the Shop, and so is one that does nothing. The answer to the first is a price on *another* stat (`src/lab/prices.ts`), so that it is bad for some builds and free for others.
 
@@ -44,7 +44,7 @@ A winning run should feel **earned, exciting, and tense** — never a 9-second d
 
 The personas above pick the best-scoring Set they can see. Real players take the first Set they notice (`src/lab/balance/playerModel.ts`) and shop in their own way (`playerShop.ts`), both measured from recordings by `npm run balance:fit-player`. **When the simulator and real fights disagree, fix the player, never the foe:** no number may make up for a wrong model. On 142 real fights from Dec 28–29 2026 the best-Set bot predicted 91% wins; players won 67%.
 
-1. **Before shipping hero or foe numbers:** `npm run balance:real-player -- --write --check`. Every hero must clear Standard at least 72% of the time with Retries, within 28 points of the best hero, and win Floors 1–2 at least 93% of the time. A hero fails when luck cannot explain the miss (100 climbs are ±9 points).
+1. **Before shipping hero or foe numbers:** `npm run balance:real-player -- --write --check`. It plays the median person. Every hero must clear Standard at least 40% of the time with Retries, within 20 points of the best hero (luck taken out), and win Floors 1–2 at least 85% of the time. A hero fails when luck cannot explain the miss (100 climbs are ±9 points).
 2. **After people play the new version:** `npm run balance:real-player:compare`. It puts those predictions beside real fights. If a hero is far off, the player model is wrong about that hero: fix the model first, then the numbers.
 3. **A hero must work when its trick is ignored.** Corgi's ball was picked no more than chance, and Orange Tabby players spent one heart over 3 climbs. A bonus nobody uses is not a bonus.
 

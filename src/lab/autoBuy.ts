@@ -3,7 +3,7 @@
  *
  * Pure, deterministic, zero-RN heuristic used by the Shop's "Auto Buy" button.
  * Runs one decision per 500 ms beat against the live `LabRunState` so every buy,
- * Buy & Fuse, Heal, and Roll reacts to newly rolled offers, discounts, and free rolls.
+ * Buy & Fuse, and Roll reacts to newly rolled offers, discounts, and free rolls.
  *
  * Core contract ("smart, never annoying, never actively harms gameplay"):
  *  - Never buys Crimson Dares, Blood-Shop Max-Heart deals, trap-adding relics
@@ -25,7 +25,7 @@ import {
 } from './catalog';
 import { getDeckSummary } from './deckEngine';
 import {
-  computeLabHealCost,
+  canRollLabShop,
   getLabWeaponEvoBranch,
   hasLabWeapon,
   LAB_MAX_ACTIVE_LINKS,
@@ -33,7 +33,7 @@ import {
   relicCount,
   targetLabBoardSize,
 } from './engine';
-import { LAB_LANE_GIFTS, LAB_PRICES, type PricedLane } from './prices';
+import { canPayHearts, LAB_LANE_GIFTS, LAB_PRICES, type PricedLane } from './prices';
 import { canBuyAndFuse, normalizeWeaponSlots } from './unions';
 import type { LabAttrId, LabRunState, LabShopOffer } from './types';
 
@@ -53,7 +53,6 @@ export interface AutoBuySessionCtx {
 }
 
 export type AutoBuyAction =
-  | { type: 'heal' }
   | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number }
   | { type: 'buy_fuse'; offerIndex: number; partnerUid: string; score: number }
   | { type: 'roll' };
@@ -757,18 +756,7 @@ export const chooseNextAutoBuyAction = (
   const reserve = autoBuyCoinReserve(run);
   const spendableCoins = Math.max(0, run.coins - reserve);
 
-  // 1. Protective Heal first if missing >= 2 hearts (or <= 3 hearts left)
-  const healCost = computeLabHealCost(run);
-  if (
-    !shop.healed &&
-    run.hearts < run.maxHearts &&
-    (run.hearts <= run.maxHearts - 2 || run.hearts <= 3) &&
-    run.coins >= healCost
-  ) {
-    return { type: 'heal' };
-  }
-
-  // 2. Pick the highest-scoring affordable offer on the current 4-card shelf
+  // 1. Pick the highest-scoring affordable offer on the current 4-card shelf
   const profile = buildProfileFor(run);
   let bestBuy:
     | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number }
@@ -777,7 +765,7 @@ export const chooseNextAutoBuyAction = (
 
   for (let idx = 0; idx < shop.offers.length; idx++) {
     const offer = shop.offers[idx];
-    if (!offer || offer.sold) continue;
+    if (!offer || offer.sold || !canPayHearts(run, offer.kind, offer.itemId)) continue;
 
     const evalRes = scoreAutoBuyOffer(run, offer, { stage: ctx.stage, profile });
     if (!Number.isFinite(evalRes.score)) continue;
@@ -810,9 +798,11 @@ export const chooseNextAutoBuyAction = (
 
   if (bestBuy) return bestBuy;
 
-  // 3. Nothing worth buying on the current shelf — decide whether rolling is smart & safe
+  // 2. Nothing worth buying on the current shelf — decide whether rolling is smart & safe
   const hasUnlockedSlot = shop.offers.some(o => o.sold || !o.locked);
   if (!hasUnlockedSlot) return null;
+
+  if (!canRollLabShop(run)) return null;
 
   // Never let Bone Dice drain hearts into danger!
   const ownsBoneDice = relicCount(run, 'bone-dice') > 0;

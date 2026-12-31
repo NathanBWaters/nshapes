@@ -7,7 +7,7 @@
 
 - **Goal:** A player who taps **Auto Buy** watches the Shop cleanly buy build-fitting cards and roll on a steady `500 ms` musical beat, seeing every bought card stamped and every fresh shelf dealt in, with an unmistakable **Stop** button always within reach.
 - **Hero:** One card per Buy beat (scale pop + golden `✓ Bought` / `⇄ Fused!` paper stamp); the four unlocked offer cards on a Roll beat (staggered deal-in while locked cards stay still).
-- **Support:** Top-right coin purse rolls down (`320 ms`) with a subtle tap recoil; Roll/Heal tool buttons depress (`0.94`) when Auto Buy triggers them; newly added/fused belt weapons spring in (`0.78 → 1` on `SPRING.lively`).
+- **Support:** Top-right coin purse rolls down (`320 ms`) with a subtle tap recoil; the Roll button depresses (`0.94`) when Auto Buy triggers them; newly added/fused belt weapons spring in (`0.78 → 1` on `SPRING.lively`).
 - **Sound:** `register` (cash-register bell ding, stepping smoothly up the active song's consonant scale via `amount: buyStreak`) on `f0` of each Buy; `redeal` (immediate Tier B card-shuffle whoosh + ascending marimba riff) on `f0` of each Roll; `heal` (immediate Tier B harp glissando) on Heal; `levelUp` on Buy & Fuse.
 - **Banned:** Off-screen ghost purchases above the fold, dark-on-dark icon loss on active buttons, layout-shifting status banners above the cards, linear scale/position moves, infinite animations.
 - **Reduced motion:** Keeps the `500 ms` readable beat, `✓ Bought` stamp crossfade (`staySequence` + `reducedFadeMs`), and `90 ms` opacity fade on Roll (`reducedStaggerDelay = 0`); removes all scale pops, lifts, drops, and springs.

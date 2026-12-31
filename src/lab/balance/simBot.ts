@@ -43,12 +43,10 @@ import {
   fuseLabWeapons,
   getLabWeaponEvoBranch,
   hasLabWeapon,
-  healLabRun,
   isLabCardMarked,
   isSlotOrchard,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
-  LAB_HEAL_COST,
   maxLabWeaponsFor,
   nextLabRand,
   pickLabHintSet,
@@ -63,6 +61,7 @@ import {
   tickLabFightEnemy,
   toggleLabShopLock,
 } from '../engine';
+import { chooseNextAutoBuyAction, type AutoBuySessionCtx } from '../autoBuy';
 import { foxFastWindowMs, HERO, heroSetWorth } from '../heroRules';
 import { expectedWorth, type WorthTable } from './itemWorth';
 import { fightPower } from './power';
@@ -128,11 +127,13 @@ export interface SimBotConfig {
    * How well the player reads the Shop (`styles.ts`). Left out: the persona buys for its build.
    * `random` buys anything it can pay for until the coins are gone; `casual` shops like the recorded players (`playerShop.ts`).
    */
-  shopSkill?: 'random' | 'casual';
+  shopSkill?: 'random' | 'casual' | 'auto_buy';
   /** Buys by what cards have been measured to be worth (`shopExperiment.ts`) and not by rules of thumb. */
   worth?: WorthTable;
   /** `real_player` only: how many more slips than the measured player (1 = as measured). */
   slipMult?: number;
+  /** With `casual`: how much more (or less) than the average person somebody likes to buy, and to Roll (`playerShop.ts`). */
+  habits?: { buy: number; roll: number };
   /** `real_player` only: how many Sets are noticed before the best of them for the build is played (1 = as measured). */
   look?: number;
   /** A lost floor counts as climbed, so every climb sees all 6 Shops (the Shop experiment, `shopExperiment.ts`). */
@@ -155,6 +156,8 @@ export interface SimBotConfig {
   calibrationProfileId?: LabCalibrationProfileId;
   /** Pacing multiplier (1.0 = profile median, 0.8 = faster, 1.25 = slower). */
   paceMult?: number;
+  /** How uneven their Sets are in time (`playerModel.ts`). */
+  uneven?: number;
   /** Optional weapon injected on Floor 1 (for isolated weapon counterfactual evaluation). */
   injectWeaponId?: string;
   injectWeaponEvolved?: boolean;
@@ -246,6 +249,11 @@ export interface SimFloorMetric {
   sourceDamage: Record<string, number>;
   /** Share of the foe's health taken, over the share of the clock used: 1 is a win on the last second (`power.ts`). */
   power: number;
+  /** Coins kept when the fight began, and earned all climb until then. */
+  purse: number;
+  earned: number;
+  /** Cards carried into it. */
+  cards: number;
   /** `weapon:x`, `evo:x:A` and `relic:y` for everything carried into the floor (with `recordGear`). */
   gear?: string[];
 }
@@ -1087,26 +1095,20 @@ const runRandomShopPhase = (
     }
   };
   evolve();
-  if (cur.shop && cur.hearts <= 3 && cur.coins >= LAB_HEAL_COST && !cur.shop.healed) cur = healLabRun(cur);
   for (let step = 0; step < 40 && cur.shop; step++) {
     const offers = cur.shop.offers
       .map((offer, idx) => ({ offer, idx }))
       .filter(
         ({ offer }) =>
           !offer.sold &&
-          offer.kind !== 'dare' &&
           offer.price <= cur.coins &&
           (offer.kind !== 'weapon' || cur.weapons.length < maxLabWeaponsFor(cur))
       );
-    const canRoll = cur.shop.freeRerollsLeft > 0 || cur.coins >= cur.shop.rerollCost;
-    const roll = canRoll && rng() < 1 / (offers.length + 1);
-    if (!roll && offers.length === 0) {
-      if (!canRoll) break;
-    }
-    if (roll || offers.length === 0) {
-      const before = cur.stats.shopRerolls;
-      cur = rerollLabShop(cur);
-      if (cur.stats.shopRerolls === before) break;
+    const rolled = rerollLabShop(cur);
+    const canRoll = rolled !== cur;
+    if (offers.length === 0 && !canRoll) break;
+    if (canRoll && rng() < 1 / (offers.length + 1)) {
+      cur = rolled;
       counters.rerollsUsed += 1;
       continue;
     }
@@ -1160,16 +1162,6 @@ const runPersonaShopPhase = (
     return nxt;
   };
   cur = spendFreeEvos(cur);
-
-  // 2. Heal if down >= 2 Hearts (or <= 3 Hearts left!)
-  if (
-    cur.shop &&
-    (cur.hearts <= cur.maxHearts - 2 || cur.hearts <= 3) &&
-    cur.coins >= LAB_HEAL_COST &&
-    !cur.shop.healed
-  ) {
-    cur = healLabRun(cur);
-  }
 
   // 3. BlindSoupBot: buys first affordable scattered non-synergy offer with 0 rerolls and exits!
   if (persona === 'BlindSoupBot') {
@@ -1669,7 +1661,28 @@ const openChestLikePlayer = (run: LabRunState, rng: () => number): LabRunState =
   return claimed ? next : skipLabTreasureChest(run);
 };
 
-const runPlayerShopPhase = (run: LabRunState, counters: ShopCounters, rng: () => number, holdBackEvos = false): LabRunState => {
+/** The Shop's Auto Buy button, pressed once and left alone until it stops (`LabShopView.tsx`). */
+const pressAutoBuy = (run: LabRunState, counters: ShopCounters): LabRunState => {
+  const ctx: AutoBuySessionCtx = { paidRollsUsed: 0, stepsTaken: 0, stage: 2 };
+  let cur = run;
+  for (;;) {
+    const act = chooseNextAutoBuyAction(cur, ctx);
+    if (!act) return cur;
+    const before = cur;
+    ctx.stepsTaken += 1;
+    if (act.type === 'roll') {
+      if ((cur.shop?.freeRerollsLeft ?? 0) <= 0) ctx.paidRollsUsed += 1;
+      cur = rerollLabShop(cur);
+      counters.rerollsUsed += 1;
+    } else if (act.type === 'buy_fuse') {
+      cur = buyAndFuseLabShopOffer(cur, act.offerIndex, act.partnerUid);
+      counters.unionsFused += 1;
+    } else cur = buyLabShopOffer(cur, act.offerIndex, act.targetSlot === undefined ? undefined : { targetSlot: act.targetSlot });
+    if (cur === before) return cur;
+  }
+};
+
+const runPlayerShopPhase = (run: LabRunState, counters: ShopCounters, rng: () => number, holdBackEvos = false, habits = { buy: 0, roll: 0 }, autoBuy = false): LabRunState => {
   let cur = run;
   const evolve = () => {
     while (cur.freeEvoTokens > 0) {
@@ -1684,7 +1697,7 @@ const runPlayerShopPhase = (run: LabRunState, counters: ShopCounters, rng: () =>
     }
   };
   evolve();
-  if (cur.shop && cur.hearts < cur.maxHearts && cur.coins >= LAB_HEAL_COST && rng() < PLAYER_SHOP.healChance) cur = healLabRun(cur);
+  if (autoBuy) return pressAutoBuy(cur, counters);
   let paysWithHeart = cur.fighter === 'Orange Tabby' && rng() < PLAYER_SHOP.heartChance;
   const fuses = rng() < PLAYER_SHOP.fuseChance;
   /** People fuse whatever they can pay for, as soon as they can. */
@@ -1720,7 +1733,7 @@ const runPlayerShopPhase = (run: LabRunState, counters: ShopCounters, rng: () =>
       cur.coins,
       picks => picks.filter(p => wares[p].offer.kind === 'weapon').length <= Math.max(1, belt)
     );
-    const basket = baskets[drawFrom(baskets.map(b => dot(PLAYER_SHOP.basket, basketRow(rows, b, cur.coins, belt))), rng)];
+    const basket = baskets[drawFrom(baskets.map(b => dot(PLAYER_SHOP.basket, basketRow(rows, b, cur.coins, belt)) + habits.buy * b.picks.length), rng)];
     let bought = 0;
     for (const pick of basket.picks) {
       const { offer, idx, uid } = wares[pick];
@@ -1745,7 +1758,7 @@ const runPlayerShopPhase = (run: LabRunState, counters: ShopCounters, rng: () =>
     evolve();
     if (!cur.shop) break;
     const free = cur.shop.freeRerollsLeft > 0;
-    if (cur.coins < cur.shop.rerollCost || rng() >= chance(PLAYER_SHOP.roll, rollFeatures(cur.coins, bought, look, free))) break;
+    if (rng() >= chance(PLAYER_SHOP.roll, rollFeatures(cur.coins, bought, look, free), habits.roll)) break;
     const before = cur.stats.shopRerolls;
     cur = rerollLabShop(cur);
     if (cur.stats.shopRerolls === before) break;
@@ -1767,7 +1780,8 @@ const visitShop = (run: LabRunState, config: SimBotConfig, counters: ShopCounter
   const persona = config.persona ?? 'Pure1Bot';
   if (config.disableShopBuys) return skipLabTreasureChest(run);
   if (config.shopSkill === 'random') return runRandomShopPhase(openChestAtRandom(run, rng), counters, rng, Boolean(config.neverStop));
-  if (config.shopSkill === 'casual') return runPlayerShopPhase(openChestLikePlayer(run, rng), counters, rng, Boolean(config.neverStop));
+  if (config.shopSkill === 'auto_buy') return runPlayerShopPhase(openChestLikePlayer(run, rng), counters, rng, false, undefined, true);
+  if (config.shopSkill === 'casual') return runPlayerShopPhase(openChestLikePlayer(run, rng), counters, rng, Boolean(config.neverStop), config.habits);
   return runPersonaShopPhase(openChestByPersona(run, persona, config, spec), persona, config, counters, rng, spec);
 };
 
@@ -1807,7 +1821,6 @@ const applyInjectedShopCraft = (run: LabRunState, craftId: string): LabRunState 
       freeRerollsLeft: 0,
       slotForgeCount: 0,
       linkForgeCount: 0,
-      healed: false,
     },
   };
   const bought = buyLabShopOffer(tempRun, 0, targetSlot !== undefined ? { targetSlot } : undefined);
@@ -2053,6 +2066,7 @@ export const simulateSummitPeakRun = (
     retry = null;
     run = started.run;
     let fight: LabFightState = started.fight;
+    const [purse, earned, cards] = [run.coins, run.attrs.totalCoinsEarned, run.weapons.length + run.relics.length];
     const gear = config.recordGear ? listGear(run, shopCounters.crafts) : undefined;
     let floorTrapsTriggered = 0;
     let floorS4ZeroBoards = 0;
@@ -2107,6 +2121,7 @@ export const simulateSummitPeakRun = (
             timeLeftMs: fight.timeLeftMs,
             clockSpeedMult: clockMultForHint,
             paceMult: paceMult * lookTimeMult(config.look ?? 1, sets.length),
+            uneven: config.uneven,
           })
         : sampleLognormalFindTimeMs({
             profile,
@@ -2346,6 +2361,9 @@ export const simulateSummitPeakRun = (
         foeHealthTaken: fight.foeMaxHp > 0 ? 1 - fight.foeHp / fight.foeMaxHp : 1,
         clockLeft: floorLossReason === 'timeout' ? 0 : fight.timeLeftMs / Math.max(1, fight.timerTotalMs),
       }),
+      purse,
+      earned,
+      cards,
       ...(gear ? { gear } : null),
     });
 

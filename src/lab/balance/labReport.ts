@@ -1,6 +1,7 @@
 /** The balance report: what is measured, in the order somebody (or an agent) who wants to change something needs it. */
 import {
   clearRate,
+  economyOf,
   heroTable,
   lateFights,
   scoreOf,
@@ -11,11 +12,12 @@ import {
   type HeroRow,
   type HeroTrial,
   type LabClimbRow,
+  type MoneyRow,
 } from './goals';
 import type { RealFight } from './realFights';
 import type { ItemVerdict, ItemWorth } from './shopExperiment';
 import { geoMean, median, quantile, share, type Estimate } from './stats';
-import { MIDDLE, PLAY_STYLES } from './styles';
+import { PLAY_STYLES } from './styles';
 
 interface FloorRow extends FightSummary {
   floor: number;
@@ -28,6 +30,7 @@ interface StyleRow {
   clear: Estimate;
   fights: FightSummary;
   floors: FloorRow[];
+  money: MoneyRow[];
 }
 
 interface RealRow {
@@ -118,6 +121,7 @@ export const buildLabReport = (input: LabReportInput): LabReport => {
         clear: clearRate(mine),
         fights: summarizeFights(lateFights(mine)),
         floors: FLOORS.map(floor => ({ floor, ...summarizeFights(fights.filter(f => f.floor === floor)) })),
+        money: economyOf(mine),
       });
     }
   }
@@ -150,11 +154,12 @@ const table = (head: readonly string[], rows: readonly (readonly (string | numbe
 ];
 
 const VERDICT_NOTES: Record<Exclude<ItemVerdict, 'fine' | 'unsure'>, string> = {
-  'auto-buy': 'Help every build. Give them a price that hurts the wrong build, or make them ask for something.',
+  'auto-buy': 'Worth buying whatever you play, so there is nothing to decide. Give them a price that hurts the wrong build, or make them ask for something.',
   runaway: 'One of these wins the climb by itself.',
-  dead: 'Move nothing, even where they fit best.',
+  dead: 'You could not tell whether you own one, even in the build they are for.',
   hurts: 'Make you weaker, even where they fit best. A bug, or a card nobody should buy.',
   'pays elsewhere': 'Give hearts, coins, Rolls or Luck, which this measure does not see: judge them by hand.',
+  'asks for a feat': 'Pay for Sets made in a certain order. The simulated player never aims for one, so this says nothing about them.',
   'needs a build': 'Worth a lot in the right build and nothing in the wrong one. This is what a good card looks like.',
 };
 
@@ -205,9 +210,18 @@ export const reportToMarkdown = (report: LabReport, previous?: LabReport): strin
       '',
       '## Kinds of player (Standard)',
       '',
-      `**Typical** is measured from the two people who play the most. The median person takes ×${MIDDLE} as long for a Set, so for most people the game is harder than that row says ([how close the simulated player is](player-fit.md)).`,
+      'Everybody here is measured from real players ([how close they are](player-fit.md)). **Typical** is the person in the middle; the expert and the newcomer are two real people, with their own speed, slips and shopping.',
       '',
-      ...table(STYLE_HEAD, styleRows(standard))
+      ...table(STYLE_HEAD, styleRows(standard)),
+      '',
+      '## Money (Standard)',
+      '',
+      'At the start of each floor: coins earned so far · coins still in hand · weapons and items owned. The usual climb.',
+      '',
+      ...table(['Player', ...FLOORS.map(f => `F${f}`)], standard.map(s => [s.label, ...FLOORS.map(f => {
+        const m = s.money.find(x => x.floor === f);
+        return m ? `${m.earned} · ${m.purse} · ${m.cards}` : '–';
+      })]))
     );
     const harder = report.styles.filter(s => s.difficulty !== 'standard');
     if (harder.length > 0) {
@@ -240,7 +254,7 @@ export const reportToMarkdown = (report: LabReport, previous?: LabReport): strin
       '',
       `What one copy does to power, from ${report.trialClimbs} climbs that bought at random and never stopped. "Wrong build" shares few traits with the item, "right build" many.`
     );
-    for (const verdict of ['auto-buy', 'runaway', 'hurts', 'dead', 'pays elsewhere', 'needs a build'] as const) {
+    for (const verdict of ['auto-buy', 'runaway', 'hurts', 'dead', 'pays elsewhere', 'asks for a feat', 'needs a build'] as const) {
       const mine = report.items.filter(i => i.verdict === verdict);
       if (mine.length === 0) continue;
       lines.push('', `### ${verdict[0].toUpperCase()}${verdict.slice(1)} (${mine.length})`, '', VERDICT_NOTES[verdict], '', ...table(ITEM_HEAD, mine.map(itemRow)));
@@ -292,7 +306,7 @@ export const reportToSummary = (report: LabReport, previous?: LabReport): string
     lines.push('', `Heroes by power: ${report.heroes.map(h => `${h.hero} ${h.power.value.toFixed(2)}/${pct(h.clear.value)}`).join(', ')}`);
   }
   if (report.choice.length > 0) lines.push('', `Best Set over an average one: ${report.choice.map(c => `F${c.floor} ×${c.median.toFixed(2)}`).join('  ')}`);
-  for (const verdict of ['auto-buy', 'runaway', 'hurts', 'dead', 'pays elsewhere', 'needs a build'] as const) {
+  for (const verdict of ['auto-buy', 'runaway', 'hurts', 'dead', 'pays elsewhere', 'asks for a feat', 'needs a build'] as const) {
     const mine = report.items.filter(i => i.verdict === verdict);
     if (mine.length > 0) {
       lines.push('', `${verdict} (${mine.length}): ${mine.slice(0, 40).map(i => `${i.name} ${signed(i.off)}/${signed(i.fit)}`).join(', ')}`);

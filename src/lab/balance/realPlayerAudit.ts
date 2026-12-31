@@ -29,14 +29,16 @@ export const REAL_PLAYER_EXTRA_PROFILES: readonly RealPlayerProfile[] = [
 ] as const;
 
 /**
- * What `--check` holds every hero to on Standard, climbing with both Retries. A hero fails when luck cannot explain it:
+ * What `--check` holds every hero to on Standard, climbing with both Retries. The player is the median person, who should
+ * get to the top 45 to 70% of the time (`goals.ts`), so no hero may be far under that. (Until v0.1.516 it was the two who
+ * play the most, and the limits were 72% and 28 points.) A hero fails when luck cannot explain it:
  * of 16 rows with 100 climbs each, one is always 8 points lower than it should be.
  */
 export const REAL_PLAYER_GATES = {
-  weakestStandardClear: 0.72,
-  standardSpread: 0.28,
-  /** No one should lose a warm-up floor. */
-  warmUpFloorWin: 0.93,
+  weakestStandardClear: 0.4,
+  standardSpread: 0.2,
+  /** A warm-up floor is hardly ever lost. */
+  warmUpFloorWin: 0.85,
 } as const;
 
 export interface RealPlayerFloor {

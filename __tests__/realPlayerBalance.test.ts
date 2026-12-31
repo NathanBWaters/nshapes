@@ -77,22 +77,22 @@ describe('real-player hero balance', () => {
     // A small sample to catch a hero falling off a cliff. `npm run balance:real-player -- --check` is the real gate.
     const rows = LAB_FIGHTER_PASSIVES.map(p => simulateRealPlayerRow(p.fighter, 'standard', 2));
     const mean = rows.reduce((s, r) => s + r.clearRate, 0) / rows.length;
-    // That report, 100 climbs a hero: 81%. These 30 climbs swing 14 points to either side of it.
-    expect(mean).toBeGreaterThan(0.6);
-    // Two climbs say nothing about one hero, but their dozen fights do: 80% are won, and a fair hero falls under 40% once
+    // The median person clears about half (that report, 100 climbs a hero). These 30 climbs swing 18 points to either side of it.
+    expect(mean).toBeGreaterThan(0.3);
+    // Two climbs say nothing about one hero, but their dozen fights do: 72% are won, and a fair hero falls under 25% once
     // in more than a thousand tries.
     for (const r of rows) {
       const floors = Object.values(r.floors);
       const won = floors.reduce((s, f) => s + f.wins, 0) / floors.reduce((s, f) => s + f.tries, 0);
-      expect({ hero: r.hero, ok: won >= 0.4 }).toEqual({ hero: r.hero, ok: true });
+      expect({ hero: r.hero, ok: won >= 0.25 }).toEqual({ hero: r.hero, ok: true });
     }
   });
 
   it('fails the audit when one hero lags the rest', () => {
     expect(gradeRealPlayerRows([row(), row({ hero: 'Axolotl', clearRate: 0.95 })])).toEqual([]);
-    const failures = gradeRealPlayerRows([row({ clearRate: 0.4 }), row({ hero: 'Axolotl', clearRate: 0.95 })]);
+    const failures = gradeRealPlayerRows([row({ clearRate: 0.25 }), row({ hero: 'Axolotl', clearRate: 0.95 })]);
     expect(failures.join(' ')).toContain('Sly Fox');
-    expect(failures.join(' ')).toContain('54 points apart');
+    expect(failures.join(' ')).toContain('70 points apart');
   });
 
   it('flags a hero people lose with far more than predicted, counting only first tries', () => {

@@ -5,7 +5,7 @@
  *  - Build intelligence across all 15 heroes (buys synergy items, skips off-build filler, rolls to find fits).
  *  - Hard safety invariants (never buys Crimson Dares, trap/extra-trait/bone-dice relics, Max-Heart blood deals,
  *    or LAB_PRICES / purist channel clashes that sabotage the player's build).
- *  - Protective Heal when hurt, smart board-tile slot selection without modal interruption,
+ *  - Never a card or a Roll it has no hearts for, smart board-tile slot selection without modal interruption,
  *    Plump Pig coin reserve, Panda full-belt Buy & Fuse, and clean stopping without wasting final coins.
  */
 import { LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
@@ -14,7 +14,6 @@ import {
   buyAndFuseLabShopOffer,
   buyLabShopOffer,
   createLabRunForFighter,
-  healLabRun,
   rerollLabShop,
   startLabFloor,
 } from '@/lab/engine';
@@ -61,10 +60,7 @@ const runFullAutoBuy = (startRun: LabRunState, stage: 1 | 2 | 3 = 2) => {
     const act = chooseNextAutoBuyAction(run, ctx);
     if (!act) break;
     ctx.stepsTaken += 1;
-    if (act.type === 'heal') {
-      actions.push('heal');
-      run = healLabRun(run);
-    } else if (act.type === 'roll') {
+    if (act.type === 'roll') {
       const wasFree = (run.shop?.freeRerollsLeft ?? 0) > 0;
       if (!wasFree) ctx.paidRollsUsed += 1;
       actions.push(wasFree ? 'free_roll' : 'roll');
@@ -142,7 +138,13 @@ describe('Summit Peak Shop Auto Buy intelligence & safety', () => {
     expect(scoreAutoBuyOffer(tiger, { id: 'd4', kind: 'relic', itemId: 'smelt-hammer', rarity: 2, price: 24, sold: false }).score).toBe(-Infinity);
   });
 
-  it('heals first when hurt, picks smart tile slots, and buys Coupon Clip before other items', () => {
+  it('pays no heart it does not have', () => {
+    const offers: LabShopOffer[] = [{ id: 'h1', kind: 'relic', itemId: 'clean-floor', rarity: 2, price: 10, sold: false }];
+    const weak = makeShopRun('Emperor Penguin', { coins: 100, hearts: 1, maxHearts: 1, offers });
+    expect(chooseNextAutoBuyAction(weak, { paidRollsUsed: 0, stepsTaken: 0, stage: 2 })?.type).not.toBe('buy');
+  });
+
+  it('picks smart tile slots, and buys Coupon Clip before other items', () => {
     const offers: LabShopOffer[] = [
       { id: 'c1', kind: 'relic', itemId: 'optic-focus', rarity: 3, price: 32, sold: false },
       { id: 'c2', kind: 'relic', itemId: 'coupon-clip', rarity: 1, price: 16, sold: false },
@@ -150,12 +152,8 @@ describe('Summit Peak Shop Auto Buy intelligence & safety', () => {
       { id: 'c4', kind: 'relic', itemId: 'sticky-shrapnel', rarity: 1, price: 16, sold: false },
     ];
     const hurtPenguin = makeShopRun('Emperor Penguin', { coins: 100, hearts: 4, maxHearts: 8, offers });
-    const step1 = chooseNextAutoBuyAction(hurtPenguin, { paidRollsUsed: 0, stepsTaken: 0, stage: 2 });
-    expect(step1).toEqual({ type: 'heal' });
-
-    const healed = healLabRun(hurtPenguin);
     // Picks Optic Focus (huge Laser scaler) or Coupon Clip, skips dead Sticky Shrapnel
-    const { actions } = runFullAutoBuy(healed);
+    const { actions } = runFullAutoBuy(hurtPenguin);
     expect(actions.some(a => a === 'buy:optic-focus')).toBe(true);
     expect(actions.some(a => a === 'buy:coupon-clip')).toBe(true);
     expect(actions.some(a => a === 'buy:sticky-shrapnel')).toBe(false);

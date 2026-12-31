@@ -772,7 +772,7 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
       { activeAttributes: ['shape', 'color', 'number', 'shading'], baseAttributes: ['shape', 'color', 'number', 'shading'], matches: 1, elapsedMs: 20_000, lastMatchAtMs: 13_500 } // 6.5s < 7s!
     );
     const fox4tRes = resolveLabMatch(fox4t.run, fox4t.fight, fox4t.fight.board.slice(0, 3));
-    expect(fox4tRes.run.attrs.snowballDmg).toBe(10); // fired 2× under 10s on 4T (+5 × 2 = 10)!
+    expect(fox4tRes.run.attrs.snowballDmg).toBe(5 * HERO.foxWeaponRepeats); // quick enough on 4 traits: +5 each time it fires
 
     // 5. Axolotl: starts +35% Echo, and every Echo heals 1 heart
     const axo = setupClean('Axolotl', { hearts: 6, maxHearts: 8 });

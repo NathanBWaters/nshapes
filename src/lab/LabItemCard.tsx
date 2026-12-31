@@ -260,13 +260,13 @@ export const LabTraitChips: React.FC<{ traits: readonly AttributeName[] }> = mem
 
 /** A picture you press for one small job (Lock, Roll, Auto Buy, Heal), with its price under it. */
 export const LabToolButton: React.FC<{
-  craftIcon: CraftIconName; label: string; coins?: number; note?: string; tone?: 'plain' | 'on' | 'free' | 'stop';
+  craftIcon: CraftIconName; label: string; coins?: number; /** Paid on top of the coins. */ hearts?: number; note?: string; tone?: 'plain' | 'on' | 'free' | 'stop';
   onPress: () => void; disabled?: boolean; selected?: boolean; accessibilityLabel?: string; testID?: string; style?: StyleProp<ViewStyle>;
   /** The picture beside the words instead of over them. */
   row?: boolean;
   /** Tighter label sizing for 4-up rows on 320px phones. */
   tight?: boolean;
-}> = memo(function LabToolButton({ row = false, tight = false, craftIcon, label, coins, note, tone = 'plain', onPress, disabled = false, selected, accessibilityLabel, testID, style }) {
+}> = memo(function LabToolButton({ row = false, tight = false, craftIcon, label, coins, hearts = 0, note, tone = 'plain', onPress, disabled = false, selected, accessibilityLabel, testID, style }) {
   const textScale = useTextScale();
   const ink = tone === 'on' || tone === 'free' ? '#FFFDF7' : tone === 'stop' ? '#991B1B' : INK;
   return (
@@ -277,7 +277,10 @@ export const LabToolButton: React.FC<{
       <View style={row ? s.toolWords : s.toolWordsUnder}>
       <Text style={[s.toolLabel, { color: ink, fontSize: scaleText(row ? 13.5 : tight ? 11.5 : 12.5, textScale) }]} numberOfLines={1}>{label}</Text>
       {coins !== undefined ? (
-        <View style={s.toolCost}><CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]}>{coins}</Text></View>
+        <View style={s.toolCost}>
+          <CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]}>{coins}</Text>
+          {hearts > 0 && <><CraftIcon name="heart" size={12} /><Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]}>{hearts}</Text></>}
+        </View>
       ) : note ? <Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]} numberOfLines={1}>{note}</Text> : null}
       </View>
     </TactilePressable>

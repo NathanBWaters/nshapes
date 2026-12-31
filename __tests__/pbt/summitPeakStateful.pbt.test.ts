@@ -4,7 +4,7 @@
  *
  * Exercises arbitrary multi-floor Summit Peak runs across all 12 lifecycle commands:
  *   `MatchSmartSet`, `Mistake`, `AdvanceToShop`, `BuyOffer`, `ToggleLock`, `RerollShop`,
- *   `ForgeSlot`, `ForgeLink`, `Heal`, `EvolveWeapon`, `StartNextFloor`, `ContinueEndless`
+ *   `ForgeSlot`, `ForgeLink`, `EvolveWeapon`, `StartNextFloor`, `ContinueEndless`
  *
  * Guarantees at EVERY transition:
  *  - Zero in-place mutation (`deepFreeze` on both `LabRunState` and `LabFightState`)
@@ -25,7 +25,6 @@ import {
   buyAndFuseLabShopOffer,
   buyLabShopOffer,
   claimLabTreasureChoice,
-  computeLabHealCost,
   continueLabEndless,
   createLabRunForFighter,
   evolveLabWeapon,
@@ -35,10 +34,8 @@ import {
   forgeLabStartingLink,
   fuseLabWeapons,
   generateLabShop,
-  healLabRun,
   isLabWeaponMastered,
   LAB_FINAL_FLOOR,
-  LAB_HEAL_COST,
   LAB_LINK_FORGE_COST,
   LAB_MAX_ACTIVE_LINKS,
   LAB_MIN_BOARD,
@@ -94,7 +91,6 @@ interface LabShadowModel {
   shopOffers: { kind: LabShopOfferKind; itemId: string; price: number; sold: boolean; locked: boolean }[];
   shopRerollCost: number;
   shopFreeRerollsLeft: number;
-  shopHealed: boolean;
   totalDamage: number;
   totalMatches: number;
   floorsCleared: number;
@@ -139,7 +135,6 @@ const syncShadowFromReal = (m: LabShadowModel, r: LabRealSystem): void => {
     : [];
   m.shopRerollCost = run.shop?.rerollCost ?? 0;
   m.shopFreeRerollsLeft = run.shop?.freeRerollsLeft ?? 0;
-  m.shopHealed = run.shop?.healed ?? false;
   m.totalDamage = run.stats.totalDamage;
   m.totalMatches = run.stats.totalMatches;
   m.floorsCleared = run.stats.floorsCleared;
@@ -169,7 +164,6 @@ const createShadowModel = (r: LabRealSystem): LabShadowModel => {
     shopOffers: [],
     shopRerollCost: 0,
     shopFreeRerollsLeft: 0,
-    shopHealed: false,
     totalDamage: 0,
     totalMatches: 0,
     floorsCleared: 0,
@@ -476,44 +470,6 @@ class ForgeLinkCommand implements Command<LabShadowModel, LabRealSystem> {
 
   toString(): string {
     return 'ForgeLink()';
-  }
-}
-
-class HealCommand implements Command<LabShadowModel, LabRealSystem> {
-  check(m: Readonly<LabShadowModel>): boolean {
-    return (
-      m.phase === 'shop' &&
-      !m.shopHealed &&
-      m.coins >= LAB_HEAL_COST &&
-      m.hearts < m.maxHearts
-    );
-  }
-
-  run(m: LabShadowModel, r: LabRealSystem): void {
-    const prevRun = deepFreeze(r.run);
-    expect(LAB_HEAL_COST).toBe(10);
-    const healCost = computeLabHealCost(prevRun);
-    // Zero-arbitrage check: healing with fewer than effective healCost coins is rejected
-    if (healCost > 1) {
-      const brokeRun = deepFreeze({ ...r.run, coins: healCost - 1 });
-      expect(healLabRun(brokeRun).hearts).toBe(brokeRun.hearts);
-    }
-    const nextRun = healLabRun(prevRun);
-
-    assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
-    expect(nextRun.coins).toBe(prevRun.coins - healCost);
-    expect(nextRun.hearts).toBeGreaterThan(prevRun.hearts);
-    expect(nextRun.hearts).toBeLessThanOrEqual(nextRun.maxHearts);
-    expect(nextRun.shop?.healed).toBe(true);
-
-    r.coverage?.observeShopTransition(prevRun, nextRun, 'heal');
-    r.run = nextRun;
-    m.shopActionsThisFloor += 1;
-    syncShadowFromReal(m, r);
-  }
-
-  toString(): string {
-    return 'Heal()';
   }
 }
 
@@ -868,7 +824,6 @@ const buildSummitPeakCommandsArb = (opts?: {
   const rerollArb = fc.constant(new RerollShopCommand());
   const evoArb = fc.integer({ min: 0, max: 5 }).map(i => new EvolveWeaponCommand(i));
   const evoBranchArb = fc.tuple(fc.integer({ min: 0, max: 5 }), arbLabEvoBranch).map(([i, b]) => new EvolveBranchCommand(i, b));
-  const healArb = fc.constant(new HealCommand());
   const tickArb = fc.constantFrom(800, 2000, 4500).map(dt => new TickEnemyCommand(dt));
   const shrinkArb = fc.constant(new BoardShrinkCommand());
   const hintArb = fc.constant(new UseHintCommand());
@@ -894,7 +849,6 @@ const buildSummitPeakCommandsArb = (opts?: {
     rerollArb,
     fc.integer({ min: 0, max: 17 }).map(s => new ForgeSlotCommand(s)),
     fc.constant(new ForgeLinkCommand()),
-    healArb,
     evoArb,
     evoBranchArb,
     fuseArb,
@@ -912,7 +866,7 @@ const buildSummitPeakCommandsArb = (opts?: {
     arbs.push(advanceArb, endlessArb, startNextArb);
   }
   for (let i = 0; i < (opts?.extraShopWeight ?? 1); i++) {
-    arbs.push(lockArb, rerollArb, evoArb, healArb);
+    arbs.push(lockArb, rerollArb, evoArb);
   }
 
   return fc.commands(arbs, {
@@ -1046,7 +1000,7 @@ describe('Summit Peak Stateful Model-Based PBT', () => {
       cmdOpts?: Parameters<typeof buildSummitPeakCommandsArb>[0];
     }[] = [
       {
-        name: 'Bandit Raccoon Shop Lock + Free Reroll + Evo Forge + Heal',
+        name: 'Bandit Raccoon Shop Lock + Free Reroll + Evo Forge',
         scenario: {
           fighter: 'Bandit Raccoon',
           floor: 2,

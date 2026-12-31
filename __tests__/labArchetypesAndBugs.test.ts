@@ -27,7 +27,6 @@ import {
   acceptLabCrimsonDare,
   applyCoopLabGift,
   buyLabShopOffer,
-  computeLabHealCost,
   computeLabLiveStats,
   createLabRunForFighter,
   evolveLabWeapon,
@@ -37,7 +36,6 @@ import {
   generateLabShop,
   hasLabShadingEnabler,
   hasLabWeapon,
-  healLabRun,
   isLabCardMarked,
   LAB_MAX_ACTIVE_LINKS,
   resolveLabMatch,
@@ -788,7 +786,6 @@ describe('Round-2 Bug-Hunt Regressions (Phase-2/3 Hardening)', () => {
         freeRerollsLeft: 0,
         slotForgeCount: 0,
         linkForgeCount: 0,
-        healed: false,
         dareOffer: null,
       },
     };
@@ -813,7 +810,7 @@ describe('Round-2 Bug-Hunt Regressions (Phase-2/3 Hardening)', () => {
     }
   });
 
-  it('R2-5: evolveLabWeapon sets partnerEvolvedBranch, unionPartnerId is visible to shading/summary, and computeLabHealCost honors Coupon Clip', () => {
+  it('R2-5: evolveLabWeapon sets partnerEvolvedBranch, unionPartnerId is visible to shading/summary', () => {
     const r0 = makeRun('Monkey', 2107, {
       coins: 200,
       freeEvoTokens: 2,
@@ -835,14 +832,6 @@ describe('Round-2 Bug-Hunt Regressions (Phase-2/3 Hardening)', () => {
       weaponSlots: [{ uid: 'u-sh', id: 'prismatic-ray', unionPartnerId: 'prism-veil', unionId: 'union-custom', unionName: 'Custom' }],
     });
     expect(hasLabShadingEnabler(shadingPartnerRun)).toBe(true);
-
-    const couponRun = makeRun('Panda', 2109, { relics: ['coupon-clip'], hearts: 5, coins: 9 });
-    const shopped = generateLabShop(deepFreeze(couponRun), 0).run;
-    const healCost = computeLabHealCost(shopped);
-    expect(healCost).toBe(9);
-    const healed = healLabRun(deepFreeze(shopped));
-    expect(healed.hearts).toBe(7);
-    expect(healed.coins).toBe(0);
   });
 
   it('R2-6: lightning-rod & union-storm-magnet do not zap hidden squiggles on shape-inactive floors', () => {

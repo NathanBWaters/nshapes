@@ -108,7 +108,6 @@ import {
   fuseLabWeapons,
   getVisibleLabAttributes,
   grantLabShopFreeReroll,
-  healLabRun,
   isLabCardMarked,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
@@ -2958,21 +2957,12 @@ export const LabMode: React.FC<LabModeProps> = ({
             if (next && prev && next !== prev) {
               try { band.cue('redeal'); } catch { sfx('deal'); }
               spotlight?.notifyTargetActivated('lab:shop-roll');
+              if (next.hearts !== prev.hearts && coop.isCoop) coop.reportHearts(next.hearts, next.maxHearts, 0);
             }
           }}
           onOpenEvoModal={() => {
             sfx('click');
             setManualEvoOpen(true);
-          }}
-          onHeal={() => {
-            const prev = runRef.current;
-            const next = applyRunMutation(cur => healLabRun(cur));
-            if (next && prev && next !== prev) {
-              try { band.cue('heal'); } catch { sfx('heart'); }
-              if (coop.isCoop) {
-                coop.reportHearts(next.hearts, next.maxHearts, 0);
-              }
-            }
           }}
           onReorderWeapon={(fromIdx, toIdx) => {
             sfx('click');

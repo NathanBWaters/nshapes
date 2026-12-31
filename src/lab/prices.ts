@@ -85,6 +85,48 @@ export const LAB_LANE_GIFTS: Readonly<Record<string, readonly { lane: PricedLane
   'relic:high-tide': [{ lane: 'echo', pct: 20, each: true }],
 };
 
+/**
+ * Hearts a card takes for the rest of the climb. A price is only a price when it can be paid: a card that would take your
+ * last heart is not offered, and cannot be bought (`canPayHearts`).
+ */
+export const LAB_HEART_PRICES: Readonly<Record<string, number>> = {
+  'relic:loaded-dice': 1,
+  'relic:devils-bargain': 1,
+  'relic:glass-lance': 1,
+  'relic:harvest-scythe': 1,
+  'relic:clean-floor': 1,
+  'relic:jackpot-crown': 2,
+  'relic:glass-furnace': 3,
+  'relic:executioners-crown': 4,
+};
+
+/** Hearts a Dare can take from you on the next floor. */
+const DARE_RISKS: Readonly<Record<string, number>> = { bombed_chest: 1 };
+/** Glass Vow leaves you this many for a floor: with no more than that to begin with, it would cost nothing. */
+export const GLASS_VOW_HEARTS = 2;
+
+/** Hearts a Roll costs for each Bone Dice. */
+export const BONE_DICE_HEARTS = 1;
+
+interface Hearts { hearts: number; maxHearts: number }
+
+export const heartPrice = (kind: string, itemId: string): number => LAB_HEART_PRICES[`${kind}:${itemId}`] ?? 0;
+
+/** Can this be paid, with a heart left to live on? `extra`: hearts paid on top (Orange Tabby). */
+export const canPayHearts = (run: Hearts, kind: string, itemId: string, extra = 0): boolean => {
+  if (kind === 'dare') {
+    return run.hearts > extra + (itemId === 'glass_vow' ? GLASS_VOW_HEARTS : DARE_RISKS[itemId] ?? 0);
+  }
+  const price = heartPrice(kind, itemId) + extra;
+  return price === 0 || run.hearts > price;
+};
+
+/** A heart paid is gone all climb: one you have, and the place it was in. */
+export const payHearts = <T extends Hearts>(run: T, price: number): Hearts => ({
+  hearts: run.hearts - price,
+  maxHearts: run.maxHearts - price,
+});
+
 /** What is known about a Set when its price is asked. */
 export interface PricedSetFacts {
   fast: boolean;

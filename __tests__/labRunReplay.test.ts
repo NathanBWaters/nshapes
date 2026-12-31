@@ -18,7 +18,6 @@ import {
   createLabRunForFighter,
   findValidLabSets,
   grantLabShopFreeReroll,
-  healLabRun,
   prepareRetryLabFloorRun,
   reorderLabWeapon,
   rerollLabShop,
@@ -149,7 +148,6 @@ describe('Full-run deterministic replay from scratch (seed -> multi-floor + shop
     if (coinIdx >= 0) {
       shop1 = buyLabShopOffer(shop1, coinIdx);
     }
-    shop1 = healLabRun(shop1);
 
     // 3. Floor 2 Attempt 1: DEFEAT (timeout)
     const f2Lose = playFloorToOutcome(shop1, {

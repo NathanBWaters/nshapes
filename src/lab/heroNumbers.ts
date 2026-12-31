@@ -4,10 +4,8 @@
  */
 import type { CharacterName } from '@/types';
 
-/** Sets made within 5s (2T), 6.5s (3T), or 10s (4T) count as fast Sets (matching human median scan physics). */
+/** A fast Set, for every item that asks for one. */
 export const HERO_FAST_MS = 5000;
-export const HERO_FAST_3T_MS = 6500;
-export const HERO_FAST_4T_MS = 10000;
 
 /** Pinned logical slot index for Cairn Turtle's Middle Spot (exists on all 6–18 boards!). */
 export const HERO_CAIRN_SLOT = 4;
@@ -55,14 +53,14 @@ export const HERO = {
 
   // 7. March Hare: every 3rd Set Crits, hits harder and fires the chain again; a price on the Sets between
   hareBeat: 3,
-  hareOnBeat: 2.5,
+  hareOnBeat: 3,
   hareSalvoReplays: 5,
   hareOffBeat: 0.9,
 
   // 8. Sleepy Sloth: a slow clock, waiting pays, rushing costs; the buffer keeps the stall rule away while it waits
   slothWaitMs: 4000,
   slothClockSpeedMult: 0.75,
-  slothWaited: 1.2,
+  slothWaited: 1.4,
   slothRushed: 0.85,
   slothStallBufferMs: 4000,
 
@@ -75,7 +73,7 @@ export const HERO = {
   // 10. Bandit Raccoon: many Weapon slots, damage for each weapon, free Shop Rolls
   raccoonMaxWeapons: 9,
   raccoonRolls: 2,
-  raccoonPerWeapon: 0.18,
+  raccoonPerWeapon: 0.25,
   raccoonStarterCoins: 55,
 
   // 11. Orange Tabby: pays in the Shop with max hearts and hits harder for it
@@ -86,17 +84,18 @@ export const HERO = {
   tabbyBloodMaxBonusHearts: 3,
   tabbyCoinMult: 1.0,
 
-  // 12. Sly Fox: a shorter clock; fast Sets fire all Weapons again and give time back
-  foxFastMs: HERO_FAST_MS,
-  foxFast3tMs: HERO_FAST_3T_MS,
-  foxFast4tMs: HERO_FAST_4T_MS,
+  // 12. Sly Fox: a shorter clock; quick Sets fire all Weapons again and give time back. The person in the middle finds
+  // about half of their Sets in 5 seconds, so his own limit is wider than an item's; 4 traits take everybody longer.
+  foxFastMs: 7000,
+  foxFast4tMs: 10000,
   foxClockStartMult: 0.9,
   foxSeconds: 3,
-  foxWeaponRepeats: 2,
+  foxWeaponRepeats: 3,
 
-  // 13. Corgi: the golden ball is worth a burst and doubles the Set, and its card turns Holo and Gold for good
-  corgiFetchBurst: 400,
-  corgiBallMult: 2,
+  // 13. Corgi: the golden ball is worth a burst and multiplies the Set, and its card turns Holo and Gold for good. The
+  // burst stays small, or one ball beats a foe of the warm-up floors; the multiplier is what counts late in the climb.
+  corgiFetchBurst: 150,
+  corgiBallMult: 4,
   corgiAlreadyUpgradedPower: 115,
 
   // 14. Ember Tiger: an all orange Set starts free Fires; a price on other Sets

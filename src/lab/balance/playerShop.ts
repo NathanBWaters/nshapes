@@ -89,7 +89,7 @@ export const basketRow = (offers: readonly number[][], basket: Basket, coins: nu
 };
 
 export const dot = (a: readonly number[], b: readonly number[]): number => a.reduce((sum, x, i) => sum + x * b[i], 0);
-export const chance = (weights: readonly number[], row: readonly number[]): number => 1 / (1 + Math.exp(-dot(weights, row)));
+export const chance = (weights: readonly number[], row: readonly number[], more = 0): number => 1 / (1 + Math.exp(-dot(weights, row) - more));
 
 export const drawFrom = (scores: readonly number[], rng: () => number): number => {
   const top = Math.max(...scores);

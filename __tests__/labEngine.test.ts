@@ -14,6 +14,7 @@
  *  - Bounded Links (1-hop base / 2-hop Neural Web, max 6 live) & uncapped Slot Power
  *  - Real Main-Game DopamineCanvas VFX bridge (`labDopamine.ts`) scaling particles & shockwaves with damage
  */
+import { ITEM } from '@/lab/itemNumbers';
 import { allSets } from '@/utils/setMath';
 import type { Anchors } from '@/fx/anchors';
 import type { Rect } from '@/fx/types';
@@ -59,7 +60,6 @@ forgeLabStartingLink,
 generateLabShop,
 getUnderstudyTargets,
 getVisibleLabAttributes,
-healLabRun,
 LAB_MAX_ACTIVE_LINKS,
 LAB_MAX_RETRIES,
 LAB_SPOT_UPGRADE,
@@ -758,13 +758,7 @@ describe('Summit Peak Engine', () => {
     expect(sRes.run.hearts).toBe(7);
     expect(sRes.steps.some(s => s.sourceRef === 'relic:heart-siphon')).toBe(true);
 
-    // 3. The Shop heals 2 hearts, with or without Medic Pouch
-    const medicShopBase = generateLabShop({ ...base, relics: ['medic-pouch'], hearts: 4, maxHearts: 8, coins: 100 }, 0).run;
-    const afterShopHeal = healLabRun(medicShopBase);
-    expect(afterShopHeal.hearts).toBe(6);
-    expect(afterShopHeal.shop?.healed).toBe(true);
-
-    // 4. Phoenix Feather rescues once per wave with 1 Heart and wipes the whole board!
+    // 3. Phoenix Feather rescues once per wave with 1 Heart and wipes the whole board!
     const phxRun = { ...base, weapons: [], relics: ['phoenix-feather'], hearts: 1, maxHearts: 8 };
     const pStart = startLabFloor(phxRun);
     const oldBoardIds = pStart.fight.board.map(c => c.id);
@@ -1157,7 +1151,7 @@ describe('Summit Peak Engine', () => {
     expect(pRes.steps.some(s => s.sourceRef === 'weapon:prism-compass')).toBe(true);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:rainbow-mint')).toBe(true);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:chroma-supernova')).toBe(true);
-    expect(computeLabLiveStats(patternRun, null).uniqueDmgMult).toBeCloseTo(2.5);
+    expect(computeLabLiveStats(patternRun, null).uniqueDmgMult).toBeCloseTo(1 + ITEM.uniquePurist.pct / 100);
     expect(pRes.steps.some(s => s.sourceRef === 'relic:unique-snowball')).toBe(true);
     expect(pRes.run.attrs.bonusBlastDmgPct ?? 0).toBeGreaterThan(0);
     expect(computeLabLiveStats(pRes.run, null).blastDamageMult).toBeGreaterThan(1);

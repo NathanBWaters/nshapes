@@ -22,7 +22,6 @@ import {
   enterLabShop,
   evolveLabWeapon,
   fuseLabWeapons,
-  healLabRun,
   rerollLabShop,
   retryLabFloor,
   skipLabTreasureChest,
@@ -98,8 +97,7 @@ describe('Summit Peak End-to-End Shop Choice & Run Trace Telemetry', () => {
     const lockedId = run.shop!.offers[lockIdx].itemId;
     run = toggleLabShopLock(run, lockIdx);
 
-    // Heal + reroll
-    run = healLabRun(run);
+    // Reroll
     run = rerollLabShop(run);
     expect(run.stats.activeShopLog?.rolls).toHaveLength(2);
     expect(run.stats.activeShopLog?.rolls[1].roll).toBe(1);
@@ -124,10 +122,9 @@ describe('Summit Peak End-to-End Shop Choice & Run Trace Telemetry', () => {
     expect(f2Props.lab_shop_skipped_items).not.toContain(heartBoughtId);
     expect(f2Props.lab_shop_skipped_items).not.toContain(lockedId);
     expect(f2Props.lab_shop_log).not.toBeNull();
-    expect(f2Props.lab_shop_log!.healed).toBe(true);
+    expect(f2Props.lab_shop_log!.healed).toBe(false);
     expect(f2Props.lab_shop_log!.actions.some(a => a.type === 'buy' && a.pay === 'heart' && a.itemId === heartBoughtId)).toBe(true);
     expect(f2Props.lab_shop_log!.actions.some(a => a.type === 'evolve' && a.weaponId === starterWeapon && a.branch === 'B')).toBe(true);
-    expect(f2Props.lab_shop_log!.actions.some(a => a.type === 'heal')).toBe(true);
     expect(f2Props.lab_shop_log!.actions.some(a => a.type === 'reroll')).toBe(true);
     expect(f2Props.lab_shop_log!.actions.some(a => a.type === 'chest_claim' && a.itemId === claimedRes.claimed!.itemId)).toBe(true);
 
@@ -154,7 +151,7 @@ describe('Summit Peak End-to-End Shop Choice & Run Trace Telemetry', () => {
     expect(formatted).toContain(`CLAIMED ${claimedRes.claimed!.itemId}`);
     expect(formatted).toContain(`BOUGHT:heart`);
     expect(formatted).toContain('LOCKED');
-    expect(formatted).toContain('HEALED');
+    expect(formatted).not.toContain('HEALED');
   });
 
   it('tracks Dare buys in shopFunnel.buys + lab_active_dares, chest skips, belt-blocked weapons, and belt fusions', () => {

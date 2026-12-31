@@ -487,7 +487,6 @@ describe('Honest Balance & Real-Player Trap PBTs', () => {
             freeRerollsLeft: 0,
             slotForgeCount: 0,
             linkForgeCount: 0,
-            healed: false,
             dareOffer: null,
           },
         };

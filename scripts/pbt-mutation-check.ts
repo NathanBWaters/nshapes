@@ -172,11 +172,11 @@ export const MUTANTS: readonly MutantSpec[] = [
   },
   {
     id: 14,
-    name: 'healLabRun ignores LAB_HEAL_COST (free heal arbitrage)',
+    name: 'canPayHearts lets the last heart be spent',
     subsystem: 'Economy',
-    file: 'src/lab/engine.ts',
-    testFile: '__tests__/pbt/summitPeakStateful.pbt.test.ts',
-    patches: [{ find: 'export const LAB_HEAL_COST = 10;', replace: 'export const LAB_HEAL_COST = 0;' }],
+    file: 'src/lab/prices.ts',
+    testFile: '__tests__/labHeartPrices.test.ts',
+    patches: [{ find: 'return price === 0 || run.hearts > price;', replace: 'return true;' }],
   },
   {
     id: 15,

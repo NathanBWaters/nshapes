@@ -6,7 +6,7 @@
  * (`power.ts`) by the floor, the hero and everything carried in. Each item gets two numbers: what it adds, and how much
  * more it adds when the rest of the build shares its traits.
  */
-import { LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from '../catalog';
+import { LAB_BIG_BRAIN_CHALLENGES, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from '../catalog';
 import { LAB_CRAFT_BULLETS, labWeaponBullets, LAB_RELIC_BULLETS } from '../itemBullets';
 import type { LabBulletIcon, LabBullets } from '../types';
 import { overlapOf, type WorthTable } from './itemWorth';
@@ -22,7 +22,7 @@ export interface TrialFight {
   gear: readonly string[];
 }
 
-export type ItemVerdict = 'auto-buy' | 'runaway' | 'dead' | 'hurts' | 'pays elsewhere' | 'needs a build' | 'fine' | 'unsure';
+export type ItemVerdict = 'auto-buy' | 'runaway' | 'dead' | 'hurts' | 'pays elsewhere' | 'asks for a feat' | 'needs a build' | 'fine' | 'unsure';
 
 export interface ItemWorth {
   ref: string;
@@ -70,10 +70,14 @@ export const WORTH_LIMITS = {
 const ELSEWHERE = new Set<LabBulletIcon>(['vitality', 'shields', 'coins', 'roll', 'luck', 'chest', 'lock']);
 const paysElsewhere = (ref: string): boolean => wordsOf(ref)?.good.every(g => ELSEWHERE.has(g.icon)) ?? false;
 
+/** Cards that pay for Sets made in a certain order. The simulated player never aims for one, so it cannot judge them. */
+const FEATS: ReadonlySet<string> = new Set(LAB_BIG_BRAIN_CHALLENGES.map(c => `relic:${c.relicId}`));
+
 const verdictOf = (w: Omit<ItemWorth, 'verdict'>, typical: number): ItemVerdict => {
   if (w.fights < 60) return 'unsure';
   if (w.fit - 1.64 * w.fitErr > WORTH_LIMITS.runaway) return 'runaway';
   if (paysElsewhere(w.ref) && w.fit < typical) return 'pays elsewhere';
+  if (FEATS.has(w.ref) && w.fit < typical) return 'asks for a feat';
   if (w.fit + 1.64 * w.fitErr < 0) return 'hurts';
   if (w.fit + 1.64 * w.fitErr < WORTH_LIMITS.dead + 0.02) return 'dead';
   if (w.off - 1.64 * w.offErr > typical + WORTH_LIMITS.autoBuyLead) return 'auto-buy';

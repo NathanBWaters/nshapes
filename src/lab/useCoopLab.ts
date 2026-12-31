@@ -264,7 +264,6 @@ const loadLabRunSnapshot = (code: string | null | undefined): LabRunState | null
               freeRerollsLeft: 0,
               slotForgeCount: 0,
               linkForgeCount: 0,
-              healed: false,
             },
           }
         : parsed.run;

@@ -617,7 +617,6 @@ export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
           : null),
         slotForgeCount: clampInt(r.shop.slotForgeCount, 0, 0, 10_000),
         linkForgeCount: clampInt(r.shop.linkForgeCount, 0, 0, 10_000),
-        healed: Boolean(r.shop.healed),
       } as LabRunState['shop'];
     }
   }

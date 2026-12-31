@@ -2,7 +2,7 @@
 import type { Card, CharacterName } from '@/types';
 import { LAB_ENEMIES, LAB_FIGHTER_PASSIVES, enemyForLabFloor } from '@/lab/catalog';
 import { advanceAfterLabFloorWin, centerSlotForBoard, createLabRunForFighter, fitsLabHero, resolveLabMatch, startLabFloor } from '@/lab/engine';
-import { foxFastWindowMs, getMirrorSlot, HERO, HERO_CAIRN_SLOT, HERO_FAST_4T_MS, HERO_FAST_MS, heroSetWorth, heroTell, LAB_STARTING_HINTS, type HeroSet } from '@/lab/heroRules';
+import { foxFastWindowMs, getMirrorSlot, HERO, HERO_CAIRN_SLOT, heroSetWorth, heroTell, LAB_STARTING_HINTS, type HeroSet } from '@/lab/heroRules';
 import type { LabFightState } from '@/lab/types';
 
 const PLAIN: HeroSet = { isEcho: false, nth: 2, waitedMs: 3000, rainbow: false, bolts: false, orange: false, bonusCard: false, goldenBall: false, middle: false };
@@ -61,8 +61,8 @@ describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () =
     for (const hero of ['Sly Fox', 'Sleepy Sloth', 'March Hare', 'Corgi', 'Cairn Turtle'] as const) {
       expect(worth(hero, { isEcho: true, waitedMs: 99_000 })).toBe(1);
     }
-    expect(foxFastWindowMs(2)).toBe(HERO_FAST_MS);
-    expect(foxFastWindowMs(4)).toBe(HERO_FAST_4T_MS);
+    expect(foxFastWindowMs(2)).toBe(HERO.foxFastMs);
+    expect(foxFastWindowMs(4)).toBe(HERO.foxFast4tMs);
   });
 
   it('reaches the damage of a real Set across Sloth, Panda, Platypus, Hare, Pig, and Fox', () => {
@@ -87,7 +87,7 @@ describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () =
     const foxFast = play('Sly Fox', [0, 1, 2], { timeLeftMs: 40_000, timerTotalMs: 90_000 }, undefined, ['snowball']);
     const foxSlow = play('Sly Fox', [0, 1, 2], { lastMatchAtMs: 0, timeLeftMs: 40_000, timerTotalMs: 90_000 }, undefined, ['snowball']);
     expect(foxFast.fight.timeLeftMs - foxSlow.fight.timeLeftMs).toBe(HERO.foxSeconds * 1000);
-    expect(foxFast.run.attrs.snowballDmg).toBe(2 * (foxSlow.run.attrs.snowballDmg ?? 0));
+    expect(foxFast.run.attrs.snowballDmg).toBe(HERO.foxWeaponRepeats * (foxSlow.run.attrs.snowballDmg ?? 0));
   });
 
   it('pins Cairn Turtle Middle Spot to slot 4 across all board sizes and mirrors Monkey Left <-> Right wings', () => {
@@ -119,7 +119,7 @@ describe('the sign beside the hero', () => {
       for (const waited of [0, 3750, 4000, 5250, 5750]) {
         expect(heroTell('Sleepy Sloth', at(matches, waited))!.good).toBe(worth('Sleepy Sloth', { nth: matches + 1, waitedMs: waited }) >= 1);
         expect(heroTell('March Hare', at(matches, waited))!.good).toBe(worth('March Hare', { nth: matches + 1, waitedMs: waited }) >= 1);
-        expect(heroTell('Sly Fox', at(matches, waited))!.good).toBe(waited < HERO_FAST_MS);
+        expect(heroTell('Sly Fox', at(matches, waited))!.good).toBe(waited < HERO.foxFastMs);
       }
     }
     expect(heroTell('Sly Fox', { matches: 0, elapsedMs: 18_000, lastMatchAtMs: 10_000 })!.good).toBe(true);

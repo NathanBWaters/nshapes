@@ -1,6 +1,7 @@
 /** All 15 Global Signatures do exactly what their Master Plan v3 §4.4 cards say. */
 import { applyLabMistake, computeLabLiveStats, createLabRunForFighter, generateLabShop, resolveLabMatch, startLabFloor } from '@/lab/engine';
 import { HERO } from '@/lab/heroRules';
+import { ITEM } from '@/lab/itemNumbers';
 import { LAB_LANE_GIFTS } from '@/lab/prices';
 import { LAB_SIGNATURE_ITEM } from '@/lab/signatures';
 import type { LabFightState, LabRunState } from '@/lab/types';
@@ -156,11 +157,11 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(firedBySet).toContain(true);
   });
 
-  it('Money Cannon: every 15 coins earned in a fight deals 20 damage (scaled through whole-chain multiplier)', () => {
-    // Plump Pig at 0 coins -> pigSavingsMult = 1.0, exact floor(coins / 15) * 20 damage!
+  it('Money Cannon: every 15 coins earned in a fight fire a shot (scaled through whole-chain multiplier)', () => {
+    // Plump Pig at 0 coins -> pigSavingsMult = 1.0, exactly one shot for every 15 coins!
     const out = play(setup('Plump Pig', true, { coins: 0, attrs: { ...createLabRunForFighter('Plump Pig', 77).attrs, bonusCoinPerMatch: 14 } }), ROW);
     expect(out.totalCoins).toBeGreaterThanOrEqual(15);
-    expect(out.steps.find(s => s.sourceRef === ref('Plump Pig'))!.damageDelta).toBe(20 * Math.floor(out.totalCoins / 15));
+    expect(out.steps.find(s => s.sourceRef === ref('Plump Pig'))!.damageDelta).toBe(ITEM.moneyCannon.damage * Math.floor(out.totalCoins / ITEM.moneyCannon.coins));
   });
 
   it('Black Market: 1 random Shop item is free every visit, and a Roll brings prices back', () => {

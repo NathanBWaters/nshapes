@@ -1298,7 +1298,7 @@ export class SummitPeakCoverageTracker {
   observeShopTransition(
     prevRun: LabRunState,
     nextRun: LabRunState,
-    kind: 'lock' | 'reroll' | 'evo' | 'heal' | 'endless' | 'buy' | 'forge' | 'advance'
+    kind: 'lock' | 'reroll' | 'evo' | 'endless' | 'buy' | 'forge' | 'advance'
   ): void {
     this.counts.actions += 1;
     if (kind === 'lock') {
@@ -1318,10 +1318,6 @@ export class SummitPeakCoverageTracker {
     } else if (kind === 'evo') {
       if (nextRun.evolvedWeapons.length > prevRun.evolvedWeapons.length) {
         this.counts.evoForge += 1;
-      }
-    } else if (kind === 'heal') {
-      if (nextRun.hearts > prevRun.hearts) {
-        this.counts.heal += nextRun.hearts - prevRun.hearts;
       }
     } else if (kind === 'endless') {
       if (nextRun.floor > LAB_FINAL_FLOOR) {

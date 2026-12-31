@@ -177,7 +177,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={onBuyOffer}
           onToggleLock={onToggleLock}
           onReroll={noop}
-          onHeal={noop}
           onOpenEvoModal={onOpenEvoModal}
           onNextFloor={onNextFloor}
           onOpenBuild={noop}
@@ -206,8 +205,8 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(shopText).not.toContain('UNCOMMON');
     expect(shopText).not.toContain('LEGENDARY');
     expect(shopText).not.toContain('RUN BOARD BLUEPRINT');
-    // Medic Pouch boosts the Shop's Heal to 2 (per a3e6146)
-    expect(shopText).toContain('Heal 2');
+    // Hearts are not for sale: they come from items.
+    expect(screen.queryByTestId('lab-shop-heal')).toBeNull();
 
     // Normal mode tap buys the item AND immediately clears the wave payout delta leaving total-only!
     fireEvent.press(screen.getByTestId('lab-shop-offer-0'));
@@ -321,7 +320,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={() => {}}
           onToggleLock={() => {}}
           onReroll={() => {}}
-          onHeal={() => {}}
           onReorderWeapon={onReorder}
           onOpenBuild={() => {}}
           onNextFloor={() => {}}
@@ -346,7 +344,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={() => {}}
           onToggleLock={() => {}}
           onReroll={() => {}}
-          onHeal={() => {}}
           onReorderWeapon={onReorder}
           onOpenBuild={() => {}}
           onNextFloor={() => {}}
@@ -388,7 +385,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={onBuyOffer}
           onToggleLock={() => {}}
           onReroll={() => {}}
-          onHeal={() => {}}
           onOpenEvoModal={() => {}}
           onOpenBuild={onOpenBuild}
           onNextFloor={() => {}}
@@ -432,7 +428,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={onBuyOffer}
           onToggleLock={() => {}}
           onReroll={() => {}}
-          onHeal={() => {}}
           onOpenEvoModal={() => {}}
           onOpenBuild={() => {}}
           onNextFloor={() => {}}
@@ -468,7 +463,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={onBuyOffer}
           onToggleLock={() => {}}
           onReroll={() => {}}
-          onHeal={() => {}}
           onOpenEvoModal={() => {}}
           onOpenBuild={() => {}}
           onNextFloor={() => {}}
@@ -587,7 +581,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={noop}
           onToggleLock={noop}
           onReroll={noop}
-          onHeal={noop}
           onBuyAndFuse={noop}
           onOpenBuild={noop}
           onNextFloor={noop}
@@ -623,7 +616,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={noop}
           onToggleLock={noop}
           onReroll={noop}
-          onHeal={noop}
           onBuyAndFuse={noop}
           onOpenBuild={noop}
           onNextFloor={noop}
@@ -656,7 +648,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
           onBuyOffer={noop}
           onToggleLock={noop}
           onReroll={noop}
-          onHeal={noop}
           onBuyAndFuse={noop}
           onOpenBuild={noop}
           onNextFloor={noop}
@@ -749,7 +740,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
                 return next;
               });
             }}
-            onHeal={noop}
             onOpenBuild={noop}
             onNextFloor={noop}
             onExit={noop}
@@ -762,7 +752,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
       // Auto Buy sits directly to the right of Roll in the rendered tools row
       expect(fullJson.indexOf('lab-shop-reroll')).toBeGreaterThan(-1);
       expect(fullJson.indexOf('lab-shop-auto-buy')).toBeGreaterThan(fullJson.indexOf('lab-shop-reroll'));
-      expect(fullJson.indexOf('lab-shop-heal')).toBeGreaterThan(fullJson.indexOf('lab-shop-auto-buy'));
       expect(collectText(view.getByTestId('lab-shop-auto-buy'))).toContain('Auto Buy');
 
       // Beat 0 (t = 0 ms): immediately buys Optic Focus (idx 0, streak 1) and turns button into Stop

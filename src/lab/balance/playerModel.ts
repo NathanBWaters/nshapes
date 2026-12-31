@@ -30,6 +30,11 @@ export interface PlayerFindOptions {
   clockSpeedMult?: number;
   /** 1 is the measured player, 1.5 takes half as long again over every Set (`styles.ts`). */
   paceMult?: number;
+  /**
+   * How uneven they are: 1 is the measured player. Slow people are not slow at every Set, they get stuck now and then:
+   * below the median everybody's times lie on the same curve, above it some people's reach further.
+   */
+  uneven?: number;
 }
 
 export const REAL_PLAYER = {
@@ -51,8 +56,8 @@ export const REAL_PLAYER = {
    * `perLnSets` into "a fixed part and a search that is over sooner when there are more Sets", between 1 and 6 Sets.
    */
   searchShare: 0.8,
-  /** Spread of ln(seconds) around that, at every 5th percentile. */
-  findResiduals: [-0.91, -0.71, -0.58, -0.48, -0.43, -0.36, -0.3, -0.24, -0.18, -0.12, -0.07, 0.0, 0.05, 0.15, 0.22, 0.3, 0.38, 0.53, 0.65, 0.93, 1.52],
+  /** Spread of ln(seconds) around that, at every 5th percentile. Checked on 1000 looks of the two people who play the most. */
+  findResiduals: [-0.91, -0.71, -0.58, -0.48, -0.43, -0.36, -0.3, -0.24, -0.18, -0.12, -0.07, 0.0, 0.05, 0.15, 0.22, 0.3, 0.38, 0.53, 0.65, 0.93, 1.6],
   mistakeChance: { upTo3Traits: 0.043, from4Traits: 0.07 },
   hintChance: { after6s: 0.075, after16s: 0.46 },
   /** Orange Tabby can pay with hearts. Over 3 real climbs that happened once, so a plain shopper never does. */
@@ -75,6 +80,28 @@ export const lookTimeMult = (look: number, setsOnBoard: number): number => {
   return 1 + more / (1 + search / sets);
 };
 
+/** Only the slow half of the looks differs from person to person. */
+const stretch = (residual: number, uneven: number): number => (residual > 0 ? residual * uneven : residual);
+
+/** How much longer an average look takes somebody this uneven, next to the measured player with the same median. */
+export const unevenTimeMult = (uneven: number): number => {
+  const average = (u: number) => REAL_PLAYER.findResiduals.reduce<number>((sum, r) => sum + Math.exp(stretch(r, u)), 0);
+  return average(uneven) / average(1);
+};
+
+/** ln(seconds) the measured player usually needs on this board. */
+export const usualFindLn = (run: Pick<LabRunState, 'fighter'>, fight: PlayerFight, setsOnBoard: number): number => {
+  const f = REAL_PLAYER.find;
+  const traits = traitCount(fight);
+  return (
+    f.base +
+    (traits >= 4 ? f.traits4 : traits === 3 ? f.traits3 : 0) +
+    f.perLnSets * Math.log(Math.max(1, setsOnBoard)) +
+    f.perLnBoard * Math.log(Math.max(1, fight.board.length) / 12) +
+    (run.fighter === 'Emperor Penguin' ? f.rainbowHero : 0)
+  );
+};
+
 /** Milliseconds until the player calls a Set. Fewer Sets on the board means a longer look. */
 export const samplePlayerFindMs = (
   run: Pick<LabRunState, 'fighter'>,
@@ -83,20 +110,13 @@ export const samplePlayerFindMs = (
   rng: () => number,
   opts?: PlayerFindOptions
 ): number => {
-  const f = REAL_PLAYER.find;
-  const traits = traitCount(fight);
-  const mean =
-    f.base +
-    (traits >= 4 ? f.traits4 : traits === 3 ? f.traits3 : 0) +
-    f.perLnSets * Math.log(Math.max(1, setsOnBoard)) +
-    f.perLnBoard * Math.log(Math.max(1, fight.board.length) / 12) +
-    (run.fighter === 'Emperor Penguin' ? f.rainbowHero : 0);
+  const mean = usualFindLn(run, fight, setsOnBoard);
   const steps = REAL_PLAYER.findResiduals;
   const at = rng() * (steps.length - 1);
   const low = Math.floor(at);
   const high = Math.min(steps.length - 1, low + 1);
   const residual = steps[low] + (steps[high] - steps[low]) * (at - low);
-  const findMs = Math.max(500, Math.round((1000 * (opts?.paceMult ?? 1) * Math.exp(mean + residual)) / 250) * 250);
+  const findMs = Math.max(500, Math.round((1000 * (opts?.paceMult ?? 1) * Math.exp(mean + stretch(residual, opts?.uneven ?? 1))) / 250) * 250);
   if (opts?.style === 'sloth_4s' && run.fighter === 'Sleepy Sloth') {
     const waitTargetMs = HERO.slothWaitMs + REAL_PLAYER.slothWaitBufferMs;
     const realLeftMs =
