@@ -14,6 +14,7 @@ import {
   applyEnemyDamageFilter, BRAIN_CARDS, foeTargetSlot, getBoardShrinkIntervalSeconds, getBombFuseSeconds, getClockThiefSeconds, getThickShellSize, type EnemySetContext,
 } from '@/lab/enemyEngine';
 import { labFoeAlso } from '@/lab/foeSays';
+import { sanitizeLabRun } from '@/lab/runSave';
 import type { LabCard, LabDifficultyId, LabEnemyAbilityId, LabMatchResult, LabRunState } from '@/lab/types';
 
 type Fight = LabFightRuntimeState;
@@ -570,5 +571,22 @@ describe('multi-foe endless squads (Floor 7+)', () => {
     expect(r1.fight.stolenCoinsPot).toBe(0);
     expect(r1.run.coins).toBeGreaterThanOrEqual(coinsBefore + 16);
     expect((r1.fight as Fight).enemyRuntime!.activeAbilities).toEqual(['bomb_trapper']);
+  });
+
+  it('reconciles mismatched foeHp/foeMaxHp against squadHps in sanitizeLabRun and resolveLabMatch so damage never heals the foe', () => {
+    const base = createLabRunForFighter('March Hare', 57649, { difficulty: 'standard', unlockedItems: [] });
+    const started = startLabFloor({ ...base, floor: 13, weapons: [...base.weapons, 'blast-powder'] });
+    const overridden = { ...started.fight, foeHp: 25_000_000, foeMaxHp: 25_000_000, matches: 2 };
+
+    // Hydrating a save whose foeHp/foeMaxHp was overridden reconciles squadMaxHps/squadHps cleanly
+    const clean = sanitizeLabRun({ v: 1, run: started.run, fight: overridden });
+    expect(clean?.fight?.squadMaxHps?.reduce((a, b) => a + b, 0)).toBe(25_000_000);
+    expect(clean?.fight?.squadHps?.reduce((a, b) => a + b, 0)).toBe(25_000_000);
+
+    // Direct resolveLabMatch on an un-sanitized mismatched fight also reconciles and lowers foeHp
+    const res = resolveLabMatch(started.run, overridden, setsOf(overridden)[0]);
+    expect(res.totalDamage).toBeGreaterThan(0);
+    expect(res.fight.foeHp).toBeLessThan(25_000_000);
+    expect(res.fight.squadHps!.reduce((a, b) => a + b, 0)).toBe(res.fight.foeHp);
   });
 });

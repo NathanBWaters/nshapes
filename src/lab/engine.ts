@@ -4236,6 +4236,20 @@ export const resolveLabMatch = (
   const foeHpBefore = prevFight.foeHp;
   const activeSquad = getLabEnemySquad(fight.enemy);
   const hasMultiSquad = Boolean(fight.squadHps && fight.squadHps.length > 1 && activeSquad.length === fight.squadHps.length);
+  if (hasMultiSquad && fight.squadHps && fight.squadMaxHps) {
+    const maxSum = fight.squadMaxHps.reduce((a, b) => a + b, 0);
+    const hpSum = fight.squadHps.reduce((a, b) => a + b, 0);
+    if (Math.round(maxSum) !== Math.round(fight.foeMaxHp) || Math.round(hpSum) !== Math.round(fight.foeHp)) {
+      const reconciledMax =
+        Math.round(maxSum) === Math.round(fight.foeMaxHp)
+          ? fight.squadMaxHps
+          : computeSquadMaxHps(activeSquad, fight.foeMaxHp);
+      fight.squadMaxHps = reconciledMax;
+      const synced = syncSquadHpFromTotal({ ...fight, squadMaxHps: reconciledMax }, fight.foeHp);
+      fight.squadHps = synced.fight.squadHps;
+      fight.squadIndex = synced.fight.squadIndex;
+    }
+  }
   const activeSquadIdx = hasMultiSquad
     ? Math.max(0, Math.min(fight.squadHps!.length - 1, fight.squadIndex ?? 0))
     : 0;

@@ -582,7 +582,7 @@ export const computeSquadMaxHps = (
 
 /** Combined HP of all enemies standing behind `squadIndex` (the overkill floor for 1-KO-per-Set!). */
 export const computeSquadBehindFloor = (
-  fight: Pick<LabFightState, 'squadHps' | 'squadIndex'>
+  fight: Pick<LabFightState, 'squadHps' | 'squadIndex'> & { foeHp?: number }
 ): number => {
   if (!fight.squadHps || fight.squadHps.length <= 1) return 0;
   const idx = Math.max(0, Math.min(fight.squadHps.length - 1, fight.squadIndex ?? 0));
@@ -590,7 +590,9 @@ export const computeSquadBehindFloor = (
   for (let i = idx + 1; i < fight.squadHps.length; i++) {
     sum += Math.max(0, Math.round(fight.squadHps[i]));
   }
-  return sum;
+  return typeof fight.foeHp === 'number' && Number.isFinite(fight.foeHp)
+    ? Math.min(Math.max(0, Math.round(fight.foeHp)), sum)
+    : sum;
 };
 
 /**

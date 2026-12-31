@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E119",
-  "currentAppVersion": "0.1.519",
+  "currentEraId": "E120",
+  "currentAppVersion": "0.1.521",
   "eras": [
     {
       "id": "E0",
@@ -2211,18 +2211,31 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E120",
+      "minVersion": "0.1.521",
+      "date": "2026-12-31",
+      "commit": "4c8497e6",
+      "summary": "Reconcile squadHps with foeHp/foeMaxHp on save hydration and match resolution",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "308e939bc4b9c814",
+      "src/lab/engine.ts": "9ea1be0b3f9a68b3",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "00eb5ce2d794fe32",
       "src/lab/heroNumbers.ts": "630d83b7e5d25c70",
       "src/lab/prices.ts": "d84a327a68b04a73",
       "src/lab/difficulty.ts": "caf6f85e6fd8a093",
       "src/lab/deckEngine.ts": "8d2b23ee52d48ce2",
-      "src/lab/enemyEngine.ts": "f1356acd9a8c5092",
+      "src/lab/enemyEngine.ts": "e2e7dd62a1ea5bca",
       "src/lab/balance/archetypeManifest.ts": "e726fba4247205e4"
     },
     "items": {

@@ -13,6 +13,7 @@ import { storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
 import { evictDisposableStorageCaches } from '@/utils/storageQuota';
 import {
+  getLabEnemySquad,
   LAB_BIG_BRAIN_CHALLENGES,
   LAB_CRIMSON_DARE_MAP,
   LAB_FIGHTER_PASSIVES,
@@ -20,6 +21,7 @@ import {
   LAB_SHOP_CRAFT_MAP,
   LAB_WEAPON_MAP,
 } from './catalog';
+import { computeSquadMaxHps, syncSquadHpFromTotal } from './enemyEngine';
 import type {
   BigBrainChallengeId,
   BoardSlotStamp,
@@ -401,14 +403,27 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
   clean.floor = clampInt(raw.floor, 1, 1, 9999);
   clean.foeMaxHp = clampFinite(raw.foeMaxHp, 1, 1, Number.MAX_SAFE_INTEGER);
   clean.foeHp = clampFinite(raw.foeHp, clean.foeMaxHp, 0, clean.foeMaxHp);
-  if (Array.isArray(raw.squadMaxHps) && raw.squadMaxHps.length > 1) {
-    const maxHps = raw.squadMaxHps.map(v => clampFinite(v, 1, 1, Number.MAX_SAFE_INTEGER));
-    const hps = Array.isArray(raw.squadHps) && raw.squadHps.length === maxHps.length
+  const enemySquad = clean.enemy ? getLabEnemySquad(clean.enemy) : [];
+  if (enemySquad.length > 1) {
+    const rawMaxHps = Array.isArray(raw.squadMaxHps) && raw.squadMaxHps.length === enemySquad.length
+      ? raw.squadMaxHps.map(v => clampFinite(v, 1, 1, Number.MAX_SAFE_INTEGER))
+      : null;
+    const maxMatchesTotal = rawMaxHps !== null && Math.round(rawMaxHps.reduce((a, b) => a + b, 0)) === Math.round(clean.foeMaxHp);
+    const maxHps = maxMatchesTotal ? rawMaxHps : computeSquadMaxHps(enemySquad, clean.foeMaxHp);
+    const rawHps = Array.isArray(raw.squadHps) && raw.squadHps.length === maxHps.length
       ? raw.squadHps.map((v, i) => clampFinite(v, maxHps[i], 0, maxHps[i]))
-      : [...maxHps];
-    clean.squadMaxHps = maxHps;
-    clean.squadHps = hps;
-    clean.squadIndex = clampInt(raw.squadIndex, 0, 0, maxHps.length - 1);
+      : null;
+    const hpMatchesTotal = rawHps !== null && Math.round(rawHps.reduce((a, b) => a + b, 0)) === Math.round(clean.foeHp);
+    if (maxMatchesTotal && hpMatchesTotal) {
+      clean.squadMaxHps = maxHps;
+      clean.squadHps = rawHps;
+      clean.squadIndex = clampInt(raw.squadIndex, 0, 0, maxHps.length - 1);
+    } else {
+      clean.squadMaxHps = maxHps;
+      const synced = syncSquadHpFromTotal({ ...clean, squadMaxHps: maxHps }, clean.foeHp);
+      clean.squadHps = synced.fight.squadHps;
+      clean.squadIndex = synced.fight.squadIndex;
+    }
   } else {
     delete clean.squadMaxHps;
     delete clean.squadHps;
