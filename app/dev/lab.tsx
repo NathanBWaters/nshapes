@@ -24,7 +24,7 @@ import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { bootLabCrew, bootLabState, type LabBootState, type LabBootView } from '@/dev/labBoot';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
-import { createEnemyRuntimeState } from '@/lab/enemyEngine';
+import { computeSquadBehindFloor, createEnemyRuntimeState, syncSquadHpFromTotal } from '@/lab/enemyEngine';
 import {
   acceptLabCrimsonDare,
   applyLabBoardShrink,
@@ -166,6 +166,7 @@ export default function DevLabStudio() {
     counts?: string;
     states?: string;
     hp?: string;
+    targethp?: string;
     foe?: string;
     difficulty?: string;
     unlock?: string;
@@ -205,6 +206,7 @@ export default function DevLabStudio() {
   const crowdCounts = firstParam(params.counts) !== 'false';
   const states = firstParam(params.states) === 'true';
   const foeHp = Number(firstParam(params.hp)) || undefined;
+  const targetHp = Number(firstParam(params.targethp)) || undefined;
   const foeMax = Number(firstParam(params.foe)) || undefined;
   const difficulty = LAB_DIFFICULTIES.find(d => d.id === firstParam(params.difficulty))?.id;
   const unlockRaw = firstParam(params.unlock);
@@ -221,6 +223,7 @@ export default function DevLabStudio() {
     crowdCounts ? '1' : '0',
     states ? '1' : '0',
     foeHp ?? '',
+    targetHp ?? '',
     foeMax ?? '',
     difficulty ?? '',
     unlock ?? '',
@@ -259,18 +262,35 @@ export default function DevLabStudio() {
     });
     const decorated = bootView === 'fight' && states ? applyV3StatesShowcase(base) : base;
     const withCrew = crew > 1 ? { ...decorated, crew: bootLabCrew(decorated.run, crew) } : decorated;
-    const finalBoot = withCrew.fight && (foeHp || foeMax)
-      ? {
+    let finalBoot = withCrew;
+    if (withCrew.fight && (foeHp || targetHp || foeMax)) {
+      if (targetHp && withCrew.fight.squadHps && withCrew.fight.squadHps.length > 1) {
+        const idx = withCrew.fight.squadIndex ?? 0;
+        const behind = computeSquadBehindFloor(withCrew.fight);
+        const clampedTarget = Math.max(1, Math.min(withCrew.fight.squadMaxHps?.[idx] ?? withCrew.fight.foeMaxHp, Math.round(targetHp)));
+        const nextSquadHps = [...withCrew.fight.squadHps];
+        nextSquadHps[idx] = clampedTarget;
+        finalBoot = {
           ...withCrew,
           fight: {
             ...withCrew.fight,
-            foeHp: foeHp ?? foeMax ?? withCrew.fight.foeHp,
-            foeMaxHp: foeMax ?? withCrew.fight.foeMaxHp,
+            squadHps: nextSquadHps,
+            foeHp: behind + clampedTarget,
           },
-        }
-      : withCrew;
+        };
+      } else {
+        const synced = syncSquadHpFromTotal(
+          withCrew.fight,
+          foeHp ?? foeMax ?? withCrew.fight.foeHp,
+          foeMax ?? withCrew.fight.foeMaxHp,
+          withCrew.run.deck,
+          withCrew.run.difficulty
+        );
+        finalBoot = { ...withCrew, fight: synced.fight };
+      }
+    }
     setDevBootEntry({ key: bootKey, boot: finalBoot });
-  }, [bootKey, bootView, devLearn, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, foeMax, difficulty, unlock, crew, lesson, against]);
+  }, [bootKey, bootView, devLearn, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, targetHp, foeMax, difficulty, unlock, crew, lesson, against]);
 
   const activeBoot =
     debugOverride && debugOverride.key === bootKey
@@ -361,7 +381,8 @@ export default function DevLabStudio() {
         commitDebugBoot(cur => {
           if (!cur.fight) return cur;
           const clamped = Math.max(1, Math.min(cur.fight.foeMaxHp, Math.round(hp)));
-          return { ...cur, fight: { ...cur.fight, foeHp: clamped } };
+          const synced = syncSquadHpFromTotal(cur.fight, clamped, cur.fight.foeMaxHp, cur.run.deck, cur.run.difficulty);
+          return { ...cur, fight: synced.fight };
         });
       },
       onSetHearts: (hearts: number) => {

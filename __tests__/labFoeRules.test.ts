@@ -476,4 +476,99 @@ describe('multi-foe endless squads (Floor 7+)', () => {
     expect(after.fight.enemyRuntime!.activeBombs.length).toBe(1);
     expect(after.fight.board.filter(c => c.isTrapSpike).length).toBe(2);
   });
+
+  it('knocks out multi-foe squad members one by one (strictly 1 KO per Set max, 3 matches minimum for 3 foes) and strips each defeated foes ability & hazards', () => {
+    const base = createLabRunForFighter('Corgi', 19, { difficulty: 'standard' });
+    const started = startLabFloor({ ...base, floor: 18, hearts: 20, maxHearts: 20 }, { foeMaxHpOverride: 30 });
+    const squad = getLabEnemySquad(started.fight.enemy);
+    expect(squad).toHaveLength(3);
+    expect(started.fight.squadMaxHps).toHaveLength(3);
+    expect(started.fight.squadMaxHps!.reduce((a, b) => a + b, 0)).toBe(30);
+    expect(started.fight.squadIndex).toBe(0);
+
+    // Give each enemy 10 HP so a huge single Set overkills Enemy 0 dramatically — must NEVER bleed into Enemy 1!
+    let curRun = started.run;
+    let curFight: Fight = {
+      ...(started.fight as Fight),
+      squadMaxHps: [10, 10, 10],
+      squadHps: [10, 10, 10],
+      foeHp: 30,
+      foeMaxHp: 30,
+      squadIndex: 0,
+    };
+
+    // All 3 abilities active at start
+    expect(curFight.enemyRuntime!.activeAbilities).toEqual(squad.map(m => m.abilityId));
+
+    // Match #1: Overkills Enemy 0 -> Enemy 0 KO'd, Enemy 1 & 2 untouched at full HP, Enemy 0's ability gone!
+    const set1 = setsOf(curFight)[0];
+    const r1 = resolveLabMatch(curRun, curFight, set1);
+    expect(r1.totalDamage).toBeGreaterThanOrEqual(10);
+    expect(r1.fight.status).toBe('playing');
+    expect(r1.squadKo).toEqual({ index: 0, name: squad[0].name, nextName: squad[1].name, remaining: 2 });
+    expect(r1.fight.squadIndex).toBe(1);
+    expect(r1.fight.squadHps).toEqual([0, 10, 10]);
+    expect(r1.fight.foeHp).toBe(20);
+    const rt1 = (r1.fight as Fight).enemyRuntime!;
+    expect(rt1.activeAbilities).toEqual([squad[1].abilityId, squad[2].abilityId]);
+    if (squad[0].abilityId === 'boss_all_brains') {
+      expect(r1.fight.board.some(c => c.isBrainCard)).toBe(false);
+    }
+
+    // Match #2: Overkills Enemy 1 -> Enemy 1 KO'd, Enemy 2 untouched at full HP, only Enemy 2's ability left!
+    curRun = r1.run;
+    curFight = r1.fight as Fight;
+    const set2 = setsOf(curFight)[0];
+    const r2 = resolveLabMatch(curRun, curFight, set2);
+    expect(r2.fight.status).toBe('playing');
+    expect(r2.squadKo).toEqual({ index: 1, name: squad[1].name, nextName: squad[2].name, remaining: 1 });
+    expect(r2.fight.squadIndex).toBe(2);
+    expect(r2.fight.squadHps).toEqual([0, 0, 10]);
+    expect(r2.fight.foeHp).toBe(10);
+    expect((r2.fight as Fight).enemyRuntime!.activeAbilities).toEqual([squad[2].abilityId]);
+
+    // Match #3: Knocks out the final enemy -> wave won!
+    curRun = r2.run;
+    curFight = r2.fight as Fight;
+    const set3 = setsOf(curFight)[0];
+    const r3 = resolveLabMatch(curRun, curFight, set3);
+    expect(r3.fight.status).toBe('won');
+    expect(r3.fight.foeHp).toBe(0);
+    expect(r3.fight.squadHps).toEqual([0, 0, 0]);
+  });
+
+  it('spills double Pickpocket coins immediately when a Pickpocket foe is KOed mid-wave and disarms defeated Bomb/Spike partners', () => {
+    const base = createLabRunForFighter('Corgi', 7, { difficulty: 'challenging' });
+    const pickpocket = LAB_ALIEN_POOL.find(a => a.abilityId === 'coin_pickpocket')!;
+    const bomber = LAB_ALIEN_POOL.find(a => a.abilityId === 'bomb_trapper')!;
+    const started = startLabFloor({ ...base, floor: 7, coins: 40, hearts: 20, maxHearts: 20 }, { foeMaxHpOverride: 20 });
+    const f = started.fight as Fight;
+    f.enemy = {
+      ...f.enemy,
+      squad: [
+        { name: pickpocket.name, icon: pickpocket.icon, tier: 2, alienSlug: pickpocket.slug, isBoss: false, abilityId: 'coin_pickpocket', ability: LAB_ENEMY_ABILITIES.find(a => a.id === 'coin_pickpocket')!, taunt: pickpocket.taunt },
+        { name: bomber.name, icon: bomber.icon, tier: 2, alienSlug: bomber.slug, isBoss: false, abilityId: 'bomb_trapper', ability: LAB_ENEMY_ABILITIES.find(a => a.id === 'bomb_trapper')!, taunt: bomber.taunt },
+      ],
+    };
+    f.squadMaxHps = [10, 10];
+    f.squadHps = [10, 10];
+    f.foeHp = 20;
+    f.foeMaxHp = 20;
+    f.squadIndex = 0;
+    f.enemyRuntime = { ...f.enemyRuntime!, activeAbilities: ['coin_pickpocket', 'bomb_trapper'] };
+
+    // Wait 10s so Pickpocket steals 8 coins and Bomber plants 1 bomb
+    const ticked = wait(started.run, f, 10);
+    expect(ticked.fight.stolenCoinsPot).toBe(8);
+    expect(ticked.fight.enemyRuntime!.activeBombs.length).toBe(1);
+
+    // KO Pickpocket (Enemy 0): immediately pays +16 double coins back while Bomber stays alive with its bomb!
+    const coinsBefore = ticked.run.coins;
+    const r1 = resolveLabMatch(ticked.run, ticked.fight, setsOf(ticked.fight)[0]);
+    expect(r1.fight.status).toBe('playing');
+    expect(r1.fight.squadIndex).toBe(1);
+    expect(r1.fight.stolenCoinsPot).toBe(0);
+    expect(r1.run.coins).toBeGreaterThanOrEqual(coinsBefore + 16);
+    expect((r1.fight as Fight).enemyRuntime!.activeAbilities).toEqual(['bomb_trapper']);
+  });
 });

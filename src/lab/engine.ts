@@ -30,6 +30,7 @@ import { ATTRIBUTE_VALUES } from '@/utils/gameUtils';
 import {
   findLabWeaponUnion,
   getLabFighterPassive,
+  getLabEnemySquad,
   LAB_ATTR_MAP,
   LAB_ATTRIBUTES,
   LAB_CRIMSON_DARE_MAP,
@@ -111,11 +112,15 @@ import {
   applyEnemyDamageFilter,
   applyEnemyOnMistake,
   applyEnemyOnSetResolved,
+  computeSquadBehindFloor,
+  computeSquadMaxHps,
   createEnemyRuntimeState,
   foeTargetSlot,
   getActiveEnemyAbilities,
   getChronoArchitectPhase,
   keepFoeCards,
+  knockOutSquadMember,
+  syncSquadHpFromTotal,
   tickEnemyAbilities,
   type ChronoPhaseState,
   type EnemyEvent,
@@ -3217,11 +3222,18 @@ export const startLabFloor = (
   const clockStartMult = nextRun.clockStartMult ?? getLabFighterPassive(nextRun.fighter).clockStartMult ?? 1;
   const floorTimerMs = Math.max(30_000, Math.round(enemy.timerSec * clockStartMult) * 1000);
 
+  const initialSquad = getLabEnemySquad(enemy);
+  const initialSquadMaxHps = initialSquad.length > 1 ? computeSquadMaxHps(initialSquad, effectiveMaxHp) : undefined;
+  const initialSquadHps = initialSquadMaxHps ? [...initialSquadMaxHps] : undefined;
+
   const fight: LabFightRuntimeState = {
     floor: nextRun.floor,
     enemy,
     foeHp: effectiveMaxHp,
     foeMaxHp: effectiveMaxHp,
+    ...(initialSquadMaxHps && initialSquadHps
+      ? { squadMaxHps: initialSquadMaxHps, squadHps: initialSquadHps, squadIndex: 0 }
+      : {}),
     timeLeftMs: floorTimerMs,
     timerTotalMs: floorTimerMs,
     board,
@@ -3553,7 +3565,8 @@ const applyReactiveDefenseEffects = (
           }
         : nextFight.enemyRuntime;
 
-    const nextFoeHp = Math.max(0, nextFight.foeHp - totalWipeDmg);
+    const wipeSquadFloor = computeSquadBehindFloor(nextFight);
+    const nextFoeHp = Math.max(wipeSquadFloor, nextFight.foeHp - totalWipeDmg);
     const foeWon = nextFoeHp <= 0;
     const rescueStep: ChainStep = {
       id: `phoenix-${nextFight.lastChainId + 1}`,
@@ -3628,6 +3641,16 @@ const applyReactiveDefenseEffects = (
           }),
       status: foeWon ? 'won' : nextFight.status,
     };
+    if (nextFight.squadHps && nextFight.squadHps.length > 1) {
+      const idx = Math.max(0, Math.min(nextFight.squadHps.length - 1, nextFight.squadIndex ?? 0));
+      const updatedHps = [...nextFight.squadHps];
+      updatedHps[idx] = Math.max(0, nextFoeHp - wipeSquadFloor);
+      nextFight = { ...nextFight, squadHps: updatedHps };
+      if (updatedHps[idx] <= 0 && idx < updatedHps.length - 1) {
+        const ko = knockOutSquadMember(nextFight, idx, nextDeckState?.deck ?? nextRun.deck, nextRun.difficulty);
+        nextFight = ko.fight as LabFightRuntimeState;
+      }
+    }
   }
 
   return { run: nextRun, fight: nextFight, steps: emitted };
@@ -3894,8 +3917,15 @@ export const applyCoopLabBossHp = (
     return { run: prevRun, fight: prevFight, traitShifted: false };
   }
   const run: LabRunState = { ...prevRun };
+  const synced = syncSquadHpFromTotal(
+    asFightRt(prevFight),
+    safeHp,
+    safeMax,
+    prevRun.deck,
+    prevRun.difficulty
+  );
   const fight: LabFightRuntimeState = {
-    ...asFightRt(prevFight),
+    ...(synced.fight as LabFightRuntimeState),
     foeHp: safeHp,
     foeMaxHp: safeMax,
   };
@@ -4086,6 +4116,8 @@ export const resolveLabMatch = (
     sourceDamage: { ...prevFight.sourceDamage },
     sourceCoins: { ...prevFight.sourceCoins },
     matchHistory: [...prevFight.matchHistory],
+    ...(prevFight.squadHps ? { squadHps: [...prevFight.squadHps] } : {}),
+    ...(prevFight.squadMaxHps ? { squadMaxHps: [...prevFight.squadMaxHps] } : {}),
     bingoStampedSlots: [...(prevFight.bingoStampedSlots ?? [])],
     bingoCount: prevFight.bingoCount ?? 0,
     goldenEggSlot: prevFight.goldenEggSlot ?? null,
@@ -4202,6 +4234,14 @@ export const resolveLabMatch = (
 
   // Snapshot the 3 opening matched cards before chain mutations
   const foeHpBefore = prevFight.foeHp;
+  const activeSquad = getLabEnemySquad(fight.enemy);
+  const hasMultiSquad = Boolean(fight.squadHps && fight.squadHps.length > 1 && activeSquad.length === fight.squadHps.length);
+  const activeSquadIdx = hasMultiSquad
+    ? Math.max(0, Math.min(fight.squadHps!.length - 1, fight.squadIndex ?? 0))
+    : 0;
+  const squadBehindFloor = hasMultiSquad ? computeSquadBehindFloor(fight) : 0;
+  const currentTargetHpBefore = hasMultiSquad ? Math.max(0, fight.squadHps![activeSquadIdx]) : foeHpBefore;
+  const currentTargetAbility = hasMultiSquad ? (activeSquad[activeSquadIdx]?.abilityId ?? null) : null;
   const openingActiveAttributes: AttributeName[] = [...prevFight.activeAttributes];
   const openingSlots: number[] = [];
   const openingCards: Card[] = [];
@@ -9047,7 +9087,7 @@ export const resolveLabMatch = (
       return { tell: { base, parts: crit.isCrit ? [...parts, { ref: by, mult: crit.mult, say: crit.isSuperCrit ? 'SUPER CRIT' : 'CRIT' }] : [...parts] } };
     };
 
-    while (waveQueue.length > 0 && waveCounter < MAX_TOTAL_WAVES_PER_SET && fight.foeHp - totalDamage > 0) {
+    while (waveQueue.length > 0 && waveCounter < MAX_TOTAL_WAVES_PER_SET && currentTargetHpBefore - totalDamage > 0) {
       const wave = waveQueue.shift()!;
       if (wave.hopDepth > LAB_MAX_WAVE_HOP_DEPTH) continue;
       if (pureOpticsLocked && (wave.kind === 'blast' || wave.kind === 'fire')) continue;
@@ -10078,13 +10118,13 @@ export const resolveLabMatch = (
     // PHASE D: BOUNDED LINEAR ECHO CHAIN (Each Set/Echo rolls once for next Echo up to maxEchoDepth:
     //          max 2 base / max 3 Chain Reaction — honors "Echoes can Echo 1 more time" with ZERO exponential tree!)
     // ══════════════════════════════════════════════════════════════════════════
-    if (!isEcho && depth === 0 && fight.foeHp - totalDamage > 0) {
+    if (!isEcho && depth === 0 && currentTargetHpBefore - totalDamage > 0) {
       const maxEchoDepth = Math.min(
         LAB_ABSOLUTE_MAX_ECHO_DEPTH,
         LAB_MAX_ECHO_DEPTH + (relicCount(run, 'chain-reaction') > 0 ? 1 : 0)
       );
       let echoesFired = 0;
-      while (echoesFired < maxEchoDepth && fight.foeHp - totalDamage > 0) {
+      while (echoesFired < maxEchoDepth && currentTargetHpBefore - totalDamage > 0) {
         const effEchoPct =
           computeLabLiveStats(run, fight, { coinsEarnedSnapshot: startOfSetTotalCoins }).echoPct +
           bonusEchoPctThisMatch;
@@ -10110,7 +10150,7 @@ export const resolveLabMatch = (
       // PHASE E: POST-ECHO BOARD-SPAWNER REPLENISHMENT & CORGI BALL CONSERVATION
       // (`#18 D1`/`A1`/`A3`/`B7`/`D3` FIXED: runs ONCE after all Echoes finish!)
       // ════════════════════════════════════════════════════════════════════════
-      if (fight.foeHp - totalDamage > 0) {
+      if (squadBehindFloor + Math.max(0, currentTargetHpBefore - totalDamage) > 0) {
         // Stack Magnet + Crossbow Sight target marks additively (`#18 A1`)
         const wantMagnetRep = hasLabWeapon(run, 'magnet')
           ? (getLabWeaponEvoBranch(run, 'magnet') === 'A' ? 3 : 2) * Math.max(1, effectivePassiveWeaponCount(run, 'magnet'))
@@ -10360,7 +10400,15 @@ export const resolveLabMatch = (
     fight.foeHp > Math.floor(fight.foeMaxHp * fight.enemy.shiftAtHpPct)
       ? Math.max(1, Math.floor(fight.foeMaxHp * effectivePhaseFloorPct))
       : 0;
-  fight.foeHp = Math.max(bossPhaseFloor, fight.foeHp - totalDamage);
+  // Strict 1-KO-per-Set cap on multi-foe Endless waves: excess damage stops at 0 on the current
+  // enemy and NEVER bleeds into the enemies waiting behind it (at least N matches for N foes!).
+  if (hasMultiSquad && fight.squadHps) {
+    const nextTargetHp = Math.max(0, currentTargetHpBefore - totalDamage);
+    fight.squadHps[activeSquadIdx] = nextTargetHp;
+    fight.foeHp = Math.max(bossPhaseFloor, squadBehindFloor + nextTargetHp);
+  } else {
+    fight.foeHp = Math.max(bossPhaseFloor, fight.foeHp - totalDamage);
+  }
 
   const prevPhoenixBeforePost = Boolean(fight.phoenixUsedThisFight);
   const prevNineLivesBeforePost = Boolean(fight.nineLivesUsedThisFight);
@@ -10392,6 +10440,8 @@ export const resolveLabMatch = (
     coopMode: opts?.coopMode,
     elapsedMs: fight.elapsedMs,
     keepTrait: normalizeRequiredTrait(getLabFighterPassive(run.fighter).requiredTrait),
+    squadFloor: squadBehindFloor,
+    currentTargetAbility,
   });
   fight.board = enemyPost.fight.board;
   fight.foeHp = enemyPost.fight.foeHp;
@@ -10406,6 +10456,32 @@ export const resolveLabMatch = (
     run.coins = enemyPost.run.coins;
     run.hearts = enemyPost.run.hearts;
     run.attrs.nineLives = enemyPost.run.attrs.nineLives;
+  }
+
+  // Mid-wave squad member KO: strip defeated foe's ability & hazards and promote the next enemy!
+  let squadKo: LabMatchResult['squadKo'];
+  const allFoeEvents = [...enemyPost.events];
+  if (hasMultiSquad && fight.squadHps) {
+    const postTargetHp = Math.max(0, fight.foeHp - squadBehindFloor);
+    fight.squadHps[activeSquadIdx] = postTargetHp;
+    if (postTargetHp <= 0 && activeSquadIdx < activeSquad.length - 1) {
+      const ko = knockOutSquadMember(fight, activeSquadIdx, deckState.deck, run.difficulty);
+      fight.board = ko.fight.board;
+      fight.activeTrapSlots = ko.fight.activeTrapSlots;
+      fight.squadIndex = ko.fight.squadIndex;
+      fight.squadHps = ko.fight.squadHps;
+      fight.enemyAbilityId = ko.fight.enemyAbilityId;
+      fight.enemyRuntime = ko.enemyRuntime;
+      if (ko.event) allFoeEvents.push(ko.event);
+      if (ko.nextMember) {
+        squadKo = {
+          index: activeSquadIdx,
+          name: activeSquad[activeSquadIdx].name,
+          nextName: ko.nextMember.name,
+          remaining: activeSquad.length - (activeSquadIdx + 1),
+        };
+      }
+    }
   }
 
   const enemyBurstDmg = enemyPost.crystalBurstDamage;
@@ -10729,7 +10805,8 @@ export const resolveLabMatch = (
     totalCoins,
     foeDefeated,
     isRainbow: openingWasRainbow,
-    foeEvents: enemyPost.events,
+    foeEvents: allFoeEvents,
+    ...(squadKo ? { squadKo } : {}),
     traitMult: openingTraitMult,
     hinted: openingHinted,
   };

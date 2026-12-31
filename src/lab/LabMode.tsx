@@ -347,7 +347,7 @@ const enterCoopShop = (run: LabRunState): LabRunState => enterLabShop(run);
 
 /** What a foe does that hurts (or that a Shield stops), and what else is worth a word. */
 const FOE_HURTS: ReadonlySet<string> = new Set(['stall_strike', 'bomb_explode', 'brain_zap', 'spike_hit']);
-const FOE_NEWS: ReadonlySet<string> = new Set(['board_shrink', 'frost_lock', 'frost_thaw', 'bomb_plant', 'boss_stagger', 'chrono_shift', 'clock_thief']);
+const FOE_NEWS: ReadonlySet<string> = new Set(['board_shrink', 'frost_lock', 'frost_thaw', 'bomb_plant', 'boss_stagger', 'chrono_shift', 'clock_thief', 'squad_member_ko']);
 
 export const LabMode: React.FC<LabModeProps> = ({
   onExit,
@@ -460,6 +460,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   const chainPlayingRef = useRef(chainPlaying);
   chainPlayingRef.current = chainPlaying;
   const [displayHp, setDisplayHp] = useState(() => devBootState?.fight?.foeHp ?? 0);
+  const [displaySquadIdx, setDisplaySquadIdx] = useState(() => devBootState?.fight?.squadIndex ?? 0);
+  const [koVisualIdx, setKoVisualIdx] = useState<number | null>(null);
   const [runningDamage, setRunningDamage] = useState(0);
   /** The Set's total in the middle of the board, while a chain plays and a moment after. */
   const [bigNumber, setBigNumber] = useState<BigNumberState | null>(null);
@@ -863,6 +865,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       setRun(syncedRun);
       setFight(nextFight);
       setDisplayHp(nextFight.foeHp);
+      setDisplaySquadIdx(nextFight.squadIndex ?? 0);
+      setKoVisualIdx(null);
       setChainIdx(-1);
       setChainPlaying(false);
       setRunningDamage(0);
@@ -1044,6 +1048,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       setRun(synced.run);
       setFight(synced.fight);
       setDisplayHp(synced.fight.foeHp);
+      setDisplaySquadIdx(synced.fight.squadIndex ?? 0);
+      setKoVisualIdx(null);
       if (synced.traitShifted && synced.fight.traitShiftBanner) {
         setTraitShiftNotice(synced.fight.traitShiftBanner);
       }
@@ -1569,6 +1575,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     setRun(waiting.run);
     setFight(waiting.fight);
     setDisplayHp(waiting.fight?.foeHp ?? 0);
+    setDisplaySquadIdx(waiting.fight?.squadIndex ?? 0);
+    setKoVisualIdx(null);
     setChainIdx(-1);
     setChainPlaying(false);
     setRunningDamage(0);
@@ -1737,6 +1745,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         const clampedBlast = isCoop ? clampCoopBossPhaseDamage(curFight, blast) : blast;
         if (isCoop && clampedBlast > 0) coopRef.current?.reportMatchDamage({ amount: clampedBlast, combo: 0, isRainbow: false, dominantSourceRef: 'relic:phoenix-feather' });
         setDisplayHp(tick.fight.foeHp);
+        setDisplaySquadIdx(tick.fight.squadIndex ?? 0);
       }
 
       if (isCoop && nextRun.hearts !== curRun.hearts) {
@@ -1953,9 +1962,14 @@ export const LabMode: React.FC<LabModeProps> = ({
     } else if (!lesson && !isCoopMatch && syncedFight.status === 'playing') {
       persistSoloClimbNow({ run: res.run, fight: syncedFight });
     }
+    const prevSquadIdx = fight.squadIndex ?? 0;
+    const nextSquadIdx = syncedFight.squadIndex ?? 0;
+    const midSquadKo = !effectiveFoeDefeated && nextSquadIdx > prevSquadIdx ? res.squadKo : undefined;
     anchors.measure();
     chainNonceRef.current += 1;
-    if (!lesson) sayFoeEvents(res.foeEvents ?? []);
+    if (!lesson) {
+      sayFoeEvents(midSquadKo ? (res.foeEvents ?? []).filter(e => e.type !== 'squad_member_ko') : (res.foeEvents ?? []));
+    }
 
     nextNoticeRef.current = null;
     if (syncedFight.traitShiftBanner) {
@@ -1976,11 +1990,14 @@ export const LabMode: React.FC<LabModeProps> = ({
     };
     if (steps.length === 0) {
       setDisplayHp(syncedFight.foeHp);
+      setDisplaySquadIdx(nextSquadIdx);
+      setKoVisualIdx(null);
       return;
     }
 
     // The number in the middle of the board. In a party your Set is measured against your part of the foe.
-    const myFoeHp = Math.max(1, fight.foeMaxHp / (isCoopMatch ? Math.max(1, coopRef.current?.partySize ?? 1) : 1));
+    const activeTargetMaxHp = fight.squadMaxHps?.[prevSquadIdx] ?? fight.foeMaxHp;
+    const myFoeHp = Math.max(1, activeTargetMaxHp / (isCoopMatch ? Math.max(1, coopRef.current?.partySize ?? 1) : 1));
     const bigId = chainNonceRef.current;
     const showTotal = (idx: number, total: number, coins: number, final: boolean) => {
       if (total <= 0) return;
@@ -2006,7 +2023,40 @@ export const LabMode: React.FC<LabModeProps> = ({
       showTotal(steps.length - 1, res.totalDamage, res.totalCoins, true);
     };
 
-    const finalizeChain = () => {
+    const playMidSquadKoHandoff = (immediate: boolean) => {
+      if (!midSquadKo) {
+        setDisplaySquadIdx(nextSquadIdx);
+        setKoVisualIdx(null);
+        return;
+      }
+      const koMsg = `${midSquadKo.name} KO! ${midSquadKo.remaining} ${midSquadKo.remaining === 1 ? 'foe' : 'foes'} left!`;
+      if (immediate || reducedMotion) {
+        setDisplaySquadIdx(nextSquadIdx);
+        setKoVisualIdx(null);
+        setTraitShiftNotice(koMsg);
+        return;
+      }
+      setKoVisualIdx(prevSquadIdx);
+      setTraitShiftNotice(koMsg);
+      triggerHaptic('heavy');
+      triggerBoardShake(7);
+      anchors.bump('foe');
+      try { band.cue('blast'); } catch { sfx('levelup'); }
+      settleActionRef.current = () => {
+        clearChainTimers();
+        setDisplayHp(syncedFight.foeHp);
+        setDisplaySquadIdx(nextSquadIdx);
+        setKoVisualIdx(null);
+      };
+      const handoffTimer = setTimeout(() => {
+        settleActionRef.current = null;
+        setDisplaySquadIdx(nextSquadIdx);
+        setKoVisualIdx(null);
+      }, 420);
+      chainTimersRef.current.push(handoffTimer);
+    };
+
+    const finalizeChain = (skipped = false) => {
       clearChainTimers();
       settleActionRef.current = null;
       setChainIdx(steps.length - 1);
@@ -2021,6 +2071,8 @@ export const LabMode: React.FC<LabModeProps> = ({
         const finalStep = steps[steps.length - 1];
         emitStepDopamine(finalStep, steps.length - 1, syncedFight.board.length, true, res.isRainbow);
         triggerLabKillCam(res, precomputedWinRun);
+      } else {
+        playMidSquadKoHandoff(skipped);
       }
     };
 
@@ -2047,12 +2099,14 @@ export const LabMode: React.FC<LabModeProps> = ({
       chestGoes();
       if (effectiveFoeDefeated) {
         triggerLabKillCam(res, precomputedWinRun);
+      } else {
+        playMidSquadKoHandoff(Boolean(reducedMotion));
       }
       return;
     }
 
     setChainPlaying(true);
-    settleActionRef.current = finalizeChain;
+    settleActionRef.current = () => finalizeChain(true);
     const schedule = computeAdaptiveChainSchedule(steps, fastMode);
     let cumDmg = 0;
     let cumLanded = 0;
@@ -2073,7 +2127,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         if (idx === steps.length - 1) showFinalTotal();
         else showTotal(idx, dmgAtStep, coinsAtStep, false);
         if (step === chestStep) chestGoes();
-        setDisplayHp(Math.max(isCoopMatch ? 1 : played ? syncedFight.foeHp : 0, hpBefore - landedAtStep));
+        setDisplayHp(Math.max(isCoopMatch ? 1 : (played || midSquadKo) ? syncedFight.foeHp : 0, hpBefore - landedAtStep));
         if (shouldPlayChainStepAudio(idx, steps.length, stepStride, step)) {
           playCascadeStepAudio(step, idx, steps.length, {
             streak: syncedFight.streak,
@@ -2098,7 +2152,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           setRunningDamage(res.totalDamage);
           triggerLabKillCam(res, precomputedWinRun);
         } else if (idx === steps.length - 1) {
-          const endTimer = setTimeout(finalizeChain, fastMode ? 90 : Math.min(200, Math.max(90, stepStride)));
+          const endTimer = setTimeout(() => finalizeChain(false), fastMode ? 90 : Math.min(200, Math.max(90, stepStride)));
           chainTimersRef.current.push(endTimer);
         }
       }, schedule.delaysMs[idx]);
@@ -2153,6 +2207,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setFight(res.fight);
       persistSoloClimbNow({ run: res.run, fight: res.fight });
       setDisplayHp(res.fight.foeHp);
+      setDisplaySquadIdx(res.fight.squadIndex ?? 0);
       try { band.cue('blast', { popDelaysMs: [0], popSlots: [4] }); } catch { sfx('confirm'); }
       triggerHaptic('heavy');
       triggerBoardShake(7);
@@ -2381,6 +2436,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     setRun(retried.run);
     setFight(retried.fight);
     setDisplayHp(retried.fight.foeHp);
+    setDisplaySquadIdx(retried.fight.squadIndex ?? 0);
+    setKoVisualIdx(null);
     setChainIdx(-1);
     setChainPlaying(false);
     setActiveStepStrideMs(undefined);
@@ -3031,6 +3088,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           run={run}
           foeHpLeft={fight?.foeHp ?? 0}
           fightEnemy={fight?.enemy ?? null}
+          defeatedSquadCount={fight?.squadIndex ?? 0}
           fightId={lastFightId ?? getLastLabFightId()}
           coop={{ on: coop.isCoop, host: coop.isHost }}
           crew={endCrew}
@@ -3131,6 +3189,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       displayHp={displayHp}
       hitNonce={hitNonce}
       lastHitDmg={lastHitDmg}
+      displaySquadIdx={displaySquadIdx}
+      koVisualIdx={koVisualIdx}
       activeFoeAbility={activeFoeAbility}
       step={livePlayingStep}
       chainIdx={chainIdx}

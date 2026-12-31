@@ -92,6 +92,7 @@ export interface LabInspect {
     icon: IconName;
     accent: string;
     isBoss: boolean;
+    status?: 'ko' | 'now' | 'waiting';
   }[];
 }
 
@@ -105,7 +106,11 @@ export interface LabFightHudProps {
   displayHp: number;
   hitNonce: number;
   lastHitDmg: number | null;
-  /** Which ability in a multi-foe Endless squad just acted (brings that foe to the front briefly). */
+  /** Which enemy in a multi-foe Endless squad is currently displayed in front (lags until chain KO lands). */
+  displaySquadIdx?: number;
+  /** Index of an enemy currently playing its mid-wave KO tumble-off beat. */
+  koVisualIdx?: number | null;
+  /** Which ability in a multi-foe Endless squad just acted. */
   activeFoeAbility?: LabEnemyAbilityId | null;
   /** The step playing right now, or null while the board is quiet. */
   step: ChainStep | null;
@@ -274,13 +279,24 @@ const enemyBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRu
   }
 };
 
-const describeEnemyBadges = (fight: LabFightState, run: LabRunState, coop = false): EnemyBadgeInfo[] => {
+const describeEnemyBadges = (
+  fight: LabFightState,
+  run: LabRunState,
+  coop = false,
+  shownSquadIdx = 0,
+  koVisualIdx: number | null = null
+): EnemyBadgeInfo[] => {
   const squad = getLabEnemySquad(fight.enemy);
   const rt = (fight as LabFightRuntimeState).enemyRuntime;
   if (squad.length > 1) {
-    const activeSet = rt?.activeAbilities ? new Set(rt.activeAbilities) : null;
-    const members = activeSet ? squad.filter(m => activeSet.has(m.abilityId)) : squad;
-    const list = members.length > 0 ? members : squad;
+    const clampedIdx = Math.max(0, Math.min(squad.length - 1, shownSquadIdx));
+    const isKoBeat = koVisualIdx !== null && koVisualIdx === clampedIdx;
+    const effectiveStart = isKoBeat ? Math.min(squad.length - 1, clampedIdx + 1) : clampedIdx;
+    const surviving = squad.slice(effectiveStart);
+    const isVisualLagging = clampedIdx < (fight.squadIndex ?? 0) || isKoBeat;
+    const activeSet = !isVisualLagging && rt?.activeAbilities ? new Set(rt.activeAbilities) : null;
+    const filtered = activeSet ? surviving.filter(m => activeSet.has(m.abilityId)) : surviving;
+    const list = filtered.length > 0 ? filtered : surviving;
     const tight = list.length >= 3;
     return list.map(m => {
       const ab = m.ability ?? LAB_ENEMY_ABILITY_MAP[m.abilityId];
@@ -407,7 +423,7 @@ const GearChip: React.FC<{
 // ─── The HUD ─────────────────────────────────────────────────────────────────
 
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
-  run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, activeFoeAbility = null, step, chainIdx, runningDamage,
+  run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, displaySquadIdx, koVisualIdx = null, activeFoeAbility: _activeFoeAbility = null, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
   live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, demoTraits, onSkipDemo, learning = false, tip = null,
   inspect: controlledInspect, onInspectChange,
@@ -450,16 +466,33 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const traitMult = activeTraitMultiplier(traitTierCount);
   const enemySquad = useMemo(() => getLabEnemySquad(fight.enemy), [fight.enemy]);
   const isMultiSquad = !demo && enemySquad.length > 1;
-  const activeSquadIdx = useMemo(() => {
-    if (!isMultiSquad || !activeFoeAbility) return 0;
-    const found = enemySquad.findIndex(m => m.abilityId === activeFoeAbility);
-    return found >= 0 ? found : 0;
-  }, [isMultiSquad, activeFoeAbility, enemySquad]);
-  const enemyBadges = useMemo(() => (demo ? [] : describeEnemyBadges(fight, run, coop)), [demo, fight, run, coop]);
+  const shownSquadIdx = isMultiSquad
+    ? Math.max(0, Math.min(enemySquad.length - 1, displaySquadIdx ?? fight.squadIndex ?? 0))
+    : 0;
+  const activeMember = enemySquad[shownSquadIdx] ?? enemySquad[0];
+  const hasPerMemberHp = Boolean(isMultiSquad && fight.squadMaxHps && fight.squadMaxHps.length === enemySquad.length);
+  const behindTargetHp = useMemo(() => {
+    if (!hasPerMemberHp || !fight.squadMaxHps) return 0;
+    let sum = 0;
+    for (let i = shownSquadIdx + 1; i < fight.squadMaxHps.length; i++) sum += fight.squadMaxHps[i];
+    return sum;
+  }, [hasPerMemberHp, fight.squadMaxHps, shownSquadIdx]);
+  const targetMaxHp = hasPerMemberHp && fight.squadMaxHps ? fight.squadMaxHps[shownSquadIdx] : fight.foeMaxHp;
+  const targetDisplayHp = hasPerMemberHp
+    ? koVisualIdx === shownSquadIdx
+      ? 0
+      : Math.max(0, Math.min(targetMaxHp, Math.round(displayHp - behindTargetHp)))
+    : displayHp;
+  const survivingCount = isMultiSquad ? Math.max(1, enemySquad.length - shownSquadIdx) : 1;
+
+  const enemyBadges = useMemo(
+    () => (demo ? [] : describeEnemyBadges(fight, run, coop, shownSquadIdx, koVisualIdx)),
+    [demo, fight, run, coop, shownSquadIdx, koVisualIdx]
+  );
   const enemyBadge = enemyBadges[0] ?? null;
   const squadInspect = useMemo<LabInspect | null>(() => {
     if (enemyBadges.length === 0) return null;
-    if (enemyBadges.length === 1) {
+    if (!isMultiSquad) {
       const only = enemyBadges[0];
       return {
         key: `foe-ability:${fight.floor}`,
@@ -470,23 +503,31 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
         icon: only.icon,
       };
     }
+    const allRows = enemySquad.map((m, idx) => {
+      const ab = m.ability ?? LAB_ENEMY_ABILITY_MAP[m.abilityId];
+      const detail = labFoeSays(ab.id, { traits: fight.activeAttributes, difficulty: run.difficulty, fighter: run.fighter, foe: fight.enemy, coop });
+      const status: 'ko' | 'now' | 'waiting' = idx < shownSquadIdx || idx === koVisualIdx ? 'ko' : idx === shownSquadIdx ? 'now' : 'waiting';
+      return {
+        name: m.name,
+        abilityName: ab.name,
+        detail,
+        icon: ab.icon,
+        accent: ab.accent,
+        isBoss: m.isBoss,
+        status,
+      };
+    });
+    const inspectAliveCount = allRows.filter(r => r.status !== 'ko').length;
     return {
       key: `foe-ability:${fight.floor}`,
-      title: `${enemySquad.length} Foes · All Challenges`,
+      title: `${Math.max(1, inspectAliveCount)} of ${enemySquad.length} Foes Left`,
       kind: `Endless Floor ${fight.floor}`,
-      body: enemyBadges.map(b => `${b.memberName}: ${b.detail}`).join(' '),
-      accent: fight.enemy.isBoss ? '#5B21B6' : enemyBadges[0].accent,
+      body: allRows.filter(r => r.status !== 'ko').map(r => `${r.name}: ${r.detail}`).join(' '),
+      accent: activeMember?.isBoss ? '#5B21B6' : enemyBadges[0].accent,
       icon: enemyBadges[0].icon,
-      squadRows: enemyBadges.map(b => ({
-        name: b.memberName,
-        abilityName: b.title,
-        detail: b.detail,
-        icon: b.icon,
-        accent: b.accent,
-        isBoss: b.isBoss,
-      })),
+      squadRows: allRows,
     };
-  }, [enemyBadges, enemySquad.length, fight.floor, fight.enemy.name, fight.enemy.isBoss]);
+  }, [enemyBadges, isMultiSquad, enemySquad, fight.floor, fight.activeAttributes, fight.enemy, run.difficulty, run.fighter, coop, shownSquadIdx, koVisualIdx, activeMember?.isBoss]);
   const bigBrainPips = useMemo(() => (demo ? [] : getBigBrainHudPips(run, fight)), [demo, run, fight]);
   const cairnNoMiddleSet = useMemo(() => {
     if (demo || run.fighter !== 'Cairn Turtle') return false;
@@ -564,12 +605,71 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           </View>
 
           <View style={s.middle}>
-            {(() => {
-              const signName = enemySquad.length >= 3 ? `${enemySquad[0].name} +${enemySquad.length - 1}` : fight.enemy.name;
-              const signSize = signName.length > 18 ? (short ? 12.5 : 14) : (short ? 15 : 17);
-              return <LabSign text={signName} size={signSize} />;
-            })()}
-            <View testID="lab-enemy-hp" style={s.hp}><HpBar hp={displayHp} max={fight.foeMaxHp} isBoss={fight.enemy.isBoss} reduced={reduced} /></View>
+            {isMultiSquad && activeMember ? (
+              <View style={s.squadSignRow}>
+                <View style={s.squadSignNameWrap}>
+                  <Text
+                    style={[
+                      s.squadSign,
+                      {
+                        fontSize: scaleText(
+                          activeMember.name.length > 14
+                            ? (short ? 11.5 : 12.5)
+                            : activeMember.name.length > 11
+                              ? (short ? 12 : 13)
+                              : (short ? 13.5 : 14.5),
+                          textScale
+                        ),
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {activeMember.name}
+                  </Text>
+                </View>
+                <View
+                  style={s.squadPips}
+                  testID="lab-squad-progress"
+                  accessible
+                  accessibilityLabel={`Enemy ${shownSquadIdx + 1} of ${enemySquad.length}, ${survivingCount} left`}
+                >
+                  {enemySquad.length <= 4 ? (
+                    enemySquad.map((m, idx) => {
+                      const dead = idx < shownSquadIdx || idx === koVisualIdx;
+                      const current = idx === shownSquadIdx && idx !== koVisualIdx;
+                      return (
+                        <View
+                          key={m.alienSlug}
+                          testID={`lab-squad-pip-${idx}`}
+                          style={[
+                            s.squadPip,
+                            dead
+                              ? s.squadPipDead
+                              : current
+                                ? (m.isBoss ? s.squadPipBoss : s.squadPipNow)
+                                : s.squadPipWaiting,
+                          ]}
+                        />
+                      );
+                    })
+                  ) : (
+                    <Text style={[s.squadPipCount, { fontSize: scaleText(10, textScale) }]}>
+                      {`${survivingCount}/${enemySquad.length}`}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            ) : (
+              <LabSign text={fight.enemy.name} size={short ? 15 : 17} />
+            )}
+            <View testID="lab-enemy-hp" style={s.hp}>
+              <HpBar
+                hp={targetDisplayHp}
+                max={targetMaxHp}
+                isBoss={isMultiSquad ? Boolean(activeMember?.isBoss) : fight.enemy.isBoss}
+                reduced={reduced}
+              />
+            </View>
             {enemyBadges.length === 1 && enemyBadge && squadInspect && (
               <TactilePressable
                 testID="lab-enemy-ability-badge"
@@ -683,15 +783,17 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                 onPress={() => show(squadInspect)}
                 translateY={0}
                 accessibilityRole="button"
-                accessibilityLabel={`${enemySquad.length} foes: ${enemySquad.map(m => m.name).join(', ')}. Tap for all challenges`}
+                accessibilityLabel={`${survivingCount} of ${enemySquad.length} foes left: ${enemySquad.slice(shownSquadIdx).map(m => m.name).join(', ')}. Tap for all challenges`}
               >
                 <LabEnemySquadStage
                   squad={enemySquad}
-                  activeIndex={activeSquadIdx}
+                  activeIndex={shownSquadIdx}
+                  defeatedCount={shownSquadIdx}
+                  koMemberIndex={koVisualIdx}
                   size={foeSize}
                   mode="fight"
-                  hp={displayHp}
-                  maxHp={fight.foeMaxHp}
+                  hp={targetDisplayHp}
+                  maxHp={targetMaxHp}
                   hitReactionNonce={hitNonce}
                   lastHitDamage={lastHitDmg}
                   reduced={reduced}
@@ -864,54 +966,76 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
       {!demo && <LabMissNote traits={fight.activeAttributes} reduced={reduced} narrow={narrowLine} />}
       </View>
 
-      {inspect && (
+      {(() => {
+        const liveInspect = inspect?.key === squadInspect?.key && squadInspect ? squadInspect : inspect;
+        if (!liveInspect) return null;
+        return (
         <View style={[s.inspectWrap, wide && s.inspectWrapWide]} pointerEvents="box-none">
-          <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: inspect.accent }]} accessibilityRole="button" accessibilityLabel={`${inspect.title}. ${typeof inspect.body === 'string' ? `${inspect.body}.` : labBulletsText(inspect.body)} Tap to close`}>
-            {inspect.rule ? (
+          <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: liveInspect.accent }]} accessibilityRole="button" accessibilityLabel={`${liveInspect.title}. ${typeof liveInspect.body === 'string' ? `${liveInspect.body}.` : labBulletsText(liveInspect.body)} Tap to close`}>
+            {liveInspect.rule ? (
               <View style={s.inspectCol} testID="lab-rule-card">
-                <Text style={[s.inspectTitle, s.ruleTitle, { fontSize: scaleText(17, textScale) }]}>{inspect.title}</Text>
+                <Text style={[s.inspectTitle, s.ruleTitle, { fontSize: scaleText(17, textScale) }]}>{liveInspect.title}</Text>
                 <LabRuleTable traits={fight.activeAttributes} narrow={narrowLine} />
               </View>
-            ) : inspect.squadRows ? (
+            ) : liveInspect.squadRows ? (
               <View style={s.inspectCol} testID="lab-squad-inspect-card">
                 <View style={s.squadInspectHead}>
-                  <Text style={[s.inspectTitle, { fontSize: scaleText(16, textScale) }]}>{inspect.title}</Text>
-                  <Text style={[s.inspectKind, { fontSize: scaleText(11.5, textScale) }]}>{inspect.kind}</Text>
+                  <Text style={[s.inspectTitle, { fontSize: scaleText(16, textScale) }]}>{liveInspect.title}</Text>
+                  <Text style={[s.inspectKind, { fontSize: scaleText(11.5, textScale) }]}>{liveInspect.kind}</Text>
                 </View>
                 <View style={s.squadInspectList}>
-                  {inspect.squadRows.map((row, idx) => (
-                    <View key={`${row.name}-${idx}`} style={s.squadInspectRow} testID={`lab-squad-inspect-row-${idx}`}>
+                  {liveInspect.squadRows.map((row, idx) => (
+                    <View
+                      key={`${row.name}-${idx}`}
+                      style={[s.squadInspectRow, row.status === 'ko' && s.squadInspectRowKo]}
+                      testID={`lab-squad-inspect-row-${idx}`}
+                    >
                       <View style={[s.squadInspectIcon, { borderColor: `${row.accent}88`, backgroundColor: row.isBoss ? '#F3E8FF' : '#FFFFFF' }]}>
-                        <Icon name={row.icon} size={18} color={row.accent} noShadow />
+                        <Icon name={row.icon} size={18} color={row.status === 'ko' ? '#9C8B76' : row.accent} noShadow />
                       </View>
                       <View style={s.squadInspectTextCol}>
                         <View style={s.squadInspectNameRow}>
-                          <Text style={[s.squadInspectName, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>{row.name}</Text>
-                          {row.isBoss && (
+                          <Text
+                            style={[s.squadInspectName, row.status === 'ko' && s.squadInspectNameKo, { fontSize: scaleText(13.5, textScale) }]}
+                            numberOfLines={1}
+                          >
+                            {row.name}
+                          </Text>
+                          {row.status === 'ko' ? (
+                            <View style={s.squadKoTag}>
+                              <Text style={[s.squadBossTagText, { fontSize: scaleText(9.5, textScale) }]}>KO</Text>
+                            </View>
+                          ) : row.status === 'now' ? (
+                            <View style={s.squadNowTag}>
+                              <Text style={[s.squadBossTagText, { fontSize: scaleText(9.5, textScale) }]}>NOW</Text>
+                            </View>
+                          ) : null}
+                          {row.isBoss && row.status !== 'ko' && (
                             <View style={s.squadBossTag}>
                               <Text style={[s.squadBossTagText, { fontSize: scaleText(9.5, textScale) }]}>BOSS</Text>
                             </View>
                           )}
                         </View>
-                        <LabSentence text={row.detail} size={13} />
+                        <LabSentence text={row.status === 'ko' ? 'Knocked out! Effect stopped.' : row.detail} size={13} />
                       </View>
                     </View>
                   ))}
                 </View>
               </View>
             ) : <>
-            <View style={[s.inspectArt, { borderColor: `${inspect.accent}66` }]}>
-              {inspect.artId ? <WeaponArtIcon weaponId={inspect.artId} fallbackIcon={inspect.icon} size={44} color={inspect.accent} /> : inspect.passiveArtId ? <PassiveArtIcon passiveId={inspect.passiveArtId} fallbackIcon={inspect.icon} size={38} color={inspect.accent} /> : <Icon name={inspect.icon} size={34} color={inspect.accent} noShadow />}
+            <View style={[s.inspectArt, { borderColor: `${liveInspect.accent}66` }]}>
+              {liveInspect.artId ? <WeaponArtIcon weaponId={liveInspect.artId} fallbackIcon={liveInspect.icon} size={44} color={liveInspect.accent} /> : liveInspect.passiveArtId ? <PassiveArtIcon passiveId={liveInspect.passiveArtId} fallbackIcon={liveInspect.icon} size={38} color={liveInspect.accent} /> : <Icon name={liveInspect.icon} size={34} color={liveInspect.accent} noShadow />}
             </View>
             <View style={s.inspectCol}>
-              <Text style={[s.inspectTitle, { fontSize: scaleText(17, textScale) }]}>{inspect.title}</Text>
-              {typeof inspect.body === 'string' ? <LabSentence text={inspect.body} size={14.5} /> : <LabBullets bullets={inspect.body} size={15} testID="lab-inspect-bullets" />}
-              <Text style={[s.inspectKind, { fontSize: scaleText(12, textScale) }]}>{inspect.kind}{coop && inspect.key === 'fighter' ? ' (you)' : ''}</Text>
+              <Text style={[s.inspectTitle, { fontSize: scaleText(17, textScale) }]}>{liveInspect.title}</Text>
+              {typeof liveInspect.body === 'string' ? <LabSentence text={liveInspect.body} size={14.5} /> : <LabBullets bullets={liveInspect.body} size={15} testID="lab-inspect-bullets" />}
+              <Text style={[s.inspectKind, { fontSize: scaleText(12, textScale) }]}>{liveInspect.kind}{coop && liveInspect.key === 'fighter' ? ' (you)' : ''}</Text>
             </View>
             </>}
           </TactilePressable>
         </View>
-      )}
+        );
+      })()}
     </View>
   );
 });
@@ -937,6 +1061,37 @@ const s = StyleSheet.create({
   tell: { marginTop: -6, zIndex: 4 },
   heroSide: { flexDirection: 'row', alignItems: 'flex-end' },
   middle: { flex: 1, minWidth: 0, alignSelf: 'center', alignItems: 'center', gap: 3 },
+  squadSignRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, maxWidth: '100%' },
+  squadSignNameWrap: { flexShrink: 1, minWidth: 0 },
+  squadSign: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    color: PAPER.ink,
+    textAlign: 'center',
+    backgroundColor: 'rgba(255, 250, 238, 0.96)',
+    borderRadius: 9,
+    overflow: 'hidden',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    maxWidth: '100%',
+  },
+  squadPips: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2.5,
+    paddingHorizontal: 4,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 250, 238, 0.94)',
+    borderWidth: 1.25,
+    borderColor: '#CBB89A',
+  },
+  squadPip: { width: 6, height: 6, borderRadius: 3, borderWidth: 1.25 },
+  squadPipNow: { backgroundColor: '#DC2626', borderColor: INK, transform: [{ scale: 1.15 }] },
+  squadPipBoss: { backgroundColor: '#7C3AED', borderColor: INK, transform: [{ scale: 1.15 }] },
+  squadPipWaiting: { backgroundColor: '#8C7355', borderColor: '#5B4632' },
+  squadPipDead: { backgroundColor: 'transparent', borderColor: '#C4B5A0', opacity: 0.45 },
+  squadPipCount: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   hp: { alignSelf: 'stretch' },
   abilityRow: {
     flexDirection: 'row',
@@ -1053,10 +1208,14 @@ const s = StyleSheet.create({
   squadInspectHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   squadInspectList: { gap: 8 },
   squadInspectRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  squadInspectRowKo: { opacity: 0.52 },
   squadInspectIcon: { width: 34, height: 34, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   squadInspectTextCol: { flex: 1, minWidth: 0, gap: 1 },
   squadInspectNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   squadInspectName: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
+  squadInspectNameKo: { textDecorationLine: 'line-through', color: '#786652' },
+  squadKoTag: { backgroundColor: '#786652', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
+  squadNowTag: { backgroundColor: '#DC2626', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
   squadBossTag: { backgroundColor: '#5B21B6', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
   squadBossTagText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
 });

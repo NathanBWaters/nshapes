@@ -153,6 +153,7 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
     );
 
     expect(hud.getByTestId('lab-enemy-squad')).toBeTruthy();
+    expect(hud.getByTestId('lab-squad-progress')).toBeTruthy();
     expect(hud.getByTestId('lab-enemy-ability-pill-0')).toBeTruthy();
     expect(hud.getByTestId('lab-enemy-ability-pill-1')).toBeTruthy();
     expect(hud.getByTestId('lab-enemy-ability-pill-2')).toBeTruthy();
@@ -162,8 +163,45 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
     expect(hud.getByTestId('lab-squad-inspect-row-0')).toBeTruthy();
     expect(hud.getByTestId('lab-squad-inspect-row-1')).toBeTruthy();
     expect(hud.getByTestId('lab-squad-inspect-row-2')).toBeTruthy();
-    for (const member of squad) {
-      expect(hud.getByText(member.name)).toBeTruthy();
-    }
+    expect(hud.getAllByText(squad[0].name).length).toBeGreaterThanOrEqual(1);
+    expect(hud.getByText(squad[1].name)).toBeTruthy();
+    expect(hud.getByText(squad[2].name)).toBeTruthy();
+
+    // After Enemy 0 is knocked out (displaySquadIdx = 1): only 2 surviving pills remain and Enemy 0 is marked KO in inspect!
+    hud.rerender(
+      <LabFightHud
+        run={run}
+        fight={{ ...fight, squadIndex: 1, squadHps: [0, fight.squadMaxHps![1], fight.squadMaxHps![2]] }}
+        stats={computeLabLiveStats(run, fight)}
+        attrs={[]}
+        anchors={noopAnchors}
+        biomeId="meadow"
+        displayHp={fight.squadMaxHps![1] + fight.squadMaxHps![2]}
+        displaySquadIdx={1}
+        hitNonce={1}
+        lastHitDmg={500}
+        step={null}
+        chainIdx={-1}
+        runningDamage={0}
+        fast={false}
+        onToggleFast={() => undefined}
+        onSkip={() => undefined}
+        onOpenBuild={() => undefined}
+        onOpenDamage={() => undefined}
+        onExit={() => undefined}
+        onHint={() => undefined}
+        shieldNotice={false}
+        traitNotice={null}
+        live={false}
+        reduced
+        topInset={0}
+        short={false}
+        wide={false}
+      />
+    );
+    expect(hud.getByTestId('lab-enemy-ability-pill-0')).toBeTruthy();
+    expect(hud.getByTestId('lab-enemy-ability-pill-1')).toBeTruthy();
+    expect(hud.queryByTestId('lab-enemy-ability-pill-2')).toBeNull();
+    expect(hud.getByText('Knocked out! Effect stopped.')).toBeTruthy();
   });
 });

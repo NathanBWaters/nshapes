@@ -59,7 +59,7 @@ import {
 } from './autoBuy';
 import { formatAutoBuyDoneLine, formatAutoBuyNote } from './autoBuyNotes';
 import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from './LabAutoBuyLedger';
-import { LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
+import { getLabEnemySquad, LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
 import { labEnemyFor } from './difficulty';
 import { BRAIN_EVERY_SETS, DRACONIS_EVERY_SETS, HYDRA_RAINBOW_MULT } from './enemyEngine';
 import {
@@ -1531,7 +1531,18 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             narrow={slimDock}
             label={coopNextFloorLabel ?? `Fight Floor ${run.floor}`}
             labelLines={coopNextFloorLabel ? 2 : 1}
-            sub={coopNextFloorLabel ? undefined : couldBuyMore ? 'You can buy more!' : `${nextEnemy.hp.toLocaleString('en-US')} health`}
+            sub={
+              coopNextFloorLabel
+                ? undefined
+                : couldBuyMore
+                  ? 'You can buy more!'
+                  : (() => {
+                      const count = getLabEnemySquad(nextEnemy).length;
+                      return count > 1
+                        ? `${count} foes · ${nextEnemy.hp.toLocaleString('en-US')} total`
+                        : `${nextEnemy.hp.toLocaleString('en-US')} health`;
+                    })()
+            }
             selected={isCoop ? Boolean(coopNextFloorActive) : undefined}
             leading={<CraftIcon name="swords" size={slimDock ? 28 : 38} />}
             onPress={() => {

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E118",
-  "currentAppVersion": "0.1.517",
+  "currentEraId": "E119",
+  "currentAppVersion": "0.1.519",
   "eras": [
     {
       "id": "E0",
@@ -2198,18 +2198,31 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E119",
+      "minVersion": "0.1.519",
+      "date": "2026-12-31",
+      "commit": "6201de97",
+      "summary": "Sequential multi-foe knockouts: individual enemy HP bars, 1-KO-per-Set overkill cap, and mid-wave ability teardown",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "b45e09ba5751dcb5",
+      "src/lab/engine.ts": "308e939bc4b9c814",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "00eb5ce2d794fe32",
       "src/lab/heroNumbers.ts": "630d83b7e5d25c70",
       "src/lab/prices.ts": "d84a327a68b04a73",
       "src/lab/difficulty.ts": "caf6f85e6fd8a093",
       "src/lab/deckEngine.ts": "8d2b23ee52d48ce2",
-      "src/lab/enemyEngine.ts": "572d88c419815530",
+      "src/lab/enemyEngine.ts": "f1356acd9a8c5092",
       "src/lab/balance/archetypeManifest.ts": "e726fba4247205e4"
     },
     "items": {

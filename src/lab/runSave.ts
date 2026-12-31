@@ -401,6 +401,19 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
   clean.floor = clampInt(raw.floor, 1, 1, 9999);
   clean.foeMaxHp = clampFinite(raw.foeMaxHp, 1, 1, Number.MAX_SAFE_INTEGER);
   clean.foeHp = clampFinite(raw.foeHp, clean.foeMaxHp, 0, clean.foeMaxHp);
+  if (Array.isArray(raw.squadMaxHps) && raw.squadMaxHps.length > 1) {
+    const maxHps = raw.squadMaxHps.map(v => clampFinite(v, 1, 1, Number.MAX_SAFE_INTEGER));
+    const hps = Array.isArray(raw.squadHps) && raw.squadHps.length === maxHps.length
+      ? raw.squadHps.map((v, i) => clampFinite(v, maxHps[i], 0, maxHps[i]))
+      : [...maxHps];
+    clean.squadMaxHps = maxHps;
+    clean.squadHps = hps;
+    clean.squadIndex = clampInt(raw.squadIndex, 0, 0, maxHps.length - 1);
+  } else {
+    delete clean.squadMaxHps;
+    delete clean.squadHps;
+    delete clean.squadIndex;
+  }
   clean.timerTotalMs = clampFinite(raw.timerTotalMs, 60_000, 0, 3_600_000);
   clean.timeLeftMs = clampFinite(raw.timeLeftMs, clean.timerTotalMs, 0, Math.max(clean.timerTotalMs, 3_600_000));
   clean.shields = clampInt(raw.shields, 0, 0, 5);

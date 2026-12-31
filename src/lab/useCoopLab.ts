@@ -128,16 +128,24 @@ export const computeCoopBossPhaseFloor = (
   return 0;
 };
 
-/** Clamps damage sent to the Co-Op Durable Object so an unshifted Peak Boss never skips its Phase-2 gate. */
+/** Clamps damage sent to the Co-Op Durable Object so an unshifted Peak Boss never skips Phase 2 and a multi-foe squad drops at most 1 foe per Set. */
 export const clampCoopBossPhaseDamage = (
-  fightBefore: Pick<LabFightState, 'enemy' | 'traitShifted' | 'foeHp' | 'foeMaxHp'>,
+  fightBefore: Pick<LabFightState, 'enemy' | 'traitShifted' | 'foeHp' | 'foeMaxHp' | 'squadHps' | 'squadIndex'>,
   rawDamage: number,
 ): number => {
   const safeDmg = Math.max(0, Math.round(rawDamage));
   if (safeDmg <= 0) return 0;
   const phaseFloor = computeCoopBossPhaseFloor(fightBefore);
-  if (phaseFloor <= 0) return safeDmg;
-  return Math.min(safeDmg, Math.max(0, Math.round(fightBefore.foeHp) - phaseFloor));
+  let squadFloor = 0;
+  if (fightBefore.squadHps && fightBefore.squadHps.length > 1) {
+    const idx = Math.max(0, Math.min(fightBefore.squadHps.length - 1, fightBefore.squadIndex ?? 0));
+    for (let i = idx + 1; i < fightBefore.squadHps.length; i++) {
+      squadFloor += Math.max(0, Math.round(fightBefore.squadHps[i]));
+    }
+  }
+  const floor = Math.max(phaseFloor, squadFloor);
+  if (floor <= 0) return safeDmg;
+  return Math.min(safeDmg, Math.max(0, Math.round(fightBefore.foeHp) - floor));
 };
 
 /**

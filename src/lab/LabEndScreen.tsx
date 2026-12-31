@@ -39,6 +39,8 @@ export interface LabEndScreenProps {
   foeHpLeft: number;
   /** Exact enemy from the active fight when available (keeps seeded foe & boss exact on Defeat/Victory). */
   fightEnemy?: LabEnemyDef | null;
+  /** How many leading squad members were already knocked out before defeat on multi-foe Endless waves. */
+  defeatedSquadCount?: number;
   /** Optional explicit PostHog fight ID for the Copy Game ID pill (defaults to latest staged fight or runId). */
   fightId?: string | null;
   coop: { on: boolean; host: boolean };
@@ -81,7 +83,7 @@ const Fact: React.FC<{ icon: CraftIconName; value: number; label: string }> = ({
 };
 
 export const LabEndScreen: React.FC<LabEndScreenProps> = ({
-  run, foeHpLeft, fightEnemy, fightId, coop, crew, children, topInset, bottomInset,
+  run, foeHpLeft, fightEnemy, defeatedSquadCount = 0, fightId, coop, crew, children, topInset, bottomInset,
   onRetry, onRewardedRetry, rewardedAdNotice = null, adBusy = false, onEndless, onRematch, onNewClimb, onExit, onBuild,
 }) => {
   const { width, height } = useWindowDimensions();
@@ -167,7 +169,8 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
               {!won && (
                 <LabEnemySquadStage
                   squad={getLabEnemySquad(foe)}
-                  activeIndex={0}
+                  activeIndex={defeatedSquadCount}
+                  defeatedCount={defeatedSquadCount}
                   size={Math.round(heroSize * 0.94)}
                   mode="end"
                   hp={foeHpLeft}
@@ -176,9 +179,20 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
                 />
               )}
             </View>
-            {!won && foeHpLeft > 0 && (
-              <Text style={[s.close, { fontSize: scaleText(15, textScale) }]}>{foe.name} had {Math.round(foeHpLeft).toLocaleString('en-US')} health left</Text>
-            )}
+            {!won && foeHpLeft > 0 && (() => {
+              const squad = getLabEnemySquad(foe);
+              const left = squad.slice(Math.max(0, Math.min(squad.length - 1, defeatedSquadCount)));
+              const label = left.length === 1
+                ? left[0].name
+                : left.length === 2
+                  ? `${left[0].name} & ${left[1].name}`
+                  : `${left[0].name} + ${left.length - 1} foes`;
+              return (
+                <Text style={[s.close, { fontSize: scaleText(15, textScale) }]}>
+                  {label} had {Math.round(foeHpLeft).toLocaleString('en-US')} health left
+                </Text>
+              );
+            })()}
           </View>
         </LabPlace>
 

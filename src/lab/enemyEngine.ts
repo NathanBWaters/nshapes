@@ -26,9 +26,11 @@ import { labDifficulty } from './difficulty';
 import { HERO } from './heroRules';
 import type {
   LabCard,
+  LabDeckCard,
   LabDifficultyId,
   LabEnemyAbilityId,
   LabEnemyDef,
+  LabEnemyMember,
   LabFightState,
   LabRunState,
 } from './types';
@@ -158,7 +160,8 @@ export interface EnemyEvent {
     | 'boss_stagger'
     | 'brain_zap'
     | 'chrono_shift'
-    | 'mistake_damage';
+    | 'mistake_damage'
+    | 'squad_member_ko';
   message: string;
   heartsDelta?: number;
   coinsDelta?: number;
@@ -281,6 +284,10 @@ export interface EnemySetResolvedOptions {
   elapsedMs?: number;
   /** The trait the hero lives from: Draconis never takes that one away. */
   keepTrait?: AttributeName | null;
+  /** Minimum `foeHp` preserved by surviving squad members behind the current front foe (1-KO-per-Set cap!). */
+  squadFloor?: number;
+  /** Ability ID of the current front foe so a mid-wave KO silences its death-blow punishments and spills Pickpocket coins. */
+  currentTargetAbility?: LabEnemyAbilityId | null;
 }
 
 export interface EnemySetResolvedResult {
@@ -543,6 +550,229 @@ export const getChronoArchitectPhase = (epochMs: number): ChronoPhaseState => {
     phaseElapsedMs: phaseElapsedMs - CHRONO_FAST_MS,
     phaseRemainingMs: CHRONO_CYCLE_MS - phaseElapsedMs,
   };
+};
+
+// ─── Multi-Foe Sequential HP & Knockout Helpers ──────────────────────────────
+
+/** Splits a wave's total HP across a multi-foe squad (Bosses get 1.5× share; exact sum === totalMaxHp). */
+export const computeSquadMaxHps = (
+  squad: readonly Pick<LabEnemyMember, 'isBoss'>[],
+  totalMaxHp: number
+): number[] => {
+  const safeTotal = Math.max(1, Math.round(totalMaxHp));
+  const count = squad.length;
+  if (count <= 1) return [safeTotal];
+  const weights = squad.map(m => (m.isBoss ? 1.5 : 1));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  const step = safeTotal >= 5000 ? 50 : 1;
+  const out: number[] = [];
+  let allocated = 0;
+  for (let i = 0; i < count - 1; i++) {
+    const remainingSlots = count - 1 - i;
+    const raw = (safeTotal * weights[i]) / totalWeight;
+    const rounded = step > 1 ? Math.round(raw / step) * step : Math.round(raw);
+    const maxAllowed = Math.max(1, safeTotal - allocated - remainingSlots);
+    const hp = Math.max(1, Math.min(maxAllowed, rounded));
+    out.push(hp);
+    allocated += hp;
+  }
+  out.push(Math.max(1, safeTotal - allocated));
+  return out;
+};
+
+/** Combined HP of all enemies standing behind `squadIndex` (the overkill floor for 1-KO-per-Set!). */
+export const computeSquadBehindFloor = (
+  fight: Pick<LabFightState, 'squadHps' | 'squadIndex'>
+): number => {
+  if (!fight.squadHps || fight.squadHps.length <= 1) return 0;
+  const idx = Math.max(0, Math.min(fight.squadHps.length - 1, fight.squadIndex ?? 0));
+  let sum = 0;
+  for (let i = idx + 1; i < fight.squadHps.length; i++) {
+    sum += Math.max(0, Math.round(fight.squadHps[i]));
+  }
+  return sum;
+};
+
+/**
+ * Strips one knocked-out squad member's ability and lingering board-only hazards cleanly,
+ * advancing `squadIndex` to the next surviving foe!
+ */
+export const knockOutSquadMember = (
+  fight: LabFightWithEnemyState,
+  memberIndex: number,
+  deck?: readonly LabDeckCard[],
+  difficulty?: LabDifficultyId | null
+): {
+  fight: LabFightWithEnemyState;
+  enemyRuntime: LabEnemyRuntimeState;
+  event: EnemyEvent | null;
+  nextMember: LabEnemyMember | null;
+} => {
+  const squad = fight.enemy.squad;
+  const rt = ensureEnemyRuntime(fight, difficulty ?? null);
+  if (!squad || squad.length <= 1 || memberIndex < 0 || memberIndex >= squad.length - 1) {
+    return { fight, enemyRuntime: rt, event: null, nextMember: null };
+  }
+
+  const defeated = squad[memberIndex];
+  const nextIdx = memberIndex + 1;
+  const nextMember = squad[nextIdx] ?? null;
+  const survivingAbilities = new Set<LabEnemyAbilityId>(
+    squad.slice(nextIdx).map(m => m.abilityId)
+  );
+  const removedAbility = defeated.abilityId;
+  const nextActiveAbilities = rt.activeAbilities.filter(
+    id => id !== removedAbility || survivingAbilities.has(id)
+  );
+
+  const deckSpikeIds = new Set<string>(
+    (deck ?? []).filter(c => c.isTrapSpike).map(c => c.id)
+  );
+
+  let boardChanged = false;
+  const nextBoard = fight.board.map(c => {
+    let next = c;
+    if (
+      (removedAbility === 'crystal_locks' || removedAbility === 'boss_quill_star') &&
+      !survivingAbilities.has('crystal_locks') &&
+      !survivingAbilities.has('boss_quill_star') &&
+      next.isCrystalLocked
+    ) {
+      next = { ...next, isCrystalLocked: false, crystalHitsLeft: 0, locked: (next.frozen ?? 0) > 0 };
+      boardChanged = true;
+    }
+    if (removedAbility === 'bomb_trapper' && !survivingAbilities.has('bomb_trapper') && next.isTrapBomb) {
+      next = { ...next, isTrapBomb: false };
+      boardChanged = true;
+    }
+    if (
+      removedAbility === 'spike_trapper' &&
+      !survivingAbilities.has('spike_trapper') &&
+      next.isTrapSpike &&
+      !(next.deckCardId && deckSpikeIds.has(next.deckCardId))
+    ) {
+      next = { ...next, isTrapSpike: false };
+      boardChanged = true;
+    }
+    if (removedAbility === 'boss_all_brains' && !survivingAbilities.has('boss_all_brains') && next.isBrainCard) {
+      next = { ...next, isBrainCard: false };
+      boardChanged = true;
+    }
+    return next;
+  });
+
+  const nextRt: LabEnemyRuntimeState = {
+    ...rt,
+    activeAbilities: nextActiveAbilities,
+    ...(removedAbility === 'bomb_trapper' && !survivingAbilities.has('bomb_trapper')
+      ? { activeBombs: [] }
+      : {}),
+    ...(removedAbility === 'boss_quill_star' && !survivingAbilities.has('boss_quill_star')
+      ? { activeCrystalQuills: 0 }
+      : {}),
+    ...(removedAbility === 'boss_all_brains' && !survivingAbilities.has('boss_all_brains')
+      ? { setsSinceBrainMatch: 0 }
+      : {}),
+    ...(removedAbility === 'boss_chrono_zero' && !survivingAbilities.has('boss_chrono_zero')
+      ? { chronoPhase: 'fast' as const }
+      : {}),
+  };
+
+  const finalBoard = boardChanged ? nextBoard : fight.board;
+  const nextActiveTraps = finalBoard
+    .map((c, i) => (c.isTrapBomb || c.isTrapSpike || c.isBombedChest ? i : -1))
+    .filter(i => i >= 0);
+
+  const nextSquadHps = fight.squadHps ? [...fight.squadHps] : undefined;
+  if (nextSquadHps) nextSquadHps[memberIndex] = 0;
+
+  const nextFight: LabFightWithEnemyState = {
+    ...fight,
+    board: finalBoard,
+    activeTrapSlots: nextActiveTraps,
+    squadIndex: nextIdx,
+    ...(nextSquadHps ? { squadHps: nextSquadHps } : {}),
+    enemyAbilityId: nextMember?.abilityId ?? fight.enemyAbilityId,
+    enemyRuntime: nextRt,
+  };
+
+  const remaining = squad.length - nextIdx;
+  const event: EnemyEvent = {
+    type: 'squad_member_ko',
+    message: `${defeated.name} KO! ${remaining} ${remaining === 1 ? 'foe' : 'foes'} left!`,
+    byAbility: defeated.abilityId,
+  };
+
+  return { fight: nextFight, enemyRuntime: nextRt, event, nextMember };
+};
+
+/**
+ * Reconciles `squadHps` / `squadIndex` / active abilities from an external total HP override
+ * (Co-Op server HP sync, debug HP setter, or `/dev/lab?hp=1`).
+ */
+export const syncSquadHpFromTotal = (
+  fight: LabFightWithEnemyState,
+  nextTotalHp: number,
+  nextTotalMaxHp?: number,
+  deck?: readonly LabDeckCard[],
+  difficulty?: LabDifficultyId | null
+): { fight: LabFightWithEnemyState; knockedOut: LabEnemyMember[] } => {
+  const squad = fight.enemy.squad;
+  const safeMax = Math.max(1, Math.round(nextTotalMaxHp ?? fight.foeMaxHp));
+  const safeTotal = Math.max(0, Math.min(safeMax, Math.round(nextTotalHp)));
+  if (!squad || squad.length <= 1) {
+    return {
+      fight: { ...fight, foeHp: safeTotal, foeMaxHp: safeMax },
+      knockedOut: [],
+    };
+  }
+
+  const maxHps =
+    fight.squadMaxHps && fight.squadMaxHps.length === squad.length && safeMax === fight.foeMaxHp
+      ? [...fight.squadMaxHps]
+      : computeSquadMaxHps(squad, safeMax);
+
+  // Fill remaining HP from back to front so earlier members drain to 0 first!
+  const nextHps = new Array<number>(squad.length).fill(0);
+  let rem = safeTotal;
+  for (let i = squad.length - 1; i >= 0; i--) {
+    const take = Math.min(maxHps[i], rem);
+    nextHps[i] = take;
+    rem -= take;
+  }
+
+  const prevIdx = Math.max(0, Math.min(squad.length - 1, fight.squadIndex ?? 0));
+  let nextIdx = nextHps.findIndex(hp => hp > 0);
+  if (nextIdx < 0) nextIdx = squad.length - 1;
+
+  let curFight: LabFightWithEnemyState = {
+    ...fight,
+    foeHp: safeTotal,
+    foeMaxHp: safeMax,
+    squadMaxHps: maxHps,
+    squadHps: nextHps,
+  };
+  const knockedOut: LabEnemyMember[] = [];
+
+  for (let i = prevIdx; i < nextIdx; i++) {
+    knockedOut.push(squad[i]);
+    const koRes = knockOutSquadMember(curFight, i, deck, difficulty);
+    curFight = {
+      ...koRes.fight,
+      foeHp: safeTotal,
+      foeMaxHp: safeMax,
+      squadMaxHps: maxHps,
+      squadHps: nextHps,
+    };
+  }
+
+  curFight = {
+    ...curFight,
+    squadIndex: nextIdx,
+    enemyAbilityId: squad[nextIdx]?.abilityId ?? curFight.enemyAbilityId,
+  };
+
+  return { fight: curFight, knockedOut };
 };
 
 // ─── Runtime State Initialization ────────────────────────────────────────────
@@ -1473,7 +1703,10 @@ export const applyEnemyOnSetResolved = (
   const abilities = rt.activeAbilities;
   const partySize = Math.max(1, setContext.partySize ?? 1);
   const nowMs = opts?.elapsedMs ?? curFight.elapsedMs;
+  const squadFloor = Math.max(0, Math.round(opts?.squadFloor ?? 0));
+  const targetAbility = opts?.currentTargetAbility ?? null;
   const foeDead = Boolean(setContext.foeDefeated || curFight.foeHp <= 0);
+  const isTargetDead = () => foeDead || curFight.foeHp <= squadFloor;
 
   let bombsDefused = 0;
   let cardsThawed = 0;
@@ -1506,8 +1739,8 @@ export const applyEnemyOnSetResolved = (
     if (bombsDefused > 0) events.push({ type: 'bomb_defuse', message: 'Bomb gone!', affectedSlots: before.map(b => b.slot) });
   }
 
-  // 3. Spike Trap hit on manual match (Echoes/Mirrors safe; enemy spawning stays gated on diff.trapsEnabled!)
-  if (!foeDead && !setContext.isEcho && !setContext.isMirrorWave) {
+  // 3. Spike Trap hit on manual match (Echoes/Mirrors safe; the blow that KO's the Spike Trapper costs nothing!)
+  if (!foeDead && !(isTargetDead() && targetAbility === 'spike_trapper') && !setContext.isEcho && !setContext.isMirrorWave) {
     const spikedHits = setContext.matchedCards.filter(c => c.isTrapSpike).length;
     if (spikedHits > 0) {
       const hit = applyLabHeartDamage(curFight, spikedHits, {
@@ -1589,7 +1822,7 @@ export const applyEnemyOnSetResolved = (
         curFight.board[i] = { ...c, isCrystalLocked: false, crystalHitsLeft: 0, locked: false };
         const burst = Math.round((CRYSTAL_BURST_PCT * curFight.foeMaxHp) / partySize);
         crystalBurstDamage += burst;
-        curFight.foeHp = Math.max(0, curFight.foeHp - burst);
+        curFight.foeHp = Math.max(squadFloor, curFight.foeHp - burst);
         events.push({
           type: 'crystal_shatter',
           message: `Crystal broken! ${burst} damage!`,
@@ -1611,10 +1844,11 @@ export const applyEnemyOnSetResolved = (
     if (abilities.includes('boss_quill_star')) rt.activeCrystalQuills = curFight.board.filter(c => c.isCrystalLocked).length;
   }
 
-  // 6. Coin Pickpocket: beaten, it pays double
+  // 6. Coin Pickpocket: beaten (wave win OR its own mid-wave KO!), it pays double
   if (abilities.includes('coin_pickpocket')) {
     const pot = curFight.stolenCoinsPot ?? 0;
-    if ((foeDead || curFight.foeHp <= 0) && pot > 0) {
+    const pickpocketDefeated = foeDead || curFight.foeHp <= 0 || (isTargetDead() && targetAbility === 'coin_pickpocket');
+    if (pickpocketDefeated && pot > 0) {
       const spill = pot * 2;
       curFight.stolenCoinsPot = 0;
       pickpocketCoinsReturned += spill;
@@ -1631,8 +1865,8 @@ export const applyEnemyOnSetResolved = (
   const hpPct = curFight.foeHp / Math.max(1, curFight.foeMaxHp);
   const stillAlive = curFight.foeHp > 0 && curFight.status === 'playing';
 
-  // 7. All the Brains: a Brain every 3 Sets, or a heart
-  if (abilities.includes('boss_all_brains') && stillAlive && !setContext.isEcho) {
+  // 7. All the Brains: a Brain every 3 Sets, or a heart (skip if this Set just KO'd All the Brains!)
+  if (abilities.includes('boss_all_brains') && stillAlive && !(isTargetDead() && targetAbility === 'boss_all_brains') && !setContext.isEcho) {
     const matchedBrain = setContext.brainMatched ?? setContext.matchedCards.some(c => c.isBrainCard);
     if (matchedBrain) {
       rt.setsSinceBrainMatch = 0;
@@ -1682,7 +1916,7 @@ export const applyEnemyOnSetResolved = (
   }
 
   // 9. Draconis: other traits count. What a Set is worth stays the same (`baseAttributes`), like with the Clarity Lens.
-  if (abilities.includes('boss_draconis') && stillAlive && !setContext.isEcho) {
+  if (abilities.includes('boss_draconis') && stillAlive && !(isTargetDead() && targetAbility === 'boss_draconis') && !setContext.isEcho) {
     rt.draconisSetsSinceShift += 1;
     if (rt.draconisSetsSinceShift >= DRACONIS_EVERY_SETS) {
       rt.draconisSetsSinceShift = 0;
@@ -1698,7 +1932,12 @@ export const applyEnemyOnSetResolved = (
     }
   }
 
-  if (stillAlive) curFight.board = keepFoeCards(curFight.board, abilities, curFight, rng);
+  if (stillAlive) {
+    const keepAbilities = isTargetDead() && targetAbility
+      ? abilities.filter(id => id !== targetAbility)
+      : abilities;
+    curFight.board = keepFoeCards(curFight.board, keepAbilities, curFight, rng);
+  }
 
   curFight.activeTrapSlots = curFight.board
     .map((c, i) => (c.isTrapBomb || c.isTrapSpike ? i : -1))

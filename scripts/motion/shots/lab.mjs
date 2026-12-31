@@ -408,4 +408,23 @@ export default {
     actions: [{ at: 32, do: (p, h) => h.tap('lab-shop-squad-tab-2') }],
     frames: 72,
   },
+  'lab-squad-member-ko': {
+    id: 'lab-squad-member-ko',
+    about: 'Endless Fight (Floor 8, 2 foes): a Set knocks out Enemy 1 — its HP bar empties to 0, KO! stamp pops as it tumbles off stage in KO pose, its ability pill disappears, and Enemy 2 hops forward with a fresh full HP bar',
+    path: '/dev/lab?view=fight&floor=8&fighter=Corgi&seed=19&targethp=1',
+    ready: async (p, h) => {
+      await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      await h.until('lab-enemy-squad');
+    },
+    prepare: async (p, h) => {
+      await dismissSpotlights(h);
+      await h.advance(1200);
+      const set = await findLabSet(p);
+      if (!set) throw new Error('No Set on Floor 8 board');
+      thirdOfSet = await pickTwoCards(h, set);
+    },
+    trigger: (p, h) => h.tap(thirdOfSet),
+    frames: 170,
+  },
 };

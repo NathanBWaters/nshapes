@@ -15,6 +15,12 @@ import { fxMs } from '@/fx/clock';
 import { CENTER,FILL_LEFT,TABULAR,plateOffsets } from '@/components/hudShared';
 import { INK } from '@/components/ui';
 
+const formatHpValue = (n: number): string => {
+  if (n >= 1_000_000_000) return `${Math.round(n / 100_000_000) / 10}B`.replace(/\.0B$/, 'B');
+  if (n >= 1_000_000) return `${Math.round(n / 100_000) / 10}M`.replace(/\.0M$/, 'M');
+  return `${n}`;
+};
+
 /** Adaptive segment count (4–10) for the enemy HP bar based on max HP and boss status. */
 export const hpSegmentCount = (max: number, isBoss = false): number => {
   if (isBoss) return 10;
@@ -130,7 +136,7 @@ export const HpBar: React.FC<{
         <Text style={[battleHudStyles.hpText, battleHudStyles.hpEndless]}>∞</Text>
       ) : (
         <View style={battleHudStyles.hpTextPill} pointerEvents="none">
-          <Text style={battleHudStyles.hpText} numberOfLines={1}>{`${shownHp} / ${shownMax}${hpSuffix}`}</Text>
+          <Text style={battleHudStyles.hpText} numberOfLines={1}>{`${formatHpValue(shownHp)} / ${formatHpValue(shownMax)}${hpSuffix}`}</Text>
         </View>
       )}
     </View>

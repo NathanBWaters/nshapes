@@ -44,6 +44,7 @@ How to work through it: [.agents/skills/motion-loop/SKILL.md](../../.agents/skil
 | lab-look-try | Base camp: the look this climb wins is tried on and the hero hops in it | often | P2 | lab-look-try | done v0.1.473 | — |
 | lab-photo | The team photo: page, shutter, flash, the finished picture | sometimes | P2 | lab-photo | done v0.1.470 | — |
 | lab-next-foe-squad | Endless multi-foe Shop & Battle huddle (2 foes at F7+, 3 at F18+, scaling up): layered papercraft standees hop forward on an arc while the speech bubble pops cleanly ("Also:", "And also:") with zero vertical layout shift | often | P1 | lab-next-foe-squad | done v0.1.515 | [lab-next-foe-squad](reviews/lab-next-foe-squad.md) |
+| lab-squad-member-ko | Endless multi-foe mid-wave KO: Enemy 1's individual HP bar empties to 0 (no overkill bleed), it tumbles off stage in KO pose as its ability pill drops, and Enemy 2 hops forward on `SPRING.lively` with a fresh 0→100% HP bar and zero HUD reflow | often | P1 | lab-squad-member-ko | done v0.1.519 | [lab-squad-member-ko](reviews/lab-squad-member-ko.md) |
 
 ## Creatures and wardrobe
 

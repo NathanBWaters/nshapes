@@ -1085,6 +1085,8 @@ export interface LabMatchResult {
   hinted?: boolean;
   /** What the foe did after this Set (a zap, spikes, a thaw), to be said and heard. */
   foeEvents?: { type: string; message: string; heartsDelta?: number; byAbility?: LabEnemyAbilityId }[];
+  /** Present when this Set knocked out one member of a multi-foe Endless squad while more foes remain. */
+  squadKo?: { index: number; name: string; nextName: string; remaining: number };
 }
 
 /** One visual, causal beat played sequentially in the Balatro-style Chain Theater! */
@@ -1197,6 +1199,12 @@ export interface LabFightState {
   enemy: LabEnemyDef;
   foeHp: number;
   foeMaxHp: number;
+  /** Per-member live HP for multi-foe Endless waves (`sum(squadHps) === foeHp`). */
+  squadHps?: number[];
+  /** Per-member max HP for multi-foe Endless waves (`sum(squadMaxHps) === foeMaxHp`). */
+  squadMaxHps?: number[];
+  /** Index of the active front enemy currently taking damage in a multi-foe Endless wave. */
+  squadIndex?: number;
   timeLeftMs: number;
   timerTotalMs: number;
   board: LabCard[];
