@@ -111,7 +111,7 @@ describe('a floor', () => {
 
   it('shows from what to what, and keeps a long list behind a tap', () => {
     const grew = LAB_GROWS.slice(0, 8).map((g, i): LabGrowth => ({ id: g.id, from: 10, to: 15 + i }));
-    const screen = render(<LabGrowthStrip grew={grew} play={false} />);
+    const screen = render(<LabGrowthStrip grew={grew} play={false} countsAt={[]} />);
     expect(screen.getByText('You got stronger!')).toBeTruthy();
     expect(screen.getByLabelText('Crit: 10% to 15%')).toBeTruthy();
     expect(screen.queryByTestId(`lab-grew-${grew[7].id}`)).toBeNull();

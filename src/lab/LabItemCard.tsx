@@ -18,12 +18,12 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
-import { LAB_VOICE_MAP } from './engine';
+import { getLabWeaponEvoBranch, LAB_VOICE_MAP } from './engine';
 import { LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets, LabWhen } from './LabBullets';
-import type { LabComposedUnion } from './unions';
+import { composeAnyWeaponUnion, type LabComposedUnion } from './unions';
 import type { CardDensity } from './useFitDensity';
-import type { LabAttrId, LabBullets as Bullets, LabRarity, LabShopOfferKind } from './types';
+import type { LabAttrId, LabBullets as Bullets, LabRarity, LabRunState, LabShopOfferKind, LabWeaponSlot } from './types';
 
 export type LabItemKind = LabShopOfferKind;
 export type LabCardKind = LabShopOfferKind | 'union';
@@ -83,6 +83,40 @@ export const labUnionItemInfo = (union: LabComposedUnion): LabItemInfo => ({
   bullets: union.bullets,
 });
 
+/** Resolves a `LabWeaponSlot` into canonical `LabItemInfo` (handling Unions + Branch A/B evolutions). */
+export const labWeaponSlotInfo = (run: LabRunState, slot: LabWeaponSlot): { item: LabItemInfo; evolved: boolean; branch?: 'A' | 'B'; isUnion: boolean } | null => {
+  if (slot.unionId || slot.unionPartnerId) {
+    const partnerId = slot.unionPartnerId ?? slot.id;
+    const union = composeAnyWeaponUnion(slot.id, partnerId);
+    if (!union) return null;
+    const info = labUnionItemInfo(union);
+    return {
+      item: slot.unionName ? { ...info, name: slot.unionName } : info,
+      evolved: true,
+      isUnion: true,
+    };
+  }
+  const branch = slot.evolvedBranch ?? getLabWeaponEvoBranch(run, slot.id) ?? undefined;
+  const evolved = Boolean(branch || run.evolvedWeapons.includes(slot.id));
+  const item = labItemInfo('weapon', slot.id, evolved, branch ?? 'A');
+  if (!item) return null;
+  return { item, evolved, branch, isUnion: false };
+};
+
+/** The look of whoever a `weapon:` or `relic:` ref stands for, as this climb owns it: evolved, or two in one. */
+export const labOwnedInfo = (run: LabRunState, ref: string): { item: LabItemInfo; evolved: boolean } | null => {
+  const id = ref.slice(ref.indexOf(':') + 1);
+  if (ref.startsWith('weapon:')) {
+    const slot = run.weaponSlots?.find(s => s.id === id);
+    if (slot) return labWeaponSlotInfo(run, slot);
+    const branch = getLabWeaponEvoBranch(run, id);
+    const item = labItemInfo('weapon', id, Boolean(branch), branch ?? 'A');
+    return item && { item, evolved: Boolean(branch) };
+  }
+  const item = ref.startsWith('relic:') ? labItemInfo('relic', id) : null;
+  return item && { item, evolved: false };
+};
+
 /** The item's picture on its rarity tile. */
 export const LabItemArt: React.FC<{ item: LabItemInfo; size?: number; evolved?: boolean }> = memo(function LabItemArt({ item, size = 50, evolved = false }) {
   const rarity = LAB_RARITY_MAP[item.rarity];
@@ -116,12 +150,19 @@ const DENSITY = {
   tight: { panel: 58, name: 14, line: 12.5 },
 } as const satisfies Record<CardDensity, { panel: number; name: number; line: number }>;
 
+/** Only the picture. In fixed steps, so CI can check that it is sharp at each one. */
+export const LabItemPicture: React.FC<{ item: LabItemInfo; size: 84 | 56 | 48 | 44 | 38 }> = memo(function LabItemPicture({ item, size }) {
+  const painted = 38;
+  const px = size === 84 ? 84 : size === 56 ? 56 : size === 48 ? 48 : size === 44 ? 44 : 38;
+  if (item.kind === 'weapon') return <WeaponArtIcon weaponId={LAB_VOICE_MAP[item.id] ?? item.id} fallbackIcon={item.icon} size={px} color={item.accent} />;
+  if (item.artId) return <PassiveArtIcon passiveId={item.artId} fallbackIcon={item.icon} size={painted} color={item.accent} />;
+  return <Icon name={item.icon} size={size === 84 ? 64 : size === 56 ? 50 : size === 48 ? 44 : size === 44 ? 40 : 36} color={item.accent} noShadow />;
+});
+
 /** The thing itself, big, on the colored paper of its rarity, with its price under it. */
 const ItemOnShow: React.FC<{ item: LabItemInfo; density: CardDensity; evolved: boolean; faded: boolean; tile: boolean; price?: React.ReactNode }> = memo(function ItemOnShow({ item, density, evolved, faded, tile, price }) {
   const paper = LAB_RARITY_MAP[item.rarity];
-  // Fixed steps, so CI can check that the picture is sharp at each one.
   const art = density === 'grand' ? 84 : density === 'roomy' ? 56 : density === 'compact' ? 48 : density === 'snug' ? 44 : 38;
-  const painted = 38;
   const { panel } = DENSITY[density];
   return (
     <View style={[s.show, tile ? s.showTile : { width: panel }, density === 'tight' && s.showTight, { backgroundColor: faded ? '#D9CDB6' : paper.paper }]}>
@@ -132,10 +173,7 @@ const ItemOnShow: React.FC<{ item: LabItemInfo; density: CardDensity; evolved: b
           <View style={{ width: art + 14, height: art + 14, borderRadius: (art + 14) / 2, backgroundColor: faded ? '#E8DFCC' : paper.paperLight }} />
         </View>
         <View style={faded && s.showArtFaded}>
-        {item.kind === 'weapon'
-          ? <WeaponArtIcon weaponId={LAB_VOICE_MAP[item.id] ?? item.id} fallbackIcon={item.icon} size={art} color={item.accent} />
-          : item.artId ? <PassiveArtIcon passiveId={item.artId} fallbackIcon={item.icon} size={painted} color={item.accent} />
-          : <Icon name={item.icon} size={art === 84 ? 64 : art === 56 ? 50 : art === 48 ? 44 : art === 44 ? 40 : 36} color={item.accent} noShadow />}
+          <LabItemPicture item={item} size={art} />
         </View>
       </View>
       {(evolved || item.rarity === 4) && <View style={s.showStar}><CraftIcon name={evolved ? 'sparkles' : 'star'} size={density === 'tight' ? 16 : 20} /></View>}

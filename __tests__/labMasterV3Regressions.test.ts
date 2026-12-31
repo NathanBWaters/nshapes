@@ -766,6 +766,8 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     const expectedAfterInterest = 100 + rawReward + Math.floor((100 + rawReward) * (HERO.pigInterestPct / 100));
     expect(pigShop.coins).toBe(expectedAfterInterest);
     expect(pigShop.lastVictory?.coinsAfterReward).toBe(pigShop.coins);
+    // The win screen tells all of it, the interest too.
+    expect(pigShop.lastVictory?.coinsEarned).toBe(pigShop.coins - 100);
 
     // 4. Sly Fox: floor clock starts 35% shorter (0.65×) & fast window relaxes to 7s on 4T!
     const foxStart = startLabFloor(createLabRunForFighter('Sly Fox', 52));

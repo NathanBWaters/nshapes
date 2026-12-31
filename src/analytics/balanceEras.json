@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E121",
-  "currentAppVersion": "0.1.522",
+  "currentEraId": "E122",
+  "currentAppVersion": "0.1.525",
   "eras": [
     {
       "id": "E0",
@@ -2237,11 +2237,24 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E122",
+      "minVersion": "0.1.525",
+      "date": "2026-12-31",
+      "commit": "d55b1d33",
+      "summary": "No balance change: the engine now records all the coins of a floor and who dealt its damage, for the win screen",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "44a99f33c3809ee4",
+      "src/lab/engine.ts": "53de6037e4b9a383",
       "src/lab/signatures.ts": "a1b8d71b79f1f78a",
       "src/lab/heroRules.ts": "00eb5ce2d794fe32",
       "src/lab/heroNumbers.ts": "630d83b7e5d25c70",

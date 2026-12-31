@@ -40,6 +40,7 @@ import {
 import { LAB_WORD_MEANINGS, labHeroBullets } from './itemBullets';
 import { gainWords } from './growth';
 import { LabBullets, labSourceCopy } from './LabBullets';
+import { dealtBy } from './credit';
 import { tellChain, whoIs } from './story';
 import type { ChangedDeckCard } from './deckChanges';
 import { LabDeckReading } from './LabDeckCards';
@@ -52,10 +53,10 @@ import {
   LabSentence,
   labItemInfo,
   labUnionItemInfo,
-  type LabItemInfo,
+  labWeaponSlotInfo,
   type LabItemKind,
 } from './LabItemCard';
-import { canFuseWeaponSlots, composeAnyWeaponUnion, normalizeWeaponSlots, type LabComposedUnion } from './unions';
+import { canFuseWeaponSlots, normalizeWeaponSlots, type LabComposedUnion } from './unions';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabMatchRecord, LabRunState, LabWeaponSlot } from './types';
 
 export type LabDrawerTab = 'build' | 'deck' | 'breakdown';
@@ -119,26 +120,6 @@ const StatChip: React.FC<{ attr: LabAttrMeta; value: string; hot: boolean; on: b
       <Text style={[s.statValue, { fontSize: scaleText(14, textScale) }]}>{value}</Text>
     </TactilePressable>
   );
-};
-
-/** Resolves a `LabWeaponSlot` into canonical `LabItemInfo` (handling Unions + Branch A/B evolutions). */
-const weaponSlotInfo = (run: LabRunState, slot: LabWeaponSlot): { item: LabItemInfo; evolved: boolean; branch?: 'A' | 'B'; isUnion: boolean } | null => {
-  if (slot.unionId || slot.unionPartnerId) {
-    const partnerId = slot.unionPartnerId ?? slot.id;
-    const union = composeAnyWeaponUnion(slot.id, partnerId);
-    if (!union) return null;
-    const info = labUnionItemInfo(union);
-    return {
-      item: slot.unionName ? { ...info, name: slot.unionName } : info,
-      evolved: true,
-      isUnion: true,
-    };
-  }
-  const branch = slot.evolvedBranch ?? getLabWeaponEvoBranch(run, slot.id) ?? undefined;
-  const evolved = Boolean(branch || run.evolvedWeapons.includes(slot.id));
-  const item = labItemInfo('weapon', slot.id, evolved, branch ?? 'A');
-  if (!item) return null;
-  return { item, evolved, branch, isUnion: false };
 };
 
 /** What this card brought to its Set besides its shape. */
@@ -213,7 +194,7 @@ const BuildTab: React.FC<{
 
   const seenWeaponIds = new Set<string>();
   const weaponPicture = (slot: LabWeaponSlot, idx: number) => {
-    const resolved = weaponSlotInfo(run, slot);
+    const resolved = labWeaponSlotInfo(run, slot);
     if (!resolved) return null;
     const { item, evolved, branch, isUnion } = resolved;
     const ref = `slot:${slot.uid}`;
@@ -266,7 +247,7 @@ const BuildTab: React.FC<{
     const at = slots.findIndex(sl => sl.uid === uid);
     if (at < 0) return null;
     const slot = slots[at];
-    const resolved = weaponSlotInfo(run, slot);
+    const resolved = labWeaponSlotInfo(run, slot);
     if (!resolved) return null;
     const { item, evolved, branch, isUnion } = resolved;
     const branchLabel = isUnion
@@ -552,7 +533,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const modal = useModalMotion(visible);
   const live = fight && fight.matchHistory.length > 0 ? fight : null;
   const history = live?.matchHistory ?? run.lastFloorHistory ?? [];
-  const damage = live?.sourceDamage ?? run.lastFloorSourceDamage ?? {};
+  const damage = live ? dealtBy(run, live) : run.lastFloorSourceDamage ?? {};
   const coins = live?.sourceCoins ?? run.lastFloorSourceCoins ?? {};
   const times = live?.sourceTriggers ?? run.lastFloorSourceTriggers ?? {};
   const close = () => { sfx('click'); onClose(); };

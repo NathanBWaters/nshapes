@@ -80,13 +80,22 @@ export default {
   },
   'lab-growth': {
     id: 'lab-growth',
-    about: 'The floor is won, on its own screen: the hero lands, the coins count up, then every stat the floor raised counts from what it was to what it is',
+    about: 'The floor is won, on its own screen: the coins fly into the purse one by one, third and second place land on the podium, a held breath, the best item is slammed down, then every stat the floor raised counts up',
     path: '/dev/lab?view=win&floor=6&fighter=Corgi&seed=7',
     ready: (p, h) => withoutGuides(p, h, 'lab-win-screen'),
     // Opening the screen is the trigger: capture from its first frames.
     settleMs: 0,
     trigger: async () => {},
-    frames: 100,
+    frames: 190,
+  },
+  'lab-win-hurry': {
+    id: 'lab-win-hurry',
+    about: 'A tap in the middle of the show of a won floor: everything stands at once, and the best item still gets its slam',
+    path: '/dev/lab?view=win&floor=6&fighter=Corgi&seed=7',
+    ready: (p, h) => withoutGuides(p, h, 'lab-win-screen'),
+    settleMs: 500,
+    trigger: (p, h) => h.tap('lab-win-best'),
+    frames: 60,
   },
   'lab-foe-in': {
     id: 'lab-foe-in',

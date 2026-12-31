@@ -23,6 +23,7 @@ import { addGains, gainsBetween, growthBetween, raisedNow } from './growth';
 import { LAB_LANE_CARDS } from './itemBullets';
 import { ITEM } from './itemNumbers';
 import { BONE_DICE_HEARTS, canPayHearts, heartPrice, LAB_LANE_GIFTS, LAB_PRICES, payHearts, setPays, type LabPrice, type PricedLane } from './prices';
+import { dealtBy } from './credit';
 import { giverOf, storyOf, type StoryPart } from './story';
 import type { AttributeName, BoardConnection, Card, CharacterName, Color, Shading, Shape } from '@/types';
 import type { IconName } from '@/components/Icon';
@@ -3733,7 +3734,7 @@ export const applyLabMistake = (
       lastFloorNumber: nextFight.floor,
       lastFloorEnemyName: nextFight.enemy.name,
       lastFloorHistory: nextFight.matchHistory,
-      lastFloorSourceDamage: { ...nextFight.sourceDamage },
+      lastFloorSourceDamage: dealtBy(nextRun, nextFight),
       lastFloorSourceCoins: { ...nextFight.sourceCoins },
       lastFloorSourceTriggers: { ...nextFight.sourceTriggers },
       floorDamageHistory: [
@@ -3742,7 +3743,7 @@ export const applyLabMistake = (
           floor: nextFight.floor,
           foeName: nextFight.enemy.name,
           totalDamage: nextFight.damageDealt,
-          bySource: { ...nextFight.sourceDamage },
+          bySource: dealtBy(nextRun, nextFight),
         },
       ],
     };
@@ -3879,7 +3880,7 @@ export const tickLabFightEnemy = (
       lastFloorNumber: nextFight.floor,
       lastFloorEnemyName: nextFight.enemy.name,
       lastFloorHistory: nextFight.matchHistory,
-      lastFloorSourceDamage: { ...nextFight.sourceDamage },
+      lastFloorSourceDamage: dealtBy(nextRun, nextFight),
       lastFloorSourceCoins: { ...nextFight.sourceCoins },
       lastFloorSourceTriggers: { ...nextFight.sourceTriggers },
       floorDamageHistory: [
@@ -3888,7 +3889,7 @@ export const tickLabFightEnemy = (
           floor: nextFight.floor,
           foeName: nextFight.enemy.name,
           totalDamage: nextFight.damageDealt,
-          bySource: { ...nextFight.sourceDamage },
+          bySource: dealtBy(nextRun, nextFight),
         },
       ],
     };
@@ -10798,7 +10799,7 @@ export const resolveLabMatch = (
     run.lastFloorNumber = fight.floor;
     run.lastFloorEnemyName = fight.enemy.name;
     run.lastFloorHistory = [...fight.matchHistory];
-    run.lastFloorSourceDamage = { ...fight.sourceDamage };
+    run.lastFloorSourceDamage = dealtBy(run, fight);
     run.lastFloorSourceCoins = { ...fight.sourceCoins };
     run.lastFloorSourceTriggers = { ...fight.sourceTriggers };
     run.floorDamageHistory = [
@@ -10807,7 +10808,7 @@ export const resolveLabMatch = (
         floor: fight.floor,
         foeName: fight.enemy.name,
         totalDamage: fight.damageDealt,
-        bySource: { ...fight.sourceDamage },
+        bySource: dealtBy(run, fight),
       },
     ];
   }
@@ -11779,6 +11780,7 @@ export const enterLabShop = (run: LabRunState): LabRunState => {
               lastVictory: {
                 ...run.lastVictory,
                 coinReward: run.lastVictory.coinReward + interest,
+                ...(run.lastVictory.coinsEarned === undefined ? null : { coinsEarned: run.lastVictory.coinsEarned + interest }),
                 coinsAfterReward: nextCoins,
               },
             }
@@ -11869,7 +11871,7 @@ export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState):
     lastFloorNumber: fight.floor,
     lastFloorEnemyName: fight.enemy.name,
     lastFloorHistory: [...fight.matchHistory],
-    lastFloorSourceDamage: { ...fight.sourceDamage },
+    lastFloorSourceDamage: dealtBy(run, fight),
     lastFloorSourceCoins: { ...fight.sourceCoins },
     lastFloorSourceTriggers: { ...fight.sourceTriggers },
     floorDamageHistory: [
@@ -11878,7 +11880,7 @@ export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState):
         floor: fight.floor,
         foeName: fight.enemy.name,
         totalDamage: fight.damageDealt,
-        bySource: { ...fight.sourceDamage },
+        bySource: dealtBy(run, fight),
       },
     ],
     stats: { ...addFloorToStats(run.stats, fight), floorsCleared: run.stats.floorsCleared + 1 },
@@ -11924,6 +11926,7 @@ export const advanceAfterLabFloorWin = (run: LabRunState, fight: LabFightState):
     floor: fight.floor,
     enemyName: fight.enemy.name,
     coinReward,
+    coinsEarned: nextRunDraft.coins - (runAtEntry?.coins ?? run.coins - fight.coinsEarnedThisFight),
     coinsBeforeReward: run.coins,
     coinsAfterReward: nextRunDraft.coins,
     hardenedSlotPower,

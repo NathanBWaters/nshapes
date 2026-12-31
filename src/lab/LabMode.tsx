@@ -148,6 +148,7 @@ import { LabEndScreen } from './LabEndScreen';
 import { bigHeat, type BigHeat, type BigNumberState } from './bigNumber';
 import { LAB_CHEST_BADGE, comboAt } from './combo';
 import { stepCues } from './stepSound';
+import { dealtBy } from './credit';
 import { landsOf, tellChain } from './story';
 import { LabBigNumber } from './LabBigNumber';
 import { LabFightHud, type LabInspect } from './LabFightHud';
@@ -1120,7 +1121,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           lastFloorNumber: lostFight.floor,
           lastFloorEnemyName: lostFight.enemy.name,
           lastFloorHistory: [...lostFight.matchHistory],
-          lastFloorSourceDamage: { ...lostFight.sourceDamage },
+          lastFloorSourceDamage: dealtBy(curRun, lostFight),
           lastFloorSourceCoins: { ...lostFight.sourceCoins },
           lastFloorSourceTriggers: { ...lostFight.sourceTriggers },
           floorDamageHistory: [
@@ -1129,7 +1130,7 @@ export const LabMode: React.FC<LabModeProps> = ({
               floor: lostFight.floor,
               foeName: lostFight.enemy.name,
               totalDamage: lostFight.damageDealt,
-              bySource: { ...lostFight.sourceDamage },
+              bySource: dealtBy(curRun, lostFight),
             },
           ],
         };
@@ -2979,9 +2980,9 @@ export const LabMode: React.FC<LabModeProps> = ({
           bottomInset={insets.bottom}
         >
           {coop.isCoop && coop.lastFloorComparison && (
-            <CoopDamageComparisonCard comparison={coop.lastFloorComparison} title="Party damage" testID="lab-win-coop-damage" />
+            <CoopDamageComparisonCard brief comparison={coop.lastFloorComparison} testID="lab-win-coop-damage" />
           )}
-          {!newcomer && <RoundFunPrompt compact title="Was that floor fun?" rating={funRating} tags={funTags} onChange={handleRateFight} testIDPrefix="lab-fun" />}
+          {!newcomer && <RoundFunPrompt compact slim title="Was that floor fun?" rating={funRating} tags={funTags} onChange={handleRateFight} testIDPrefix="lab-fun" />}
         </LabWinScreen>
       </View>
     );

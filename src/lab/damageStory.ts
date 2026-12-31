@@ -17,6 +17,7 @@ import {
 } from '@/components/damageStory/story';
 import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import { getLabFighterPassive, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
+import { creditsOf, dealtBy, seatRef } from './credit';
 import { LAB_VOICE_MAP } from './engine';
 import { LAB_RELIC_BULLETS, labBulletsText, labHeroBullets, labWeaponBullets } from './itemBullets';
 import type { LabBullets, LabFightState, LabFloorDamageEntry, LabMatchRecord, LabRunState } from './types';
@@ -141,15 +142,16 @@ export const buildLabFloorDamageStory = (
     const rec = matchHistory[i];
     const deltaBySource: Record<string, number> = {};
     for (const step of rec.steps) {
-      if (step.damageDelta <= 0) continue;
-      const meta = resolveLabSourceMeta(step.sourceRef, run);
-      if (!metaById.has(meta.id)) metaById.set(meta.id, meta);
-      deltaBySource[meta.id] = (deltaBySource[meta.id] ?? 0) + step.damageDelta;
-      const prev = totalsById.get(meta.id) ?? { total: 0, hits: 0, biggestHit: 0 };
-      prev.total += step.damageDelta;
-      prev.hits += 1;
-      prev.biggestHit = Math.max(prev.biggestHit, step.damageDelta);
-      totalsById.set(meta.id, prev);
+      for (const { ref, damage } of creditsOf(step)) {
+        const meta = resolveLabSourceMeta(seatRef(run, ref), run);
+        if (!metaById.has(meta.id)) metaById.set(meta.id, meta);
+        deltaBySource[meta.id] = (deltaBySource[meta.id] ?? 0) + damage;
+        const prev = totalsById.get(meta.id) ?? { total: 0, hits: 0, biggestHit: 0 };
+        prev.total += damage;
+        prev.hits += 1;
+        prev.biggestHit = Math.max(prev.biggestHit, damage);
+        totalsById.set(meta.id, prev);
+      }
     }
 
     const stepDmg = Object.values(deltaBySource).reduce((s, v) => s + v, 0);
@@ -269,7 +271,7 @@ export const buildLabClimbDamageStory = (
       floor: activeFight.floor,
       foeName: activeFight.enemy.name,
       totalDamage: activeFight.damageDealt,
-      bySource: { ...activeFight.sourceDamage },
+      bySource: dealtBy(run, activeFight),
     });
   }
   if (entries.length <= 1) {

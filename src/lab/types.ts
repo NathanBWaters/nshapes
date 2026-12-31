@@ -845,6 +845,7 @@ export interface LabRunState {
   lastFloorNumber: number | null;
   lastFloorEnemyName: string | null;
   lastFloorHistory: LabMatchRecord[];
+  /** Who dealt the damage of the last floor (`dealtBy` in `credit.ts`). */
   lastFloorSourceDamage: Record<string, number>;
   lastFloorSourceCoins: Record<string, number>;
   lastFloorSourceTriggers: Record<string, number>;
@@ -987,7 +988,10 @@ export interface LabShopState {
 export interface LabFloorSummary {
   floor: number;
   enemyName: string;
+  /** What beating the foe paid. */
   coinReward: number;
+  /** All the coins of this floor: what the purse holds now, less what it held when the floor began. Missing in older saves. */
+  coinsEarned?: number;
   /** Exact purse total right before the floor clear reward was banked (powers CoinBankAnimation!). */
   coinsBeforeReward?: number;
   /** Exact purse total immediately after the floor clear reward was banked. */

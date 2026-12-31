@@ -14,6 +14,7 @@
  *  - Bounded Links (1-hop base / 2-hop Neural Web, max 6 live) & uncapped Slot Power
  *  - Real Main-Game DopamineCanvas VFX bridge (`labDopamine.ts`) scaling particles & shockwaves with damage
  */
+import { dealtBy } from '@/lab/credit';
 import { ITEM } from '@/lab/itemNumbers';
 import { allSets } from '@/utils/setMath';
 import type { Anchors } from '@/fx/anchors';
@@ -537,7 +538,10 @@ describe('Summit Peak Engine', () => {
     expect(shopRun.lastFloorNumber).toBe(1);
     expect(shopRun.lastFloorEnemyName).toBe(fight.enemy.name);
     expect(shopRun.lastFloorHistory).toHaveLength(fight.matchHistory.length);
-    expect(shopRun.lastFloorSourceDamage).toEqual(fight.sourceDamage);
+    // Everybody gets what they added to a hit (credit.ts), and together it is still the whole floor.
+    expect(shopRun.lastFloorSourceDamage).toEqual(dealtBy(run, fight));
+    const sum = (by: Record<string, number>) => Object.values(by).reduce((a, b) => a + b, 0);
+    expect(sum(shopRun.lastFloorSourceDamage ?? {})).toBe(sum(fight.sourceDamage));
 
     // Also verify defeat carries matchHistory cleanly (without Aegis Ward shields)!
     const fragile = { ...createLabRun('fresh', 1234), weapons: [], hearts: 1 };

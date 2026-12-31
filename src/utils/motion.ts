@@ -170,11 +170,27 @@ export const BIG_BURST = {
   growPerBeat: 0.022, growMax: 0.26, ringMs: 260, ringTo: 1.75,
 } as const;
 
-/** What grew on a floor, in the Shop: it waits for the coins, then each number counts up in turn. */
-export const GROWTH = { afterCoinsMs: 420, gapMs: 90, countMs: 420, popTo: 1.22, hop: 6 } as const;
+/** What grew on a floor: each number counts up in turn. */
+export const GROWTH = { gapMs: 90, countMs: 420, popTo: 1.22, hop: 6 } as const;
 
-/** The floor is won: the hero lands, then the coins count up, then (`GROWTH`) every number that grew. */
-export const WIN_SCREEN = { heroFrom: 0.72, coinsAtMs: 200, countMs: 520 } as const;
+/**
+ * A won floor, as a show (`lab/winShow.ts` turns these into a timetable): the coins fly into the purse one by one, the third
+ * and the second best item land, a held breath, and the best one is slammed down. Only then does the rest come up.
+ */
+export const WIN_SCREEN = {
+  heroFrom: 0.72, heroHop: 16,
+  /** Coins: one for so many, never fewer or more than this, a note each. */
+  coinWorth: 12, coinsMin: 5, coinsMax: 12, coinFirstMs: 64, coinGapMs: 48, coinFlyMs: 256, coinLift: 54, coinSpread: 74,
+  purseTick: 1.07, purseSlam: 1.3,
+  /** The podium. `hushMs` is the riser before the best one: an empty, lit place, and nobody on it yet. */
+  podiumAfterMs: 240, placeGapMs: 256, hushMs: 368, riseMs: 208, dropMs: 96, dropPx: -72, squash: 0.78,
+  /** It hits large, is held there for a moment, and only then settles to its size. */
+  bestFrom: 3, bestHit: 1.5, bestSquash: 0.88, bestHoldMs: 144,
+  /** The lights go out over everything but the empty place, and come back with the hit. */
+  nightMs: 208, night: 0.84, dawnMs: 160, crownAfterMs: 112, crownFromPx: -46, neighbourHop: 9, shakePx: 5,
+  countMs: 384, bestCountMs: 560,
+  grewAfterMs: 512, riseInPx: 14, nudge: 1.045,
+} as const;
 
 /** The next foe steps in: it drops from above and lands on its feet, and only then its words come up. */
 export const FOE_SCREEN = { dropPx: -46, foeFrom: 0.82, wordsAtMs: 130, wordsRisePx: 12 } as const;

@@ -2,7 +2,7 @@
  * Side-by-side Co-Op Player Damage Output Over Time Card (2P–8P).
  */
 import React,{ useMemo } from 'react';
-import { StyleSheet,Text,View } from 'react-native';
+import { StyleSheet,Text,useWindowDimensions,View } from 'react-native';
 import Svg,{ Circle,Line,Path,Polyline,Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
@@ -23,6 +23,8 @@ export interface CoopDamageComparisonCardProps {
   selectedPlayerId?: string | null;
   onSelectPlayer?: (playerId: string) => void;
   testID?: string;
+  /** Between two floors: who dealt how much, in a row, and no chart. */
+  brief?: boolean;
 }
 
 const CHART_W = 320;
@@ -42,8 +44,10 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
   selectedPlayerId = null,
   onSelectPlayer,
   testID = 'coop-damage-comparison',
+  brief = false,
 }) => {
   const players = comparison.players;
+  const narrow = useWindowDimensions().width < 360;
   const totalCombined = useMemo(() => players.reduce((sum, p) => sum + Math.max(0, p.totalDamage), 0), [players]);
 
   const leaderText = useMemo(() => {
@@ -134,6 +138,33 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
     title ??
     `${players.length > 2 ? 'PARTY' : 'DUO'} DAMAGE ${comparison.mode === 'climb' ? 'OVER THE CLIMB' : 'OUTPUT OVER TIME'}`;
 
+  const shareBar = visiblePlayers.length >= 2 && (
+    <View style={st.shareTrack}>
+      {visiblePlayers.map((p, idx) => {
+        const pct = shares[idx] ?? 0;
+        if (totalCombined > 0 && pct <= 0) return null;
+        return <View key={`share-${p.playerId}`} style={[st.shareSegment, { flex: Math.max(isLargeParty ? 3 : 6, pct), backgroundColor: p.color }]} />;
+      })}
+    </View>
+  );
+
+  if (brief) return (
+    <PaperSurface testID={testID} tone="cream" elevation="sm" radius={14} borderWidth={2} borderColor={PAPER.kraftRim} contentStyle={st.briefInner}>
+      <View style={st.briefRow}>
+        {visiblePlayers.map(p => (
+          <View key={p.playerId} style={[st.briefSlot, isLargeParty && st.briefSlotFour]} accessible accessibilityLabel={`${p.isLocal ? 'You' : p.name}: ${Math.round(p.totalDamage).toLocaleString('en-US')} damage`}>
+            <FighterAvatar character={p.fighter} size={narrow ? 24 : isLargeParty ? 28 : 34} animate={false} />
+            <View style={st.briefWords}>
+              <Text style={st.briefName} numberOfLines={1}>{p.isLocal ? 'You' : p.name}</Text>
+              <Text style={[st.briefDamage, narrow && st.briefDamageNarrow]}>{fmtCompact(p.totalDamage)}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+      {shareBar}
+    </PaperSurface>
+  );
+
   return (
     <PaperSurface testID={testID} tone="cream" stitched elevation="md" radius={14} borderWidth={2} borderColor={PAPER.kraftRim} contentStyle={st.cardInner}>
       <View style={st.headerRow}>
@@ -218,15 +249,7 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
         })}
       </View>
 
-      {visiblePlayers.length >= 2 && (
-        <View style={st.shareTrack}>
-          {visiblePlayers.map((p, idx) => {
-            const pct = shares[idx] ?? 0;
-            if (totalCombined > 0 && pct <= 0) return null;
-            return <View key={`share-${p.playerId}`} style={[st.shareSegment, { flex: Math.max(isLargeParty ? 3 : 6, pct), backgroundColor: p.color }]} />;
-          })}
-        </View>
-      )}
+      {shareBar}
 
       <View style={st.chartBox}>
         <Svg width="100%" height={CHART_H} viewBox={`0 0 ${CHART_W} ${CHART_H}`}>
@@ -253,6 +276,14 @@ export const CoopDamageComparisonCard: React.FC<CoopDamageComparisonCardProps> =
 };
 
 const st = StyleSheet.create({
+  briefInner: { paddingHorizontal: 10, paddingVertical: 7, gap: 6 },
+  briefRow: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4 },
+  briefSlot: { flexGrow: 1, flexBasis: 0, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  briefSlotFour: { flexGrow: 0, flexBasis: '25%' },
+  briefWords: { flexShrink: 1, minWidth: 0 },
+  briefName: { fontFamily: DISPLAY_FONT, fontSize: 11.5, fontWeight: '800', color: '#4A3626' },
+  briefDamage: { fontFamily: DISPLAY_FONT, fontSize: 14.5, fontWeight: '900', color: PAPER.ink },
+  briefDamageNarrow: { fontSize: 13 },
   cardInner: { padding: 13, gap: 10 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
