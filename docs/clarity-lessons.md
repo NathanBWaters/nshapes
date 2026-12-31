@@ -123,7 +123,7 @@ Avoid these terms in player-facing copy anywhere in the game (internal code/type
 - **A sign belongs to its number.** "+ Burns 2 cards" reads like a sum.
 - **Say what is wrong in the first ten seconds.** A very clever player finished the demo and still did not know that two of a kind spoils a Set. The rule now opens the demo as three rows of real cards: all the same ✓, all different ✓, 2 and 1 ✗.
 - **One thing to look at, one thing to decide, one gold button.** Hero, difficulty, win, Shop, next foe: each has a screen of its own. Two decisions on one screen are read as none.
-- **A game screen does not scroll.** What does not fit on a small phone is too much, not too long. Only pages for looking things up may scroll.
+- **A game screen does not scroll.** What does not fit on a small phone is too much, not too long. Check it with the tallest cards, not with the first Shop you open: one Shop fitted, more than half of the others did not. Only pages for looking things up may scroll.
 - **Three to choose from.** Three heroes, three cards in the Shop, like the treasure chest. Everything else is won, or one tap away.
 - **Do not show the answer to somebody who did not ask.** A Set lit up by itself felt like being told off, not helped.
 - **Say who does the work.** "Your weapons do the rest" has to be said, twice: a player who does not know that weapons work by themselves looks for the button.

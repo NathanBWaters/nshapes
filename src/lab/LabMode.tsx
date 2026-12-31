@@ -3407,7 +3407,7 @@ export const LabMode: React.FC<LabModeProps> = ({
               {...(Platform.OS === 'web' && bigNumber && !chainPlaying ? { onPointerDown: handleBoardTouch } : null)}
             >
               {demo && demoLesson(demo).id === 'rule' ? (
-                <LabDemoRule onGo={() => {
+                <LabDemoRule topInset={insets.top} bottomInset={insets.bottom} onGo={() => {
                   if (!demo || !run || !fight) return;
                   const next = turnDemoPage(demo, run, fight);
                   setDemo(next.demo);

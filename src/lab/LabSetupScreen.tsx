@@ -90,7 +90,9 @@ const inOrder = (own: readonly CharacterName[]) => {
 export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
   fighter, onPick, mode, onMode, progress, welcome = false, waiting, onResume, onStart, onExit, topInset, bottomInset, renderCoop,
 }) => {
-  const { width, height } = useWindowDimensions();
+  const { width, height: windowH } = useWindowDimensions();
+  /** The room between the notch and the home bar. */
+  const height = windowH - topInset - bottomInset;
   const textScale = useTextScale();
   const [reading, setReading] = useState(false);
   const coop = mode === 'coop';

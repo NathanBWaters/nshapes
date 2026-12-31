@@ -48,7 +48,7 @@ const Rises: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onDismiss, topInset = 0, bottomInset = 0 }) => {
   const { width: winW, height: winH } = useWindowDimensions();
   const textScale = useTextScale();
-  const short = winH < 700;
+  const short = winH - topInset - bottomInset < 700;
   const weapons = useMemo(() => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id)), [run.weapons, run.evolvedWeapons]);
   const [picked, setPicked] = useState<string | null>(null);
   const weapon = picked && weapons.includes(picked) ? picked : weapons[0];

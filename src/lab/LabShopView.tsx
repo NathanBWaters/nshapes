@@ -578,11 +578,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const slimDock = winW < 350;
   const tagSize = winW < 360 ? 'slim' : 'normal';
   const wide = winW >= 760;
-  const short = winH < 700;
+  /** What is left between the notch and the home bar. */
+  const roomH = winH - topInset - bottomInset;
+  const short = roomH < 700;
   /** The smallest phones give the stall's place to the cards. */
-  const tiny = winH < 620;
+  const tiny = roomH < 620;
   /** Small rows on every phone that is not a tall one: three cards, the tools and the dock are always all there. */
-  const compact = !wide && winH < 820;
+  const compact = !wide && roomH < 880;
+  const tight = !wide && roomH < 745;
   const beltFullNow = weaponSlots.length >= maxWeapons;
   /** Two weapons you own can become one, and you can pay for it: a mark on Build says so. */
   const canFuse = knowsShop && !first && fusablePairs(run).some(p => p.fee <= run.coins);
@@ -654,6 +657,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           item={{ ...item, rarity: offer.rarity }}
           layout={wide ? 'tile' : 'row'}
           compact={compact}
+          tight={tight}
           style={st.offerFill}
           used={offer.sold}
           dimmed={!offer.sold && !canBuy && !heartPays && !match}
@@ -678,7 +682,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       <View key={`slot-${idx}`} style={[st.offer, wide && st.offerWide]}>
         <SpotlightTarget id={first && idx === boughtAt ? 'lab:shop-bought' : null} style={st.offerFill}>{card}</SpotlightTarget>
         {(canLock || heartPays || match) && (
-          <View style={[st.sides, wide && st.sidesWide]}>
+          <View style={[st.sides, slimDock && st.sidesSlim, wide && st.sidesWide]}>
             {canLock && (
               <SpotlightTarget id={idx === firstTooDear ? 'lab:shop-lock' : null} style={st.sideSlot}>
               <CardButton testID={`lab-shop-lock-${idx}`} icon="lock" word={locked ? 'Locked' : 'Lock'} tone={locked ? 'on' : 'plain'} selected={locked}
@@ -767,9 +771,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </View>}
       </LabPlace>
 
-      <ScrollView style={st.scroll} bounces={false} contentContainerStyle={[st.content, compact && st.contentCompact, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
+      <ScrollView style={st.scroll} bounces={false} contentContainerStyle={[st.content, compact && st.contentCompact, tiny && !wide && st.contentTiny, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
         {coopBanner}
-        <SpotlightTarget id={first ? 'lab:shop-offers' : null} style={[st.offers, compact && st.offersCompact, wide && st.offersWide]}>
+        <SpotlightTarget id={first ? 'lab:shop-offers' : null} style={[st.offers, compact && st.offersCompact, tiny && !wide && st.offersTiny, wide && st.offersWide]}>
           {shop.offers.map(offerCard)}
         </SpotlightTarget>
 
@@ -778,6 +782,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             <SpotlightTarget id="lab:shop-roll" style={st.toolSlot}>
               <LabToolButton
                 row
+                tight={tight}
                 testID="lab-shop-reroll"
                 craftIcon="dice"
                 label={first ? 'Roll new cards' : 'Roll'}
@@ -799,6 +804,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             <SpotlightTarget id="lab:shop-auto-buy" style={st.toolSlot}>
               <LabToolButton
                 row
+                tight={tight}
                 testID="lab-shop-auto-buy"
                 craftIcon="wand"
                 label={autoBuying ? 'Stop' : 'Auto Buy'}
@@ -813,7 +819,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           )}
           {canOpenEvo && (
             <View style={st.toolSlot}>
-              <LabToolButton row testID="lab-shop-open-evo" craftIcon="sparkles" label="Evolve" tone="free" note={run.freeEvoTokens > 1 ? `Free ×${run.freeEvoTokens}` : 'Free'}
+              <LabToolButton row tight={tight} testID="lab-shop-open-evo" craftIcon="sparkles" label="Evolve" tone="free" note={run.freeEvoTokens > 1 ? `Free ×${run.freeEvoTokens}` : 'Free'}
                 onPress={() => { stopAutoBuy(); onOpenEvoModal?.(); }} accessibilityLabel="Evolve a weapon for free" />
             </View>
           )}
@@ -900,15 +906,18 @@ const st = StyleSheet.create({
   scroll: { flex: 1 },
   content: { flexGrow: 1, padding: 12, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center' },
   contentCompact: { padding: 9, gap: 8 },
+  contentTiny: { paddingVertical: 6, gap: 6 },
   contentWide: { maxWidth: 940 },
   offers: { gap: 11 },
   offersCompact: { gap: 7 },
+  offersTiny: { gap: 5 },
   offersWide: { flexDirection: 'row', alignItems: 'stretch', gap: 14, minHeight: 250 },
   offer: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
   offerWide: { flex: 1, flexDirection: 'column' },
   offerFill: { flex: 1, minWidth: 0 },
 
   sides: { width: 58, gap: 5 },
+  sidesSlim: { width: 52 },
   sideSlot: { flex: 1 },
   sidesWide: { width: '100%', flexDirection: 'row' },
   side: { flexGrow: 1, flexBasis: 0, minHeight: 38, alignItems: 'center', justifyContent: 'center', gap: 0, paddingHorizontal: 2, paddingVertical: 2, borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5 },

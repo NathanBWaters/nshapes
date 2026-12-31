@@ -89,7 +89,9 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   run, foeHpLeft, fightEnemy, defeatedSquadCount = 0, fightId, coop, crew, ask, children, topInset, bottomInset,
   onRetry, onRewardedRetry, rewardedAdNotice = null, adBusy = false, onEndless, onRematch, onNewClimb, onExit, onBuild,
 }) => {
-  const { width, height } = useWindowDimensions();
+  const { width, height: windowH } = useWindowDimensions();
+  /** The room between the notch and the home bar. */
+  const height = windowH - topInset - bottomInset;
   const textScale = useTextScale();
   const won = run.phase === 'victory';
   const narrow = width < 380;

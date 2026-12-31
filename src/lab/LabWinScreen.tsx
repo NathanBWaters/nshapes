@@ -30,7 +30,9 @@ export const LabWinScreen: React.FC<{
   /** The party's damage, and the "was it fun" question. */
   children?: React.ReactNode;
 }> = ({ run, onNext, onExit, topInset, bottomInset, children }) => {
-  const { width, height } = useWindowDimensions();
+  const { width, height: windowH } = useWindowDimensions();
+  /** The room between the notch and the home bar. */
+  const height = windowH - topInset - bottomInset;
   const textScale = useTextScale();
   const reduced = useReducedMotion();
   const plays = !IS_TEST && !reduced;
@@ -65,7 +67,7 @@ export const LabWinScreen: React.FC<{
         <View style={s.stage}>
           <Text style={[s.headline, { fontSize: scaleText(short ? 27 : 34, textScale) }]} accessibilityRole="header">Floor {won?.floor ?? run.floor - 1} won!</Text>
           <Animated.View style={heroStyle}>
-            <FighterAvatar character={run.fighter} size={short ? 112 : height < 800 ? 150 : 190} mood="victory" paperCutout showStandeeBase />
+            <FighterAvatar character={run.fighter} size={height < 620 ? 78 : short ? 112 : height < 800 ? 150 : 190} mood="victory" paperCutout showStandeeBase />
           </Animated.View>
         </View>
       </LabPlace>

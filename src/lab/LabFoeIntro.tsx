@@ -94,7 +94,9 @@ export const LabFoeIntro: React.FC<{
   topInset: number;
   bottomInset: number;
 }> = ({ run, coop, peek = false, goLabel, onGo, onBack, topInset, bottomInset }) => {
-  const { width, height } = useWindowDimensions();
+  const { width, height: windowH } = useWindowDimensions();
+  /** The room between the notch and the home bar. */
+  const height = windowH - topInset - bottomInset;
   const textScale = useTextScale();
   const reduced = useReducedMotion();
   const plays = !IS_TEST && !reduced;

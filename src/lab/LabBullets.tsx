@@ -117,10 +117,10 @@ const iconOf = (id: LabBulletIcon): readonly [IconName, string] => (isAttr(id) ?
 
 const NUMBER = /([+−×]?\d+(?:\.\d+)?(?:%|st|nd|rd|th|s(?!\w))?)/g;
 
-const Bullet: React.FC<{ bullet: LabBullet; bad?: boolean; px: number }> = ({ bullet, bad = false, px }) => {
+const Bullet: React.FC<{ bullet: LabBullet; bad?: boolean; px: number; tight?: boolean }> = ({ bullet, bad = false, px, tight = false }) => {
   const [icon, color] = iconOf(bullet.icon);
   const lineHeight = Math.round(px * 1.28);
-  const dot = Math.round(px * 1.56);
+  const dot = Math.round(px * (tight ? 1.36 : 1.56));
   const words = bullet.text.replace('all climb', 'all\u00a0climb');
   return (
     <View style={s.bullet}>
@@ -134,21 +134,33 @@ const Bullet: React.FC<{ bullet: LabBullet; bad?: boolean; px: number }> = ({ bu
   );
 };
 
+/** When it happens, for a card that says it beside its name. */
+export const LabWhen: React.FC<{ when: string; size: number }> = ({ when, size }) => {
+  const px = scaleText(size, useTextScale());
+  return <Text style={[s.whenText, { fontSize: px - 0.5, lineHeight: Math.round(px * 1.22) }]}>{when}</Text>;
+};
+
 /** The whole rule: when it happens, at most two good lines, and one bad line below a dashed divider. */
-export const LabBullets: React.FC<{ bullets: Bullets; size?: number; testID?: string; style?: StyleProp<ViewStyle> }> = memo(function LabBullets({ bullets, size = 13, testID, style }) {
+export const LabBullets: React.FC<{
+  bullets: Bullets; size?: number; testID?: string; style?: StyleProp<ViewStyle>;
+  /** Less air between the lines, for three cards on a short phone. The letters stay as big. */
+  tight?: boolean;
+  /** The card already says when, beside its name. */
+  withoutWhen?: boolean;
+}> = memo(function LabBullets({ bullets, size = 13, testID, style, tight = false, withoutWhen = false }) {
   const textScale = useTextScale();
   const px = scaleText(size, textScale);
   const when = bullets.when ?? (bullets.set ? LAB_SET_WORDS[bullets.set] : null);
   return (
-    <View style={[s.root, style]} testID={testID} accessible accessibilityLabel={labBulletsText(bullets)}>
-      {when && (
+    <View style={[s.root, tight && s.rootTight, style]} testID={testID} accessible accessibilityLabel={labBulletsText(bullets)}>
+      {when && !withoutWhen && (
         <View style={s.when}>
           {bullets.set && <LabSetPicture set={bullets.set} height={Math.round(px * 1.9)} />}
           <Text style={[s.whenText, { fontSize: px - 0.5, lineHeight: Math.round(px * 1.22) }]}>{when}</Text>
         </View>
       )}
-      {bullets.good.map(b => <Bullet key={b.text} bullet={b} px={px} />)}
-      {bullets.bad && <View style={s.redDivider}><Bullet bullet={bullets.bad} bad px={px} /></View>}
+      {bullets.good.map(b => <Bullet key={b.text} bullet={b} px={px} tight={tight} />)}
+      {bullets.bad && <View style={[s.redDivider, tight && s.redDividerTight]}><Bullet bullet={bullets.bad} bad px={px} tight={tight} /></View>}
     </View>
   );
 });
@@ -210,6 +222,7 @@ export const LabWordList: React.FC<{ words: readonly LabWordId[]; testID?: strin
 
 const s = StyleSheet.create({
   root: { gap: 6, minWidth: 0 },
+  rootTight: { gap: 3 },
   when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 3, marginBottom: 1 },
   whenText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1F' },
   bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, minWidth: 0 },
@@ -221,6 +234,7 @@ const s = StyleSheet.create({
   number: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: GOOD },
   numberBad: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: BAD },
   redDivider: { borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#D3BC95', paddingTop: 5, marginTop: 1 },
+  redDividerTight: { paddingTop: 3, marginTop: 0 },
   words: { gap: 9 },
   word: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   wordDot: { width: 32, height: 32, borderRadius: 16 },

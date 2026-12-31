@@ -24,7 +24,7 @@ export const LabDifficultyScreen: React.FC<{
   topInset: number;
   bottomInset: number;
 }> = ({ fighter, suggested, firstTime, onPick, onBack, topInset, bottomInset }) => {
-  const { height } = useWindowDimensions();
+  const height = useWindowDimensions().height - topInset - bottomInset;
   const textScale = useTextScale();
   const short = height < 700;
   return (

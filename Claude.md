@@ -6,7 +6,7 @@ A pattern-matching roguelike for iOS, Android and the web, built with Expo/React
 
 ## The game
 
-**One rule for every screen** ([design](./docs/plans/2026-12-30-friendlier-game-design.md)): one thing to look at, one thing to decide, one gold button, and it fits a 320 × 568 phone without scrolling (`assertNothingScrolls` in `e2e/layout-text-visibility.spec.ts`). What an expert wants is one tap away, never in front of somebody who did not ask. Only pages for looking things up (Build, the opened Numbers) scroll.
+**One rule for every screen** ([design](./docs/plans/2026-12-30-friendlier-game-design.md)): one thing to look at, one thing to decide, one gold button, and it fits a 320 × 568 phone without scrolling (`assertNothingScrolls` in `e2e/layout-text-visibility.spec.ts`). A screen decides how much air it has by the room it really gets, `height - topInset - bottomInset` (a notch and a home bar take 80 px), and leaves 20 px or more over: letters are taller on some phones. Three item cards on a short phone are `tight` (`LabItemCard`). What an expert wants is one tap away, never in front of somebody who did not ask. Only pages for looking things up (Build, the opened Numbers) scroll.
 
 Find **Sets** of three cards. A Set is three cards where every trait is all the same or all different. Sets hurt the foe; weapons and items turn each Set into a chain of effects. Beat the foe, spend your coins in the Shop, climb on.
 

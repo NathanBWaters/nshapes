@@ -195,6 +195,9 @@ const BurstMote: React.FC<{ spec: BurstMoteSpec; active: boolean; reduced: boole
   );
 });
 
+/** How much air a card has, by the room on the phone. */
+type Density = 'roomy' | 'compact' | 'tight';
+
 /** Staggered rarity-colored draft card emerging straight out of the chest's golden glow. */
 const TreasureChoiceCard: React.FC<{
   choice: LabPendingTreasureChest['choices'][number];
@@ -203,8 +206,9 @@ const TreasureChoiceCard: React.FC<{
   claimingState: 'idle' | 'chosen' | 'dismissed';
   reduced: boolean;
   compact: boolean;
+  density: Density;
   onClaim: () => void;
-}> = memo(function TreasureChoiceCard({ choice, index, visible, claimingState, reduced, compact, onClaim }) {
+}> = memo(function TreasureChoiceCard({ choice, index, visible, claimingState, reduced, compact, density, onClaim }) {
   const prog = useSharedValue(visible ? 1 : 0);
   const op = useSharedValue(visible ? 1 : 0);
   const claimScale = useSharedValue(1);
@@ -278,6 +282,8 @@ const TreasureChoiceCard: React.FC<{
         testID={`lab-treasure-choice-${index}`}
         item={{ ...item, rarity: choice.rarity }}
         layout={compact ? 'row' : 'tile'}
+        compact={compact && density !== 'roomy'}
+        tight={compact && density === 'tight'}
         style={compact ? undefined : st.choiceTall}
         borderColor={claimingState === 'chosen' ? '#FACC15' : undefined}
         corner={<LabPriceTag word="TAKE FREE" tone="free" />}
@@ -298,10 +304,15 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
 }) => {
   const reduced = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
-  const shortScreen = winH < 720;
+  /** What is left between the notch and the home bar: chest, three cards and the coins fit in it, nothing scrolls. */
+  const roomH = winH - topInset - bottomInset;
+  const tinyScreen = roomH < 620;
+  const shortScreen = roomH < 720;
   /** Room for the open lid on a phone. */
-  const phoneScreen = !shortScreen && winH < 900;
+  const phoneScreen = !shortScreen && roomH < 900;
   const compactCards = winW < 540;
+  const density: Density = roomH < 745 ? 'tight' : roomH < 830 ? 'compact' : 'roomy';
+  const edge = shortScreen ? 8 : 16;
   const aura = useMemo(() => chestAuraForRarity(chest.peakRarity), [chest.peakRarity]);
 
   const [isOpen, setIsOpen] = useState(Boolean(reduced || IS_TEST));
@@ -672,16 +683,16 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
 
       <ScrollView
         style={st.scroll}
-        contentContainerStyle={[st.scrollContent, { paddingTop: 16 + topInset, paddingBottom: 16 + bottomInset }]}
+        contentContainerStyle={[st.scrollContent, { paddingTop: edge + topInset, paddingBottom: edge + bottomInset }]}
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        <View style={st.stageColumn}>
+        <View style={[st.stageColumn, shortScreen && st.stageColumnShort]}>
           {/* Hero Treasure Chest Stage — Dead-center over dark vignette, then rises smoothly to crown the 3 cards! */}
-          <Animated.View style={[st.heroStageWrap, shortScreen && st.heroStageShort, phoneScreen && st.heroStagePhone, heroStageStyle]}>
+          <Animated.View style={[st.heroStageWrap, shortScreen && st.heroStageShort, tinyScreen && st.heroStageTiny, phoneScreen && st.heroStagePhone, heroStageStyle]}>
             <Pressable
               onPress={!cardsReady ? snapToOpenAndCards : undefined}
-              style={[st.heroStage, shortScreen && st.heroStageSmall, phoneScreen && st.heroStageMedium]}
+              style={[st.heroStage, shortScreen && st.heroStageSmall, tinyScreen && st.heroStageSmallest, phoneScreen && st.heroStageMedium]}
               testID="lab-treasure-chest-hero"
             >
               {/* Soft Golden Halo Disc Behind Chest */}
@@ -828,6 +839,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
                 }
                 reduced={Boolean(reduced)}
                 compact={compactCards}
+                density={density}
                 onClaim={() => handleSelectChoice(idx)}
               />
             ))}
@@ -875,8 +887,11 @@ const st = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  stageColumnShort: { gap: 6 },
   heroStageShort: { height: 112 },
   heroStageSmall: { transform: [{ translateY: 12 }, { scale: 0.6 }] },
+  heroStageTiny: { height: 72 },
+  heroStageSmallest: { transform: [{ translateY: 9 }, { scale: 0.4 }] },
   heroStagePhone: { height: 140 },
   heroStageMedium: { transform: [{ translateY: 14 }, { scale: 0.78 }] },
   heroStageWrap: {

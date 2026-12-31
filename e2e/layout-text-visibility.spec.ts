@@ -8,8 +8,14 @@ const KEY = 'trioevo-storage\\';
 const PLACES: readonly [name: string, url: string, ready: string][] = [
   ['Fight', '/dev/lab?view=fight&floor=5&seed=7', 'lab-board-wrap'],
   ['Shop', '/dev/lab?view=shop&floor=5&seed=7', 'lab-shop-view'],
+  // Three of the tallest cards there are, with a price in hearts beside each.
+  ['Shop with tall cards', '/dev/lab?view=shop&floor=3&seed=10', 'lab-shop-view'],
+  ['Shop with a Set to look for', '/dev/lab?view=shop&floor=8&seed=5', 'lab-shop-view'],
+  ['Treasure chest', '/dev/lab?view=chest-reveal&chest=4&seed=3', 'lab-treasure-skip'],
   ['Floor won', '/dev/lab?view=win&floor=3&seed=7', 'lab-win-screen'],
+  ['Floor won, much stronger', '/dev/lab?view=win&floor=5&seed=2', 'lab-win-screen'],
   ['Next foe', '/dev/lab?view=foe&floor=4&seed=7', 'lab-foe-intro'],
+  ['Next foes', '/dev/lab?view=foe&floor=18&seed=19', 'lab-foe-squad'],
   ['Evolution', '/dev/lab?view=evo&floor=4&seed=7', 'lab-evo-window'],
   ['Loss', '/dev/lab?view=defeat&floor=5&seed=7', 'lab-defeat-screen'],
   ['Win', '/dev/lab?view=victory&seed=7', 'lab-victory-screen'],
@@ -70,7 +76,7 @@ for (const size of SCREENS) {
     for (const [name, url, ready] of PLACES) {
       await page.goto(url, { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId(ready)).toBeVisible({ timeout: 60_000 });
-      await page.waitForTimeout(1200);
+      await page.waitForTimeout(name === 'Treasure chest' ? 2600 : 1200);
       await assertAllTextVisible(page, `${name} ${at}`);
       await assertNothingScrolls(page, `${name} ${at}`);
       if (name === 'Shop') {
@@ -79,6 +85,21 @@ for (const size of SCREENS) {
         await page.waitForTimeout(600);
         await assertAllTextVisible(page, `Build ${at}`);
       }
+    }
+  });
+
+  test(`a new trait's lesson (${at})`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize(size);
+    await page.goto('/dev/lab?view=shop&floor=2&seed=7&learn=true', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('spotlight-skip').click({ timeout: 60_000 });
+    await page.getByTestId('lab-shop-next-floor').click();
+    for (const [step, ready, next] of [['examples', 'lab-lesson-go', 'lab-lesson-go'], ['question', 'lab-quiz-yes', 'lab-quiz-yes'], ['answer', 'lab-quiz-next', '']] as const) {
+      await expect(page.getByTestId(ready)).toBeVisible({ timeout: 15_000 });
+      await page.waitForTimeout(900);
+      await assertAllTextVisible(page, `Lesson, ${step} ${at}`);
+      await assertNothingScrolls(page, `Lesson, ${step} ${at}`);
+      if (next) await page.getByTestId(next).click();
     }
   });
 }

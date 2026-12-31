@@ -18,7 +18,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
 import { LAB_VOICE_MAP } from './engine';
 import { LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
-import { LabBullets } from './LabBullets';
+import { LabBullets, LabWhen } from './LabBullets';
 import type { LabComposedUnion } from './unions';
 import type { LabAttrId, LabBullets as Bullets, LabRarity, LabShopOfferKind } from './types';
 
@@ -164,6 +164,8 @@ export interface LabItemCardProps {
   layout?: 'tile' | 'row';
   /** Compact density for slim Craft / Dare strip tiles (`~88px`). */
   compact?: boolean;
+  /** A compact row with less air, and "Every 3rd Set" beside the name: three of them fit a short phone. */
+  tight?: boolean;
   /** The weapon's name before it evolved, shown small above the new one. */
   formerName?: string;
   evolved?: boolean;
@@ -181,22 +183,26 @@ export interface LabItemCardProps {
 }
 
 export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard({
-  item, layout = 'tile', compact = false, formerName, evolved = false, corner, footer, borderColor,
+  item, layout = 'tile', compact: small = false, tight = false, formerName, evolved = false, corner, footer, borderColor,
   dimmed = false, used = false, disabled = false, onPress, accessibilityLabel, accessibilityExpanded, testID, style,
 }) {
   const textScale = useTextScale();
   const rarity = LAB_RARITY_MAP[item.rarity];
   const isRow = layout === 'row';
+  const compact = small || tight;
+  /** A Set drawn as cards keeps its own line. */
+  const when = tight && isRow && !item.bullets.set ? item.bullets.when : undefined;
   const name = (
-    <View style={s.nameCol}>
+    <View style={[s.nameCol, tight && s.nameColTight]}>
       {formerName ? <Text style={[s.former, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{formerName} becomes</Text> : null}
       <Text style={[s.name, { fontSize: scaleText(compact ? 13.5 : isRow ? 15.5 : 15, textScale) }]} numberOfLines={compact && isRow ? 1 : 2}>{item.name}</Text>
+      {when ? <LabWhen when={when} size={12.5} /> : null}
     </View>
   );
   const body = (
     <>
       <PaperTextureLayer tone="cream" opacity={0.3} borderRadius={13} />
-      <View style={[s.body, isRow && s.bodyRow, compact && s.bodyCompact, used && s.used]}>
+      <View style={[s.body, isRow && s.bodyRow, compact && s.bodyCompact, tight && s.bodyTight, used && s.used]}>
         {isRow ? (
           <View style={[s.rowHead, compact && s.rowHeadCompact]}>
             <LabItemArt item={item} size={compact ? 34 : 50} evolved={evolved} />
@@ -212,7 +218,7 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
             {name}
           </>
         )}
-        <LabBullets bullets={item.bullets} size={compact ? 12.5 : isRow ? 15 : 14.5} />
+        <LabBullets bullets={item.bullets} size={compact ? 12.5 : isRow ? 15 : 14.5} tight={tight} withoutWhen={Boolean(when)} />
         {footer}
       </View>
     </>
@@ -272,7 +278,7 @@ export const LabToolButton: React.FC<{
   return (
     <TactilePressable testID={testID} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
-      style={[s.tool, row && s.toolRow, tight && s.toolTight, tone === 'on' && s.toolOn, tone === 'free' && s.toolFree, tone === 'stop' && s.toolStop, disabled && s.toolOff, style]}>
+      style={[s.tool, row && s.toolRow, tight && (row ? s.toolRowTight : s.toolTight), tone === 'on' && s.toolOn, tone === 'free' && s.toolFree, tone === 'stop' && s.toolStop, disabled && s.toolOff, style]}>
       <CraftIcon name={craftIcon} size={tight ? 22 : 24} />
       <View style={row ? s.toolWords : s.toolWordsUnder}>
       <Text style={[s.toolLabel, { color: ink, fontSize: scaleText(row ? 13.5 : tight ? 11.5 : 12.5, textScale) }]} numberOfLines={1}>{label}</Text>
@@ -296,12 +302,14 @@ const s = StyleSheet.create({
   body: { padding: 10, gap: 6, zIndex: 2 },
   bodyRow: { gap: 7 },
   bodyCompact: { padding: 8, gap: 4 },
+  bodyTight: { paddingVertical: 5, gap: 3 },
   tileHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
   tileHeadCompact: { alignItems: 'center', gap: 4 },
   tileCorner: { alignItems: 'flex-end', flexShrink: 1 },
   rowHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowHeadCompact: { gap: 6 },
   nameCol: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 3 },
+  nameColTight: { gap: 0 },
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
   former: { fontFamily: BODY_FONT, fontWeight: '700', color: '#5C4A3A', flexShrink: 1 },
   lockBadge: { marginRight: 1 },
@@ -332,6 +340,7 @@ const s = StyleSheet.create({
   tool: { flex: 1, minWidth: 0, minHeight: 70, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 6, paddingHorizontal: 3, backgroundColor: PAPER.stickerWhite, borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#BCA380' },
   toolTight: { paddingHorizontal: 2, minHeight: 66 },
   toolRow: { flexDirection: 'row', minHeight: 50, gap: 7, paddingVertical: 4 },
+  toolRowTight: { minHeight: 44, paddingVertical: 2 },
   toolWords: { flexShrink: 1, minWidth: 0, alignItems: 'flex-start' },
   toolWordsUnder: { maxWidth: '100%', alignItems: 'center', gap: 1 },
   toolOn: { backgroundColor: '#8A4B0F', borderColor: '#5F320A' },

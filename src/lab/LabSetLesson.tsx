@@ -83,8 +83,10 @@ export const LabSetExamples: React.FC<{ trait: SetTrait; low: boolean; tiny?: bo
 };
 
 /** The demo's first page, where the board will be: the rule as one picture. */
-export const LabDemoRule: React.FC<{ onGo: () => void }> = ({ onGo }) => {
-  const { width, height } = useWindowDimensions();
+export const LabDemoRule: React.FC<{ onGo: () => void; topInset: number; bottomInset: number }> = ({ onGo, topInset, bottomInset }) => {
+  const { width, height: windowH } = useWindowDimensions();
+  /** The room between the notch and the home bar. */
+  const height = windowH - topInset - bottomInset;
   const side = width > height;
   return (
     <View style={s.demoRule} testID="lab-demo-rule-page">
@@ -95,7 +97,9 @@ export const LabDemoRule: React.FC<{ onGo: () => void }> = ({ onGo }) => {
 };
 
 export const LabSetLesson: React.FC<LabSetLessonProps> = ({ fresh, all, hero, floor, seed = 5, onDone, onBack, topInset, bottomInset }) => {
-  const { width, height } = useWindowDimensions();
+  const { width, height: windowH } = useWindowDimensions();
+  /** The room between the notch and the home bar. */
+  const height = windowH - topInset - bottomInset;
   const textScale = useTextScale();
   const traits = useMemo(() => inTeachingOrder(fresh), [fresh]);
   const [quiz, setQuiz] = useState(() => startQuiz(asksFor(fresh, all), seed));

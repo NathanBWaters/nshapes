@@ -30,7 +30,7 @@ is one tap away (Build), never in front of somebody who did not ask.
 | The win is its own screen | `LabWinScreen`: you won, your coins, what grew, one button. At the top the prizes come one at a time |
 | The next foe, shown some other way | `LabFoeIntro`: the foe says what it does, right before the fight. Skipped where there is nothing to say (floor 1, and Relaxed before the boss) |
 | How do weapons work? | The demo says it when the bomb goes off, the first Shop says it when you buy: they work by themselves |
-| No scrolling | Hero, difficulty, the rule, the fight, Shop, win, next foe, Free Evolution, defeat and victory fit a 320 × 568 phone (`assertNothingScrolls` in the browser tests). Build and the opened Numbers still scroll: they are for looking things up |
+| No scrolling | Hero, difficulty, the rule, lessons, the fight, treasure chest, Shop, win, next foe, Free Evolution, defeat and victory fit a 320 × 568 phone (`assertNothingScrolls` in the browser tests, with the tallest cards there are). Build and the opened Numbers still scroll: they are for looking things up |
 | The tooltip should be a modal | Everything else goes dark, one card in the middle of the attention, one button |
 | Retry in co-op | The host can retry a lost floor for the whole party, twice in a climb, as alone |
 | The first climb is stressful | Color and Shape first, then one new trait on each of the next two floors. No chest card glowing in the first fight. The first two fights show the foe, the clock, the hearts and the board, and no numbers. On Relaxed the clock turns red only at the very end |
