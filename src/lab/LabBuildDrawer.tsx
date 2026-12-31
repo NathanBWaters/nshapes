@@ -2,7 +2,7 @@
  * Your Build, in three pages. It is the one button beside Fight, so everything you may want to look up is in here:
  *
  *  Build:   the hero, the weapons (3, 6 or 9 places), the items, your numbers, and what feeds what.
- *  Deck:    how many cards of each kind, and the special ones (`LabDeckTab.tsx`).
+ *  Deck:    how many cards of each kind (`LabDeckTab.tsx`), then every card, the most changed first (`LabDeckCards.tsx`).
  *  Damage:  the shared damage story, then every Set you made: its cards, its sum, and each thing that added to it.
  */
 import React, { useEffect, useMemo, useState } from 'react';
@@ -41,6 +41,8 @@ import { LAB_WORD_MEANINGS, labHeroBullets } from './itemBullets';
 import { gainWords } from './growth';
 import { LabBullets, labSourceCopy } from './LabBullets';
 import { tellChain, whoIs } from './story';
+import type { ChangedDeckCard } from './deckChanges';
+import { LabDeckReading } from './LabDeckCards';
 import { LabDeckTab } from './LabDeckTab';
 import {
   LabEffectGlyphs,
@@ -142,7 +144,7 @@ const cardExtras = (card: CardType, slotPower: number): string | null => {
   const parts = [
     power > 0 ? `+${power} power` : null,
     (card.bonusMoney ?? 0) > 0 ? `+${card.bonusMoney} coins` : null,
-    card.holo ? 'Holo ×1.5' : null,
+    card.holo ? 'Holo +15%' : null,
   ].filter(Boolean);
   return parts.length ? parts.join('\n') : null;
 };
@@ -499,6 +501,8 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const { width, height } = useWindowDimensions();
   const insets = usePWASafeAreaInsets();
   const [tab, setTab] = useState<LabDrawerTab>(initialTab);
+  const [picked, setPicked] = useState<ChangedDeckCard | null>(null);
+  const [readingH, setReadingH] = useState(0);
   const modal = useModalMotion(visible);
   const live = fight && fight.matchHistory.length > 0 ? fight : null;
   const history = live?.matchHistory ?? run.lastFloorHistory ?? [];
@@ -513,7 +517,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const padRight = Math.max(10, insets.right + 8);
   const sheetHeight = Math.min(Math.max(0, height - padTop - padBottom), 820);
 
-  useEffect(() => { if (visible) setTab(initialTab); }, [visible, initialTab]);
+  useEffect(() => { if (visible) { setTab(initialTab); setPicked(null); } }, [visible, initialTab]);
   useAndroidBackHandler(() => { onClose(); return true; }, visible);
   if (!modal.rendered) return null;
 
@@ -537,7 +541,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
           <View style={s.head}>
             <View style={s.tabs} accessibilityRole="tablist">
               {TABS.map(t => (
-                <TactilePressable key={t.id} testID={`lab-drawer-tab-${t.id}`} translateY={0} onPress={() => { sfx('click'); setTab(t.id); }}
+                <TactilePressable key={t.id} testID={`lab-drawer-tab-${t.id}`} translateY={0} onPress={() => { sfx('click'); setPicked(null); setTab(t.id); }}
                   style={[s.tab, tab === t.id && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: tab === t.id }}>
                   {width >= 375 && <CraftIcon name={t.icon} size={20} />}
                   <Text style={[s.tabText, { fontSize: scaleText(14, textScale) }]} numberOfLines={1}>{t.label}</Text>
@@ -548,14 +552,16 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
               <Icon name="lorc/cross-mark" size={18} color={INK} noShadow />
             </TactilePressable>
           </View>
-          <ScrollView key={tab} style={s.body} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} testID={`lab-${tab}-tab-content`}>
+          <ScrollView key={tab} style={s.body} contentContainerStyle={[s.content, tab === 'deck' && picked && { paddingBottom: readingH + 24 }]} showsVerticalScrollIndicator={false} testID={`lab-${tab}-tab-content`}>
             {tab === 'build'
               ? <BuildTab run={run} fight={fight} when={live ? 'This floor' : 'Last floor'} onReorderWeapon={onReorderWeapon}
                   didOf={ref => ({ damage: damage[ref] ?? 0, coins: coins[ref] ?? 0, times: times[ref] ?? 0 })} />
               : tab === 'deck'
-              ? <LabDeckTab deck={run.deck ?? []} drawPile={fight && run.phase === 'fight' ? (fight as LabFightRuntimeState).deckState?.drawPile : undefined} />
+              ? <LabDeckTab deck={run.deck ?? []} drawPile={fight && run.phase === 'fight' ? (fight as LabFightRuntimeState).deckState?.drawPile : undefined}
+                  picked={picked} onPick={setPicked} />
               : <DamageTab run={run} fight={fight} history={history} floor={(live ? live.floor : run.lastFloorNumber) ?? undefined} foe={(live ? live.enemy.name : run.lastFloorEnemyName) ?? undefined} />}
           </ScrollView>
+          {tab === 'deck' && <LabDeckReading of={picked} maxHeight={Math.round(sheetHeight * 0.48)} onClose={() => setPicked(null)} onHeight={setReadingH} />}
         </Animated.View>
       </View>
     </MotionModal>

@@ -1,11 +1,11 @@
 /**
- * Your deck, one of the three pages of your Build (`LabBuildDrawer.tsx`): how many cards of each kind, and the special
- * ones you have. A kind you have none of is not listed. In a fight it opens on the cards that are still to come, never
- * in the order they will come.
+ * Your deck, one of the three pages of your Build (`LabBuildDrawer.tsx`): how many cards of each kind, then the
+ * cards themselves (`LabDeckCards.tsx`). In a fight it opens on the cards that are still to come, never in the order
+ * they will come.
  */
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Icon, { type IconName } from '@/components/Icon';
+import Icon from '@/components/Icon';
 import { INK, TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { cardColorHex, useColorblind } from '@/utils/cardColors';
@@ -13,10 +13,11 @@ import { PAPER } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { getDeckSummary, type DeckTraitName } from './deckEngine';
+import { getDeckSummary } from './deckEngine';
+import { LabDeckCards, type LabDeckCardsProps } from './LabDeckCards';
 import type { LabDeckCard } from './types';
 
-export interface LabDeckTabProps {
+export interface LabDeckTabProps extends Pick<LabDeckCardsProps, 'picked' | 'onPick'> {
   deck: readonly LabDeckCard[];
   /** In a fight: the cards that are still to come. */
   drawPile?: readonly LabDeckCard[];
@@ -28,17 +29,6 @@ interface BarSegment {
   count: number;
   bg: string;
   ink: string;
-}
-
-interface SpecialChipSpec {
-  id: string;
-  label: string;
-  count: number;
-  icon: IconName;
-  color: string;
-  bg: string;
-  border: string;
-  note?: string;
 }
 
 const TRAIT_VALUE_LABEL: Readonly<Record<string, string>> = {
@@ -54,13 +44,6 @@ const TRAIT_VALUE_LABEL: Readonly<Record<string, string>> = {
   solid: 'Solid',
   striped: 'Striped',
   open: 'Open',
-};
-
-const WILD_TRAIT_SHORT: Readonly<Record<DeckTraitName, string>> = {
-  color: 'Color',
-  shape: 'Shape',
-  number: 'Count',
-  shading: 'Shading',
 };
 
 const DistributionBar: React.FC<{ title: string; segments: readonly BarSegment[]; testID: string }> = ({ title, segments, testID }) => {
@@ -93,7 +76,7 @@ const DistributionBar: React.FC<{ title: string; segments: readonly BarSegment[]
   );
 };
 
-export const LabDeckTab: React.FC<LabDeckTabProps> = ({ deck, drawPile }) => {
+export const LabDeckTab: React.FC<LabDeckTabProps> = ({ deck, drawPile, picked, onPick }) => {
   const textScale = useTextScale();
   const colorblind = useColorblind();
   const hasDrawPile = Boolean(drawPile);
@@ -131,54 +114,6 @@ export const LabDeckTab: React.FC<LabDeckTabProps> = ({ deck, drawPile }) => {
     { key: 'open', label: 'Open', count: summary.byShading.open, bg: '#FFFDF7', ink: '#3B2C1E' },
   ], [summary.byShading]);
 
-  const mutationChips: SpecialChipSpec[] = useMemo(() => [
-    { id: 'glass', label: 'Glass ×2', count: summary.glassCount, icon: 'lorc/crystal-shine', color: '#0F766E', bg: '#CCFBF1', border: '#2DD4BF' },
-    { id: 'steel', label: 'Steel ×1.2', count: summary.steelCount, icon: 'lorc/anvil', color: '#475569', bg: '#E2E8F0', border: '#94A3B8' },
-    { id: 'gold', label: 'Gold ×2 coins', count: summary.goldCount, icon: 'lorc/crown-coin', color: '#A16207', bg: '#FEF3C7', border: '#EAB308' },
-    { id: 'sticky', label: 'Sticky', count: summary.stickyCount, icon: 'lorc/flowers', color: '#B45309', bg: '#FFEDD5', border: '#F59E0B' },
-    { id: 'holo', label: 'Holo ×1.5', count: summary.holoCount, icon: 'delapouite/sparkles', color: '#7C3AED', bg: '#F3E8FF', border: '#C084FC' },
-    {
-      id: 'wild',
-      label: 'Wild',
-      count: summary.singleWildCount,
-      icon: 'delapouite/card-joker',
-      color: '#6D28D9',
-      bg: '#EDE9FE',
-      border: '#A78BFA',
-      note: summary.singleWildCount > 0
-        ? (['color', 'shape', 'number', 'shading'] as const)
-            .filter(t => summary.wildByTrait[t] > 0)
-            .map(t => `${WILD_TRAIT_SHORT[t]} ${summary.wildByTrait[t]}`)
-            .join(' · ')
-        : undefined,
-    },
-    {
-      id: 'retrigger',
-      label: 'Goes twice ↻',
-      count: summary.totalRetriggerStamps,
-      icon: 'lorc/cycle',
-      color: '#0F766E',
-      bg: '#CCFBF1',
-      border: '#5EEAD4',
-      note: summary.retriggerCardCount > 0 ? `${summary.retriggerCardCount} cards` : undefined,
-    },
-  ], [summary]);
-
-  const stampChips: SpecialChipSpec[] = useMemo(() => [
-    { id: 'oil', label: 'Oil Slick', count: summary.stamps.oil, icon: 'delapouite/swamp', color: '#92400E', bg: '#FEF3C7', border: '#D97706' },
-    { id: 'powder', label: 'Powder Seal', count: summary.stamps.powder, icon: 'lorc/bright-explosion', color: '#C2410C', bg: '#FFEDD5', border: '#FB923C' },
-    { id: 'prism', label: 'Prism', count: summary.stamps.prism, icon: 'delapouite/prism', color: '#0369A1', bg: '#E0F2FE', border: '#38BDF8' },
-    { id: 'mirror', label: 'Mirror', count: summary.stamps.mirror, icon: 'lorc/mirror-mirror', color: '#4338CA', bg: '#EEF2FF', border: '#818CF8' },
-    { id: 'time_crystal', label: 'Time Crystal', count: summary.stamps.time_crystal, icon: 'lorc/hourglass', color: '#0E7490', bg: '#ECFEFF', border: '#22D3EE' },
-    ...(summary.cursedChestCount > 0
-      ? [{ id: 'cursed_chest', label: 'Hourglass Chest', count: summary.cursedChestCount, icon: 'skoll/open-treasure-chest' as IconName, color: '#B42318', bg: '#FEE2E2', border: '#F87171' }]
-      : []),
-    ...(summary.bombedChestCount > 0
-      ? [{ id: 'bombed_chest', label: 'Bombed Chest', count: summary.bombedChestCount, icon: 'delapouite/time-dynamite' as IconName, color: '#991B1B', bg: '#FEE2E2', border: '#EF4444' }]
-      : []),
-  ], [summary]);
-
-  const special = [...mutationChips, ...stampChips].filter(chip => chip.count > 0);
   const scopes = drawPile
     ? ([{ id: 'draw', label: `Still to come (${drawPile.length})` }, { id: 'all', label: `All (${deck.length})` }] as const)
     : null;
@@ -192,7 +127,7 @@ export const LabDeckTab: React.FC<LabDeckTabProps> = ({ deck, drawPile }) => {
               key={sc.id}
               testID={`lab-deck-tab-${sc.id}`}
               translateY={BTN_PRESS.smallTranslateY}
-              onPress={() => { sfx('click'); setScope(sc.id); }}
+              onPress={() => { sfx('click'); onPick(null); setScope(sc.id); }}
               style={[s.scopeTab, activeScope === sc.id && s.scopeTabOn]}
               accessibilityRole="tab"
               accessibilityState={{ selected: activeScope === sc.id }}
@@ -223,31 +158,7 @@ export const LabDeckTab: React.FC<LabDeckTabProps> = ({ deck, drawPile }) => {
         )}
       </View>
 
-      <View style={s.section}>
-        <Text style={[s.sectionTitle, { fontSize: scaleText(16, textScale) }]} accessibilityRole="header">Special cards</Text>
-        {special.length === 0 ? (
-          <Text style={[s.none, { fontSize: scaleText(13.5, textScale) }]} testID="lab-deck-no-special">None yet. Your gear and the Shop make them.</Text>
-        ) : (
-          <View style={s.chipGrid} testID="lab-deck-special">
-            {special.map(chip => (
-              <View
-                key={chip.id}
-                testID={`lab-deck-stat-${chip.id}`}
-                style={[s.chip, { backgroundColor: chip.bg, borderColor: chip.border }]}
-                accessible
-                accessibilityLabel={`${chip.label}: ${chip.count}${chip.note ? ` (${chip.note})` : ''}`}
-              >
-                <Icon name={chip.icon} size={17} color={chip.color} noShadow />
-                <View style={s.chipTextCol}>
-                  <Text style={[s.chipLabel, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{chip.label}</Text>
-                  {chip.note ? <Text style={[s.chipNote, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>{chip.note}</Text> : null}
-                </View>
-                <Text style={[s.chipCount, { color: chip.color, fontSize: scaleText(14, textScale) }]}>{chip.count}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
+      <LabDeckCards deck={activeCards} picked={picked} onPick={onPick} />
     </>
   );
 };
@@ -277,22 +188,4 @@ const s = StyleSheet.create({
     paddingVertical: 6,
   },
   warnText: { flex: 1, fontFamily: BODY_FONT, fontWeight: '800', color: '#991B1B' },
-  chipGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  chip: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 11,
-    borderWidth: 1.5,
-  },
-  none: { fontFamily: BODY_FONT, fontWeight: '700', color: '#6B5744' },
-  chipTextCol: { flex: 1, minWidth: 0 },
-  chipLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  chipNote: { fontFamily: BODY_FONT, fontWeight: '700', color: '#5C4A3A' },
-  chipCount: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
 });

@@ -615,7 +615,7 @@ const SteelCoverplateFace: React.FC<{ compact: boolean; textScale: number; withT
       {!compact && <Text style={[styles.coverplateTitle, styles.steelTitle, { fontSize: scaleText(10.5, textScale) }]} numberOfLines={1}>STEEL</Text>}
       <View style={styles.steelMultiplierPill}>
         <Icon name="lorc/padlock" size={compact ? 9 : 11} color="#F8FAFC" noShadow />
-        <Text style={[styles.steelMultiplierText, { fontSize: scaleText(compact ? 10 : 11, textScale) }]} numberOfLines={1}>×1.2</Text>
+        <Text style={[styles.steelMultiplierText, { fontSize: scaleText(compact ? 10 : 11, textScale) }]} numberOfLines={1}>×1.3</Text>
       </View>
     </View>
   );
@@ -1338,7 +1338,7 @@ const Card: React.FC<CardProps> = ({
   );
 
   const a11yLabel = isSteel
-    ? 'steel dud, unmatchable, plus 20 percent damage while on board'
+    ? 'steel dud, unmatchable, plus 30 percent damage while on board'
     : isFrozenCover
       ? [
           `frozen card, unmatchable, ${frozenTurns} ${frozenTurns === 1 ? 'set' : 'sets'} left to thaw`,
@@ -1353,7 +1353,7 @@ const Card: React.FC<CardProps> = ({
             card.phantomWildOverlay && 'phantom wild',
             isGlass && 'glass card, double damage',
             isGoldFoil && 'gold foil, double coins',
-            isHolo && 'holo card, plus 4 base damage and 1.2x multiplier',
+            isHolo && 'holo card, plus 15 percent damage',
             retriggerCountOf(card) > 0 && `retriggers ${retriggerCountOf(card)} times`,
             effectiveBombSec !== null && `bomb trap ${Math.ceil(effectiveBombSec)} seconds`,
             card.isTrapSpike && 'spike trap, costs a heart',
@@ -1470,7 +1470,9 @@ export const StaticCardFace: React.FC<{
   /** Size the card is drawn at, so its badges sit where the board's card had them. */
   cellW?: number; cellH?: number;
   wildMask?: WildTraitMask;
-}> = memo(function StaticCardFace({ card, disabled = false, instanceKey, spaciousSingle = false, cellW, cellH, wildMask }) {
+  /** The paper and the shapes alone, for a page that tells the rest beside the card. Only the colorblind letter stays. */
+  bare?: boolean;
+}> = memo(function StaticCardFace({ card, disabled = false, instanceKey, spaciousSingle = false, cellW, cellH, wildMask, bare = false }) {
   const { shape, color, number, shading } = card;
   const colorblind = getColorblindMode();
   const material: CardMaterial = card.material ?? 'paper';
@@ -1483,6 +1485,8 @@ export const StaticCardFace: React.FC<{
   const isGlass = material === 'glass' && !hasLockedCover;
   const isGoldFoil = material === 'gold' && !hasLockedCover;
   const isHolo = Boolean(card.holo) && !hasLockedCover;
+  const holoTag = isHolo && !bare;
+  const foilTag = isGoldFoil && !bare;
   const isGoldenEggCard = Boolean(card.goldenEgg || card.orchardKind === 'golden_egg') && !hasLockedCover;
   const effectiveWildMask = hasLockedCover ? undefined : resolveEffectiveWildMask(card, wildMask);
   const isWildColor = Boolean(effectiveWildMask?.color);
@@ -1495,23 +1499,27 @@ export const StaticCardFace: React.FC<{
     ? (isWildColor ? 'O·B·P' : cardColorCode(color, true))
     : '';
   const cbShapeColor = isWildColor ? PAPER.ink : cardColorHex(color, undefined, true);
-  const hasCoinBadge = (card.bonusMoney ?? 0) > 0;
+  const hasCoinBadge = !bare && (card.bonusMoney ?? 0) > 0;
   const safeId = card.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const patternUid = instanceKey ? `st-${safeId}-${instanceKey}` : `st-${safeId}`;
   const isSpaciousSingle = (spaciousSingle && number === 1) || isWildNumber;
   const textScale = getTextScale();
   const scaled11 = scaleText(11, textScale);
-  const hasPower = (card.bonusPoints ?? 0) > 0;
-  const hasTopLeft = Boolean(cbColorCode || isWildNumber || isGoldFoil || hasCoinBadge);
+  const hasPower = !bare && (card.bonusPoints ?? 0) > 0;
+  const wildCountTag = isWildNumber && !bare;
+  const hasTopLeft = Boolean(cbColorCode || wildCountTag || foilTag || hasCoinBadge);
   const retrigger = retriggerCountOf(card);
   const hasTopRight = !hasLockedCover && Boolean(retrigger > 0 || card.isWild || isGlass);
-  const badges = cardBadgeLayout({ cellW, cellH, textScale, hasTop: hasTopLeft || isHolo || hasTopRight, hasBottom: hasPower });
+  const badges = {
+    ...cardBadgeLayout({ cellW, cellH, textScale, hasTop: hasTopLeft || holoTag || hasTopRight, hasBottom: hasPower }),
+    ...(bare && !hasTopLeft ? { reserveTop: 0, reserveBottom: 0 } : null),
+  };
   const chipH: ViewStyle = { minHeight: 0, height: badges.railH };
 
   const leftParts = [
     cbColorCode ? badgeWidth(cbColorCode, { textScale, pad: 3 }) : 0,
-    isWildNumber ? badgeWidth('1·2·3', { textScale, pad: 4 }) : 0,
-    isGoldFoil ? badgeWidth('2×¢', { textScale, icon: 10, pad: 4 }) : 0,
+    wildCountTag ? badgeWidth('1·2·3', { textScale, pad: 4 }) : 0,
+    foilTag ? badgeWidth('2×¢', { textScale, icon: 10, pad: 4 }) : 0,
     hasCoinBadge ? badgeWidth(`+${formatCoins(card.bonusMoney ?? 0)}`, { textScale, icon: 10, pad: 5 }) : 0,
   ].filter(w => w > 0);
   const topLeftW = leftParts.reduce((s, w) => s + w, 0) + BADGE_GAP * Math.max(0, leftParts.length - 1);
@@ -1522,7 +1530,7 @@ export const StaticCardFace: React.FC<{
         railW: badges.railW,
         leftW: topLeftW,
         rightW: primaryTopRight?.width ?? 0,
-        hasHolo: isHolo,
+        hasHolo: holoTag,
         holoWordW: badgeWidth('HOLO', { textScale, icon: 10, pad: 5 }),
         holoIconW: badges.railH,
       })
@@ -1533,11 +1541,11 @@ export const StaticCardFace: React.FC<{
     <>
       {hasTopLeft && (
         <CardTopLeftBadges
-          cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} isWildNumber={isWildNumber} isGoldFoil={isGoldFoil}
+          cbColorCode={cbColorCode} cbShapeColor={cbShapeColor} isWildNumber={wildCountTag} isGoldFoil={foilTag}
           layout={badges} textScale={textScale} bonusMoney={card.bonusMoney} hasCoinBadge={hasCoinBadge}
         />
       )}
-      {isHolo && (badges.compact || topRail?.showHolo) && (
+      {holoTag && (badges.compact || topRail?.showHolo) && (
         <View style={[styles.badge, styles.holoBadge, holoPlace(badges, RAIL_EDGE + (topLeftW ? topLeftW + BADGE_GAP : 0))]} pointerEvents="none">
           <Icon name="delapouite/sparkles" size={holoWord ? 10 : 12} color="#FFFFFF" noShadow />
           {holoWord && <Text style={[styles.holoBadgeText, { fontSize: scaled11 }]} numberOfLines={1}>HOLO</Text>}
@@ -1576,7 +1584,7 @@ export const StaticCardFace: React.FC<{
         isWildNumber={isWildNumber}
       />
       {badges.compact ? <View style={[styles.stateIndicatorContainer, { bottom: badges.edge }]} pointerEvents="none">{topBadges}</View> : topBadges}
-      {!badges.compact && topRail?.showRight && primaryTopRight && (
+      {!bare && !badges.compact && topRail?.showRight && primaryTopRight && (
         <View pointerEvents="none" style={[styles.topRightRow, { top: badges.railTop }]}>
           {primaryTopRight.node}
         </View>

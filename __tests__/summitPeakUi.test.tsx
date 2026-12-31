@@ -146,11 +146,11 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-build-weapons')).toBeTruthy();
     expect(screen.getByTestId('lab-build-stats')).toBeTruthy();
 
-    // The deck is a page of the same drawer, and lists only the special cards there are.
+    // The deck is a page of the same drawer, and lists only the kinds of changed cards there are.
     fireEvent.press(screen.getByTestId('lab-drawer-tab-deck'));
     expect(screen.getByTestId('lab-deck-tab-content')).toBeTruthy();
     expect(screen.getByTestId('lab-deck-bar-color')).toBeTruthy();
-    expect(collectText(screen.toJSON())).not.toMatch(/Glass ×2 0/);
+    expect(collectText(screen.toJSON())).not.toMatch(/Glass 0/);
   });
 
   it('renders visual-first Shop with unified top-right Coin Purse, top-right prices, plain-English copy, Lock Mode & Co-Op controls', () => {

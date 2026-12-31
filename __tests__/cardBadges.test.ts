@@ -158,7 +158,7 @@ describe('Card 375px Visual Budget: Materials, Corner Anchors & Border Rule', ()
     expect(selView.getByTestId('card-selected-ring')).toBeTruthy();
   });
 
-  it('renders distinct material faces (Glass emerald ×2, Steel ×1.2, Frozen Ice coverplate, Crystal Lock coverplate, Gold Foil 2×¢, Sticky)', () => {
+  it('renders distinct material faces (Glass emerald ×2, Steel ×1.3, Frozen Ice coverplate, Crystal Lock coverplate, Gold Foil 2×¢, Sticky)', () => {
     const glass = render(React.createElement(Card, { card: mkCard('g', { material: 'glass' }), onClick: jest.fn() }));
     expect(glass.getByTestId('card-glass-sheen')).toBeTruthy();
     expect(glass.getByTestId('card-glass-badge')).toBeTruthy();
@@ -167,7 +167,7 @@ describe('Card 375px Visual Budget: Materials, Corner Anchors & Border Rule', ()
     const steel = render(React.createElement(Card, { card: mkCard('st', { material: 'steel' }), onClick: jest.fn() }));
     expect(steel.getByTestId('card-steel-sheen')).toBeTruthy();
     expect(steel.getByTestId('card-steel-face')).toBeTruthy();
-    expect(steel.getByText('×1.2')).toBeTruthy();
+    expect(steel.getByText('×1.3')).toBeTruthy();
     const steelCardStyle = StyleSheet.flatten(steel.getByTestId('card-oval-red-2-solid').props.style);
 
     const frozen = render(React.createElement(Card, { card: mkCard('fr', { frozen: 2, locked: true }), onClick: jest.fn() }));

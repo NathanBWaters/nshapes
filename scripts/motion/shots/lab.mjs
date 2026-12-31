@@ -114,6 +114,28 @@ export default {
     actions: [{ at: 36, do: (p, h) => h.tap('lab-drawer-close') }],
     frames: 60,
   },
+  'lab-deck-card': {
+    id: 'lab-deck-card',
+    about: 'Build, Deck: a changed card is tapped and says what was done to it, then one in the next row',
+    path: '/dev/lab?view=shop&floor=6&fighter=Corgi&seed=7',
+    ready: async (p, h) => {
+      await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      await h.until('lab-shop-view');
+    },
+    prepare: async (p, h) => {
+      await h.advance(2500);
+      await h.tap('lab-shop-build-btn');
+      await h.advance(700);
+      await h.tap('lab-drawer-tab-deck');
+      await h.advance(700);
+      await p.evaluate(() => { document.querySelector('[data-testid="lab-deck-tab-content"]').scrollTop = 260; });
+      await h.advance(100);
+    },
+    trigger: async p => { await p.locator('[data-testid^="lab-deck-card-"]').nth(0).click(); },
+    actions: [{ at: 26, do: async p => { await p.locator('[data-testid^="lab-deck-card-"]').nth(5).click(); } }],
+    frames: 56,
+  },
   'lab-pick-hero': {
     id: 'lab-pick-hero',
     about: 'Summit Peak, base camp: another hero is tapped and steps onto the snow',

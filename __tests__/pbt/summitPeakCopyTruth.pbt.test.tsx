@@ -425,6 +425,8 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
         wrapSafeArea(
           <LabDeckTab
             deck={richDeck}
+            picked={null}
+            onPick={() => {}}
             drawPile={(started.fight as LabFightRuntimeState).deckState?.drawPile}
           />
         )

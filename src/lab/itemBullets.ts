@@ -499,7 +499,7 @@ export const LAB_EXTRA_WORDS: Readonly<Record<LabGlossaryTermId, LabGlossaryTerm
     icon: 'lorc/anvil',
     color: '#475569',
     bg: '#E2E8F0',
-    meaning: 'Cannot be matched, but gives +20% damage while it sits on the board',
+    meaning: 'Cannot be matched, but gives +30% damage while it sits on the board',
   },
   wild: {
     label: 'Wild',
