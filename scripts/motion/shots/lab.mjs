@@ -381,4 +381,18 @@ export default {
     actions: [{ at: 50, do: (p, h) => h.tap('lab-photo-snap') }],
     frames: 110,
   },
+  'lab-next-foe-squad': {
+    id: 'lab-next-foe-squad',
+    about: 'Endless Shop (Floor 18, 3 foes): tapping from foe 1 to foe 2 ("Also:") and foe 3 ("And also:") hops the incoming foe forward on a papercraft arc while the bubble pops cleanly',
+    path: '/dev/lab?view=shop&floor=18&fighter=Corgi&seed=19',
+    ready: async (p, h) => {
+      await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      await h.until('lab-shop-squad-tab-2');
+    },
+    prepare: (p, h) => h.advance(900),
+    trigger: (p, h) => h.tap('lab-shop-squad-tab-1'),
+    actions: [{ at: 32, do: (p, h) => h.tap('lab-shop-squad-tab-2') }],
+    frames: 72,
+  },
 };

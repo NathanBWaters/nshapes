@@ -39,6 +39,7 @@ import type {
   LabEnemyAbility,
   LabEnemyAbilityId,
   LabEnemyDef,
+  LabEnemyMember,
   LabFighterPassiveDef,
   LabPeakBossDef,
   LabPresetDef,
@@ -3280,6 +3281,228 @@ export const pickAlienForFloor = (
   return list[deterministicHash(seed, floor * 97 + 13) % list.length];
 };
 
+/** First Endless wave where foes start teaming up in pairs (2 foes at F7, 3 at F18, 4 at F29, ...). */
+export const ENDLESS_SQUAD_START_FLOOR = 7;
+export const ENDLESS_SQUAD_STEP_FLOORS = 11;
+
+/** How many enemies team up on a given floor: 1 on Floors 1–6, 2 on 7–17, 3 on 18–28, 4 on 29–39, scaling up! */
+export const labEnemySquadSize = (floor: number): number => {
+  const safe = Math.max(1, Math.floor(floor));
+  if (safe < ENDLESS_SQUAD_START_FLOOR) return 1;
+  return 2 + Math.floor((safe - ENDLESS_SQUAD_START_FLOOR) / ENDLESS_SQUAD_STEP_FLOORS);
+};
+
+/** Abilities that should never be paired on the same wave because one subsumes or duplicates the other. */
+export const areEnemyAbilitiesCompatible = (
+  existing: readonly LabEnemyAbilityId[],
+  candidate: LabEnemyAbilityId
+): boolean => {
+  if (existing.includes(candidate)) return false;
+  if (candidate === 'boss_void_maw' && (existing.includes('board_shrinker') || existing.includes('stall_striker'))) {
+    return false;
+  }
+  if ((candidate === 'board_shrinker' || candidate === 'stall_striker') && existing.includes('boss_void_maw')) {
+    return false;
+  }
+  if (candidate === 'boss_quill_star' && existing.includes('crystal_locks')) return false;
+  if (candidate === 'crystal_locks' && existing.includes('boss_quill_star')) return false;
+  return true;
+};
+
+/** Normalizes any `LabEnemyDef` (single Floor 1–6 foe or multi-foe Endless squad) into its roster array. */
+export const getLabEnemySquad = (
+  foe: Pick<LabEnemyDef, 'squad' | 'enemy' | 'abilityId' | 'ability' | 'isBoss' | 'taunt' | 'artComplete'>
+): readonly LabEnemyMember[] => {
+  if (foe.squad && foe.squad.length > 0) return foe.squad;
+  const abilityId = foe.abilityId ?? foe.ability?.id ?? 'gleam_warmup';
+  const ability = foe.ability ?? LAB_ENEMY_ABILITY_MAP[abilityId];
+  return [
+    {
+      name: foe.enemy.name,
+      icon: foe.enemy.icon,
+      tier: foe.enemy.tier,
+      alienSlug: foe.enemy.alienSlug,
+      isBoss: foe.isBoss,
+      abilityId,
+      ability,
+      taunt: foe.taunt,
+      artComplete: foe.artComplete,
+    },
+  ];
+};
+
+const ENDLESS_EASY_ABILITIES: readonly LabEnemyAbilityId[] = [
+  'coin_pickpocket',
+  'thick_shell',
+  'clock_thief',
+  'frost_locker',
+  'crystal_locks',
+];
+
+const ENDLESS_INTENSE_ABILITIES: readonly LabEnemyAbilityId[] = [
+  'stall_striker',
+  'board_shrinker',
+  'spike_trapper',
+  'bomb_trapper',
+];
+
+const alienToSquadMember = (alien: LabAlienPoolEntry, tier: number): LabEnemyMember => ({
+  name: alien.name,
+  icon: alien.icon,
+  tier,
+  alienSlug: alien.slug,
+  isBoss: false,
+  abilityId: alien.abilityId,
+  ability: LAB_ENEMY_ABILITY_MAP[alien.abilityId],
+  taunt: alien.taunt,
+  artComplete: alien.artComplete,
+});
+
+const bossToSquadMember = (boss: LabPeakBossDef): LabEnemyMember => ({
+  name: boss.name,
+  icon: boss.icon,
+  tier: 4,
+  alienSlug: boss.slug,
+  isBoss: true,
+  abilityId: boss.abilityId,
+  ability: LAB_ENEMY_ABILITY_MAP[boss.abilityId],
+  taunt: boss.taunt,
+  artComplete: boss.artComplete,
+});
+
+/**
+ * Deterministic multi-foe squad builder for Endless waves (Floor 7+).
+ *  - Floors 7–17: 2 foes; Floors 18–28: 3 foes; Floors 29–39: 4 foes; scaling up every 11 floors!
+ *  - Starts each new squad-size band with easier tactical combos (no `gleam_warmup` gifts!) and ramps into
+ *    intense challenges and Peak Bosses (`floor % 3 === 0`).
+ *  - Strictly guarantees ZERO trap abilities on `standard` difficulty and ZERO conflicting/duplicate abilities!
+ */
+export const pickEndlessSquad = (
+  floor: number,
+  seed: number,
+  difficulty: LabDifficultyId = 'standard',
+  opts?: { leadSlug?: string }
+): LabEnemyMember[] => {
+  const safe = Math.max(ENDLESS_SQUAD_START_FLOOR, Math.floor(floor));
+  const targetSize = labEnemySquadSize(safe);
+  const trapsAllowed = difficulty !== 'standard';
+  const isBossFloor = safe % 3 === 0;
+  const posInBand = (safe - ENDLESS_SQUAD_START_FLOOR) % ENDLESS_SQUAD_STEP_FLOORS;
+  const tierForFloor = safe >= 13 ? 3 : 2;
+
+  const squad: LabEnemyMember[] = [];
+  const usedAbilities: LabEnemyAbilityId[] = [];
+  const usedSlugs = new Set<string>();
+
+  const addMember = (member: LabEnemyMember): boolean => {
+    if (usedSlugs.has(member.alienSlug)) return false;
+    if (!areEnemyAbilitiesCompatible(usedAbilities, member.abilityId)) return false;
+    if (!trapsAllowed && member.ability.isTrap) return false;
+    squad.push(member);
+    usedAbilities.push(member.abilityId);
+    usedSlugs.add(member.alienSlug);
+    return true;
+  };
+
+  // Optional explicit lead override (e.g. `/dev/lab?against=...`)
+  if (opts?.leadSlug) {
+    const explicitBoss = LAB_PEAK_BOSSES.find(b => b.slug === opts.leadSlug);
+    if (explicitBoss) {
+      addMember(bossToSquadMember(explicitBoss));
+    } else {
+      const explicitAlien = LAB_ALIEN_POOL.find(a => a.slug === opts.leadSlug);
+      if (explicitAlien) addMember(alienToSquadMember(explicitAlien, tierForFloor));
+    }
+  }
+
+  // Boss slots on Endless Boss floors (F9, F12, F15, F18...): 1 boss at F9–24, 2 bosses at F27–39, scaling gently!
+  const desiredBosses = isBossFloor
+    ? Math.min(targetSize, Math.max(1, 1 + Math.floor(Math.max(0, safe - 18) / 9)))
+    : 0;
+  const bossWaveIdx = Math.floor(safe / 3); // Floor 6 = 2, Floor 9 = 3, Floor 12 = 4...
+  const runBossBase = deterministicHash(seed, 606) % LAB_PEAK_BOSSES.length;
+  for (let b = 0; b < LAB_PEAK_BOSSES.length && squad.filter(m => m.isBoss).length < desiredBosses; b++) {
+    // Rotate away from Floor 6's boss (`bossWaveIdx - 2` starts at +1 on Floor 9!)
+    const bossIdx = (runBossBase + (bossWaveIdx - 2) + b * 2 + (b >= 3 ? 1 : 0)) % LAB_PEAK_BOSSES.length;
+    const boss = LAB_PEAK_BOSSES[bossIdx];
+    if (boss) addMember(bossToSquadMember(boss));
+  }
+
+  const pickAlienByPool = (
+    allowedAbilities: readonly LabEnemyAbilityId[],
+    salt: number,
+    preferHigherTier: boolean
+  ): LabEnemyMember | null => {
+    const basePool = LAB_ALIEN_POOL.filter(a => {
+      if (usedSlugs.has(a.slug)) return false;
+      if (!allowedAbilities.includes(a.abilityId)) return false;
+      const ab = LAB_ENEMY_ABILITY_MAP[a.abilityId];
+      if (!trapsAllowed && ab.isTrap) return false;
+      return areEnemyAbilitiesCompatible(usedAbilities, a.abilityId);
+    });
+    if (basePool.length === 0) return null;
+    const artPool = basePool.filter(a => a.artComplete);
+    const visualPool = artPool.length > 0 ? artPool : basePool;
+    const tierFiltered = preferHigherTier
+      ? visualPool.filter(a => a.floors.some(f => f >= 3))
+      : visualPool.filter(a => a.floors.some(f => f <= 3));
+    const finalPool = tierFiltered.length > 0 ? tierFiltered : visualPool;
+    // Choose ability uniformly first so high-population abilities don't drown out rarer ones!
+    const distinctAbilities = [...new Set(finalPool.map(a => a.abilityId))];
+    const pickedAbility = distinctAbilities[deterministicHash(seed, salt) % distinctAbilities.length];
+    const matching = finalPool.filter(a => a.abilityId === pickedAbility);
+    const alien = matching[deterministicHash(seed, salt + 31) % matching.length];
+    return alien ? alienToSquadMember(alien, tierForFloor) : null;
+  };
+
+  const fullChallengeAbilities: LabEnemyAbilityId[] = [
+    ...ENDLESS_EASY_ABILITIES,
+    ...ENDLESS_INTENSE_ABILITIES.filter(id => trapsAllowed || !LAB_ENEMY_ABILITY_MAP[id].isTrap),
+  ];
+
+  // Fill remaining slots with an escalating difficulty curve inside each 11-floor band:
+  //  - Early band (pos 0–1, e.g. F7–8, F18–19, F29–30): easier tactical foes first!
+  //  - Mid band   (pos 2–5, e.g. F9–12, F20–23): mix of easier + full challenge pool!
+  //  - Late band  (pos 6–10, e.g. F13–17, F24–28): at least one intense foe + higher-tier aliens!
+  let slotNum = 0;
+  while (squad.length < targetSize) {
+    slotNum += 1;
+    const salt = safe * 193 + slotNum * 53 + 17;
+    let picked: LabEnemyMember | null = null;
+
+    if (posInBand <= 1) {
+      picked =
+        pickAlienByPool(ENDLESS_EASY_ABILITIES, salt, false) ??
+        pickAlienByPool(fullChallengeAbilities, salt + 7, false);
+    } else if (posInBand <= 5) {
+      const wantEasy = slotNum === 1 && !isBossFloor;
+      picked = wantEasy
+        ? pickAlienByPool(ENDLESS_EASY_ABILITIES, salt, false) ?? pickAlienByPool(fullChallengeAbilities, salt + 7, true)
+        : pickAlienByPool(fullChallengeAbilities, salt, true);
+    } else {
+      const wantIntense = slotNum === 1;
+      picked = wantIntense
+        ? pickAlienByPool(ENDLESS_INTENSE_ABILITIES, salt, true) ?? pickAlienByPool(fullChallengeAbilities, salt + 7, true)
+        : pickAlienByPool(fullChallengeAbilities, salt, true);
+    }
+
+    // Extreme Endless fallback (e.g. Floor 73+ when every floor ability is already active): recruit a compatible Peak Boss!
+    if (!picked) {
+      const extraBosses = LAB_PEAK_BOSSES.filter(
+        b => !usedSlugs.has(b.slug) && areEnemyAbilitiesCompatible(usedAbilities, b.abilityId)
+      );
+      if (extraBosses.length > 0) {
+        const b = extraBosses[deterministicHash(seed, salt + 11) % extraBosses.length];
+        picked = bossToSquadMember(b);
+      }
+    }
+
+    if (!picked || !addMember(picked)) break;
+  }
+
+  return squad;
+};
+
 export const enemyForLabFloor = (
   floor: number,
   opts?: { seed?: number; difficulty?: LabDifficultyId; slug?: string; usedSlugs?: ReadonlySet<string> }
@@ -3288,36 +3511,63 @@ export const enemyForLabFloor = (
   const difficulty = opts?.difficulty ?? 'standard';
   const isBoss = safe === 6 || (safe > 6 && safe % 3 === 0);
 
-  let base: LabEnemyDef;
-  if (safe <= LAB_ENEMIES.length) {
-    base = LAB_ENEMIES[safe - 1];
-  } else {
+  if (safe > LAB_ENEMIES.length) {
     const extraFloors = safe - LAB_ENEMIES.length;
     const template = LAB_ENEMIES[(safe - 1) % LAB_ENEMIES.length];
     const baseBossHp = LAB_ENEMIES[LAB_ENEMIES.length - 1].hp;
-    const hp = Math.round((baseBossHp * Math.pow(2.05, extraFloors)) / 50) * 50;
+    const baseHp = Math.round((baseBossHp * Math.pow(2.05, extraFloors)) / 50) * 50;
     const timerSec = safe >= 13 ? (isBoss ? 95 : 90) : ENDLESS_CLOCKS[(extraFloors - 1) % ENDLESS_CLOCKS.length];
     const plan = safe >= 9
       ? { start: ['shape', 'color', 'number', 'shading'] as readonly AttributeName[] }
       : ENDLESS_TRAIT_CYCLE[(extraFloors - 1) % ENDLESS_TRAIT_CYCLE.length];
-    base = {
+
+    const squad = pickEndlessSquad(safe, opts?.seed ?? safe * 1009, difficulty, { leadSlug: opts?.slug });
+    const lead = squad[0];
+    const hasBoss = squad.some(m => m.isBoss);
+    const hasTrap = squad.some(m => Boolean(m.ability.isTrap));
+    const leadBossDef = lead.isBoss ? LAB_PEAK_BOSSES.find(b => b.slug === lead.alienSlug) : undefined;
+    const leadAlienDef = !lead.isBoss ? LAB_ALIEN_POOL.find(a => a.slug === lead.alienSlug) : undefined;
+    const hp = Math.round((baseHp * (leadBossDef?.hpMult ?? 1)) / 50) * 50;
+    const startTraits =
+      squad.some(m => m.abilityId === 'boss_tri_hydra') && !plan.start.includes('color')
+        ? (['color', ...plan.start] as readonly AttributeName[])
+        : plan.start;
+    const name =
+      squad.length === 1
+        ? lead.name
+        : squad.length === 2
+          ? `${squad[0].name} & ${squad[1].name}`
+          : `${lead.name} + ${squad.length - 1} foes`;
+
+    return {
       ...template,
       floor: safe,
-      biome: isBoss ? 'boss' : template.biome,
-      isElite: !isBoss && safe % 2 === 1,
-      isBoss,
-      title: `Endless Floor ${safe}${isBoss ? ' · 4-Trait Boss' : plan.start.length >= 4 ? ' · 4-Trait' : ' · Shading Shift'}`,
+      name,
+      biome: hasBoss ? 'boss' : (leadAlienDef?.biome ?? template.biome),
+      isElite: !hasBoss && safe % 2 === 1,
+      isBoss: hasBoss,
+      title: `Endless Floor ${safe} · ${squad.length} Foes${hasBoss ? ' (Boss)' : ''}`,
       hp,
       timerSec,
       coinReward: 96 + extraFloors * 12,
-      startTraits: plan.start,
+      startTraits,
       shiftAtHpPct: plan.shiftAt,
       shiftTraits: plan.shiftTo,
       shiftBanner: plan.banner,
+      enemy: { name: lead.name, icon: lead.icon, tier: lead.tier, alienSlug: lead.alienSlug },
+      taunt: lead.taunt,
+      abilityId: lead.abilityId,
+      ability: lead.ability,
+      minDifficulty: hasTrap ? 'challenging' : 'standard',
+      isTrapFoe: hasTrap,
+      artComplete: squad.every(m => m.artComplete !== false),
+      squad,
     };
   }
 
-  // Optional seeded alien/boss skin & ability override
+  const base = LAB_ENEMIES[safe - 1];
+
+  // Optional seeded alien/boss skin & ability override (Floors 1–6)
   if (opts?.slug || opts?.seed !== undefined) {
     if (isBoss) {
       const boss =
@@ -3328,7 +3578,7 @@ export const enemyForLabFloor = (
         ...base,
         hp: Math.round((base.hp * (boss.hpMult ?? 1)) / 50) * 50,
         name: boss.name,
-        title: safe === 6 ? `Floor 6 · ${boss.title}` : `Endless Floor ${safe} · ${boss.title}`,
+        title: `Floor 6 · ${boss.title}`,
         enemy: { name: boss.name, icon: boss.icon, tier: 4, alienSlug: boss.slug },
         taunt: boss.taunt,
         abilityId: boss.abilityId,

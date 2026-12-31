@@ -154,6 +154,7 @@ import type {
   LabCard,
   LabDeckCard,
   LabDifficultyId,
+  LabEnemyAbilityId,
   LabFightState,
   LabFloorSummary,
   LabMatchOptions,
@@ -1877,7 +1878,8 @@ export const pickLabHintSet = (
   if (candidates.length === 1) return [...candidates[0]];
 
   const fighter = run?.fighter;
-  const abilityId = fight.enemyAbilityId ?? fight.enemy.abilityId;
+  const activeAbilities = asFightRt(fight).enemyRuntime?.activeAbilities ?? getActiveEnemyAbilities(fight.enemy, run?.difficulty);
+  const hasAbility = (id: LabEnemyAbilityId) => activeAbilities.includes(id);
   const cairnSlot = fight.cairnSlot ?? run?.cairnSlot ?? HERO_CAIRN_SLOT;
   const goldenBallSlot = fight.goldenBallSlot ?? null;
   const boardLen = fight.board.length;
@@ -1919,16 +1921,16 @@ export const pickLabHintSet = (
       const c = live[k];
       const sl = slots[k];
       if (c.isTrapBomb) score += 1000;
-      if (c.isBrainCard) score += abilityId === 'boss_all_brains' ? 520 : 200;
+      if (c.isBrainCard) score += hasAbility('boss_all_brains') ? 520 : 200;
       if (sl >= 0 && crystalAdjacentSlots.has(sl)) {
-        score += abilityId === 'boss_quill_star' || abilityId === 'crystal_locks' ? 360 : 180;
+        score += hasAbility('boss_quill_star') || hasAbility('crystal_locks') ? 360 : 180;
       }
       if (sl >= 0 && frostAdjacentSlots.has(sl)) score += 120;
       if (c.isGleam || c.isGleamCard) score += 85;
     }
 
     const traits = classifyLabMatch(live, fight.activeAttributes, fight.simplifiedTrait);
-    if (abilityId === 'boss_tri_hydra' && hasColor && traits.isRainbow) {
+    if (hasAbility('boss_tri_hydra') && hasColor && traits.isRainbow) {
       score += 320;
     }
 

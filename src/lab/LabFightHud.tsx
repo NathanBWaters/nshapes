@@ -29,7 +29,7 @@ import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS, SCALE, SPRING, stayTiming } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { canUseHintWithDare, getBigBrainHudPips, type BigBrainHudPip } from './bigBrainEngine';
-import { LAB_ENEMY_ABILITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP, getLabFighterPassive } from './catalog';
+import { LAB_ENEMY_ABILITY_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP, getLabEnemySquad, getLabFighterPassive } from './catalog';
 import { activeTraitMultiplier } from './difficulty';
 import {
   BOARD_SHRINKER_MIN_SIZE,
@@ -44,7 +44,7 @@ import {
   getThickShellSize,
 } from './enemyEngine';
 import { GLEAM_WARMUP_COINS } from './gleam';
-import { labFoeAlso, labFoeSays } from './foeSays';
+import { labAbilityShortName, labFoeAlso, labFoeSays } from './foeSays';
 import {
   LAB_VOICE_MAP,
   computeLabLiveStats,
@@ -58,6 +58,7 @@ import {
 import { LAB_WORD_MEANINGS, labBulletsText, labHeroBullets, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import { LabChestCarried } from './LabChestFlight';
+import { LabEnemySquadStage } from './LabEnemySquadStage';
 import { HERO_CAIRN_SLOT, heroTell } from './heroRules';
 import { LabHeroTell } from './LabHeroTell';
 import type { AttributeName } from '@/types';
@@ -73,7 +74,26 @@ import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabEnemy
 type LabLiveStats = ReturnType<typeof computeLabLiveStats>;
 
 /** What the little card over the board explains. */
-export interface LabInspect { key: string; title: string; kind: string; body: string | Bullets; accent: string; icon: IconName; artId?: string; passiveArtId?: string; rule?: true }
+export interface LabInspect {
+  key: string;
+  title: string;
+  kind: string;
+  body: string | Bullets;
+  accent: string;
+  icon: IconName;
+  artId?: string;
+  passiveArtId?: string;
+  rule?: true;
+  /** Full enemy roster breakdown for multi-foe Endless waves. */
+  squadRows?: readonly {
+    name: string;
+    abilityName: string;
+    detail: string;
+    icon: IconName;
+    accent: string;
+    isBoss: boolean;
+  }[];
+}
 
 export interface LabFightHudProps {
   run: LabRunState;
@@ -85,6 +105,8 @@ export interface LabFightHudProps {
   displayHp: number;
   hitNonce: number;
   lastHitDmg: number | null;
+  /** Which ability in a multi-foe Endless squad just acted (brings that foe to the front briefly). */
+  activeFoeAbility?: LabEnemyAbilityId | null;
   /** The step playing right now, or null while the board is quiet. */
   step: ChainStep | null;
   chainIdx: number;
@@ -135,13 +157,71 @@ const TEMP_BONUS: Partial<Record<LabAttrId, (s: LabLiveStats) => number>> = {
 const SHOWN_IN_SCENE: ReadonlySet<LabAttrId> = new Set<LabAttrId>(['coins', 'shields', 'board'] as LabAttrId[]);
 
 interface EnemyBadgeInfo {
+  abilityId: LabEnemyAbilityId;
   label: string;
+  compactLabel: string;
   title: string;
   detail: string;
   icon: IconName;
   accent: string;
   tone: 'calm' | 'warn' | 'boss';
+  memberName: string;
+  isBoss: boolean;
 }
+
+const compactShellNumber = (n: number): string => {
+  if (n >= 1_000_000_000) return `${Math.round(n / 100_000_000) / 10}B`.replace(/\.0B$/, 'B');
+  if (n >= 1_000_000) return `${Math.round(n / 100_000) / 10}M`.replace(/\.0M$/, 'M');
+  if (n >= 1_000) return `${Math.round(n / 100) / 10}k`.replace(/\.0k$/, 'k');
+  return `${n}`;
+};
+
+/** Ultra-crisp live readout so 2–3 active challenge pills fit cleanly side-by-side on 375px mobile with zero truncation. */
+const enemyCompactBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRunState, coop: boolean, tight = false): string => {
+  const rt = (fight as LabFightRuntimeState).enemyRuntime;
+  if (!rt) return labAbilityShortName(id);
+  const traits = fight.activeAttributes.length;
+  const secondsLeft = (fromMs: number, everySec: number) => Math.max(1, Math.ceil(everySec - Math.max(0, fight.elapsedMs - fromMs) / 1000));
+  const strikesIn = () => secondsLeft(Math.max(fight.lastMatchAtMs, rt.lastStallStrikeAtMs), getStallStrikeSeconds(traits, run.difficulty, run.fighter));
+  switch (id) {
+    case 'gleam_warmup': return `+${GLEAM_WARMUP_COINS}¢`;
+    case 'stall_striker': return tight ? `${strikesIn()}s` : `−1♥ ${strikesIn()}s`;
+    case 'clock_thief': return `−${getClockThiefSeconds(run.difficulty)}s`;
+    case 'board_shrinker': return fight.board.length <= BOARD_SHRINKER_MIN_SIZE
+      ? `${fight.board.length}`
+      : tight
+        ? `${secondsLeft(rt.lastShrinkAtMs, getBoardShrinkIntervalSeconds(traits, run.difficulty))}s`
+        : `−1 ${secondsLeft(rt.lastShrinkAtMs, getBoardShrinkIntervalSeconds(traits, run.difficulty))}s`;
+    case 'thick_shell': return tight ? `<${compactShellNumber(getThickShellSize(fight.enemy))}` : `<${compactShellNumber(getThickShellSize(fight.enemy))} ½`;
+    case 'crystal_locks':
+    case 'boss_quill_star': {
+      const left = fight.board.filter(c => c.isCrystalLocked).length;
+      return left > 0 ? `${left}/${id === 'boss_quill_star' ? 3 : 2}` : '0';
+    }
+    case 'frost_locker': {
+      const iced = fight.board.filter(c => (c.frozen ?? 0) > 0).length;
+      return iced > 0 ? (tight ? `${iced}` : `Ice ${iced}`) : `${secondsLeft(rt.lastFrostAtMs, FROST_EVERY_MS / 1000)}s`;
+    }
+    case 'coin_pickpocket': return fight.stolenCoinsPot ? `+${fight.stolenCoinsPot * 2}¢` : (tight ? '2×¢' : 'Coins');
+    case 'bomb_trapper': {
+      const bomb = rt.activeBombs[0];
+      return bomb ? `${secondsLeft(bomb.armedAtMs, bomb.fuseMs / 1000)}s` : 'Bomb';
+    }
+    case 'spike_trapper': return `×${fight.board.filter(c => c.isTrapSpike).length}`;
+    case 'boss_tri_hydra': return `+${Math.round((HYDRA_RAINBOW_MULT - 1) * 100)}%`;
+    case 'boss_all_brains': {
+      const left = BRAIN_EVERY_SETS - rt.setsSinceBrainMatch;
+      return left <= 1 ? (tight ? '!' : 'Brain!') : (tight ? `${left}` : `Brain ${left}`);
+    }
+    case 'boss_chrono_zero': {
+      const { phase, phaseRemainingMs } = getChronoArchitectPhase(coop ? Date.now() : fight.elapsedMs);
+      const sec = Math.max(1, Math.ceil(phaseRemainingMs / 1000));
+      return phase === 'fast' ? (tight ? `+40%` : `+40% ${sec}s`) : (tight ? `${sec}s` : `${coop ? '0%' : 'Stop'} ${sec}s`);
+    }
+    case 'boss_void_maw': return tight ? `${strikesIn()}s` : `−2♥ ${strikesIn()}s`;
+    case 'boss_draconis': return tight ? `${DRACONIS_EVERY_SETS - rt.draconisSetsSinceShift}` : `Shift ${DRACONIS_EVERY_SETS - rt.draconisSetsSinceShift}`;
+  }
+};
 
 /** What the foe is up to right now, in two or three words under its health: the number to watch. */
 const enemyBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRunState, coop: boolean): string | null => {
@@ -194,20 +274,47 @@ const enemyBadgeLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: LabRu
   }
 };
 
-const describeEnemyBadge = (fight: LabFightState, run: LabRunState, coop = false): EnemyBadgeInfo | null => {
+const describeEnemyBadges = (fight: LabFightState, run: LabRunState, coop = false): EnemyBadgeInfo[] => {
+  const squad = getLabEnemySquad(fight.enemy);
   const rt = (fight as LabFightRuntimeState).enemyRuntime;
+  if (squad.length > 1) {
+    const activeSet = rt?.activeAbilities ? new Set(rt.activeAbilities) : null;
+    const members = activeSet ? squad.filter(m => activeSet.has(m.abilityId)) : squad;
+    const list = members.length > 0 ? members : squad;
+    const tight = list.length >= 3;
+    return list.map(m => {
+      const ab = m.ability ?? LAB_ENEMY_ABILITY_MAP[m.abilityId];
+      const says = labFoeSays(ab.id, { traits: fight.activeAttributes, difficulty: run.difficulty, fighter: run.fighter, foe: fight.enemy, coop });
+      return {
+        abilityId: ab.id,
+        label: enemyBadgeLabel(ab.id, fight, run, coop) ?? ab.name,
+        compactLabel: enemyCompactBadgeLabel(ab.id, fight, run, coop, tight),
+        title: ab.name,
+        detail: says,
+        icon: ab.icon,
+        accent: ab.accent,
+        tone: m.isBoss ? 'boss' : ab.isTrap ? 'warn' : 'calm',
+        memberName: m.name,
+        isBoss: m.isBoss,
+      };
+    });
+  }
   const abilityId = fight.enemyAbilityId ?? fight.enemy.abilityId ?? rt?.activeAbilities[0];
   const ability = fight.enemy.ability ?? (abilityId ? LAB_ENEMY_ABILITY_MAP[abilityId] : undefined);
-  if (!ability) return null;
+  if (!ability) return [];
   const says = labFoeSays(ability.id, { traits: fight.activeAttributes, difficulty: run.difficulty, fighter: run.fighter, foe: fight.enemy, coop });
-  return {
+  return [{
+    abilityId: ability.id,
     label: enemyBadgeLabel(ability.id, fight, run, coop) ?? ability.name,
+    compactLabel: enemyCompactBadgeLabel(ability.id, fight, run, coop),
     title: ability.name,
     detail: [says, labFoeAlso(fight.enemy, run.difficulty)].filter(Boolean).join(' '),
     icon: ability.icon,
     accent: ability.accent,
     tone: fight.enemy.isBoss ? 'boss' : ability.isTrap ? 'warn' : 'calm',
-  };
+    memberName: fight.enemy.name,
+    isBoss: fight.enemy.isBoss,
+  }];
 };
 
 // ─── Pieces ──────────────────────────────────────────────────────────────────
@@ -300,7 +407,7 @@ const GearChip: React.FC<{
 // ─── The HUD ─────────────────────────────────────────────────────────────────
 
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
-  run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, step, chainIdx, runningDamage,
+  run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, activeFoeAbility = null, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
   live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, demoTraits, onSkipDemo, learning = false, tip = null,
   inspect: controlledInspect, onInspectChange,
@@ -341,7 +448,45 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   // Honest manual Active Trait Multiplier (×1 / ×2 / ×8, crediting baseAttributes so Clarity Lens never nerfs!)
   const traitTierCount = Math.max(fight.activeAttributes.length, fight.baseAttributes?.length ?? 0);
   const traitMult = activeTraitMultiplier(traitTierCount);
-  const enemyBadge = useMemo(() => (demo ? null : describeEnemyBadge(fight, run, coop)), [demo, fight, run, coop]);
+  const enemySquad = useMemo(() => getLabEnemySquad(fight.enemy), [fight.enemy]);
+  const isMultiSquad = !demo && enemySquad.length > 1;
+  const activeSquadIdx = useMemo(() => {
+    if (!isMultiSquad || !activeFoeAbility) return 0;
+    const found = enemySquad.findIndex(m => m.abilityId === activeFoeAbility);
+    return found >= 0 ? found : 0;
+  }, [isMultiSquad, activeFoeAbility, enemySquad]);
+  const enemyBadges = useMemo(() => (demo ? [] : describeEnemyBadges(fight, run, coop)), [demo, fight, run, coop]);
+  const enemyBadge = enemyBadges[0] ?? null;
+  const squadInspect = useMemo<LabInspect | null>(() => {
+    if (enemyBadges.length === 0) return null;
+    if (enemyBadges.length === 1) {
+      const only = enemyBadges[0];
+      return {
+        key: `foe-ability:${fight.floor}`,
+        title: only.title,
+        kind: fight.enemy.name,
+        body: only.detail,
+        accent: only.accent,
+        icon: only.icon,
+      };
+    }
+    return {
+      key: `foe-ability:${fight.floor}`,
+      title: `${enemySquad.length} Foes · All Challenges`,
+      kind: `Endless Floor ${fight.floor}`,
+      body: enemyBadges.map(b => `${b.memberName}: ${b.detail}`).join(' '),
+      accent: fight.enemy.isBoss ? '#5B21B6' : enemyBadges[0].accent,
+      icon: enemyBadges[0].icon,
+      squadRows: enemyBadges.map(b => ({
+        name: b.memberName,
+        abilityName: b.title,
+        detail: b.detail,
+        icon: b.icon,
+        accent: b.accent,
+        isBoss: b.isBoss,
+      })),
+    };
+  }, [enemyBadges, enemySquad.length, fight.floor, fight.enemy.name, fight.enemy.isBoss]);
   const bigBrainPips = useMemo(() => (demo ? [] : getBigBrainHudPips(run, fight)), [demo, run, fight]);
   const cairnNoMiddleSet = useMemo(() => {
     if (demo || run.fighter !== 'Cairn Turtle') return false;
@@ -419,19 +564,16 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           </View>
 
           <View style={s.middle}>
-            <LabSign text={fight.enemy.name} size={short ? 15 : 17} />
+            {(() => {
+              const signName = enemySquad.length >= 3 ? `${enemySquad[0].name} +${enemySquad.length - 1}` : fight.enemy.name;
+              const signSize = signName.length > 18 ? (short ? 12.5 : 14) : (short ? 15 : 17);
+              return <LabSign text={signName} size={signSize} />;
+            })()}
             <View testID="lab-enemy-hp" style={s.hp}><HpBar hp={displayHp} max={fight.foeMaxHp} isBoss={fight.enemy.isBoss} reduced={reduced} /></View>
-            {enemyBadge && (
+            {enemyBadges.length === 1 && enemyBadge && squadInspect && (
               <TactilePressable
                 testID="lab-enemy-ability-badge"
-                onPress={() => show({
-                  key: `foe-ability:${fight.floor}`,
-                  title: enemyBadge.title,
-                  kind: fight.enemy.name,
-                  body: enemyBadge.detail,
-                  accent: enemyBadge.accent,
-                  icon: enemyBadge.icon,
-                })}
+                onPress={() => show(squadInspect)}
                 translateY={0}
                 hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }}
                 style={[
@@ -454,6 +596,54 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                   {enemyBadge.label}
                 </Text>
               </TactilePressable>
+            )}
+            {enemyBadges.length > 1 && squadInspect && (
+              <View style={s.abilityRow} testID="lab-enemy-ability-badge">
+                {enemyBadges.slice(0, enemyBadges.length >= 4 ? 2 : 3).map((b, idx) => (
+                  <TactilePressable
+                    key={b.abilityId}
+                    testID={`lab-enemy-ability-pill-${idx}`}
+                    onPress={() => show(squadInspect)}
+                    translateY={0}
+                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                    style={[
+                      s.abilityPill,
+                      s.abilityPillCompact,
+                      b.tone === 'boss' && s.abilityBoss,
+                      b.tone === 'warn' && s.abilityWarn,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${b.memberName} (${b.title}): ${b.detail}`}
+                  >
+                    <Icon name={b.icon} size={11} color={b.tone === 'calm' ? b.accent : '#FFFDF7'} noShadow />
+                    <Text
+                      style={[
+                        s.abilityText,
+                        b.tone !== 'calm' && s.abilityTextLight,
+                        { fontSize: scaleText(10.5, textScale) },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {b.compactLabel}
+                    </Text>
+                  </TactilePressable>
+                ))}
+                {enemyBadges.length >= 4 && (
+                  <TactilePressable
+                    testID="lab-enemy-ability-pill-more"
+                    onPress={() => show(squadInspect)}
+                    translateY={0}
+                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                    style={[s.abilityPill, s.abilityPillCompact, s.abilityMore]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Show all ${enemyBadges.length} enemy challenges`}
+                  >
+                    <Text style={[s.abilityText, s.abilityTextLight, { fontSize: scaleText(10.5, textScale) }]}>
+                      {`+${enemyBadges.length - 2}`}
+                    </Text>
+                  </TactilePressable>
+                )}
+              </View>
             )}
             <View style={s.word} testID="lab-active-traits">
               {shieldNotice || traitNotice || chestNotice ? null
@@ -487,7 +677,30 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           </View>
 
           <View ref={anchors.ref('foe')} collapsable={false} style={s.foe}>
-            <EnemyAvatar enemy={fight.enemy.enemy} size={foeSize} hp={displayHp} maxHp={fight.foeMaxHp} hitReactionNonce={hitNonce} lastHitDamage={lastHitDmg ?? undefined} lightweight paperCutout showStandeeBase />
+            {isMultiSquad && squadInspect ? (
+              <TactilePressable
+                testID="lab-enemy-stage-btn"
+                onPress={() => show(squadInspect)}
+                translateY={0}
+                accessibilityRole="button"
+                accessibilityLabel={`${enemySquad.length} foes: ${enemySquad.map(m => m.name).join(', ')}. Tap for all challenges`}
+              >
+                <LabEnemySquadStage
+                  squad={enemySquad}
+                  activeIndex={activeSquadIdx}
+                  size={foeSize}
+                  mode="fight"
+                  hp={displayHp}
+                  maxHp={fight.foeMaxHp}
+                  hitReactionNonce={hitNonce}
+                  lastHitDamage={lastHitDmg}
+                  reduced={reduced}
+                  testID="lab-enemy-squad"
+                />
+              </TactilePressable>
+            ) : (
+              <EnemyAvatar enemy={fight.enemy.enemy} size={foeSize} hp={displayHp} maxHp={fight.foeMaxHp} hitReactionNonce={hitNonce} lastHitDamage={lastHitDmg ?? undefined} lightweight paperCutout showStandeeBase />
+            )}
           </View>
         </View>
         {(shieldNotice || traitNotice || chestNotice) && (
@@ -659,6 +872,33 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                 <Text style={[s.inspectTitle, s.ruleTitle, { fontSize: scaleText(17, textScale) }]}>{inspect.title}</Text>
                 <LabRuleTable traits={fight.activeAttributes} narrow={narrowLine} />
               </View>
+            ) : inspect.squadRows ? (
+              <View style={s.inspectCol} testID="lab-squad-inspect-card">
+                <View style={s.squadInspectHead}>
+                  <Text style={[s.inspectTitle, { fontSize: scaleText(16, textScale) }]}>{inspect.title}</Text>
+                  <Text style={[s.inspectKind, { fontSize: scaleText(11.5, textScale) }]}>{inspect.kind}</Text>
+                </View>
+                <View style={s.squadInspectList}>
+                  {inspect.squadRows.map((row, idx) => (
+                    <View key={`${row.name}-${idx}`} style={s.squadInspectRow} testID={`lab-squad-inspect-row-${idx}`}>
+                      <View style={[s.squadInspectIcon, { borderColor: `${row.accent}88`, backgroundColor: row.isBoss ? '#F3E8FF' : '#FFFFFF' }]}>
+                        <Icon name={row.icon} size={18} color={row.accent} noShadow />
+                      </View>
+                      <View style={s.squadInspectTextCol}>
+                        <View style={s.squadInspectNameRow}>
+                          <Text style={[s.squadInspectName, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>{row.name}</Text>
+                          {row.isBoss && (
+                            <View style={s.squadBossTag}>
+                              <Text style={[s.squadBossTagText, { fontSize: scaleText(9.5, textScale) }]}>BOSS</Text>
+                            </View>
+                          )}
+                        </View>
+                        <LabSentence text={row.detail} size={13} />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </View>
             ) : <>
             <View style={[s.inspectArt, { borderColor: `${inspect.accent}66` }]}>
               {inspect.artId ? <WeaponArtIcon weaponId={inspect.artId} fallbackIcon={inspect.icon} size={44} color={inspect.accent} /> : inspect.passiveArtId ? <PassiveArtIcon passiveId={inspect.passiveArtId} fallbackIcon={inspect.icon} size={38} color={inspect.accent} /> : <Icon name={inspect.icon} size={34} color={inspect.accent} noShadow />}
@@ -698,6 +938,14 @@ const s = StyleSheet.create({
   heroSide: { flexDirection: 'row', alignItems: 'flex-end' },
   middle: { flex: 1, minWidth: 0, alignSelf: 'center', alignItems: 'center', gap: 3 },
   hp: { alignSelf: 'stretch' },
+  abilityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+    height: 20,
+    maxWidth: '100%',
+  },
   abilityPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -711,6 +959,12 @@ const s = StyleSheet.create({
     borderColor: '#CBB89A',
     maxWidth: '100%',
   },
+  abilityPillCompact: {
+    gap: 3,
+    paddingHorizontal: 6,
+    flexShrink: 1,
+  },
+  abilityMore: { backgroundColor: INK, borderColor: INK },
   abilityBoss: { backgroundColor: '#5B21B6', borderColor: '#3B0764' },
   abilityWarn: { backgroundColor: '#991B1B', borderColor: '#7F1D1D' },
   abilityText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1, fontVariant: ['tabular-nums'] },
@@ -796,4 +1050,13 @@ const s = StyleSheet.create({
   inspectCol: { flex: 1, minWidth: 0, gap: 5 },
   inspectTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   inspectKind: { fontFamily: BODY_FONT, fontWeight: '800', color: '#6B5744' },
+  squadInspectHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  squadInspectList: { gap: 8 },
+  squadInspectRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  squadInspectIcon: { width: 34, height: 34, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  squadInspectTextCol: { flex: 1, minWidth: 0, gap: 1 },
+  squadInspectNameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  squadInspectName: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
+  squadBossTag: { backgroundColor: '#5B21B6', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
+  squadBossTagText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
 });

@@ -5,7 +5,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
-import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import Icon from '@/components/Icon';
 import { CraftIcon, StitchedButton, type CraftIconName } from '@/components/papercraft';
@@ -21,7 +20,9 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getLastLabFightId } from './analytics';
+import { getLabEnemySquad } from './catalog';
 import { LabClimbRidge } from './LabClimbTrail';
+import { LabEnemySquadStage } from './LabEnemySquadStage';
 import { LabPlace } from './LabPlace';
 import { LabCrewStory } from './LabCrewStory';
 import { LabGroupPhoto } from './LabGroupPhoto';
@@ -163,7 +164,17 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
             <Text style={[s.headline, { fontSize: scaleText(short ? 27 : 33, textScale) }]} accessibilityRole="header">{won ? 'You reached the top!' : `Floor ${run.floor} got you`}</Text>
             <View style={s.cast}>
               <FighterAvatar character={run.fighter} size={heroSize} mood={won ? 'victory' : 'defeat'} reaction={hops > 0 ? { type: 'joy', id: hops } : null} paperCutout showStandeeBase />
-              {!won && <EnemyAvatar enemy={foe.enemy} size={Math.round(heroSize * 0.94)} hp={foeHpLeft} maxHp={foe.hp} mood="idle" lightweight paperCutout showStandeeBase />}
+              {!won && (
+                <LabEnemySquadStage
+                  squad={getLabEnemySquad(foe)}
+                  activeIndex={0}
+                  size={Math.round(heroSize * 0.94)}
+                  mode="end"
+                  hp={foeHpLeft}
+                  maxHp={foe.hp}
+                  testID="lab-end-enemy-squad"
+                />
+              )}
             </View>
             {!won && foeHpLeft > 0 && (
               <Text style={[s.close, { fontSize: scaleText(15, textScale) }]}>{foe.name} had {Math.round(foeHpLeft).toLocaleString('en-US')} health left</Text>

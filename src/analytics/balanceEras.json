@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E116",
-  "currentAppVersion": "0.1.513",
+  "currentEraId": "E117",
+  "currentAppVersion": "0.1.515",
   "eras": [
     {
       "id": "E0",
@@ -2172,18 +2172,31 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E117",
+      "minVersion": "0.1.515",
+      "date": "2026-12-31",
+      "commit": "1050e02c",
+      "summary": "Endless multi-foe squads: 2 foes at Floor 7+, 3 at Floor 18+, scaling up every 11 floors",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "8ec7375e13aea5da",
+      "src/lab/engine.ts": "b1c0f87b2fbeb064",
       "src/lab/signatures.ts": "fd3ca101c507d2f6",
       "src/lab/heroRules.ts": "d71d873e3fd04b60",
       "src/lab/heroNumbers.ts": "a1503244064e2520",
       "src/lab/prices.ts": "2007be86eeea3c10",
       "src/lab/difficulty.ts": "caf6f85e6fd8a093",
       "src/lab/deckEngine.ts": "8d2b23ee52d48ce2",
-      "src/lab/enemyEngine.ts": "325f406b7cdf1bf0",
+      "src/lab/enemyEngine.ts": "572d88c419815530",
       "src/lab/balance/archetypeManifest.ts": "e726fba4247205e4"
     },
     "items": {

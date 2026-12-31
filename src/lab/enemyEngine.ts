@@ -165,6 +165,8 @@ export interface EnemyEvent {
   damageDelta?: number;
   timeDeltaMs?: number;
   affectedSlots?: number[];
+  /** Which ability (and therefore which squad member on multi-foe waves) caused this event. */
+  byAbility?: LabEnemyAbilityId;
 }
 
 export interface EnemySetContext {
@@ -405,37 +407,45 @@ export const getBossTrapConfig = (
 
 /**
  * Resolves all active enemy abilities for a fight under the given difficulty.
+ *  - Multi-foe Endless waves (Floor 7+): runs EVERY squad member's ability simultaneously!
+ *  - Single-foe Floors 1–6: adds Challenging/Big Brain boss traps & Big Brain paired elite combos.
  * HARD INVARIANT: Standard difficulty ALWAYS filters out ALL trap abilities (`bomb_trapper`,
  * `spike_trapper`, and every boss trap spawn) — Standard ALWAYS has 0 traps!
  */
 export const getActiveEnemyAbilities = (
-  enemy: Pick<LabEnemyDef, 'abilityId' | 'ability' | 'isBoss' | 'isElite'> | null | undefined,
+  enemy: Pick<LabEnemyDef, 'abilityId' | 'ability' | 'isBoss' | 'isElite' | 'squad'> | null | undefined,
   difficulty?: LabDifficultyId | null
 ): LabEnemyAbilityId[] => {
   if (!enemy) return [];
   const diff = labDifficulty(difficulty);
-  const primary = enemy.abilityId ?? enemy.ability?.id;
   const abilities: LabEnemyAbilityId[] = [];
   const pushUnique = (id: LabEnemyAbilityId | undefined) => {
     if (!id) return;
     if (!abilities.includes(id)) abilities.push(id);
   };
 
-  pushUnique(primary);
+  if (enemy.squad && enemy.squad.length > 1) {
+    for (const member of enemy.squad) {
+      pushUnique(member.abilityId);
+    }
+  } else {
+    const primary = enemy.abilityId ?? enemy.ability?.id;
+    pushUnique(primary);
 
-  // Challenging & Big Brain Boss trap add-ons (§7.1)
-  if (diff.trapsEnabled && enemy.isBoss) {
-    const bossTraps = getBossTrapConfig(primary, diff.id);
-    if (bossTraps.spawnsSpikes) pushUnique('spike_trapper');
-    if (bossTraps.spawnsBombs) pushUnique('bomb_trapper');
-  }
+    // Challenging & Big Brain Boss trap add-ons (§7.1)
+    if (diff.trapsEnabled && enemy.isBoss) {
+      const bossTraps = getBossTrapConfig(primary, diff.id);
+      if (bossTraps.spawnsSpikes) pushUnique('spike_trapper');
+      if (bossTraps.spawnsBombs) pushUnique('bomb_trapper');
+    }
 
-  // Big Brain Paired Elite Combos (§7.1: Bomb+Frost, Spike+Shell)
-  if (diff.trapDensity === 2 && enemy.isElite && !enemy.isBoss) {
-    if (primary === 'bomb_trapper') pushUnique('frost_locker');
-    else if (primary === 'frost_locker') pushUnique('bomb_trapper');
-    else if (primary === 'spike_trapper') pushUnique('thick_shell');
-    else if (primary === 'thick_shell') pushUnique('spike_trapper');
+    // Big Brain Paired Elite Combos (§7.1: Bomb+Frost, Spike+Shell)
+    if (diff.trapDensity === 2 && enemy.isElite && !enemy.isBoss) {
+      if (primary === 'bomb_trapper') pushUnique('frost_locker');
+      else if (primary === 'frost_locker') pushUnique('bomb_trapper');
+      else if (primary === 'spike_trapper') pushUnique('thick_shell');
+      else if (primary === 'thick_shell') pushUnique('spike_trapper');
+    }
   }
 
   // HARD INVARIANT: Standard ALWAYS returns 0 trap abilities!
@@ -1130,6 +1140,7 @@ export const tickEnemyAbilities = (
         message: chronoPhase.phase === 'fast'
           ? opts?.coopMode ? '+40% damage!' : 'Fast clock! +40% damage!'
           : opts?.coopMode ? 'The +40% is over!' : 'The clock stops!',
+        byAbility: 'boss_chrono_zero',
       });
     }
   }
@@ -1159,6 +1170,7 @@ export const tickEnemyAbilities = (
             ? 'Your Shield blocked it!'
             : `Too slow! −${strikeHearts} heart${strikeHearts > 1 ? 's' : ''}!`,
         heartsDelta: -hit.heartsLost,
+        byAbility: abilities.includes('boss_void_maw') ? 'boss_void_maw' : 'stall_striker',
       });
     }
   }
@@ -1185,10 +1197,14 @@ export const tickEnemyAbilities = (
         rt = { ...res.rt, lastShrinkAtMs: elapsedMs };
         curDeckState = res.deckState;
         if (res.relocations.length > 0) relocations.push(...res.relocations);
+        const shrinkerName =
+          curFight.enemy.squad?.find(m => m.abilityId === 'board_shrinker' || m.abilityId === 'boss_void_maw')?.name ??
+          curFight.enemy.name;
         events.push({
           type: 'board_shrink',
-          message: `${curFight.enemy.name} ate a card! ${curFight.board.length} left`,
+          message: `${shrinkerName} ate a card! ${curFight.board.length} left`,
           affectedSlots: res.removedSlot !== null ? [res.removedSlot] : [],
+          byAbility: abilities.includes('boss_void_maw') ? 'boss_void_maw' : 'board_shrinker',
         });
       } else {
         rt.lastShrinkAtMs = elapsedMs;
@@ -1212,6 +1228,7 @@ export const tickEnemyAbilities = (
           type: 'pickpocket_steal',
           message: `${stolen} coins stolen! Win to get double back!`,
           coinsDelta: -stolen,
+          byAbility: 'coin_pickpocket',
         });
       }
     }
@@ -1229,6 +1246,7 @@ export const tickEnemyAbilities = (
           type: 'frost_lock',
           message: `${locked.lockedSlots.length} card${locked.lockedSlots.length === 1 ? '' : 's'} froze solid!`,
           affectedSlots: locked.lockedSlots,
+          byAbility: 'frost_locker',
         });
       }
     }
@@ -1236,9 +1254,10 @@ export const tickEnemyAbilities = (
 
   // 6. Bomb Trapper (CHALLENGING & BIG BRAIN ONLY! 0 traps on Standard!)
   if (diff.trapsEnabled && abilities.includes('bomb_trapper')) {
-    const maxBombs = curFight.enemy.isBoss
+    const bossBombCount = curFight.enemy.isBoss
       ? getBossTrapConfig(curFight.enemy.abilityId, diff.id).bombCount
-      : 1;
+      : 0;
+    const maxBombs = Math.max(1, bossBombCount);
 
     // Tick existing armed bombs first
     const survivingBombs: ActiveBombTrap[] = [];
@@ -1265,6 +1284,7 @@ export const tickEnemyAbilities = (
               : 'Boom! −1 heart!',
           heartsDelta: -hit.heartsLost,
           affectedSlots: [bomb.slot],
+          byAbility: 'bomb_trapper',
         });
       } else {
         survivingBombs.push(bomb);
@@ -1287,6 +1307,7 @@ export const tickEnemyAbilities = (
           type: 'bomb_plant',
           message: 'A bomb! Match that card!',
           affectedSlots: planted.plantedSlots,
+          byAbility: 'bomb_trapper',
         });
       }
     }
@@ -1294,9 +1315,10 @@ export const tickEnemyAbilities = (
 
   // 7. Spike Trapper (CHALLENGING & BIG BRAIN ONLY! 0 traps on Standard!)
   if (diff.trapsEnabled && abilities.includes('spike_trapper')) {
-    const desiredSpikes = curFight.enemy.isBoss
+    const bossSpikeCount = curFight.enemy.isBoss
       ? getBossTrapConfig(curFight.enemy.abilityId, diff.id).spikeCount
-      : getSpikeCount(diff.id);
+      : 0;
+    const desiredSpikes = Math.max(getSpikeCount(diff.id), bossSpikeCount);
     const planted = plantSpikeTraps(curFight, desiredSpikes, diff.id, rng);
     curFight = planted.fight;
     if (planted.plantedSlots.length > 0) {
@@ -1304,6 +1326,7 @@ export const tickEnemyAbilities = (
         type: 'spike_plant',
         message: `${planted.plantedSlots.length} cards got spikes!`,
         affectedSlots: planted.plantedSlots,
+        byAbility: 'spike_trapper',
       });
     }
   }
@@ -1366,6 +1389,7 @@ export const applyEnemyOnMistake = (
       type: 'clock_thief',
       message: `${timeLostMs / 1000} seconds stolen!`,
       timeDeltaMs: -timeLostMs,
+      byAbility: 'clock_thief',
     });
   }
 
@@ -1503,6 +1527,7 @@ export const applyEnemyOnSetResolved = (
             ? 'Your Shield blocked the spikes!'
             : `Spikes! −${spikedHits} heart${spikedHits > 1 ? 's' : ''}!`,
         heartsDelta: -hit.heartsLost,
+        byAbility: 'spike_trapper',
       });
     }
   }
@@ -1535,6 +1560,7 @@ export const applyEnemyOnSetResolved = (
         type: 'frost_thaw',
         message: `Thawed! That card deals +${getThawBonus(curFight.floor)} damage!`,
         affectedSlots: [i],
+        byAbility: 'frost_locker',
       });
     } else {
       curFight.board[i] = { ...c, frozen: nextFrozen };
@@ -1569,6 +1595,7 @@ export const applyEnemyOnSetResolved = (
           message: `Crystal broken! ${burst} damage!`,
           damageDelta: burst,
           affectedSlots: [i],
+          byAbility: abilities.includes('boss_quill_star') ? 'boss_quill_star' : 'crystal_locks',
         });
       } else {
         curFight.board[i] = { ...c, crystalHitsLeft: nextHits };
@@ -1576,6 +1603,7 @@ export const applyEnemyOnSetResolved = (
           type: 'crystal_hit',
           message: `Crystal cracked (${nextHits} hit${nextHits > 1 ? 's' : ''} left)!`,
           affectedSlots: [i],
+          byAbility: abilities.includes('boss_quill_star') ? 'boss_quill_star' : 'crystal_locks',
         });
       }
     }
@@ -1595,6 +1623,7 @@ export const applyEnemyOnSetResolved = (
         type: 'pickpocket_spill',
         message: `Double back! +${spill} coins!`,
         coinsDelta: spill,
+        byAbility: 'coin_pickpocket',
       });
     }
   }
@@ -1628,6 +1657,7 @@ export const applyEnemyOnSetResolved = (
               ? 'Your Shield blocked the zap!'
               : 'No Brain in 3 Sets! −1 heart!',
           heartsDelta: -zap.heartsLost,
+          byAbility: 'boss_all_brains',
         });
       }
     }
@@ -1645,6 +1675,7 @@ export const applyEnemyOnSetResolved = (
         events.push({
           type: 'boss_stagger',
           message: 'Void-Maw staggered! +2 cards back!',
+          byAbility: 'boss_void_maw',
         });
       }
     }
@@ -1656,9 +1687,14 @@ export const applyEnemyOnSetResolved = (
     if (rt.draconisSetsSinceShift >= DRACONIS_EVERY_SETS) {
       rt.draconisSetsSinceShift = 0;
       const key = (a: readonly AttributeName[]) => [...a].sort().join('+');
-      const others = DRACONIS_TRIPLETS.filter(a => key(a) !== key(curFight.activeAttributes) && (!opts?.keepTrait || a.includes(opts.keepTrait)));
+      const mustKeepColor = abilities.includes('boss_tri_hydra');
+      const baseOthers = DRACONIS_TRIPLETS.filter(
+        a => key(a) !== key(curFight.activeAttributes) && (!opts?.keepTrait || a.includes(opts.keepTrait))
+      );
+      const colorAware = mustKeepColor ? baseOthers.filter(a => a.includes('color')) : baseOthers;
+      const others = colorAware.length > 0 ? colorAware : baseOthers;
       traitsNow = [...others[Math.floor(rng() * others.length) % others.length]];
-      events.push({ type: 'boss_phase', message: 'The traits changed!' });
+      events.push({ type: 'boss_phase', message: 'The traits changed!', byAbility: 'boss_draconis' });
     }
   }
 

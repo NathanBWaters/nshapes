@@ -5,7 +5,7 @@
  */
 import { allSets } from '@/utils/setMath';
 import {
-  advanceAfterLabFloorWin, buyLabShopOffer, createLabRunForFighter, LAB_FINAL_FLOOR, resolveLabMatch, startLabFloor,
+  advanceAfterLabFloorWin, buyLabShopOffer, continueLabEndless, createLabRunForFighter, LAB_FINAL_FLOOR, resolveLabMatch, startLabFloor,
 } from '@/lab/engine';
 import { COOP_PLAYER_PALETTE } from '@/coop/protocol';
 import { LAB_ALIEN_POOL, LAB_PEAK_BOSSES } from '@/lab/catalog';
@@ -81,11 +81,20 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
     if (foe) run = { ...run, floorEnemySlugs: { ...run.floorEnemySlugs, [target]: foe.slug }, selectedBossSlug: foe.slug };
   }
   let fight: LabFightState | null = null;
-  while (run.phase !== 'victory' && run.floor < target) {
-    const played = playFloor(run);
+  while (run.floor < target) {
+    if (run.phase === 'victory') {
+      if (view === 'victory') break;
+      run = continueLabEndless(run);
+      if (run.floor < target) run = buyWhatFits(run);
+      continue;
+    }
+    const played = playFloor(run, run.floor > LAB_FINAL_FLOOR ? 3 : MAX_MATCHES_PER_FLOOR);
     fight = { ...played.fight, foeHp: 0, status: 'won' };
     // A chest found on the way is the player's to open, not the bot's.
     run = advanceAfterLabFloorWin({ ...played.run, pendingTreasure: null }, fight);
+    if (run.phase === 'victory' && view !== 'victory' && target > LAB_FINAL_FLOOR) {
+      run = continueLabEndless(run);
+    }
     if (run.phase === 'shop' && run.floor < target) run = buyWhatFits(run);
   }
   if (view === 'victory') { winSummit(run); return { run, fight }; }

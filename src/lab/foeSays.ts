@@ -37,6 +37,14 @@ export interface FoeSaysWhen {
 export const FOE_MAX_WORDS = 12;
 export const FOE_MAX_LETTERS = 50;
 
+/** Keeps huge Endless Thick Shell numbers short and readable (e.g. `45K`, `1.2M`, `32B`) while keeping Floor 1–6 numbers exact. */
+const formatShellSize = (n: number): string => {
+  if (n >= 1_000_000_000) return `${Math.round(n / 100_000_000) / 10}B`.replace(/\.0B$/, 'B');
+  if (n >= 1_000_000) return `${Math.round(n / 100_000) / 10}M`.replace(/\.0M$/, 'M');
+  if (n >= 10_000) return `${Math.round(n / 100) / 10}K`.replace(/\.0K$/, 'K');
+  return String(n);
+};
+
 export function labFoeSays(ability: LabEnemyAbilityId, { traits, difficulty, fighter, foe = { floor: 1, hp: 0 }, coop }: FoeSaysWhen): string {
   const stall = () => getStallStrikeSeconds(traits.length, difficulty, fighter);
   switch (ability) {
@@ -44,7 +52,7 @@ export function labFoeSays(ability: LabEnemyAbilityId, { traits, difficulty, fig
     case 'stall_striker': return `Find a Set in ${stall()} seconds or lose 1 heart!`;
     case 'clock_thief': return `Make a mistake and I steal ${getClockThiefSeconds(difficulty)} seconds!`;
     case 'board_shrinker': return `I take away a card every ${getBoardShrinkIntervalSeconds(traits.length, difficulty)} seconds!`;
-    case 'thick_shell': return `Hits under ${getThickShellSize(foe)} deal half damage. Not Crits!`;
+    case 'thick_shell': return `Hits under ${formatShellSize(getThickShellSize(foe))} deal half damage. Not Crits!`;
     case 'crystal_locks': return 'I lock 2 cards. Match next to them to hurt me!';
     case 'frost_locker': return `I freeze 2 cards. Later they deal +${getThawBonus(foe.floor)} damage!`;
     case 'coin_pickpocket': return 'I steal your coins. Beat me to get double back!';
@@ -61,14 +69,45 @@ export function labFoeSays(ability: LabEnemyAbilityId, { traits, difficulty, fig
   }
 }
 
-/** What a foe does on top on the harder difficulties. Every rule of a foe is said before the fight. */
-export function labFoeAlso(foe: Pick<LabEnemyDef, 'abilityId' | 'ability' | 'isBoss' | 'isElite' | 'floor' | 'hp'>, difficulty?: LabDifficultyId | null): string | null {
+/** What a foe does on top on the harder difficulties. Multi-foe Endless squads each speak their own line instead. */
+export function labFoeAlso(foe: Pick<LabEnemyDef, 'abilityId' | 'ability' | 'isBoss' | 'isElite' | 'floor' | 'hp' | 'squad'>, difficulty?: LabDifficultyId | null): string | null {
+  if (foe.squad && foe.squad.length > 1) return null;
   const extra = getActiveEnemyAbilities(foe, difficulty).find(id => id !== (foe.abilityId ?? foe.ability?.id));
   switch (extra) {
     case 'spike_trapper': return `And spikes on ${getSpikeCount(difficulty)} cards!`;
     case 'bomb_trapper': return 'And a bomb!';
     case 'frost_locker': return 'And I freeze 2 cards!';
-    case 'thick_shell': return `Hits under ${getThickShellSize(foe)} deal half!`;
+    case 'thick_shell': return `Hits under ${formatShellSize(getThickShellSize(foe))} deal half!`;
     default: return null;
+  }
+}
+
+/** Playful tag-team lead-in when partner foes step forward in the Shop preview (`LabNextFoe`). */
+export function labFoePartnerLead(index: number): string | null {
+  if (index <= 0) return null;
+  if (index === 1) return 'Also:';
+  if (index === 2) return 'And also:';
+  return 'Plus:';
+}
+
+/** Crisp 1–2 word label for compact multi-foe chips on the Shop and Fight HUD. */
+export function labAbilityShortName(ability: LabEnemyAbilityId): string {
+  switch (ability) {
+    case 'gleam_warmup': return 'Shiny';
+    case 'stall_striker': return 'Timer';
+    case 'clock_thief': return 'Clock';
+    case 'board_shrinker': return 'Shrink';
+    case 'thick_shell': return 'Shell';
+    case 'crystal_locks': return 'Crystals';
+    case 'frost_locker': return 'Freeze';
+    case 'coin_pickpocket': return 'Coins';
+    case 'bomb_trapper': return 'Bomb';
+    case 'spike_trapper': return 'Spikes';
+    case 'boss_tri_hydra': return 'Rainbows';
+    case 'boss_all_brains': return 'Brains';
+    case 'boss_chrono_zero': return 'Chrono';
+    case 'boss_void_maw': return 'Void';
+    case 'boss_quill_star': return 'Quills';
+    case 'boss_draconis': return 'Shift';
   }
 }

@@ -525,7 +525,13 @@ export const pickSmartLabSet = (
     run.fighter === 'Chill Capybara' ||
     hasLabWeapon(run, 'rally-horn') ||
     hasLabWeapon(run, 'overvolt-coil');
-  const wantRainbow = aff.has('rainbow') || run.fighter === 'Emperor Penguin' || fight.enemyAbilityId === 'boss_tri_hydra';
+  const activeEnemyAbilities =
+    (fight as { enemyRuntime?: { activeAbilities?: readonly string[] } }).enemyRuntime?.activeAbilities ??
+    (fight.enemyAbilityId ? [fight.enemyAbilityId] : []);
+  const wantRainbow =
+    aff.has('rainbow') ||
+    run.fighter === 'Emperor Penguin' ||
+    activeEnemyAbilities.includes('boss_tri_hydra');
   const wantOrange = run.fighter === 'Ember Tiger' || hasLabWeapon(run, 'flint-spark') || hasLabWeapon(run, 'oil-canister');
   const wantUnique = aff.has('prism') || hasLabWeapon(run, 'prism-compass') || ownedRelics.has('five-star-genius') || ownedRelics.has('unique-snowball');
   const wantMarks =
@@ -2087,9 +2093,10 @@ export const simulateSummitPeakRun = (
         totalS4ZeroBoards += 1;
       }
 
+      const enemyRt = (fight as { enemyRuntime?: { activeAbilities?: readonly string[]; chronoPhase?: 'fast' | 'freeze' } }).enemyRuntime;
+      const hasChrono = Boolean(enemyRt?.activeAbilities?.includes('boss_chrono_zero') || fight.enemyAbilityId === 'boss_chrono_zero');
       const chronoFastMult =
-        fight.enemyAbilityId === 'boss_chrono_zero' &&
-        ((fight as { enemyRuntime?: { chronoPhase?: 'fast' | 'freeze' } }).enemyRuntime?.chronoPhase ?? 'fast') === 'fast'
+        hasChrono && (enemyRt?.chronoPhase ?? 'fast') === 'fast'
           ? 1.75
           : 1;
       const clockMultForHint = (run.clockSpeedMult ?? 1) * chronoFastMult;

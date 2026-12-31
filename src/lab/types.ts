@@ -507,6 +507,18 @@ export interface LabPeakBossDef {
   artComplete: boolean;
 }
 
+export interface LabEnemyMember {
+  name: string;
+  icon: IconName;
+  tier: number;
+  alienSlug: string;
+  isBoss: boolean;
+  abilityId: LabEnemyAbilityId;
+  ability: LabEnemyAbility;
+  taunt: string;
+  artComplete?: boolean;
+}
+
 export interface LabEnemyDef {
   floor: number;
   name: string;
@@ -531,6 +543,8 @@ export interface LabEnemyDef {
   minDifficulty?: LabDifficultyId;
   isTrapFoe?: boolean;
   artComplete?: boolean;
+  /** Full enemy roster on Endless Floor 7+ (2 foes at F7–17, 3 at F18–28, scaling up every 11 floors). */
+  squad?: readonly LabEnemyMember[];
 }
 
 export type LabPresetId =
@@ -1070,7 +1084,7 @@ export interface LabMatchResult {
   traitMult?: number;
   hinted?: boolean;
   /** What the foe did after this Set (a zap, spikes, a thaw), to be said and heard. */
-  foeEvents?: { type: string; message: string; heartsDelta?: number }[];
+  foeEvents?: { type: string; message: string; heartsDelta?: number; byAbility?: LabEnemyAbilityId }[];
 }
 
 /** One visual, causal beat played sequentially in the Balatro-style Chain Theater! */

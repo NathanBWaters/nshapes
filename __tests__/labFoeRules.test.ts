@@ -4,7 +4,8 @@
  * These play through `engine.ts`, never against `enemyEngine.ts` alone. A foe's rule can be right on its own and still
  * never reach the fight: Draconis changed the traits in its own tests for months, and never once in the game.
  */
-import { LAB_ALIEN_POOL, LAB_ENEMY_ABILITIES, LAB_PEAK_BOSSES } from '@/lab/catalog';
+import { areEnemyAbilitiesCompatible, getLabEnemySquad, LAB_ALIEN_POOL, LAB_ENEMY_ABILITIES, LAB_PEAK_BOSSES, labEnemySquadSize } from '@/lab/catalog';
+import { LAB_DIFFICULTIES, labEnemyFor } from '@/lab/difficulty';
 import {
   applyLabMistake, createLabRunForFighter, findValidLabSets, resolveLabMatch, startLabFloor, tickLabFightEnemy,
   type LabFightRuntimeState,
@@ -384,5 +385,95 @@ describe('what holds for every foe', () => {
       expect(extra.length).toBeLessThanOrEqual(1);
       expect(Boolean(labFoeAlso(fight.enemy, difficulty))).toBe(extra.length === 1);
     }
+  });
+});
+
+describe('multi-foe endless squads (Floor 7+)', () => {
+  const EASY_POOL = new Set<LabEnemyAbilityId>(['coin_pickpocket', 'thick_shell', 'clock_thief', 'frost_locker', 'crystal_locks']);
+
+  it('never picks gleam_warmup, never leaks traps on Standard, and keeps all abilities distinct & compatible across Floors 7..35', () => {
+    for (const d of LAB_DIFFICULTIES) {
+      for (let seed = 1; seed <= 25; seed++) {
+        const f6Boss = labEnemyFor(6, d.id, { seed }).enemy.alienSlug;
+        for (const floor of [7, 8, 9, 12, 17, 18, 19, 24, 29, 35]) {
+          const foe = labEnemyFor(floor, d.id, { seed });
+          const squad = getLabEnemySquad(foe);
+          expect(squad.length).toBe(labEnemySquadSize(floor));
+
+          const seenSlugs = new Set<string>();
+          const seenAbilities: LabEnemyAbilityId[] = [];
+          for (const member of squad) {
+            expect(seenSlugs.has(member.alienSlug)).toBe(false);
+            seenSlugs.add(member.alienSlug);
+            expect(member.abilityId).not.toBe('gleam_warmup');
+            expect(areEnemyAbilitiesCompatible(seenAbilities, member.abilityId)).toBe(true);
+            seenAbilities.push(member.abilityId);
+            if (d.id === 'standard') {
+              expect(member.ability.isTrap).toBeFalsy();
+            }
+          }
+          // Wave 7-8 start with two of the easier tactical foes (never warmup, never boss)
+          if (floor === 7 || floor === 8) {
+            expect(foe.isBoss).toBe(false);
+            for (const member of squad) expect(EASY_POOL.has(member.abilityId)).toBe(true);
+          }
+          // Floor 9 Boss does not immediately repeat Floor 6's boss
+          if (floor === 9) {
+            expect(foe.isBoss).toBe(true);
+            expect(squad[0].alienSlug).not.toBe(f6Boss);
+          }
+        }
+      }
+    }
+  });
+
+  it('runs ALL squad members abilities simultaneously in real Floor 7 and Floor 18 fights', () => {
+    // Floor 7 (2 foes): both abilities active in enemyRuntime!
+    const run7 = createLabRunForFighter('Corgi', 11, { difficulty: 'standard' });
+    const started7 = startLabFloor({ ...run7, floor: 7 }, { foeMaxHpOverride: 1e8 });
+    const f7 = started7.fight as Fight;
+    const squad7 = getLabEnemySquad(f7.enemy);
+    expect(squad7).toHaveLength(2);
+    expect(f7.enemyRuntime!.activeAbilities).toEqual(squad7.map(m => m.abilityId));
+
+    // Floor 18 (3 foes, Boss + 2 partners): all 3 abilities active in enemyRuntime & playable for 10 Sets!
+    const run18 = createLabRunForFighter('Corgi', 11, { difficulty: 'standard' });
+    const started18 = startLabFloor({ ...run18, floor: 18, hearts: 40, maxHearts: 40 }, { foeMaxHpOverride: 1e8 });
+    const f18 = started18.fight as Fight;
+    const squad18 = getLabEnemySquad(f18.enemy);
+    expect(squad18).toHaveLength(3);
+    expect(f18.enemyRuntime!.activeAbilities).toEqual(squad18.map(m => m.abilityId));
+    play({ run: started18.run, fight: f18 }, 8, {
+      sec: 4,
+      see: ({ fight }) => {
+        expect(setsOf(fight).length).toBeGreaterThan(0);
+      },
+    });
+  });
+
+  it('plants bombs and spikes when a Peak Boss is paired with a Bomb or Spike partner on Challenging', () => {
+    const base = createLabRunForFighter('Corgi', 5, { difficulty: 'challenging' });
+    const bombPartner = LAB_ALIEN_POOL.find(a => a.abilityId === 'bomb_trapper')!;
+    const spikePartner = LAB_ALIEN_POOL.find(a => a.abilityId === 'spike_trapper')!;
+    const boss = LAB_PEAK_BOSSES.find(b => b.abilityId === 'boss_all_brains')!;
+
+    // Synthetic Floor 9 Boss + Bomb Trapper + Spike Trapper squad
+    const started = startLabFloor({ ...base, floor: 9, hearts: 20, maxHearts: 20 }, { foeMaxHpOverride: 1e8 });
+    const f = started.fight as Fight;
+    f.enemy = {
+      ...f.enemy,
+      isBoss: true,
+      abilityId: boss.abilityId,
+      squad: [
+        { name: boss.name, icon: boss.icon, tier: 4, alienSlug: boss.slug, isBoss: true, abilityId: boss.abilityId, ability: LAB_ENEMY_ABILITIES.find(a => a.id === boss.abilityId)!, taunt: boss.taunt },
+        { name: bombPartner.name, icon: bombPartner.icon, tier: 2, alienSlug: bombPartner.slug, isBoss: false, abilityId: 'bomb_trapper', ability: LAB_ENEMY_ABILITIES.find(a => a.id === 'bomb_trapper')!, taunt: bombPartner.taunt },
+        { name: spikePartner.name, icon: spikePartner.icon, tier: 2, alienSlug: spikePartner.slug, isBoss: false, abilityId: 'spike_trapper', ability: LAB_ENEMY_ABILITIES.find(a => a.id === 'spike_trapper')!, taunt: spikePartner.taunt },
+      ],
+    };
+    f.enemyRuntime = { ...f.enemyRuntime!, activeAbilities: [boss.abilityId, 'bomb_trapper', 'spike_trapper'] };
+
+    const after = wait(started.run, f, 2);
+    expect(after.fight.enemyRuntime!.activeBombs.length).toBe(1);
+    expect(after.fight.board.filter(c => c.isTrapSpike).length).toBe(2);
   });
 });

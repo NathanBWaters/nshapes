@@ -42,6 +42,7 @@ How to work through it: [.agents/skills/motion-loop/SKILL.md](../../.agents/skil
 | lab-win-prizes | The top: looks, new hero and item spring in one after the other; one piece, then the whole look, is put on | every win | P1 | lab-win-prizes | done v0.1.473 | — |
 | lab-look-try | Base camp: the look this climb wins is tried on and the hero hops in it | often | P2 | lab-look-try | done v0.1.473 | — |
 | lab-photo | The team photo: page, shutter, flash, the finished picture | sometimes | P2 | lab-photo | done v0.1.470 | — |
+| lab-next-foe-squad | Endless multi-foe Shop & Battle huddle (2 foes at F7+, 3 at F18+, scaling up): layered papercraft standees hop forward on an arc while the speech bubble pops cleanly ("Also:", "And also:") with zero vertical layout shift | often | P1 | lab-next-foe-squad | done v0.1.515 | [lab-next-foe-squad](reviews/lab-next-foe-squad.md) |
 
 ## Creatures and wardrobe
 

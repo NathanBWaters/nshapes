@@ -173,7 +173,7 @@ import {
   scaleCoopPartyTimeDelta,
   useCoopLab,
 } from './useCoopLab';
-import type { ChainStep, LabDifficultyId, LabFightState, LabRequiredTrait, LabRunState } from './types';
+import type { ChainStep, LabDifficultyId, LabEnemyAbilityId, LabFightState, LabRequiredTrait, LabRunState } from './types';
 
 const resolveStageBiomeId = (biome: LabFightState['enemy']['biome']): BiomeId =>
   biome === 'meadow' || biome === 'woods' || biome === 'canyon' || biome === 'peaks' || biome === 'summit'
@@ -530,12 +530,13 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [dopamineBursts, setDopamineBursts] = useState<DopamineBurstPayload[]>([]);
   const [impactStamps, setImpactStamps] = useState<LabImpactStampSpec[]>([]);
   const [traitShiftNotice, setTraitShiftNotice] = useState<string | null>(null);
+  const [activeFoeAbility, setActiveFoeAbility] = useState<LabEnemyAbilityId | null>(null);
   /** New traits on the same Set that hurt: first why the heart went, then the traits. */
   const nextNoticeRef = useRef<string | null>(null);
   // Each word goes away by itself. Their timers used to be the chain's, which stops them all when it ends: the word stayed.
   useEffect(() => {
     if (!traitShiftNotice) { nextNoticeRef.current = null; return; }
-    const t = setTimeout(() => { setTraitShiftNotice(nextNoticeRef.current); nextNoticeRef.current = null; }, nextNoticeRef.current ? 2000 : 2600);
+    const t = setTimeout(() => { setTraitShiftNotice(nextNoticeRef.current); nextNoticeRef.current = null; setActiveFoeAbility(null); }, nextNoticeRef.current ? 2000 : 2600);
     return () => clearTimeout(t);
   }, [traitShiftNotice]);
   useEffect(() => {
@@ -871,6 +872,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setDopamineBursts([]);
       setImpactStamps([]);
       setTraitShiftNotice(null);
+      setActiveFoeAbility(null);
       return { nextRun: syncedRun, nextFight };
     },
     [clearChainTimers, clearKillCamTimer, startFightRecorder, startFloorRecorder]
@@ -1627,10 +1629,11 @@ export const LabMode: React.FC<LabModeProps> = ({
   useEffect(() => { if (inFight) setLesson(null); }, [inFight]);
 
   /** What the foe just did, on its clock or after a Set: a word over the board, and a sound and a shake when it hurt. */
-  const sayFoeEvents = useCallback((events: readonly { type: string; message: string; heartsDelta?: number }[]) => {
+  const sayFoeEvents = useCallback((events: readonly { type: string; message: string; heartsDelta?: number; byAbility?: LabEnemyAbilityId }[]) => {
     const hurt = events.find(e => FOE_HURTS.has(e.type));
     const said = hurt ?? events.find(e => FOE_NEWS.has(e.type));
     if (!said) return;
+    if (said.byAbility) setActiveFoeAbility(said.byAbility);
     if (hurt && (hurt.heartsDelta ?? 0) < 0) {
       try { band.cue('hurt'); } catch { sfx('hurt'); }
       triggerHaptic('error');
@@ -3117,6 +3120,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       displayHp={displayHp}
       hitNonce={hitNonce}
       lastHitDmg={lastHitDmg}
+      activeFoeAbility={activeFoeAbility}
       step={livePlayingStep}
       chainIdx={chainIdx}
       runningDamage={runningDamage}
