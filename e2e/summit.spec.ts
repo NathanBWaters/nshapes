@@ -232,7 +232,24 @@ test('Auto Buy sits beside Roll, steps through build-smart buys and rolls on a 5
   // Trigger Auto Buy and let it run its 500 ms beats to completion
   const coinsBefore = (await stored(page, 'lab_run')).run.coins as number;
   await page.getByTestId('lab-shop-auto-buy').click();
+  await expect(page.getByTestId('lab-auto-buy-ledger')).toBeVisible({ timeout: 5_000 });
   await expect(page.getByTestId('lab-shop-auto-buy')).toContainText('Auto Buy', { timeout: 12_000 });
+
+  // Shop Notes ledger sits directly below the tools row, fits strictly inside 320px iPhone width,
+  // displays the build badge + newest rationale on top + finish sign-off, and has zero text clipping!
+  await expect(page.getByTestId('lab-auto-buy-build-pill')).toContainText('Laser build');
+  await expect(page.getByTestId('lab-auto-buy-entry-0')).toBeVisible();
+  await expect(page.getByTestId('lab-auto-buy-ledger-done')).toBeVisible();
+  const toolsAfterBox = await page.getByTestId('lab-shop-auto-buy').boundingBox();
+  const ledgerBox = await page.getByTestId('lab-auto-buy-ledger').boundingBox();
+  expect(toolsAfterBox && ledgerBox && ledgerBox.y >= toolsAfterBox.y + toolsAfterBox.height - 2).toBe(true);
+  expect(ledgerBox && ledgerBox.x >= 0 && ledgerBox.x + ledgerBox.width <= 320).toBe(true);
+  await page.waitForTimeout(250);
+  await assertAllTextVisible(page, 'Shop after Auto Buy Ledger 320×568');
+
+  // Dismiss button hides the receipt cleanly
+  await page.getByTestId('lab-auto-buy-ledger-dismiss').click();
+  await expect(page.getByTestId('lab-auto-buy-ledger')).toBeHidden({ timeout: 3_000 });
 
   const after = (await stored(page, 'lab_run')).run;
   expect(after.coins).toBeLessThan(coinsBefore);

@@ -18,6 +18,7 @@ import { LabBoardForgeModal } from '@/lab/LabBoardForgeModal';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
 import { LabBoardOverlay,LabHiddenChestUnderlay } from '@/lab/LabChainOverlay';
 import { LabEvoModal } from '@/lab/LabEvoModal';
+import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from '@/lab/LabAutoBuyLedger';
 import { LabShopView } from '@/lab/LabShopView';
 import { LabTreasureChestModal } from '@/lab/LabTreasureChestModal';
 import { getLabFighterPassive,LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
@@ -754,31 +755,83 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
       expect(fullJson.indexOf('lab-shop-auto-buy')).toBeGreaterThan(fullJson.indexOf('lab-shop-reroll'));
       expect(collectText(view.getByTestId('lab-shop-auto-buy'))).toContain('Auto Buy');
 
-      // Beat 0 (t = 0 ms): immediately buys Optic Focus (idx 0, streak 1) and turns button into Stop
+      // Beat 0 (t = 0 ms): immediately buys Optic Focus (idx 0, streak 1), turns button into Stop,
+      // and opens the Shop Notes ledger below Tools with the newest rationale right at the top!
       fireEvent.press(view.getByTestId('lab-shop-auto-buy'));
       expect(onAutoBuyStart).toHaveBeenCalledTimes(1);
       expect(buyCalls).toEqual([{ idx: 0, streak: 1 }]);
       expect(collectText(view.getByTestId('lab-shop-auto-buy'))).toContain('Stop');
+      expect(collectText(view.getByTestId('lab-auto-buy-build-pill'))).toContain('Laser build');
+      expect(collectText(view.getByTestId('lab-auto-buy-entry-0'))).toContain('Optic Focus');
 
       // Beat 1 (t = 500 ms): skips Dare / Bone Dice / dead Sticky Shrapnel and Rolls!
+      // Newest entry (Dodged & Rolled) pushes Optic Focus down to index 1!
       React.act(() => { jest.advanceTimersByTime(500); });
       expect(rerollCalls).toHaveLength(1);
       expect(buyCalls).toHaveLength(1);
+      expect(collectText(view.getByTestId('lab-auto-buy-entry-0'))).toContain('Dodged & Rolled');
+      expect(collectText(view.getByTestId('lab-auto-buy-entry-1'))).toContain('Optic Focus');
 
-      // Beat 2 (t = 1000 ms): buys Northern Lights (idx 0, streak 2)
+      // Beat 2 (t = 1000 ms): buys Northern Lights (idx 0, streak 2) -> now on top at index 0!
       React.act(() => { jest.advanceTimersByTime(500); });
       expect(buyCalls).toEqual([{ idx: 0, streak: 1 }, { idx: 0, streak: 2 }]);
+      expect(collectText(view.getByTestId('lab-auto-buy-entry-0'))).toContain('Northern Lights');
+      expect(collectText(view.getByTestId('lab-auto-buy-entry-1'))).toContain('Dodged & Rolled');
 
-      // Beat 3 (t = 1500 ms): only 7 coins left -> stops automatically & restores label to Auto Buy!
+      // Beat 3 (t = 1500 ms): only 7 coins left -> stops automatically, restores Auto Buy, & shows finish sign-off!
       React.act(() => { jest.advanceTimersByTime(500); });
       expect(collectText(view.getByTestId('lab-shop-auto-buy'))).toContain('Auto Buy');
+      expect(collectText(view.getByTestId('lab-auto-buy-ledger-done'))).toMatch(/Floor/);
       expect(liveRun.relics).toContain('optic-focus');
       expect(liveRun.relics).toContain('northern-lights');
       expect(liveRun.relics).not.toContain('bone-dice');
       expect(liveRun.relics).not.toContain('tardigrade-shell');
       expect(liveRun.relics).not.toContain('prism-veil');
+
+      // Dismiss button cleanly hides the receipt slip once finished
+      fireEvent.press(view.getByTestId('lab-auto-buy-ledger-dismiss'));
+      expect(view.queryByTestId('lab-auto-buy-ledger')).toBeNull();
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('caps Shop Notes at 3 visible rows by default and expands/collapses all notes on tap', () => {
+    const entries: AutoBuyLedgerEntry[] = [
+      { id: 'e4', kind: 'buy', title: 'Prism Lens', note: 'More Laser punch!', tag: '19¢', coinsSpent: 19, tone: 'gold' },
+      { id: 'e3', kind: 'roll', title: 'Dodged & Rolled', note: 'Skipped a trap card!', tag: '10¢', coinsSpent: 10, tone: 'roll' },
+      { id: 'e2', kind: 'buy', title: 'Holo Mint', note: 'Great Holo helper!', tag: '21¢', coinsSpent: 21, tone: 'gold' },
+      { id: 'e1', kind: 'buy', title: 'Prism Compass', note: 'Pairs for Zenith Prism!', tag: '51¢', coinsSpent: 51, tone: 'gold' },
+    ];
+    const onDismiss = jest.fn();
+    const view = render(
+      wrap(
+        <LabAutoBuyLedger
+          entries={entries}
+          build={{ lane: 'laser', name: 'Laser', tag: 'Laser build' }}
+          active={false}
+          doneLine="Done! 3 upgrades ready for Floor 4!"
+          totalSpent={101}
+          boughtCount={3}
+          reducedMotion={false}
+          onDismiss={onDismiss}
+        />
+      )
+    );
+    // Newest entry is on top; 4th entry hidden behind toggle by default
+    expect(collectText(view.getByTestId('lab-auto-buy-entry-0'))).toContain('Prism Lens');
+    expect(view.queryByTestId('lab-auto-buy-entry-3')).toBeNull();
+    expect(collectText(view.getByTestId('lab-auto-buy-ledger-toggle'))).toContain('See all 4 notes');
+
+    // Expand reveals 4th entry; collapse restores top 3 cap
+    fireEvent.press(view.getByTestId('lab-auto-buy-ledger-toggle'));
+    expect(collectText(view.getByTestId('lab-auto-buy-entry-3'))).toContain('Prism Compass');
+    expect(collectText(view.getByTestId('lab-auto-buy-ledger-toggle'))).toContain('Show top 3');
+
+    fireEvent.press(view.getByTestId('lab-auto-buy-ledger-toggle'));
+    expect(view.queryByTestId('lab-auto-buy-entry-3')).toBeNull();
+
+    fireEvent.press(view.getByTestId('lab-auto-buy-ledger-dismiss'));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });

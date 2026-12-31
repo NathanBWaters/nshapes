@@ -173,7 +173,7 @@ export const BIG_BURST = {
 /** What grew on a floor, in the Shop: it waits for the coins, then each number counts up in turn. */
 export const GROWTH = { afterCoinsMs: 420, gapMs: 90, countMs: 420, popTo: 1.22, hop: 6 } as const;
 
-/** Shop Buy, Roll & Auto Buy choreography: a steady 500 ms beat where bought cards pop and rolled cards deal in. */
+/** Shop Buy, Roll & Auto Buy choreography: a steady 500 ms beat where bought cards pop, rolled cards deal in, and Shop Notes snap in at the top. */
 export const SHOP_AUTO = {
   beatMs: 500,
   buyPopScale: SCALE.pop,
@@ -185,6 +185,12 @@ export const SHOP_AUTO = {
   rollStartOpacity: 0.25,
   beltJoinScale: 0.78,
   toolPulseScale: 0.94,
+  ledgerOpenMs: MS.quick,
+  ledgerOpenShiftPx: 8,
+  ledgerOpenScale: 0.98,
+  ledgerRowMs: MS.quick,
+  ledgerRowDropPx: -10,
+  ledgerRowScale: 0.96,
 } as const;
 
 /** "YOU WIN!" over the slow motion: two words dropped from close to the lens, 8 frames apart, then a slow push in. */

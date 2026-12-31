@@ -54,8 +54,11 @@ import {
   AUTO_BUY_BEAT_MS,
   canAutoBuyNow,
   chooseNextAutoBuyAction,
+  getAutoBuyBuildIdentity,
   type AutoBuySessionCtx,
 } from './autoBuy';
+import { formatAutoBuyDoneLine, formatAutoBuyNote } from './autoBuyNotes';
+import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from './LabAutoBuyLedger';
 import { LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
 import { labEnemyFor } from './difficulty';
 import { BRAIN_EVERY_SETS, DRACONIS_EVERY_SETS, HYDRA_RAINBOW_MULT } from './enemyEngine';
@@ -335,17 +338,27 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const [fusePickA, setFusePickA] = useState<string | null>(null);
   const [fusePickB, setFusePickB] = useState<string | null>(null);
   const [autoBuying, setAutoBuying] = useState(false);
+  const [ledgerEntries, setLedgerEntries] = useState<readonly AutoBuyLedgerEntry[]>([]);
+  const [ledgerDoneLine, setLedgerDoneLine] = useState<string | null>(null);
+  const [ledgerHidden, setLedgerHidden] = useState(false);
   const [buyStamps, setBuyStamps] = useState<readonly number[]>([0, 0, 0, 0]);
   const [buyKinds, setBuyKinds] = useState<readonly ('buy' | 'fuse')[]>(['buy', 'buy', 'buy', 'buy']);
   const [rollPulse, setRollPulse] = useState(0);
   const scrollRef = useRef<ScrollView | null>(null);
+  const scrollViewportHRef = useRef(0);
   const offersYRef = useRef(0);
+  const toolsYRef = useRef(0);
+  const ledgerBoxRef = useRef({ y: 0, height: 0 });
+  const autoScrollFollowRef = useRef(false);
   const latestRunRef = useRef(run);
   const autoBuyActiveRef = useRef(false);
   const autoBuyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoBuyCtxRef = useRef<AutoBuySessionCtx>({ paidRollsUsed: 0, stepsTaken: 0, stage: 2 });
   const autoBuyStreakRef = useRef(0);
   const autoBuyPrevSnapRef = useRef<string | null>(null);
+  const ledgerStepRef = useRef(0);
+  const ledgerBoughtRef = useRef(0);
+  const ledgerUsedNotesRef = useRef<Set<string>>(new Set());
   const callbacksRef = useRef({ onBuyOffer, onBuyAndFuse, onReroll });
 
   const stage: 1 | 2 | 3 = useMemo(() => {
@@ -378,14 +391,47 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   }, []);
 
   const canAutoBuy = useMemo(() => canAutoBuyNow(run, stage), [run, stage]);
+  const buildIdentity = useMemo(() => getAutoBuyBuildIdentity(run), [run]);
+  const ledgerTotals = useMemo(() => {
+    let spent = 0;
+    let bought = 0;
+    for (const e of ledgerEntries) {
+      spent += e.coinsSpent;
+      if (e.kind === 'buy' || e.kind === 'buy_fuse') bought += 1;
+    }
+    return { spent, bought };
+  }, [ledgerEntries]);
 
   // Cancel Auto Buy cleanly on app background, floor/run switch, or unmount.
   useEffect(() => {
     if (!appActive && autoBuyActiveRef.current) stopAutoBuy();
   }, [appActive, stopAutoBuy]);
 
+  const scrollToFrameLedger = useCallback(
+    (animated: boolean) => {
+      if (IS_TEST || !autoScrollFollowRef.current) return;
+      const vpH = scrollViewportHRef.current;
+      const { y: ledY, height: ledH } = ledgerBoxRef.current;
+      if (vpH <= 0 || ledY <= 0 || ledH <= 0) return;
+      const minY = Math.max(0, offersYRef.current - 6);
+      const wantBottomY = ledY + ledH - vpH + 14;
+      // Never scroll the Tools row (Stop button) off the top of the screen while Auto Buy is running!
+      const maxTopY = toolsYRef.current > 0 ? Math.max(minY, toolsYRef.current - 8) : wantBottomY;
+      const targetY = Math.max(minY, Math.min(maxTopY, wantBottomY));
+      scrollRef.current?.scrollTo({ y: targetY, animated: animated && !reducedMotion });
+    },
+    [reducedMotion]
+  );
+
   useEffect(() => {
     stopAutoBuy();
+    autoScrollFollowRef.current = false;
+    setLedgerEntries([]);
+    setLedgerDoneLine(null);
+    setLedgerHidden(false);
+    ledgerStepRef.current = 0;
+    ledgerBoughtRef.current = 0;
+    ledgerUsedNotesRef.current.clear();
   }, [run.runId, run.floor, stopAutoBuy]);
 
   useEffect(() => () => { stopAutoBuy(); }, [stopAutoBuy]);
@@ -586,6 +632,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     const action = chooseNextAutoBuyAction(cur, autoBuyCtxRef.current);
     if (!action) {
       stopAutoBuy();
+      if (ledgerStepRef.current > 0) {
+        setLedgerDoneLine(
+          formatAutoBuyDoneLine({
+            run: cur,
+            boughtCount: ledgerBoughtRef.current,
+          })
+        );
+      }
       return;
     }
     autoBuyPrevSnapRef.current = snap;
@@ -598,17 +652,80 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           : autoBuyCtxRef.current.paidRollsUsed,
     };
 
-    const cbs = callbacksRef.current;
-    // On short phones (<760px), keep whichever row Auto Buy is acting on squarely in frame.
-    if (!IS_TEST && winH < 760 && offersYRef.current > 0) {
-      const targetY =
-        action.type === 'buy' || action.type === 'buy_fuse'
-          ? action.offerIndex < 2
-            ? Math.max(0, offersYRef.current - 6)
-            : Math.max(0, offersYRef.current + 150)
-          : Math.max(0, offersYRef.current - 6);
-      scrollRef.current?.scrollTo({ y: targetY, animated: !reducedMotion });
+    const stepNum = ledgerStepRef.current + 1;
+    ledgerStepRef.current = stepNum;
+    const entryId = `${cur.runId}-f${cur.floor}-s${stepNum}`;
+    let ledgerEntry: AutoBuyLedgerEntry;
+
+    if (action.type === 'roll') {
+      const title =
+        action.meta.reason === 'roll_dodged_danger'
+          ? 'Dodged & Rolled'
+          : action.wasFree
+            ? 'Free Roll'
+            : 'Fresh Roll';
+      ledgerEntry = {
+        id: entryId,
+        kind: 'roll',
+        title,
+        note: formatAutoBuyNote({
+          run: cur,
+          action,
+          itemName: title,
+          stepIndex: stepNum,
+          usedKeys: ledgerUsedNotesRef.current,
+        }),
+        tag: action.wasFree ? 'Free' : `${action.cost}¢`,
+        coinsSpent: action.cost,
+        tone: action.wasFree ? 'free' : 'roll',
+      };
+    } else if (action.type === 'buy_fuse') {
+      ledgerBoughtRef.current += 1;
+      const offer = cur.shop?.offers[action.offerIndex];
+      const info = offer ? labItemInfo(offer.kind, offer.itemId) : null;
+      const unionTitle = action.meta.unionName ?? info?.name ?? 'Union';
+      ledgerEntry = {
+        id: entryId,
+        kind: 'buy_fuse',
+        title: `⇄ ${unionTitle}`,
+        note: formatAutoBuyNote({
+          run: cur,
+          action,
+          itemName: unionTitle,
+          stepIndex: stepNum,
+          usedKeys: ledgerUsedNotesRef.current,
+        }),
+        tag: action.totalCost > 0 ? `⇄ ${action.totalCost}¢` : '⇄ Fused',
+        coinsSpent: action.totalCost,
+        item: info ? { ...info, rarity: offer?.rarity ?? info.rarity } : undefined,
+        tone: 'fuse',
+      };
+    } else {
+      ledgerBoughtRef.current += 1;
+      const offer = cur.shop?.offers[action.offerIndex];
+      const info = offer ? labItemInfo(offer.kind, offer.itemId) : null;
+      const name = info?.name ?? 'Upgrade';
+      const isFree = Boolean(offer?.gift || (offer?.price ?? 0) === 0);
+      ledgerEntry = {
+        id: entryId,
+        kind: 'buy',
+        title: name,
+        note: formatAutoBuyNote({
+          run: cur,
+          action,
+          itemName: name,
+          stepIndex: stepNum,
+          usedKeys: ledgerUsedNotesRef.current,
+        }),
+        tag: isFree ? 'Free!' : `${offer?.price ?? 0}¢`,
+        coinsSpent: offer?.price ?? 0,
+        item: info ? { ...info, rarity: offer?.rarity ?? info.rarity } : undefined,
+        tone: isFree ? 'free' : 'gold',
+      };
     }
+    setLedgerEntries(prev => [ledgerEntry, ...prev]);
+
+    const cbs = callbacksRef.current;
     if (action.type === 'roll') {
       setRollPulse(n => n + 1);
       cbs.onReroll();
@@ -628,12 +745,15 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     }
 
     autoBuyTimerRef.current = setTimeout(executeAutoBuyStep, AUTO_BUY_BEAT_MS);
-  }, [bumpBuyStamp, reducedMotion, stopAutoBuy, winH]);
+  }, [bumpBuyStamp, stopAutoBuy]);
 
   const handleToggleAutoBuy = useCallback(() => {
     if (autoBuyActiveRef.current) {
       sfx('click');
       stopAutoBuy();
+      if (ledgerStepRef.current > 0) {
+        setLedgerDoneLine('Paused — the shelf is all yours!');
+      }
       return;
     }
     const cur = latestRunRef.current;
@@ -642,13 +762,17 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     setFuseMode(false);
     setPendingTilePurchase(null);
     setPayShown(false);
+    setLedgerHidden(false);
+    setLedgerDoneLine(null);
     onAutoBuyStart?.();
     autoBuyActiveRef.current = true;
+    autoScrollFollowRef.current = true;
     autoBuyCtxRef.current = { paidRollsUsed: 0, stepsTaken: 0, stage };
     autoBuyStreakRef.current = 0;
     autoBuyPrevSnapRef.current = null;
     setAutoBuying(true);
-    // Frame all 4 offer cards + the tools row together so Row 0 buys never happen above the fold!
+    // Start framed cleanly on the offer cards + tools; as Shop Notes unfolds below Tools,
+    // `scrollToFrameLedger` glides down so the newest rationale stays cleanly in view!
     if (!IS_TEST && offersYRef.current > 0) {
       scrollRef.current?.scrollTo({ y: Math.max(0, offersYRef.current - 6), animated: false });
     }
@@ -863,6 +987,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         ref={scrollRef}
         style={st.scroll}
         contentContainerStyle={[st.content, wide && st.contentWide]}
+        onLayout={e => { scrollViewportHRef.current = e.nativeEvent.layout.height; }}
+        onScrollBeginDrag={() => { autoScrollFollowRef.current = false; }}
         showsVerticalScrollIndicator={false}
       >
         {coopBanner}
@@ -1125,7 +1251,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         </SpotlightTarget>
         </View>
 
-        <View style={st.toolsWrap}>
+        <View style={st.toolsWrap} onLayout={e => { toolsYRef.current = e.nativeEvent.layout.y; }}>
           <View style={[st.tools, tightTools && st.toolsTight]}>
             {!first && (
               <SpotlightTarget id="lab:shop-lock" scrollRef={scrollRef} style={st.toolSlot}>
@@ -1220,6 +1346,30 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             />
           )}
         </View>
+
+        {!ledgerHidden && ledgerEntries.length > 0 && (
+          <View
+            onLayout={e => {
+              ledgerBoxRef.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height };
+              scrollToFrameLedger(ledgerEntries.length > 1);
+            }}
+          >
+            <LabAutoBuyLedger
+              entries={ledgerEntries}
+              build={buildIdentity}
+              active={autoBuying}
+              doneLine={ledgerDoneLine}
+              totalSpent={ledgerTotals.spent}
+              boughtCount={ledgerTotals.bought}
+              reducedMotion={reducedMotion}
+              onDismiss={() => {
+                sfx('click');
+                autoScrollFollowRef.current = false;
+                setLedgerHidden(true);
+              }}
+            />
+          </View>
+        )}
 
         {!first && words.length > 0 && (
           <View style={st.words}>

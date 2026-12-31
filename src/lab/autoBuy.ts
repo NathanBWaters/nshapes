@@ -19,6 +19,7 @@ import type { CharacterName } from '@/types';
 import {
   findLabWeaponUnion,
   getLabFighterPassive,
+  LAB_CRIMSON_DARE_MAP,
   LAB_RELIC_MAP,
   LAB_SHOP_CRAFT_MAP,
   LAB_WEAPON_MAP,
@@ -52,16 +53,62 @@ export interface AutoBuySessionCtx {
   stage: 1 | 2 | 3;
 }
 
+export interface AutoBuyBuildIdentity {
+  lane: LabAttrId;
+  name: string;
+  tag: string;
+}
+
+export type AutoBuyReasonKind =
+  | 'free_gift'
+  | 'locked_pickup'
+  | 'buy_fuse_union'
+  | 'buy_fuse_self'
+  | 'signature'
+  | 'coupon_first'
+  | 'duplicator_mirror'
+  | 'master_anvil'
+  | 'lucky_bunny'
+  | 'lane_multiplier'
+  | 'loop_bridge'
+  | 'union_setup'
+  | 'duplicate_stack'
+  | 'primary_weapon'
+  | 'primary_relic'
+  | 'universal_weapon'
+  | 'tile_forge'
+  | 'deck_craft'
+  | 'survival_gem'
+  | 'econ_gem'
+  | 'power_gem'
+  | 'roll_dodged_danger'
+  | 'roll_free'
+  | 'roll_paid';
+
+export interface AutoBuyReasonMeta {
+  reason: AutoBuyReasonKind;
+  matchedLane?: LabAttrId;
+  bridgeFrom?: LabAttrId;
+  bridgeTo?: LabAttrId;
+  partnerName?: string;
+  unionName?: string;
+  craftId?: string;
+  dodgedItemName?: string;
+  wasFreeRoll?: boolean;
+  rollCost?: number;
+}
+
 export type AutoBuyAction =
-  | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number }
-  | { type: 'buy_fuse'; offerIndex: number; partnerUid: string; score: number }
-  | { type: 'roll' };
+  | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number; meta: AutoBuyReasonMeta }
+  | { type: 'buy_fuse'; offerIndex: number; partnerUid: string; totalCost: number; score: number; meta: AutoBuyReasonMeta }
+  | { type: 'roll'; cost: number; wasFree: boolean; meta: AutoBuyReasonMeta };
 
 export interface AutoBuyOfferScore {
   score: number;
   buyAndFuseUid: string | null;
   targetSlot?: number;
   rejectReason?: string;
+  meta?: AutoBuyReasonMeta;
 }
 
 // ─── Static Guard Sets & Hero Primary Lanes ──────────────────────────────────
@@ -155,6 +202,95 @@ const BOARD_SHRINK_DELTA: Readonly<Record<string, number>> = {
   'weapon:trash-compactor': 3,
   'relic:cramped-dynamite': 3,
   'relic:unique-snowball': 2,
+};
+
+const BUILD_LANE_COPY: Readonly<Record<LabAttrId, { name: string; tag: string }>> = {
+  laser: { name: 'Laser', tag: 'Laser build' },
+  fire: { name: 'Fire', tag: 'Fire build' },
+  blast: { name: 'Blast', tag: 'Blast build' },
+  rainbow: { name: 'Rainbow', tag: 'Rainbow build' },
+  ricochet: { name: 'Bounce', tag: 'Bounce build' },
+  echo: { name: 'Echo', tag: 'Echo build' },
+  bolts: { name: 'Bolts', tag: 'Bolts build' },
+  links: { name: 'Links', tag: 'Links build' },
+  marks: { name: 'Marks', tag: 'Marks build' },
+  crit: { name: 'Crit', tag: 'Crit build' },
+  slot_power: { name: 'Spot-Power', tag: 'Spot build' },
+  holo: { name: 'Holo', tag: 'Holo build' },
+  clones: { name: 'Clone', tag: 'Clone build' },
+  shields: { name: 'Shield', tag: 'Shield build' },
+  streak: { name: 'Speed', tag: 'Speed build' },
+  coins: { name: 'Vault', tag: 'Vault build' },
+  luck: { name: 'Lucky', tag: 'Lucky build' },
+  vitality: { name: 'Heart', tag: 'Heart build' },
+  prism: { name: 'Variety', tag: 'Variety build' },
+  board: { name: 'Big-Board', tag: 'Board build' },
+};
+
+const DANGER_REJECT_REASONS: ReadonlySet<string> = new Set([
+  'dare',
+  'unsafe_relic',
+  'price_clash',
+  'purist_clash',
+  'heart_unsafe',
+  'destroys_rainbow',
+  'board_shrink',
+  'half_dmg_wild',
+]);
+
+const offerDisplayName = (offer: LabShopOffer): string => {
+  if (offer.kind === 'weapon') return LAB_WEAPON_MAP.get(offer.itemId)?.name ?? 'that card';
+  if (offer.kind === 'craft') return LAB_SHOP_CRAFT_MAP.get(offer.itemId)?.name ?? 'that craft';
+  if (offer.kind === 'dare') return LAB_CRIMSON_DARE_MAP.get(offer.itemId)?.name ?? 'a risky dare';
+  return LAB_RELIC_MAP.get(offer.itemId)?.name ?? 'that item';
+};
+
+const UTILITY_LANES: ReadonlySet<LabAttrId> = new Set(['coins', 'luck', 'vitality']);
+
+/**
+ * Summarizes the player's active build identity (dominant lane + friendly label)
+ * so the Auto Buy ledger can speak directly to what the build is doing.
+ */
+export const getAutoBuyBuildIdentity = (run: LabRunState): AutoBuyBuildIdentity => {
+  const passive = getLabFighterPassive(run.fighter);
+  const heroLanes = HERO_PRIMARY_LANES[run.fighter] ?? passive.synergies;
+  const heroLaneSet = new Set<LabAttrId>(heroLanes);
+  const weights = new Map<LabAttrId, number>();
+  const addWeight = (lane: LabAttrId, w: number) => {
+    if (lane === 'board') return;
+    if (UTILITY_LANES.has(lane) && !heroLaneSet.has(lane)) return;
+    weights.set(lane, (weights.get(lane) ?? 0) + w);
+  };
+
+  heroLanes.forEach((lane, idx) => addWeight(lane, idx === 0 ? 3.5 : 1.3));
+
+  const slots = normalizeWeaponSlots(run);
+  for (const sl of slots) {
+    const ids = sl.unionPartnerId && sl.unionPartnerId !== sl.id ? [sl.id, sl.unionPartnerId] : [sl.id];
+    for (const wid of ids) {
+      const w = LAB_WEAPON_MAP.get(wid);
+      if (!w) continue;
+      for (const a of w.produces) addWeight(a, 1.3);
+    }
+  }
+
+  for (const rid of run.relics) {
+    const r = LAB_RELIC_MAP.get(rid);
+    if (!r) continue;
+    for (const a of r.to) addWeight(a, 0.85);
+    for (const a of r.from) addWeight(a, 0.6);
+  }
+
+  let bestLane: LabAttrId = heroLanes.find(l => l !== 'board') ?? 'blast';
+  let bestScore = -1;
+  for (const [lane, weight] of weights.entries()) {
+    if (weight > bestScore) {
+      bestScore = weight;
+      bestLane = lane;
+    }
+  }
+  const copy = BUILD_LANE_COPY[bestLane] ?? { name: 'Power', tag: 'Power build' };
+  return { lane: bestLane, name: copy.name, tag: copy.tag };
 };
 
 // ─── Build Profile Inspection ────────────────────────────────────────────────
@@ -443,25 +579,42 @@ export const scoreAutoBuyOffer = (
 
     const maxW = maxLabWeaponsFor(run);
     let buyAndFuseUid: string | null = null;
+    let buyAndFuseUnionName: string | undefined;
+    let buyAndFusePartnerName: string | undefined;
+    let buyAndFuseIsSelf = false;
     if (run.weapons.length >= maxW) {
       if (stage < 2) return reject('belt_full');
       const baf = canBuyAndFuse({ ...run, weaponSlots: normalizeWeaponSlots(run) }, offer.itemId, offer.price);
       const bestMatch = baf.matches[0];
       if (!bestMatch) return reject('belt_full');
       buyAndFuseUid = bestMatch.partnerSlot.uid;
+      buyAndFuseUnionName = bestMatch.union.name;
+      buyAndFusePartnerName =
+        bestMatch.partnerSlot.unionName ?? LAB_WEAPON_MAP.get(bestMatch.partnerSlot.id)?.name;
+      buyAndFuseIsSelf = Boolean(bestMatch.union.isSelfFuse);
       score += run.fighter === 'Panda' ? 42 : 28;
     }
 
     // Generic `board` tag shouldn't inflate off-theme weapons as primary synergies on its own
     const specificProduces = w.produces.filter(a => a !== 'board');
-    const hitsPrimary = specificProduces.some(a => profile.primaryLanes.has(a));
-    const hitsConsumed = specificProduces.some(a => profile.consumed.has(a));
-    const hitsProduced = specificProduces.some(a => profile.produced.has(a));
-    const hasHandcraftedUnion = run.weapons.some(ew => {
-      if (ew === w.id) return false;
+    const primaryMatch = specificProduces.find(a => profile.primaryLanes.has(a));
+    const consumedMatch = specificProduces.find(a => profile.consumed.has(a));
+    const producedMatch = specificProduces.find(a => profile.produced.has(a));
+    const hitsPrimary = Boolean(primaryMatch);
+    const hitsConsumed = Boolean(consumedMatch);
+    const hitsProduced = Boolean(producedMatch);
+    let handcraftedPartnerName: string | undefined;
+    let handcraftedUnionName: string | undefined;
+    for (const ew of run.weapons) {
+      if (ew === w.id) continue;
       const u = findLabWeaponUnion(ew, w.id);
-      return Boolean(u && !u.isSelfFuse);
-    });
+      if (u && !u.isSelfFuse) {
+        handcraftedPartnerName = LAB_WEAPON_MAP.get(ew)?.name;
+        handcraftedUnionName = u.name;
+        break;
+      }
+    }
+    const hasHandcraftedUnion = Boolean(handcraftedUnionName);
     const isDuplicate = hasLabWeapon(run, w.id);
 
     if (hitsPrimary) score += 26;
@@ -486,7 +639,35 @@ export const scoreAutoBuyOffer = (
     // Mild caution on fast-Set weapons for non-Fox players (penalty if slower than 5s)
     if (w.id === 'war-drum' && run.fighter !== 'Sly Fox') score -= 10;
 
-    return { score, buyAndFuseUid };
+    const matchedLane = primaryMatch ?? consumedMatch ?? producedMatch ?? specificProduces[0];
+    let meta: AutoBuyReasonMeta;
+    if (buyAndFuseUid) {
+      meta = {
+        reason: buyAndFuseIsSelf ? 'buy_fuse_self' : 'buy_fuse_union',
+        matchedLane,
+        partnerName: buyAndFusePartnerName,
+        unionName: buyAndFuseUnionName,
+      };
+    } else if (offer.locked) {
+      meta = { reason: 'locked_pickup', matchedLane };
+    } else if (isFreeGift) {
+      meta = { reason: 'free_gift', matchedLane };
+    } else if (hasHandcraftedUnion) {
+      meta = {
+        reason: 'union_setup',
+        matchedLane,
+        partnerName: handcraftedPartnerName,
+        unionName: handcraftedUnionName,
+      };
+    } else if (isDuplicate && (hitsPrimary || hitsConsumed)) {
+      meta = { reason: 'duplicate_stack', matchedLane };
+    } else if (hitsPrimary || hitsConsumed || hitsProduced) {
+      meta = { reason: 'primary_weapon', matchedLane };
+    } else {
+      meta = { reason: 'universal_weapon', matchedLane };
+    }
+
+    return { score, buyAndFuseUid, meta };
   }
 
   // ── 2. Crafts (Deck & Board-Tile Upgrades) ──
@@ -583,7 +764,18 @@ export const scoreAutoBuyOffer = (
     }
     if (profile.ownedRelics.has('gilded-deck')) score += 16;
 
-    return { score, buyAndFuseUid: null, targetSlot };
+    const craftPrimaryLane = c.tags?.find(a => a !== 'board' && profile.primaryLanes.has(a));
+    const craftBuildLane = c.tags?.find(a => a !== 'board' && (profile.produced.has(a) || profile.consumed.has(a)));
+    const craftMatchedLane = craftPrimaryLane ?? craftBuildLane ?? c.tags?.find(a => a !== 'board');
+    const meta: AutoBuyReasonMeta = offer.locked
+      ? { reason: 'locked_pickup', matchedLane: craftMatchedLane, craftId: c.id }
+      : isFreeGift
+        ? { reason: 'free_gift', matchedLane: craftMatchedLane, craftId: c.id }
+        : c.boardTileStamp
+          ? { reason: 'tile_forge', matchedLane: craftMatchedLane, craftId: c.id }
+          : { reason: 'deck_craft', matchedLane: craftMatchedLane, craftId: c.id };
+
+    return { score, buyAndFuseUid: null, targetSlot, meta };
   }
 
   // ── 3. Relics ──
@@ -640,10 +832,14 @@ export const scoreAutoBuyOffer = (
   if (r.signatureOf === run.fighter) score += 42;
 
   // Lane overlap & engine loop completion
-  const fromHitsPrimary = r.from.some(a => profile.primaryLanes.has(a));
-  const toHitsPrimary = r.to.some(a => profile.primaryLanes.has(a));
-  const fromHitsProduced = r.from.some(a => profile.produced.has(a));
-  const toHitsConsumed = r.to.some(a => profile.consumed.has(a));
+  const fromPrimary = r.from.find(a => a !== 'board' && profile.primaryLanes.has(a));
+  const toPrimary = r.to.find(a => a !== 'board' && profile.primaryLanes.has(a));
+  const fromProduced = r.from.find(a => a !== 'board' && profile.produced.has(a));
+  const toConsumed = r.to.find(a => a !== 'board' && profile.consumed.has(a));
+  const fromHitsPrimary = Boolean(fromPrimary);
+  const toHitsPrimary = Boolean(toPrimary);
+  const fromHitsProduced = Boolean(fromProduced);
+  const toHitsConsumed = Boolean(toConsumed);
 
   if (fromHitsPrimary || toHitsPrimary) score += 26;
   if (fromHitsProduced && toHitsConsumed) score += 28;
@@ -652,11 +848,19 @@ export const scoreAutoBuyOffer = (
 
   // Lane-gift scaling multipliers (`copper-coil`, `optic-focus`, `prism-shard`, `inferno-core`, `bouncer-pin`, `high-tide`, etc.)
   const laneGifts = LAB_LANE_GIFTS[ref];
+  let topGiftLane: LabAttrId | undefined;
   if (laneGifts) {
     let giftPower = 0;
+    let bestGiftCnt = -1;
     for (const g of laneGifts) {
       const cnt = profile.laneCardCount[g.lane] ?? 0;
-      if (cnt > 0) giftPower += g.each ? 14 + cnt * 9 : 20;
+      if (cnt > 0) {
+        giftPower += g.each ? 14 + cnt * 9 : 20;
+        if (cnt > bestGiftCnt) {
+          bestGiftCnt = cnt;
+          topGiftLane = g.lane;
+        }
+      }
     }
     if (giftPower === 0) return reject('unused_lane_gift');
     score += giftPower;
@@ -737,7 +941,37 @@ export const scoreAutoBuyOffer = (
       break;
   }
 
-  return { score, buyAndFuseUid: null };
+  const matchedLane = topGiftLane ?? toPrimary ?? fromPrimary ?? toConsumed ?? fromProduced ?? r.to.find(a => a !== 'board') ?? r.from.find(a => a !== 'board');
+  let meta: AutoBuyReasonMeta;
+  if (offer.locked) {
+    meta = { reason: 'locked_pickup', matchedLane };
+  } else if (r.signatureOf === run.fighter || offer.signature) {
+    meta = { reason: 'signature', matchedLane };
+  } else if (r.id === 'coupon-clip') {
+    meta = { reason: 'coupon_first', matchedLane };
+  } else if (r.id === 'duplicator-mirror') {
+    meta = { reason: 'duplicator_mirror', matchedLane };
+  } else if (r.id === 'master-anvil') {
+    meta = { reason: 'master_anvil', matchedLane };
+  } else if (r.id === 'lucky-bunny') {
+    meta = { reason: 'lucky_bunny', matchedLane };
+  } else if (isFreeGift) {
+    meta = { reason: 'free_gift', matchedLane };
+  } else if (topGiftLane) {
+    meta = { reason: 'lane_multiplier', matchedLane: topGiftLane };
+  } else if (fromProduced && toConsumed && fromProduced !== toConsumed) {
+    meta = { reason: 'loop_bridge', bridgeFrom: fromProduced, bridgeTo: toConsumed, matchedLane: toConsumed };
+  } else if (fromHitsPrimary || toHitsPrimary || fromHitsProduced || toHitsConsumed) {
+    meta = { reason: 'primary_relic', matchedLane };
+  } else if (r.id === 'phoenix-feather' || r.id === 'nine-lives' || r.id === 'immortal-bloom' || r.id === 'iron-bamboo') {
+    meta = { reason: 'survival_gem', matchedLane };
+  } else if (r.id === 'black-market' || r.id === 'piggy-bank' || r.id === 'treasure-map' || r.id === 'heavy-purse' || r.id === 'lucky-clover') {
+    meta = { reason: 'econ_gem', matchedLane };
+  } else {
+    meta = { reason: 'power_gem', matchedLane };
+  }
+
+  return { score, buyAndFuseUid: null, meta };
 };
 
 // ─── Next-Step Auto Buy Decision Engine ──────────────────────────────────────
@@ -759,27 +993,41 @@ export const chooseNextAutoBuyAction = (
   // 1. Pick the highest-scoring affordable offer on the current 4-card shelf
   const profile = buildProfileFor(run);
   let bestBuy:
-    | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number }
-    | { type: 'buy_fuse'; offerIndex: number; partnerUid: string; score: number }
+    | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number; meta: AutoBuyReasonMeta }
+    | { type: 'buy_fuse'; offerIndex: number; partnerUid: string; totalCost: number; score: number; meta: AutoBuyReasonMeta }
     | null = null;
+  let dodgedItemName: string | undefined;
 
   for (let idx = 0; idx < shop.offers.length; idx++) {
     const offer = shop.offers[idx];
     if (!offer || offer.sold || !canPayHearts(run, offer.kind, offer.itemId)) continue;
 
     const evalRes = scoreAutoBuyOffer(run, offer, { stage: ctx.stage, profile });
-    if (!Number.isFinite(evalRes.score)) continue;
+    if (!Number.isFinite(evalRes.score)) {
+      if (!dodgedItemName && evalRes.rejectReason && DANGER_REJECT_REASONS.has(evalRes.rejectReason)) {
+        dodgedItemName = offerDisplayName(offer);
+      }
+      continue;
+    }
 
     const isFreeGift = Boolean(offer.gift || offer.price === 0);
     const minScore = isFreeGift ? 10 : AUTO_BUY_MIN_SCORE;
     if (evalRes.score < minScore) continue;
+    const meta: AutoBuyReasonMeta = evalRes.meta ?? { reason: 'power_gem' };
 
     if (evalRes.buyAndFuseUid) {
       const baf = canBuyAndFuse({ ...run, weaponSlots: normalizeWeaponSlots(run) }, offer.itemId, offer.price);
       const match = baf.matches.find(m => m.partnerSlot.uid === evalRes.buyAndFuseUid);
       if (!match || !match.canAfford || spendableCoins < match.totalCost) continue;
       if (!bestBuy || evalRes.score > bestBuy.score) {
-        bestBuy = { type: 'buy_fuse', offerIndex: idx, partnerUid: evalRes.buyAndFuseUid, score: evalRes.score };
+        bestBuy = {
+          type: 'buy_fuse',
+          offerIndex: idx,
+          partnerUid: evalRes.buyAndFuseUid,
+          totalCost: match.totalCost,
+          score: evalRes.score,
+          meta,
+        };
       }
     } else {
       // Respect Plump Pig's reserve on Floors 2–5 (only bypass for 0¢ free gifts!)
@@ -791,6 +1039,7 @@ export const chooseNextAutoBuyAction = (
           offerIndex: idx,
           ...(evalRes.targetSlot !== undefined ? { targetSlot: evalRes.targetSlot } : null),
           score: evalRes.score,
+          meta,
         };
       }
     }
@@ -809,10 +1058,17 @@ export const chooseNextAutoBuyAction = (
   if (ownsBoneDice && (run.hearts <= 5 || ctx.paidRollsUsed >= 1)) return null;
 
   const isFreeRoll = shop.freeRerollsLeft > 0;
+  const rollMeta = (cost: number, wasFree: boolean): AutoBuyReasonMeta =>
+    dodgedItemName
+      ? { reason: 'roll_dodged_danger', dodgedItemName, wasFreeRoll: wasFree, rollCost: cost }
+      : wasFree
+        ? { reason: 'roll_free', wasFreeRoll: true, rollCost: 0 }
+        : { reason: 'roll_paid', wasFreeRoll: false, rollCost: cost };
+
   if (isFreeRoll) {
     // Don't waste a free roll if you're totally broke with no Black Market to spawn a 0¢ gift!
     if (spendableCoins >= 12 || relicCount(run, 'black-market') > 0) {
-      return { type: 'roll' };
+      return { type: 'roll', cost: 0, wasFree: true, meta: rollMeta(0, true) };
     }
     return null;
   }
@@ -824,7 +1080,12 @@ export const chooseNextAutoBuyAction = (
     shop.rerollCost <= maxRerollPrice &&
     spendableCoins >= shop.rerollCost + MIN_POST_ROLL_COINS
   ) {
-    return { type: 'roll' };
+    return {
+      type: 'roll',
+      cost: shop.rerollCost,
+      wasFree: false,
+      meta: rollMeta(shop.rerollCost, false),
+    };
   }
 
   return null;

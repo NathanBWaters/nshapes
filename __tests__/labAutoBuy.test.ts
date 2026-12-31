@@ -22,10 +22,13 @@ import {
   autoBuyCoinReserve,
   canAutoBuyNow,
   chooseNextAutoBuyAction,
+  getAutoBuyBuildIdentity,
   pickAutoBuyTileSlot,
   scoreAutoBuyOffer,
   type AutoBuySessionCtx,
 } from '@/lab/autoBuy';
+import { formatAutoBuyDoneLine, formatAutoBuyNote } from '@/lab/autoBuyNotes';
+import { LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from '@/lab/catalog';
 import type { LabRunState, LabShopOffer } from '@/lab/types';
 
 const makeShopRun = (
@@ -223,5 +226,106 @@ describe('Summit Peak Shop Auto Buy intelligence & safety', () => {
       // Never leave negative coins
       expect(after.coins).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('identifies hero build lanes accurately and attaches rich decision metadata including dodged traps', () => {
+    expect(getAutoBuyBuildIdentity(makeShopRun('Emperor Penguin')).tag).toBe('Laser build');
+    expect(getAutoBuyBuildIdentity(makeShopRun('Ember Tiger')).tag).toBe('Fire build');
+    expect(getAutoBuyBuildIdentity(makeShopRun('Panda')).tag).toBe('Blast build');
+    expect(getAutoBuyBuildIdentity(makeShopRun('Plump Pig')).tag).toBe('Vault build');
+    expect(getAutoBuyBuildIdentity(makeShopRun('Chill Capybara')).tag).toBe('Bolts build');
+    // Cairn Turtle stays Spot build even after picking up coin-producing weapons
+    const turtleWithCoins = makeShopRun('Cairn Turtle', {
+      weapons: ['mirror-shard', 'falling-tiles', 'falling-tiles', 'golden-goose'],
+    });
+    expect(getAutoBuyBuildIdentity(turtleWithCoins).tag).toBe('Spot build');
+
+    // Rolling past a risky Dare / Bone Dice shelf names the dodged card in `roll_dodged_danger`
+    const dangerShelf: LabShopOffer[] = [
+      { id: 'd0', kind: 'dare', itemId: 'glass_vow', rarity: 3, price: 22, sold: false },
+      { id: 'd1', kind: 'relic', itemId: 'bone-dice', rarity: 2, price: 18, sold: false },
+      { id: 'd2', kind: 'relic', itemId: 'tardigrade-shell', rarity: 2, price: 20, sold: false },
+      { id: 'd3', kind: 'relic', itemId: 'sticky-shrapnel', rarity: 1, price: 16, sold: false },
+    ];
+    const dangerRoll = chooseNextAutoBuyAction(
+      makeShopRun('Emperor Penguin', { coins: 90, offers: dangerShelf }),
+      { paidRollsUsed: 0, stepsTaken: 0, stage: 2 }
+    );
+    expect(dangerRoll?.type).toBe('roll');
+    expect(dangerRoll?.meta.reason).toBe('roll_dodged_danger');
+    expect(dangerRoll?.meta.dodgedItemName).toBeTruthy();
+
+    // Optic Focus triggers `lane_multiplier` for Emperor Penguin
+    const opticScore = scoreAutoBuyOffer(
+      makeShopRun('Emperor Penguin', { coins: 90 }),
+      { id: 'opt', kind: 'relic', itemId: 'optic-focus', rarity: 3, price: 32, sold: false }
+    );
+    expect(opticScore.meta?.reason).toBe('lane_multiplier');
+    expect(opticScore.meta?.matchedLane).toBe('laser');
+  });
+
+  it('generates short, varied, non-repeating cutesy ledger notes with zero banned words across all 15 heroes', () => {
+    const BANNED = /\b(pink|trio|dmg|dimensions?|1d|2d|3d|4d|5d|stun|charm)\b|\/dim/i;
+    const allGeneratedNotes = new Set<string>();
+
+    for (const fp of LAB_FIGHTER_PASSIVES) {
+      let run = makeShopRun(fp.fighter, { coins: 120, floor: 4, seed: 500 + fp.id.length * 31 });
+      const ctx: AutoBuySessionCtx = { paidRollsUsed: 0, stepsTaken: 0, stage: 2 };
+      const usedKeys = new Set<string>();
+      const sessionNotes: string[] = [];
+      let bought = 0;
+
+      for (let step = 1; step <= 14; step++) {
+        const act = chooseNextAutoBuyAction(run, ctx);
+        if (!act) break;
+        const itemName =
+          act.type === 'roll'
+            ? 'Fresh Roll'
+            : (() => {
+                const o = run.shop!.offers[act.offerIndex];
+                if (o.kind === 'weapon') return LAB_WEAPON_MAP.get(o.itemId)?.name ?? o.itemId;
+                if (o.kind === 'craft') return LAB_SHOP_CRAFT_MAP.get(o.itemId)?.name ?? o.itemId;
+                return LAB_RELIC_MAP.get(o.itemId)?.name ?? o.itemId;
+              })();
+
+        const note = formatAutoBuyNote({ run, action: act, itemName, stepIndex: step, usedKeys });
+        expect(note.length).toBeGreaterThanOrEqual(16);
+        expect(note.length).toBeLessThanOrEqual(82);
+        expect(note).not.toMatch(BANNED);
+        // No consecutive duplicate notes within a single Shop visit
+        if (sessionNotes.length > 0) {
+          expect(note).not.toBe(sessionNotes[sessionNotes.length - 1]);
+        }
+        sessionNotes.push(note);
+        allGeneratedNotes.add(note);
+
+        ctx.stepsTaken += 1;
+        if (act.type === 'roll') {
+          if (!act.wasFree) ctx.paidRollsUsed += 1;
+          run = rerollLabShop(run);
+        } else if (act.type === 'buy_fuse') {
+          bought += 1;
+          run = buyAndFuseLabShopOffer(run, act.offerIndex, act.partnerUid);
+        } else {
+          bought += 1;
+          run = buyLabShopOffer(run, act.offerIndex, act.targetSlot !== undefined ? { targetSlot: act.targetSlot } : undefined);
+        }
+      }
+
+      const done = formatAutoBuyDoneLine({ run, boughtCount: bought });
+      expect(done.length).toBeGreaterThanOrEqual(14);
+      expect(done.length).toBeLessThanOrEqual(56);
+      expect(done).not.toMatch(BANNED);
+    }
+
+    // High variety across the 15-hero sweep
+    expect(allGeneratedNotes.size).toBeGreaterThanOrEqual(20);
+
+    // Plump Pig vault-saving sign-off on early floors vs standard finish on Floor 6 Boss
+    const pigDoneEarly = formatAutoBuyDoneLine({
+      run: makeShopRun('Plump Pig', { floor: 3, coins: 45 }),
+      boughtCount: 2,
+    });
+    expect(pigDoneEarly).toMatch(/pig|coins/i);
   });
 });
