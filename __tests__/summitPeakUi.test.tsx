@@ -19,18 +19,22 @@ import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
 import { LabBoardOverlay,LabHiddenChestUnderlay } from '@/lab/LabChainOverlay';
 import { LabEvoModal } from '@/lab/LabEvoModal';
 import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from '@/lab/LabAutoBuyLedger';
-import { LabShopView } from '@/lab/LabShopView';
+import { LabShopView,type LabShopViewProps } from '@/lab/LabShopView';
 import { LabTreasureChestModal } from '@/lab/LabTreasureChestModal';
 import { getLabFighterPassive,LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
 import {
 advanceAfterLabFloorWin,
 createLabRunForFighter,
 createLabTreasurePreview,
-generateLabShop,
 resolveLabMatch,
 startLabFloor,
 } from '@/lab/engine';
 import { allSets } from '@/utils/setMath';
+import { LAB_DIFFICULTIES } from '@/lab/difficulty';
+import { loadSummitProgress,markDemoDone,markTaught } from '@/lab/progress';
+import { loadLabRun } from '@/lab/runSave';
+import type { LabRunState } from '@/lab/types';
+import { storage } from '@/utils/storage';
 import { resolveLabCoopVfxSource,serializeLabBuildForCoop } from '@/lab/useCoopLab';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 import { collectText,noop } from './testUtils/coopSpireTestHarness';
@@ -62,13 +66,14 @@ const playEngineMatches = (fighter: Parameters<typeof createLabRunForFighter>[0]
 };
 
 describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', () => {
+  beforeEach(() => { storage.clearAll(); });
 
   it('renders Summit Peak Setup with all 15 heroes and Solo / 2–8P Co-Op mode switcher', () => {
     const screen = render(wrap(<LabMode onExit={noop} />));
     const setupText = collectText(screen.toJSON());
 
     expect(screen.getByTestId('lab-setup-screen')).toBeTruthy();
-    expect(setupText).toContain('SUMMIT PEAK');
+    expect(setupText).toContain('Pick your hero');
     expect(setupText).not.toContain('CONTRAPTION');
     expect(setupText).not.toMatch(BANNED_TRADEMARK);
 
@@ -82,7 +87,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-hero-locked')).toBeTruthy();
     fireEvent.press(screen.getByTestId('lab-start-run'));
     expect(screen.getByTestId('lab-hero-loadout')).toBeTruthy();
-    expect(screen.queryByTestId('lab-fight-screen')).toBeNull();
+    expect([screen.queryByTestId('lab-difficulty-screen'), screen.queryByTestId('lab-fight-screen')]).toEqual([null, null]);
 
     // Switching to 2–8P Co-Op renders the shared SpireCoopLobby tailored for Summit Peak
     fireEvent.press(screen.getByTestId('lab-mode-coop'));
@@ -96,17 +101,21 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-start-run')).toBeTruthy();
   });
 
-  it('launches a Solo Floor 1 fight using Adventure StageBackdrop, shared HpBar, and Gear Rail', () => {
+  it.each(LAB_DIFFICULTIES.map(d => d.id))('asks how hard on a screen of its own, and starts the climb that was tapped (%s)', difficulty => {
+    markDemoDone();
+    markTaught(['color', 'shape', 'number', 'shading']);
     const screen = render(wrap(<LabMode onExit={noop} />));
     fireEvent.press(screen.getByTestId(`lab-fighter-${getLabFighterPassive('Axolotl').id}`));
+    expect(screen.queryByTestId(`lab-difficulty-${difficulty}`)).toBeNull();
     fireEvent.press(screen.getByTestId('lab-start-run'));
+    expect(screen.getByTestId('lab-difficulty-screen')).toBeTruthy();
+    for (const d of LAB_DIFFICULTIES) expect(screen.getByTestId(`lab-difficulty-${d.id}`)).toBeTruthy();
+    fireEvent.press(screen.getByTestId(`lab-difficulty-${difficulty}`));
 
     expect(screen.getByTestId('lab-fight-screen')).toBeTruthy();
-    expect(screen.getByTestId('lab-board-wrap')).toBeTruthy();
-    expect(screen.getByTestId('lab-enemy-hp')).toBeTruthy();
-    expect(screen.getByTestId('lab-gear-rail')).toBeTruthy();
-    expect(screen.getByTestId('lab-open-build')).toBeTruthy();
-
+    expect(loadLabRun()!.run).toMatchObject({ difficulty, fighter: 'Axolotl', floor: 1 });
+    expect(loadSummitProgress().lastDifficulty).toBe(difficulty);
+    for (const id of ['lab-board-wrap', 'lab-enemy-hp', 'lab-gear-rail', 'lab-open-build']) expect(screen.getByTestId(id)).toBeTruthy();
     const fightText = collectText(screen.toJSON());
     expect(fightText).not.toContain('CONTRAPTION');
     expect(fightText).not.toMatch(BANNED_TRADEMARK);
@@ -154,101 +163,104 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(collectText(screen.toJSON())).not.toMatch(/Glass 0/);
   });
 
-  it('renders visual-first Shop with unified top-right Coin Purse, top-right prices, plain-English copy, Lock Mode & Co-Op controls', () => {
-    let run = createLabRunForFighter('Axolotl', 9001);
-    run = { ...run, coins: 120, hearts: 2, freeEvoTokens: 1, relics: [...run.relics, 'medic-pouch'] };
-    const started = startLabFloor(run);
-    run = started.run;
-    const wonFight = { ...started.fight, status: 'won' as const, foeHp: 0 };
-    const shopRun = advanceAfterLabFloorWin(run, wonFight);
-    expect(shopRun.shop).not.toBeNull();
+  const shopView = (run: LabRunState, props: Partial<LabShopViewProps> = {}) => wrap(
+    <LabShopView run={run} onBuyOffer={noop} onToggleLock={noop} onReroll={noop} onOpenEvoModal={noop} onNextFloor={noop} onOpenBuild={noop} onExit={noop} {...props} />
+  );
+  const wonShop = (fighter: Parameters<typeof createLabRunForFighter>[0], seed: number, over: Partial<LabRunState> = {}) => {
+    const started = startLabFloor({ ...createLabRunForFighter(fighter, seed), ...over });
+    return advanceAfterLabFloorWin(started.run, { ...started.fight, status: 'won', foeHp: 0 });
+  };
 
-    const onNextFloor = jest.fn();
-    const onBuyOffer = jest.fn();
-    const onToggleLock = jest.fn();
-    const onOpenEvoModal = jest.fn();
+  it('the Shop is three cards, a Roll, Build and Fight: a tap buys, Lock is a button of its own', () => {
+    const run = { ...wonShop('Axolotl', 9001, { hearts: 2, freeEvoTokens: 1 }), coins: 120 };
+    const on = { onNextFloor: jest.fn(), onBuyOffer: jest.fn(), onToggleLock: jest.fn(), onOpenEvoModal: jest.fn(), onSeeFoe: jest.fn() };
+    const screen = render(shopView(run, { ...on, onboardingStage: 3, isCoop: true, coopNextFloorLabel: 'READY FOR FLOOR 2 (1/2)', coopNextFloorActive: false }));
+    const text = collectText(screen.toJSON());
 
-    const screen = render(
-      wrap(
-        <LabShopView
-          run={shopRun}
-          funRating={null}
-          funTags={[]}
-          onRateFight={noop}
-          onBuyOffer={onBuyOffer}
-          onToggleLock={onToggleLock}
-          onReroll={noop}
-          onOpenEvoModal={onOpenEvoModal}
-          onNextFloor={onNextFloor}
-          onOpenBuild={noop}
-          onExit={noop}
-          isCoop
-          coopNextFloorLabel="READY FOR FLOOR 2 (1/2)"
-          coopNextFloorActive={false}
-        />
-      )
-    );
-
-    const shopText = collectText(screen.toJSON());
-    expect(screen.getByTestId('lab-shop-view')).toBeTruthy();
-    // ONE single unified top-right coin purse (with initial +X¢ wave payout badge) — zero giant horizontal banner!
+    expect([0, 1, 2, 3].map(i => Boolean(screen.queryByTestId(`lab-shop-offer-${i}`)))).toEqual([true, true, true, false]);
     expect(screen.getByTestId('lab-shop-coins')).toBeTruthy();
-    expect(screen.getByTestId('lab-shop-coin-earned')).toBeTruthy();
-    expect(screen.queryByTestId('lab-coin-bank')).toBeNull();
-    expect(screen.getByTestId('lab-shop-price-0')).toBeTruthy();
-    expect(screen.getByTestId('lab-shop-rarity-odds')).toBeTruthy();
-    expect(screen.getByTestId('lab-shop-weapon-belt')).toBeTruthy();
-    // Dropped between-game Board Blueprint & verbose rarity text labels!
-    expect(screen.queryByTestId('lab-blueprint-slot-0')).toBeNull();
-    expect(screen.queryByTestId('lab-forge-link')).toBeNull();
-    expect(screen.queryByTestId('lab-shop-lock-0')).toBeNull();
-    expect(shopText).not.toContain('COMMON');
-    expect(shopText).not.toContain('UNCOMMON');
-    expect(shopText).not.toContain('LEGENDARY');
-    expect(shopText).not.toContain('RUN BOARD BLUEPRINT');
-    // Hearts are not for sale: they come from items.
-    expect(screen.queryByTestId('lab-shop-heal')).toBeNull();
+    // What used to be here has a place of its own now, or is gone.
+    for (const id of ['lab-shop-coin-earned', 'lab-shop-rarity-odds', 'lab-shop-weapon-belt', 'lab-shop-words', 'lab-shop-lock-mode', 'lab-shop-heal', 'lab-shop-gift-ally', 'lab-shop-deck-pill', 'lab-shop-breakdown-btn']) {
+      expect([id, screen.queryByTestId(id)]).toEqual([id, null]);
+    }
+    expect(text).not.toMatch(/COMMON|LEGENDARY|Kept|Fits your|High Risk/);
+    expect(text).toContain('READY FOR FLOOR 2 (1/2)');
+    expect(text).not.toMatch(BANNED_TRADEMARK);
 
-    // Normal mode tap buys the item AND immediately clears the wave payout delta leaving total-only!
     fireEvent.press(screen.getByTestId('lab-shop-offer-0'));
-    expect(onBuyOffer).toHaveBeenCalledWith(0);
-    expect(onToggleLock).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('lab-shop-coin-earned')).toBeNull();
+    expect(on.onBuyOffer).toHaveBeenCalledWith(0);
+    expect(on.onToggleLock).not.toHaveBeenCalled();
+    expect(collectText(screen.getByTestId('lab-shop-lock-1'))).toMatch(/ Lock$/);
+    fireEvent.press(screen.getByTestId('lab-shop-lock-1'));
+    expect(on.onToggleLock).toHaveBeenCalledWith(1);
+    expect(on.onBuyOffer).toHaveBeenCalledTimes(1);
 
-    // Top-Bar Lock Mode toggle switches taps to save/lock for next floor!
-    fireEvent.press(screen.getByTestId('lab-shop-lock-mode'));
-    expect(screen.getByTestId('lab-lock-mode-banner')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('lab-shop-offer-1'));
-    expect(onToggleLock).toHaveBeenCalledWith(1);
-    expect(onBuyOffer).toHaveBeenCalledTimes(1);
-
-    // Clicking Evolve opens dedicated Evolution modal
     fireEvent.press(screen.getByTestId('lab-shop-open-evo'));
-    expect(onOpenEvoModal).toHaveBeenCalledTimes(1);
-
-    // Nobody sends money to a friend
-    expect(screen.queryByTestId('lab-shop-gift-ally')).toBeNull();
-    // Co-Op ready button displays ready count
-    expect(shopText).toContain('READY FOR FLOOR 2 (1/2)');
-    expect(shopText).not.toMatch(BANNED_TRADEMARK);
-
+    fireEvent.press(screen.getByTestId('lab-shop-see-foe'));
     fireEvent.press(screen.getByTestId('lab-shop-next-floor'));
-    expect(onNextFloor).toHaveBeenCalledTimes(1);
+    expect([on.onOpenEvoModal, on.onSeeFoe, on.onNextFloor].map(f => f.mock.calls.length)).toEqual([1, 1, 1]);
   });
 
-  it('renders dedicated Free Evolution window (LabEvoModal) separate from Shop', () => {
-    const run = { ...createLabRunForFighter('Orange Tabby', 5050), freeEvoTokens: 1, phase: 'shop' as const };
-    const onEvolve = jest.fn();
-    const onDismiss = jest.fn();
-    const screen = render(
-      wrap(<LabEvoModal run={run} onEvolveWeapon={onEvolve} onDismiss={onDismiss} />)
-    );
-    const text = collectText(screen.toJSON());
-    expect(screen.getByTestId('lab-evo-window')).toBeTruthy();
-    expect(text).toContain('FREE EVOLUTION');
-    expect(text).toContain('EVOLVE A WEAPON');
-    fireEvent.press(screen.getByTestId(`lab-evolve-${run.weapons[0]}`));
-    expect(onEvolve).toHaveBeenCalledWith(run.weapons[0]);
+  it('the first Shop of a new player has only the cards, a free Roll and the way out', () => {
+    const run = { ...wonShop('Panda', 9002), coins: 60 };
+    const screen = render(shopView(run, { first: true, onSeeFoe: noop }));
+    expect(screen.getByTestId('lab-shop-offer-2')).toBeTruthy();
+    expect(collectText(screen.getByTestId('lab-shop-reroll'))).toContain('Free');
+    for (const id of ['lab-shop-lock-0', 'lab-shop-auto-buy', 'lab-shop-see-foe', 'lab-shop-buy-fuse-0', 'lab-shop-buy-heart-0']) expect([id, screen.queryByTestId(id)]).toEqual([id, null]);
+  });
+
+  it('says Locked on a locked card, and asks a price for a Risk card in its own rarity', () => {
+    const won = wonShop('Axolotl', 42);
+    const run: LabRunState = {
+      ...won, coins: 120,
+      shop: {
+        ...won.shop!,
+        offers: [
+          { ...won.shop!.offers[0], locked: true, fitsHero: true, synergyCallout: 'Chain synergy' },
+          { id: 'offer-glass', kind: 'dare', itemId: 'glass_vow', rarity: 3, price: 22, sold: false },
+          { id: 'offer-sig', kind: 'relic', itemId: 'lucky-dice', rarity: 3, price: 32, signature: true, sold: false },
+        ],
+      },
+    };
+    const screen = render(shopView(run, { onboardingStage: 3 }));
+    expect(collectText(screen.getByTestId('lab-shop-lock-0'))).toMatch(/ Locked$/);
+    expect(screen.getByTestId('lab-shop-held-0')).toBeTruthy();
+    expect(collectText(screen.toJSON())).not.toMatch(/Kept|High Risk|Fits your|Made for|Board Tile/);
+    expect(collectText(screen.getByTestId('lab-shop-price-1'))).toContain('22');
+    const glass = JSON.stringify(screen.getByTestId('lab-shop-offer-1').props.style);
+    expect([glass.includes('#7C3AED'), /#B42318|#DC2626/.test(glass)]).toEqual([true, false]);
+  });
+
+  it('a Board Tile asks where on the board, and Evolve is only there with a free Evolution', () => {
+    const won = wonShop('Axolotl', 42, { weaponMastery: { 'echo-stone': 99, 'twin-seed': 99 } });
+    const run: LabRunState = {
+      ...won, coins: 120,
+      shop: { ...won.shop!, offers: [...won.shop!.offers.slice(0, 2), { id: 'offer-tile', kind: 'craft', itemId: 'craft-tile-power', rarity: 2, price: 20, sold: false }] },
+    };
+    const onBuyOffer = jest.fn(), onOpenBuild = jest.fn();
+    const screen = render(shopView(run, { onboardingStage: 3, onBuyOffer, onOpenBuild }));
+    expect(screen.queryByTestId('lab-shop-open-evo')).toBeNull();
+    fireEvent.press(screen.getByTestId('lab-shop-build-btn'));
+    expect(onOpenBuild).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByTestId('lab-shop-offer-2'));
+    expect(screen.getByTestId('lab-board-forge-modal')).toBeTruthy();
+    expect(onBuyOffer).not.toHaveBeenCalled();
+    screen.unmount();
+    expect(render(shopView({ ...run, floor: 4, freeEvoTokens: 1 })).getByTestId('lab-shop-open-evo')).toBeTruthy();
+  });
+
+  it('a free Evolution shows one weapon at a time, and the two things it can become', () => {
+    const base = createLabRunForFighter('Orange Tabby', 5050);
+    const run = { ...base, weapons: ['blast-powder', 'blast-powder', 'flint-spark'], freeEvoTokens: 1, phase: 'shop' as const };
+    const onPickBranch = jest.fn(), onDismiss = jest.fn();
+    const screen = render(wrap(<LabEvoModal run={run} onPickBranch={onPickBranch} onDismiss={onDismiss} />));
+    expect(collectText(screen.toJSON())).not.toMatch(/Branch|Pick A|Pick B/);
+    expect(screen.queryByTestId('lab-evolve-flint-spark')).toBeNull();
+    fireEvent.press(screen.getByTestId('lab-evolve-blast-powder'));
+    fireEvent.press(screen.getByTestId('lab-evo-weapon-flint-spark'));
+    expect(screen.queryByTestId('lab-evolve-blast-powder')).toBeNull();
+    fireEvent.press(screen.getByTestId('lab-evolve-flint-spark-B'));
+    expect(onPickBranch.mock.calls).toEqual([['blast-powder', 'A'], ['flint-spark', 'B']]);
     fireEvent.press(screen.getByTestId('lab-evo-dismiss'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -304,190 +316,20 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(wire.weapons).toEqual(run.weapons);
   });
 
-  it('renders Understudy copy status and ◀/▶ belt reorder controls in LabShopView', () => {
+  it('Understudy says in Build whom it copies, and is moved there', () => {
     const base = createLabRunForFighter('Orange Tabby', 9901);
-    const withUnderstudy = generateLabShop(
-      { ...base, floor: 2, coins: 120, weapons: ['understudy', 'blast-powder', 'flint-spark'] },
-      0
-    ).run;
-    const onReorder = jest.fn();
-    const view = render(
-      wrap(
-        <LabShopView
-          run={withUnderstudy}
-          funRating={null}
-          funTags={[]}
-          onRateFight={() => {}}
-          onBuyOffer={() => {}}
-          onToggleLock={() => {}}
-          onReroll={() => {}}
-          onReorderWeapon={onReorder}
-          onOpenBuild={() => {}}
-          onNextFloor={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-    expect(view.getByTestId('lab-shop-understudy-status')).toBeTruthy();
-    expect(collectText(view.toJSON())).toContain('MOVE RIGHT');
-    fireEvent.press(view.getByTestId('lab-shop-weapon-move-right-0'));
-    expect(onReorder).toHaveBeenCalledWith(0, 1);
+    const build = (weapons: string[], onReorderWeapon = jest.fn()) => ({ onReorderWeapon, view: render(wrap(
+      <LabBuildDrawer visible initialTab="build" run={{ ...base, floor: 2, weapons, weaponSlots: weapons.map((id, i) => ({ uid: `w-${i}`, id })) }} fight={null} onClose={noop} onReorderWeapon={onReorderWeapon} />
+    )) });
+    const first = build(['understudy', 'blast-powder', 'flint-spark']);
+    expect(first.view.getByTestId('lab-understudy-status')).toBeTruthy();
+    fireEvent.press(first.view.getByTestId('lab-build-weapon-move-right-0'));
+    expect(first.onReorderWeapon).toHaveBeenCalledWith(0, 1);
+    first.view.unmount();
 
-    // When positioned at slot 1, shows ← COPIES Blast Powder
-    const slot1Run = { ...withUnderstudy, weapons: ['blast-powder', 'understudy', 'flint-spark'] };
-    const view2 = render(
-      wrap(
-        <LabShopView
-          run={slot1Run}
-          funRating={null}
-          funTags={[]}
-          onRateFight={() => {}}
-          onBuyOffer={() => {}}
-          onToggleLock={() => {}}
-          onReroll={() => {}}
-          onReorderWeapon={onReorder}
-          onOpenBuild={() => {}}
-          onNextFloor={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-    expect(view2.getByTestId('lab-shop-understudy-status')).toBeTruthy();
-    expect(collectText(view2.toJSON())).toContain('← COPIES Blast Powder');
-  });
-
-  it('renders simplified unified 4-card Shop (no Forge/Craft/Dare strips, bottom-left Build/Deck/Damage dock, Elite-only Evos)', () => {
-    const started = startLabFloor(createLabRunForFighter('Axolotl', 42));
-    const afterF1 = advanceAfterLabFloorWin(
-      { ...started.run, weaponMastery: { 'echo-stone': 99, 'twin-seed': 99 } },
-      { ...started.fight, foeHp: 0, status: 'won' }
-    );
-    const withTileItem = {
-      ...afterF1,
-      coins: 120,
-      shop: {
-        ...afterF1.shop!,
-        offers: [
-          ...afterF1.shop!.offers.slice(0, 3),
-          { id: 'offer-tile', kind: 'craft' as const, itemId: 'craft-tile-power', rarity: 2 as const, price: 20, sold: false },
-        ],
-      },
-    };
-    const onBuyOffer = jest.fn();
-    const onOpenBuild = jest.fn();
-    const view = render(
-      wrap(
-        <LabShopView
-          run={withTileItem}
-          funRating={null}
-          funTags={[]}
-          onboardingStage={3}
-          onRateFight={() => {}}
-          onBuyOffer={onBuyOffer}
-          onToggleLock={() => {}}
-          onReroll={() => {}}
-          onOpenEvoModal={() => {}}
-          onOpenBuild={onOpenBuild}
-          onNextFloor={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-
-    // Zero Forge button / menu, zero separate Deck Craft / Crimson Dare strip!
-    expect(view.queryByTestId('lab-shop-quick-bar')).toBeNull();
-    expect(view.queryByTestId('lab-shop-forge-pill')).toBeNull();
-    expect(view.queryByTestId('lab-shop-craft-dare-strip')).toBeNull();
-    expect(view.queryByTestId('lab-shop-craft-tile')).toBeNull();
-    expect(view.queryByTestId('lab-shop-dare-tile')).toBeNull();
-    expect(view.queryByTestId('lab-shop-forge-tile')).toBeNull();
-
-    // No Floor-1 evolution button even with maxed mastery!
-    expect(view.queryByTestId('lab-shop-open-evo')).toBeNull();
-
-    // Two things in the dock: Build (the deck and the damage are inside it) and Fight.
-    expect(view.queryByTestId('lab-shop-deck-pill')).toBeNull();
-    expect(view.queryByTestId('lab-shop-breakdown-btn')).toBeNull();
-    expect(view.getByTestId('lab-shop-next-floor')).toBeTruthy();
-    fireEvent.press(view.getByTestId('lab-shop-build-btn'));
-    expect(onOpenBuild).toHaveBeenCalledTimes(1);
-
-    // Clicking a Board-Tile item in the regular 4 offers opens the live board tile picker!
-    fireEvent.press(view.getByTestId('lab-shop-offer-3'));
-    expect(view.getByTestId('lab-board-forge-modal')).toBeTruthy();
-    expect(onBuyOffer).not.toHaveBeenCalled();
-
-    // Floor 3 Elite spark (`freeEvoTokens: 1`) unlocks Evolve button!
-    const withSpark = { ...withTileItem, floor: 4, freeEvoTokens: 1 };
-    const viewSpark = render(
-      wrap(
-        <LabShopView
-          run={withSpark}
-          funRating={null}
-          funTags={[]}
-          onRateFight={() => {}}
-          onBuyOffer={onBuyOffer}
-          onToggleLock={() => {}}
-          onReroll={() => {}}
-          onOpenEvoModal={() => {}}
-          onOpenBuild={() => {}}
-          onNextFloor={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-    expect(viewSpark.getByTestId('lab-shop-open-evo')).toBeTruthy();
-
-    // Paid Dare cards (Glass Vow) use Rare Purple rarity color (never red danger!), cost coins (never Free),
-    // and NO card renders floating eyebrow tabs ("High Risk", "Fits your build", "Fits your hero", "Board Tile", "Deck", "Kept")!
-    const withGlassVowAndLock = {
-      ...afterF1,
-      coins: 120,
-      shop: {
-        ...afterF1.shop!,
-        offers: [
-          { ...afterF1.shop!.offers[0], locked: true, fitsHero: true, synergyCallout: 'Chain synergy' },
-          { id: 'offer-glass', kind: 'dare' as const, itemId: 'glass_vow', rarity: 3 as const, price: 22, sold: false },
-          { id: 'offer-tile', kind: 'craft' as const, itemId: 'craft-tile-power', rarity: 2 as const, price: 20, sold: false },
-          { id: 'offer-sig', kind: 'relic' as const, itemId: 'lucky-dice', rarity: 3 as const, price: 32, signature: true, sold: false },
-        ],
-      },
-    };
-    const viewCleanCards = render(
-      wrap(
-        <LabShopView
-          run={withGlassVowAndLock}
-          funRating={null}
-          funTags={[]}
-          onboardingStage={3}
-          onRateFight={() => {}}
-          onBuyOffer={onBuyOffer}
-          onToggleLock={() => {}}
-          onReroll={() => {}}
-          onOpenEvoModal={() => {}}
-          onOpenBuild={() => {}}
-          onNextFloor={() => {}}
-          onExit={() => {}}
-        />
-      )
-    );
-    const cleanText = collectText(viewCleanCards.toJSON());
-    expect(cleanText).not.toContain('High Risk');
-    expect(cleanText).not.toContain('Fits your build');
-    expect(cleanText).not.toContain('Fits your hero');
-    expect(cleanText).not.toContain('Made for');
-    expect(cleanText).not.toContain('Board Tile');
-    expect(cleanText).toContain('Glass Vow');
-    // Glass Vow price tag shows 22 coins (NOT "Free")
-    expect(collectText(viewCleanCards.getByTestId('lab-shop-price-1'))).toContain('22');
-    expect(collectText(viewCleanCards.getByTestId('lab-shop-price-1'))).not.toContain('Free');
-    // Glass Vow card uses Rare Purple border (#7C3AED), NEVER red (#B42318 / #DC2626)!
-    const glassCardStyle = JSON.stringify(viewCleanCards.getByTestId('lab-shop-offer-1').props.style);
-    expect(glassCardStyle).toContain('#7C3AED');
-    expect(glassCardStyle).not.toContain('#B42318');
-    expect(glassCardStyle).not.toContain('#DC2626');
-    // Locked card keeps lock indicator inside its corner price tag (zero floating tab above card)
-    expect(viewCleanCards.getByTestId('lab-shop-held-0')).toBeTruthy();
+    const second = build(['blast-powder', 'understudy', 'flint-spark']);
+    fireEvent.press(second.view.getByTestId('lab-build-weapon-understudy'));
+    expect(collectText(second.view.getByTestId('lab-understudy-status'))).toContain('Blast Powder');
   });
 
   it('keeps LabBuildDrawer and LabBoardForgeModal clear of iOS Dynamic Island and home-indicator safe areas in portrait and landscape', () => {
@@ -550,124 +392,6 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     }
   });
 
-  it('dynamically updates "What do these words mean?" from the 4 active Shop cards on buy, reroll, and Buy & Fuse', () => {
-    const started = startLabFloor(createLabRunForFighter('Corgi', 1337));
-    const baseShopRun = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
-    const makeRunWithOffers = (
-      offers: NonNullable<typeof baseShopRun.shop>['offers'],
-      weapons = baseShopRun.weapons
-    ) => ({
-      ...baseShopRun,
-      coins: 200,
-      weapons,
-      weaponSlots: weapons.map((id, i) => ({ uid: `w-${i}`, id })),
-      shop: { ...baseShopRun.shop!, offers },
-    });
-
-    const initialOffers: NonNullable<typeof baseShopRun.shop>['offers'] = [
-      { id: 'o0', kind: 'craft', itemId: 'craft-sticky-7', rarity: 2, price: 25, sold: false },
-      { id: 'o1', kind: 'relic', itemId: 'kintsugi-gold', rarity: 3, price: 36, sold: false },
-      { id: 'o2', kind: 'relic', itemId: 'silver-bullet', rarity: 3, price: 36, sold: false },
-      { id: 'o3', kind: 'weapon', itemId: 'pinata', rarity: 2, price: 24, sold: false },
-    ];
-
-    const screen = render(
-      wrap(
-        <LabShopView
-          run={makeRunWithOffers(initialOffers, ['pinata'])}
-          funRating={null}
-          funTags={[]}
-          onboardingStage={2}
-          onRateFight={noop}
-          onBuyOffer={noop}
-          onToggleLock={noop}
-          onReroll={noop}
-          onBuyAndFuse={noop}
-          onOpenBuild={noop}
-          onNextFloor={noop}
-          onExit={noop}
-        />
-      )
-    );
-
-    // Tap "What do these words mean?" to reveal definitions for all 4 active cards (plus Fuse for Piñata self-fuse)
-    fireEvent.press(screen.getByTestId('lab-shop-words'));
-    const listText1 = collectText(screen.getByTestId('lab-shop-word-list'));
-    expect(listText1).toContain('Deck');
-    expect(listText1).toContain('Sticky');
-    expect(listText1).toContain('Glass card');
-    expect(listText1).toContain('All climb');
-    expect(listText1).toContain('Elites & Bosses');
-    expect(listText1).toContain('Piñata');
-    expect(listText1).toContain('Fuse');
-    // Unrelated terms not on the 4 cards above must not clutter the list
-    expect(listText1).not.toContain('Steel card');
-    expect(listText1).not.toContain('Spike trap');
-
-    // Buying card 1 (Kintsugi Gold) removes Glass card & All climb while keeping the remaining 3 cards' words
-    const afterBuyOffers = initialOffers.map((o, i) => (i === 1 ? { ...o, sold: true } : o));
-    screen.rerender(
-      wrap(
-        <LabShopView
-          run={makeRunWithOffers(afterBuyOffers, ['pinata'])}
-          funRating={null}
-          funTags={[]}
-          onboardingStage={2}
-          onRateFight={noop}
-          onBuyOffer={noop}
-          onToggleLock={noop}
-          onReroll={noop}
-          onBuyAndFuse={noop}
-          onOpenBuild={noop}
-          onNextFloor={noop}
-          onExit={noop}
-        />
-      )
-    );
-    const listText2 = collectText(screen.getByTestId('lab-shop-word-list'));
-    expect(listText2).not.toContain('Glass card');
-    expect(listText2).not.toContain('All climb');
-    expect(listText2).toContain('Sticky');
-    expect(listText2).toContain('Elites & Bosses');
-    expect(listText2).toContain('Piñata');
-
-    // Rerolling to 4 new cards swaps the glossary dynamically to match the new 4 cards
-    const rerolledOffers: NonNullable<typeof baseShopRun.shop>['offers'] = [
-      { id: 'r0', kind: 'relic', itemId: 'smelt-hammer', rarity: 2, price: 24, sold: false },
-      { id: 'r1', kind: 'relic', itemId: 'tardigrade-shell', rarity: 2, price: 26, sold: false },
-      { id: 'r2', kind: 'relic', itemId: 'harvest-scythe', rarity: 3, price: 38, sold: false },
-      { id: 'r3', kind: 'relic', itemId: 'midas-debt', rarity: 3, price: 42, sold: false },
-    ];
-    screen.rerender(
-      wrap(
-        <LabShopView
-          run={makeRunWithOffers(rerolledOffers, ['blast-powder'])}
-          funRating={null}
-          funTags={[]}
-          onboardingStage={2}
-          onRateFight={noop}
-          onBuyOffer={noop}
-          onToggleLock={noop}
-          onReroll={noop}
-          onBuyAndFuse={noop}
-          onOpenBuild={noop}
-          onNextFloor={noop}
-          onExit={noop}
-        />
-      )
-    );
-    const listText3 = collectText(screen.getByTestId('lab-shop-word-list'));
-    expect(listText3).toContain('Blast');
-    expect(listText3).toContain('Steel card');
-    expect(listText3).toContain('Deck');
-    expect(listText3).toContain('Shields');
-    expect(listText3).toContain('Spike trap');
-    expect(listText3).toContain('Growing card');
-    expect(listText3).not.toContain('Sticky');
-    expect(listText3).not.toContain('Piñata');
-    expect(listText3).not.toContain('Fuse');
-  });
-
   it('places Auto Buy to the right of Roll, steps on a 500 ms beat buying build-smart offers and rolling, and stops cleanly on tap', () => {
     jest.useFakeTimers();
     try {
@@ -683,7 +407,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
         ...baseShopRun,
         coins: 80,
         pendingTreasure: null,
-        shop: { ...baseShopRun.shop!, offers: initialOffers },
+        shop: { ...baseShopRun.shop!, offers: initialOffers, freeRerollsLeft: 0, rerollCost: 5 },
       };
 
       const buyCalls: Array<{ idx: number; streak?: number }> = [];
@@ -695,10 +419,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
         return (
           <LabShopView
             run={runState}
-            funRating={null}
-            funTags={[]}
             onboardingStage={2}
-            onRateFight={noop}
             onAutoBuyStart={onAutoBuyStart}
             onBuyOffer={(idx, opts) => {
               buyCalls.push({ idx, streak: opts?.buyStreak });
@@ -826,7 +547,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     // Expand reveals 4th entry; collapse restores top 3 cap
     fireEvent.press(view.getByTestId('lab-auto-buy-ledger-toggle'));
     expect(collectText(view.getByTestId('lab-auto-buy-entry-3'))).toContain('Prism Compass');
-    expect(collectText(view.getByTestId('lab-auto-buy-ledger-toggle'))).toContain('Show top 3');
+    expect(collectText(view.getByTestId('lab-auto-buy-ledger-toggle'))).toContain('Show fewer');
 
     fireEvent.press(view.getByTestId('lab-auto-buy-ledger-toggle'));
     expect(view.queryByTestId('lab-auto-buy-entry-3')).toBeNull();

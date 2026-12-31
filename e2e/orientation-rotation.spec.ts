@@ -352,10 +352,10 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
   });
 
   test('2. The Shop and the end of a climb keep their buttons in reach on a sideways phone', async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     const errors = attachErrorCollector(page);
     await quietGuides(page);
-    for (const [url, button] of [['/dev/lab?view=shop&floor=5&seed=7', 'lab-shop-next-floor'], ['/dev/lab?view=defeat&floor=5&seed=7', 'lab-end-build-btn']] as const) {
+    for (const [url, button] of [['/dev/lab?view=shop&floor=5&seed=7', 'lab-shop-next-floor'], ['/dev/lab?view=defeat&floor=5&seed=7', 'lab-retry-floor'], ['/dev/lab?view=win&floor=3&seed=7', 'lab-win-next'], ['/dev/lab?view=foe&floor=4&seed=7', 'lab-foe-go']] as const) {
       await page.setViewportSize({ width: VP.seP.width, height: VP.seP.height });
       await page.goto(url, { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId(button)).toBeVisible({ timeout: 60_000 });

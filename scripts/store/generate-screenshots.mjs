@@ -50,13 +50,14 @@ const SCENES = [
     accent: '#FFE074', bgTop: '#0F6B66', bgBottom: '#08343E', url: '/dev/lab?view=evo&floor=4&seed=7', ready: 'lab-evo-window', waitMs: 2200,
   },
   {
-    slug: '04-heroes', eyebrow: '15 HEROES · 3 DIFFICULTIES', headline: 'Win With a Hero.\nUnlock a Friend.',
+    slug: '04-heroes', eyebrow: '15 HEROES · 4 DIFFICULTIES', headline: 'Win With a Hero.\nUnlock a Friend.',
     accent: '#7CE8D8', bgTop: '#164C64', bgBottom: '#0B2234', url: '/dev/lab', ready: 'lab-setup-screen', waitMs: 2000,
   },
   {
     slug: '05-crew', eyebrow: 'SOLO OR UP TO 8 PLAYERS', headline: 'Climb Together.\nTake the Photo.',
-    accent: '#FFDE00', bgTop: '#2B357D', bgBottom: '#11183D', url: '/dev/lab?view=victory&crew=4', ready: 'lab-take-photo', waitMs: 1500,
-    setup: p => tapIfPresent(p.getByTestId('lab-take-photo'), 1800),
+    accent: '#FFDE00', bgTop: '#2B357D', bgBottom: '#11183D', url: '/dev/lab?view=victory&crew=4', ready: 'lab-next-prize', waitMs: 1500,
+    // The prizes come first, one at a time.
+    setup: async p => { while (await p.getByTestId('lab-next-prize').count()) await tapIfPresent(p.getByTestId('lab-next-prize'), 700); await tapIfPresent(p.getByTestId('lab-take-photo'), 1800); },
   },
   {
     slug: '06-style', eyebrow: '100% FREE · NO ADS', headline: 'Win Hats, Capes\nand Shades',

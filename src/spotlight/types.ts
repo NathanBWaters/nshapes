@@ -9,7 +9,6 @@ export type { Cutout, CutoutShape, TargetRect };
 
 export type SpotlightMode = 'lab';
 export type SpotlightCategory = 'combat' | 'lab_menu';
-export type SpeakerPlacement = 'combat-top-left' | 'menu-bottom-right';
 export type StepInteraction = 'pause' | 'tap-target';
 export type SpeakerMood = 'idle' | 'curious' | 'victory' | 'anticipation' | 'streak';
 export type HandDirection = 'up' | 'down' | 'left' | 'right';
@@ -29,7 +28,7 @@ export type SpotlightTourId =
 
 export interface SpotlightTourSpec {
   id: SpotlightTourId; category: SpotlightCategory; modes: readonly SpotlightMode[];
-  label: string; summary: string; speakerPosition: SpeakerPlacement;
+  label: string; summary: string;
   priority?: number; enabled?: boolean; steps: readonly SpotlightStepSpec[];
 }
 
@@ -46,7 +45,7 @@ export interface TriggerTourOptions {
   /** Re-trigger even if already seen in this session/save, while still respecting `autoEnabled` (dev/E2E gates) and user `disabledAll`. */
   allowReplay?: boolean;
   speaker?: CharacterName;
-  speakerPosition?: SpeakerPlacement; when?: () => boolean;
+  when?: () => boolean;
   /** Non-blocking floating tip mode (used in Co-Op so tips never freeze timers or block board taps). */
   nonBlocking?: boolean;
   /** Optional dynamic title/body override for step 0 (e.g. live coin count). */

@@ -453,7 +453,7 @@ export interface LabRelicDef {
 // ─── Difficulty, Enemy Abilities, 77+ Alien Roster & Peak Bosses ─────────────
 
 /** How hard the climb is (`difficulty.ts`). */
-export type LabDifficultyId = 'standard' | 'challenging' | 'big_brain';
+export type LabDifficultyId = 'relaxed' | 'standard' | 'challenging' | 'big_brain';
 
 export type LabEnemyAbilityId =
   | 'gleam_warmup'
@@ -700,7 +700,7 @@ export interface LabShopRollOfferSnapshot {
   fit?: boolean;
 }
 
-/** One 4-card roll inside a Shop visit (`roll === 0` is shop entry; `1+` are rerolls). */
+/** One three-card roll inside a Shop visit (`roll === 0` is shop entry; `1+` are rerolls). */
 export interface LabShopRollSnapshot {
   roll: number;
   coins: number;
@@ -904,7 +904,7 @@ export interface LabPendingTreasureChest {
 
 export type LabShopOfferKind = 'weapon' | 'relic' | 'craft' | 'dare';
 
-/** Unified Shop Deck-Upgrade or Board-Tile item definition (rolled directly inside the 4-card Shop!). */
+/** Unified Shop Deck-Upgrade or Board-Tile item definition (rolled directly inside the three-card Shop!). */
 export interface LabShopCraftDef {
   id: string;
   name: string;

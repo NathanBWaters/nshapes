@@ -1,12 +1,14 @@
 /**
- * The three ways to climb Summit Peak (`difficulty.ts` — Master Plan v3 §2.3, §2.4 & §7.1):
- *  - Standard:    1.00× health · 0 Traps (cozy & Mom-friendly) · 2T→3T→4T randomized floors · 585s clocks
- *  - Challenging: 1.45× health · Tactical Traps (Bombs, Spikes, Trap Dares) · 585s clocks
- *  - Big Brain:   1.35× health · Combo Traps · +1 Trait on every floor · +15s clock bonus/floor (675s)
+ * The four ways to climb Summit Peak:
+ *  - Relaxed:     Standard with twice the time, and no foe does anything to you before the boss. Where a new player starts.
+ *  - Standard:    the climb itself, with time to look. No traps.
+ *  - Challenging: more health, less time, Bombs and Spikes.
+ *  - Big Brain:   more health still, and one more trait on every floor.
  */
 import type { AttributeName } from '@/types';
 import type { CraftIconName } from '@/components/papercraft';
-import { enemyForLabFloor } from './catalog';
+import { COOP_THEME_PACK_IDS, type CoopThemePackId } from '@/coop/protocol';
+import { LAB_ENEMIES, enemyForLabFloor } from './catalog';
 import type {
   LabDifficultyId,
   LabEnemyDef,
@@ -19,6 +21,8 @@ export interface LabDifficultyDef {
   name: string;
   /** One plain line under the buttons. */
   line: string;
+  /** How hard it is, next to the others. Looks are won from 0 up. */
+  rank: -1 | 0 | 1 | 2;
   icon: CraftIconName;
   color: string;
   /** Foe health multiplier (legacy `foeHp` preserved alongside `hpMult`). */
@@ -32,15 +36,37 @@ export interface LabDifficultyDef {
   extraTrait: boolean;
   /** Numeric extra active trait count (0 on Standard/Challenging, 1 on Big Brain). */
   extraTraitCount: 0 | 1;
-  /** Extra clock seconds added to every floor (+15s on Big Brain). */
+  /** Extra clock seconds added to every floor. */
   clockBonusSec: number;
+  /** Times the floor's clock, before the extra seconds. */
+  clockMult: number;
+  /** Until the boss of the last floor, foes have no habit at all and the traits do not change in the middle of a fight. */
+  gentleFoes: boolean;
 }
 
 export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
   {
+    id: 'relaxed',
+    name: 'Relaxed',
+    line: 'Twice the time. Foes are gentle.',
+    rank: -1,
+    icon: 'sun',
+    color: '#4D7C0F',
+    hpMult: 1.0,
+    foeHp: 1.0,
+    trapsEnabled: false,
+    trapDensity: 0,
+    extraTrait: false,
+    extraTraitCount: 0,
+    clockBonusSec: 0,
+    clockMult: 2.8, // twice Standard's
+    gentleFoes: true,
+  },
+  {
     id: 'standard',
     name: 'Standard',
-    line: 'A calm climb. Win 1 look.',
+    line: 'Every foe has a trick.',
+    rank: 0,
     icon: 'star',
     color: '#2D8A8A',
     hpMult: 1.0,
@@ -50,11 +76,14 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
     extraTrait: false,
     extraTraitCount: 0,
     clockBonusSec: 0,
+    clockMult: 1.4,
+    gentleFoes: false,
   },
   {
     id: 'challenging',
     name: 'Challenging',
-    line: 'Bombs and Spikes. Win 2 looks.',
+    line: 'Stronger foes. Bombs and Spikes.',
+    rank: 1,
     icon: 'campfire',
     color: '#C2410C',
     hpMult: 1.24,
@@ -64,11 +93,14 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
     extraTrait: false,
     extraTraitCount: 0,
     clockBonusSec: 0,
+    clockMult: 1,
+    gentleFoes: false,
   },
   {
     id: 'big_brain',
     name: 'Big Brain',
-    line: '1 more trait. Win 3 looks.',
+    line: 'The strongest foes. 1 more trait.',
+    rank: 2,
     icon: 'sparkles',
     color: '#7C3AED',
     hpMult: 1.5,
@@ -78,18 +110,35 @@ export const LAB_DIFFICULTIES: readonly LabDifficultyDef[] = [
     extraTrait: true,
     extraTraitCount: 1,
     clockBonusSec: 8,
+    clockMult: 1,
+    gentleFoes: false,
   },
 ];
 
+const STANDARD = LAB_DIFFICULTIES.find(d => d.id === 'standard')!;
+/** A climb that does not say (an old save) is a Standard one. */
 export const labDifficulty = (id: LabDifficultyId | undefined | null): LabDifficultyDef =>
-  LAB_DIFFICULTIES.find(d => d.id === id) ?? LAB_DIFFICULTIES[0];
+  LAB_DIFFICULTIES.find(d => d.id === id) ?? STANDARD;
 
-/** 0, 1, 2: also the number a co-op room carries in its `ascension` field. */
-export const labDifficultyRank = (id: LabDifficultyId | undefined | null): number =>
-  Math.max(0, LAB_DIFFICULTIES.findIndex(d => d.id === id));
+export const labDifficultyRank = (id: LabDifficultyId | undefined | null): number => labDifficulty(id).rank;
 
-export const labDifficultyFromRank = (rank: number | undefined | null): LabDifficultyId =>
-  LAB_DIFFICULTIES[Math.max(0, Math.min(LAB_DIFFICULTIES.length - 1, Math.floor(rank ?? 0)))].id;
+/** The difficulty as a co-op room carries it. */
+export interface LabDifficultyWire { ascension: number; themePacks: CoopThemePackId[] }
+/**
+ * Relaxed came later than the other three. An older app takes any number it does not know for Big Brain, so Relaxed
+ * travels as Standard with a mark in a list that no Summit version ever read: an older app in the room plays Standard,
+ * against the same health and the same clock.
+ */
+const RELAXED_MARK: CoopThemePackId = COOP_THEME_PACK_IDS[0];
+export const labDifficultyToWire = (id: LabDifficultyId | undefined | null): LabDifficultyWire => {
+  const d = labDifficulty(id);
+  return { ascension: Math.max(0, d.rank), themePacks: d.id === 'relaxed' ? [RELAXED_MARK] : [] };
+};
+export const labDifficultyFromWire = (room: { ascension?: number; themePacks?: readonly CoopThemePackId[] } | null | undefined): LabDifficultyId => {
+  const rank = Math.max(0, Math.min(2, Math.floor(room?.ascension ?? 0)));
+  if (rank === 0 && room?.themePacks?.includes(RELAXED_MARK)) return 'relaxed';
+  return LAB_DIFFICULTIES.find(d => d.rank === rank)!.id;
+};
 
 /**
  * Whole-chain Active-Trait Multiplier (Master Plan v3 §2.1):
@@ -205,20 +254,15 @@ export const generateRunTraitPlan = (
   const f1 = gentleFirstClimb
     ? (['shape', 'color'] as const)
     : pickPool(ALL_PAIRS, anchors, null, seed, 101);
+  // A first climb brings one new trait a floor and changes nothing in the middle of floor 2: Count, then Shading.
   const f2Start = gentleFirstClimb
-    ? (anchors.includes('color')
-        ? (['color', 'number'] as const)
-        : (['shape', 'number'] as const))
+    ? (anchors.includes('shape') ? (['shape', 'number'] as const) : (['color', 'number'] as const))
     : pickPool(ALL_PAIRS, anchors, traitKey(f1), seed, 202);
-  const f2Shift = gentleFirstClimb
-    ? (anchors.includes('shape')
-        ? (['shape', 'shading'] as const)
-        : anchors.includes('color')
-          ? (['color', 'shading'] as const)
-          : (['color', 'number'] as const))
-    : pickPool(ALL_PAIRS, anchors, traitKey(f2Start), seed, 252);
+  const f2Shift = gentleFirstClimb ? f2Start : pickPool(ALL_PAIRS, anchors, traitKey(f2Start), seed, 252);
   const f2ActuallyShifts = traitKey(f2Shift) !== traitKey(f2Start);
-  const f3Start = pickPool(ALL_PAIRS, anchors, traitKey(f2Shift), seed, 303);
+  const f3Start = gentleFirstClimb
+    ? (anchors.includes('shape') ? (['shape', 'shading'] as const) : (['color', 'shading'] as const))
+    : pickPool(ALL_PAIRS, anchors, traitKey(f2Shift), seed, 303);
   const f3ShiftOptions = ALL_TRIPLETS.filter(t => f3Start.every(x => t.includes(x)));
   const f3Shift = pickPool(f3ShiftOptions, anchors, null, seed, 353);
   const f4 = pickPool(ALL_TRIPLETS, anchors, traitKey(f3Shift), seed, 404);
@@ -255,6 +299,21 @@ const BIG_BRAIN_FLOOR_HP_MULT: Readonly<Record<number, number>> = {
   6: 1.85,
 };
 
+/**
+ * A foe that only stands there: no habit, and the traits it ends with count from the start. (Starting on the last ones
+ * and not on the first keeps the damage the floor's health was made for: a third trait doubles every Set.)
+ */
+const gentle = (foe: LabEnemyDef, plan?: LabFloorTraitPlanEntry): LabEnemyDef => {
+  const start = plan?.start ?? foe.startTraits;
+  const shift = plan ? plan.shift : foe.shiftTraits;
+  return {
+    ...foe,
+    abilityId: undefined, ability: undefined, isTrapFoe: false,
+    startTraits: shift && shift.length > start.length ? shift : start,
+    shiftAtHpPct: undefined, shiftTraits: undefined, shiftBanner: undefined,
+  };
+};
+
 /** The foe on a floor, at this difficulty (respecting traps, clocks, health & optional trait plan). */
 export const labEnemyFor = (
   floor: number,
@@ -272,8 +331,10 @@ export const labEnemyFor = (
   const effectiveHpMult =
     d.id === 'big_brain' ? (BIG_BRAIN_FLOOR_HP_MULT[floor] ?? 1.75) : d.hpMult;
   const hp = effectiveHpMult === 1 ? foe.hp : Math.round((foe.hp * effectiveHpMult) / 10) * 10;
-  const timerSec = foe.timerSec + d.clockBonusSec;
+  const timerSec = Math.round(foe.timerSec * d.clockMult) + d.clockBonusSec;
   const planEntry = opts?.traitPlan?.[floor];
+
+  if (d.gentleFoes && floor < LAB_ENEMIES.length) return gentle({ ...foe, hp, timerSec }, planEntry);
 
   if (planEntry) {
     return {
@@ -287,7 +348,6 @@ export const labEnemyFor = (
     };
   }
 
-  if (d.hpMult === 1 && !d.extraTrait && d.clockBonusSec === 0) return foe;
   if (!d.extraTrait) return { ...foe, hp, timerSec };
 
   const startTraits = oneMore(foe.startTraits);

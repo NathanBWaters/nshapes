@@ -145,6 +145,10 @@ export interface LabFightHudProps {
   demoTraits?: readonly AttributeName[];
   /** Still learning the traits: the Set check takes the numbers' place while you pick. */
   learning?: boolean;
+  /** The first floors of somebody new: only the board, the foe, the hearts and the clock. */
+  calm?: boolean;
+  /** From this many seconds the clock is red. */
+  hotSecs?: number;
   /** What to do now, for somebody who is new. It stands where the numbers are. */
   tip?: string | null;
   onSkipDemo?: () => void;
@@ -425,7 +429,7 @@ const GearChip: React.FC<{
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, displaySquadIdx, koVisualIdx = null, activeFoeAbility: _activeFoeAbility = null, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
-  live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, demoTraits, onSkipDemo, learning = false, tip = null,
+  live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, demoTraits, onSkipDemo, learning = false, calm = false, hotSecs = 15, tip = null,
   inspect: controlledInspect, onInspectChange,
 }) {
   const textScale = useTextScale();
@@ -454,11 +458,12 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const playing = step !== null;
   const relics = [...new Set(run.relics)];
   const weaponSlots = useMemo(() => normalizeWeaponSlots(run), [run]);
-  const numbers = attrs.filter(a => !SHOWN_IN_SCENE.has(a.id));
+  const numbers = calm ? [] : attrs.filter(a => !SHOWN_IN_SCENE.has(a.id));
   const heroSize = short ? 62 : wide ? 84 : 76;
   const foeSize = short ? 68 : wide ? 96 : 88;
   const narrowLine = slim || winW < 360;
-  const compactTop = slim || (wide && winW < 980) || winW < 410;
+  // Beside the board the panel is never wider than a small phone.
+  const compactTop = slim || wide || winW < 410;
   const tell = demo ? null : heroTell(run.fighter, fight);
 
   // Honest manual Active Trait Multiplier (×1 / ×2 / ×8, crediting baseAttributes so Clarity Lens never nerfs!)
@@ -544,7 +549,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const hintAllowedByDare = canUseHintWithDare(dareRt);
   const hintDisabled = run.hints <= 0 || Boolean(fight.caged) || !hintAllowedByDare;
   const waitedMs = Math.max(0, fight.elapsedMs - fight.lastMatchAtMs);
-  const hintNudge = !hintDisabled && (waitedMs >= 12000 || secs <= 25);
+  const hintNudge = !hintDisabled && (waitedMs >= 12000 || secs <= hotSecs + 10);
 
   const passiveInfo: LabInspect = { key: 'fighter', title: passive.title, kind: run.fighter, body: labHeroBullets(run.fighter), accent: passive.accent, icon: passive.icon };
   const seenGearWeaponIds = new Set<string>();
@@ -565,7 +570,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           ) : (
             <>
             <View ref={anchors.ref('coins')} collapsable={false}><LabTag icon="coin" value={run.coins} label={`${run.coins} coins`} size={compactTop ? 'slim' : 'normal'} testID="lab-hud-coins" /></View>
-            <View ref={anchors.ref('clock')} collapsable={false}><LabTag icon="stopwatch" value={secs} label={`${secs} seconds left`} size={compactTop ? 'slim' : 'normal'} hot={secs <= 15} /></View>
+            <View ref={anchors.ref('clock')} collapsable={false}><LabTag icon="stopwatch" value={secs} label={`${secs} seconds left`} size={compactTop ? 'slim' : 'normal'} hot={secs <= hotSecs} /></View>
             <TactilePressable
               testID="lab-hint-btn"
               onPress={onHint}
@@ -592,7 +597,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <TactilePressable testID="lab-fighter-stage-btn" onPress={() => show(passiveInfo)} accessibilityRole="button" accessibilityLabel={`${run.fighter}. What they do`}>
                 <FighterAvatar character={run.fighter} size={heroSize} mood={fighterFiring || playing ? 'victory' : 'idle'} lightweight paperCutout showStandeeBase />
               </TactilePressable>
-              {!demo && (
+              {!demo && !calm && (
                 <View pointerEvents="none" style={s.tell}>
                   <LabHeroTell run={run} fight={fight} stats={stats} tell={tell} reduced={reduced} />
                 </View>
@@ -753,7 +758,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                     onPress={() => { livePick.forget(); show({ key: 'rule', title: SET_RULE, kind: '', body: '', accent: '#A16207', icon: 'lorc/light-bulb', rule: true }); }}
                     accessibilityRole="button" accessibilityState={{ selected: inspect?.rule === true }} accessibilityLabel={`What is a Set? Manual sets deal ×${traitMult} damage`}>
                     <LabTraitChips traits={fight.activeAttributes} />
-                    <View
+                    {!calm && <View
                       testID="lab-trait-mult-pill"
                       style={[
                         s.multPill,
@@ -769,7 +774,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                       >
                         ×{traitMult}
                       </Text>
-                    </View>
+                    </View>}
                     <View style={s.ruleMark}><Text style={[s.ruleMarkText, { fontSize: scaleText(11.5, textScale) }]}>?</Text></View>
                   </TactilePressable>
                 )}
@@ -899,7 +904,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
 
       {demo ?? <View style={[s.line, wide && s.lineWide]} testID="lab-chain-ticker">
         <LabLearnLine traits={fight.activeAttributes} on={learning} reduced={reduced} narrow={narrowLine}>
-        {!playing && !tip && runningDamage > 0 && (
+        {!calm && !playing && !tip && runningDamage > 0 && (
           <Anchor name="lastSet">
           <TactilePressable testID="lab-open-breakdown" onPress={onOpenDamage} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8 }} style={s.last}
             accessibilityRole="button" accessibilityLabel={`Last Set: ${runningDamage} damage. See where it came from`}>
@@ -946,8 +951,8 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           {!playing && fight.simplifiedTrait && (
             <View style={[s.stat, s.statClear]}><Text style={[s.statValue, { fontSize: scaleText(12.5, textScale) }]}>No {fight.simplifiedTrait}: {fight.clarityMatchesLeft} left</Text></View>
           )}
-          {!playing && !tip && numbers.length === 0 && bigBrainPips.length === 0 && !runningDamage && (
-            <Text style={[s.quiet, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>Find a Set. Your gear does the rest.</Text>
+          {!playing && !tip && numbers.length === 0 && bigBrainPips.length === 0 && (calm || !runningDamage) && (
+            <Text style={[s.quiet, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>Find a Set. Your weapons do the rest!</Text>
           )}
         </ScrollView>
         {!wide && <View pointerEvents="none" style={s.lineFadeRight} />}
@@ -958,10 +963,10 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             <Text style={[s.speedText, { fontSize: scaleText(12.5, textScale) }]}>Skip</Text>
           </TactilePressable>
         )}
-        <TactilePressable testID="lab-speed-toggle" onPress={onToggleFast} hitSlop={{ top: 8, bottom: 8, right: 6 }} style={[s.speed, fast && s.speedOn]} accessibilityRole="button" accessibilityState={{ selected: fast }}
+        {!calm && <TactilePressable testID="lab-speed-toggle" onPress={onToggleFast} hitSlop={{ top: 8, bottom: 8, right: 6 }} style={[s.speed, fast && s.speedOn]} accessibilityRole="button" accessibilityState={{ selected: fast }}
           accessibilityLabel={fast ? 'Chains play at double speed. Tap for normal' : 'Chains play at normal speed. Tap for double'}>
           <Text style={[s.speedText, { fontSize: scaleText(12.5, textScale) }, fast && s.onColor]}>{fast ? '2×' : '1×'}</Text>
-        </TactilePressable>
+        </TactilePressable>}
       </View>}
       {!demo && <LabMissNote traits={fight.activeAttributes} reduced={reduced} narrow={narrowLine} />}
       </View>

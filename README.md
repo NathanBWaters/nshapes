@@ -2,7 +2,7 @@
 
 Spot Sets of three cards, turn them into huge chains with the weapons and items you pick, and climb Summit Peak, alone or with up to 7 friends.
 
-Built for iOS, Android and the web with Expo, React Native and Cloudflare Workers. One game: six floors with a Shop after each, 15 animal heroes, 38 weapons, 153 items, three difficulties, and endless floors after the top.
+Built for iOS, Android and the web with Expo, React Native and Cloudflare Workers. One game: six floors with a Shop after each, 15 animal heroes, 38 weapons, 153 items, four difficulties, and endless floors after the top.
 
 - **Play Free in Browser:** https://trioevo.com/
 - **Official Guide & Primer:** https://trioevo.com/guide ([public/guide/index.html](./public/guide/index.html))

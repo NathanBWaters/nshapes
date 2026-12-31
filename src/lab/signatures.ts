@@ -8,26 +8,31 @@
  */
 import type { CharacterName } from '@/types';
 
-/** Open from the first climb: 8 of 15. */
-export const LAB_STARTING_HEROES: readonly CharacterName[] = [
-  'Orange Tabby', 'Sly Fox', 'Corgi', 'Emperor Penguin', 'Axolotl', 'Panda', 'Cairn Turtle', 'Ember Tiger',
-];
+/** Open from the first climb: three heroes that are easy to play, and to choose between. Everybody else is won. */
+export const LAB_STARTING_HEROES: readonly CharacterName[] = ['Orange Tabby', 'Axolotl', 'Panda'];
+/** Picked for you the first time: a small board, one plain number, and the bomb you know from the demo. */
+export const LAB_FIRST_HERO: CharacterName = 'Panda';
 
 /** The rest of the cast, in the order they join when a hero has no friend left to bring. */
 export const LAB_LOCKED_HEROES: readonly CharacterName[] = [
-  'Plump Pig', 'Monkey', 'Bandit Raccoon', 'Crafty Platypus', 'Chill Capybara', 'Sleepy Sloth', 'March Hare',
+  'Corgi', 'Sly Fox', 'Emperor Penguin', 'Ember Tiger', 'Cairn Turtle', 'Plump Pig',
+  'Monkey', 'Bandit Raccoon', 'Crafty Platypus', 'Chill Capybara', 'Sleepy Sloth', 'March Hare',
 ];
 
 /** The friend a hero brings along, so a locked face can say exactly who to win with. */
 export const LAB_FRIEND_OF: Readonly<Partial<Record<CharacterName, CharacterName>>> = {
-  'Orange Tabby': 'Plump Pig',
-  'Sly Fox': 'Bandit Raccoon',
+  'Orange Tabby': 'Corgi',
+  Axolotl: 'Emperor Penguin',
+  Panda: 'Sly Fox',
   Corgi: 'March Hare',
   'Emperor Penguin': 'Crafty Platypus',
-  Axolotl: 'Chill Capybara',
-  Panda: 'Monkey',
+  'Sly Fox': 'Bandit Raccoon',
+  'March Hare': 'Ember Tiger',
+  'Crafty Platypus': 'Chill Capybara',
+  'Bandit Raccoon': 'Plump Pig',
+  'Ember Tiger': 'Monkey',
+  'Chill Capybara': 'Cairn Turtle',
   'Cairn Turtle': 'Sleepy Sloth',
-  'Ember Tiger': 'Plump Pig',
 };
 
 /** The hero to win with for this one to join (the first that brings them). */

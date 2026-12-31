@@ -1,5 +1,6 @@
 /** The balance lab: does it measure what it says, and do the prices and gifts of cards do what the cards say? */
 import { LAB_ENEMIES, LAB_RELIC_MAP, LAB_WEAPON_MAP } from '@/lab/catalog';
+import { labEnemyFor } from '@/lab/difficulty';
 import { computeLabLiveStats, createLabRun, laneCardCount } from '@/lab/engine';
 import { LAB_LANE_CARDS, LAB_RELIC_BULLETS, LAB_WEAPON_BULLETS, labWeaponBullets } from '@/lab/itemBullets';
 import { LAB_LANE_GIFTS, LAB_PRICES, setPays } from '@/lab/prices';
@@ -93,11 +94,11 @@ describe('the item trial', () => {
 });
 
 describe('the goals', () => {
-  const climbs = (style: string, cleared: number, power: number): LabClimbRow[] =>
+  const climbs = (style: string, cleared: number, power: number, difficulty: LabClimbRow['difficulty'] = 'challenging'): LabClimbRow[] =>
     Array.from({ length: 100 }, (_, i) => ({
       style,
       hero: i % 2 ? 'Corgi' : 'Panda',
-      difficulty: 'standard',
+      difficulty,
       seed: i,
       cleared: i < cleared,
       floors: [3, 4, 5, 6].map(floor => ({
@@ -109,11 +110,13 @@ describe('the goals', () => {
       typical: [60, 1.25], planner: [85, 1.4], random_shop: [35, 1.1], tier_list: [65, 1.2], slow: [30, 1],
       slow_planner: [62, 1.1], quick_random: [55, 1.2], master: [98, 1.5], expert: [88, 1.5], ...over,
     } as Record<string, [number, number]>).flatMap(([style, [cleared, power]]) => climbs(style, cleared, power));
+  /** What people who are new or not very good meet where they play. */
+  const easier = [...climbs('typical', 75, 1.6, 'standard'), ...climbs('newcomer', 40, 0.9, 'standard'), ...climbs('newcomer', 85, 1.4, 'relaxed')];
   const verdict = (id: string, over?: Parameters<typeof game>[0]) =>
-    gradeGoals({ climbs: game(over), items: [], choices: [], heroes: [] }).find(g => g.id === id)!.verdict;
+    gradeGoals({ climbs: [...game(over), ...easier], items: [], choices: [], heroes: [] }).find(g => g.id === id)!.verdict;
 
   it('says yes to the game that was asked for and no to one where the Shop does not matter', () => {
-    for (const id of ['close-wins', 'typical', 'expert', 'good-shopper', 'heroes', 'shop', 'build', 'speed', 'build-over-speed', 'money']) expect(`${id} ${verdict(id)}`).toBe(`${id} good`);
+    for (const id of ['close-wins', 'newcomer-relaxed', 'newcomer-standard', 'typical', 'expert', 'good-shopper', 'heroes', 'shop', 'build', 'speed', 'build-over-speed', 'money']) expect(`${id} ${verdict(id)}`).toBe(`${id} good`);
     expect(verdict('shop', { random_shop: [83, 1.2] })).toBe('off');
     expect(verdict('build', { tier_list: [85, 1.25] })).toBe('off');
     expect(verdict('speed', { slow_planner: [40, 0.8] })).toBe('off');
@@ -139,7 +142,8 @@ describe('real fights', () => {
   it('asks an old fight again against the foe of today', () => {
     const [fight] = toRealFights([event({ lab_clock_left_share: 0.5 })]);
     expect(fight.power).toBeCloseTo(2);
-    expect(fight.powerToday).toBeCloseTo((200 / foe.hp) * (foe.timerSec / 20));
+    // A fight that does not say how hard it was, was played on Standard.
+    expect(fight.powerToday).toBeCloseTo((200 / foe.hp) * (labEnemyFor(1, 'standard').timerSec / 20));
     expect(fight).toMatchObject({ version: 500, first: true, won: true });
   });
 

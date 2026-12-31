@@ -8,7 +8,7 @@ import CoopLobby from '@/coop/components/CoopLobby';
 import KillCamOverlay from '@/fx/KillCamOverlay';
 import { LAB_RELIC_MAP } from '@/lab/catalog';
 import {
-  advanceAfterLabFloorWin, continueLabEndless, claimLabTreasureChoice, createLabRunForFighter, createLabTreasurePreview, LAB_FINAL_FLOOR,
+  advanceAfterLabFloorWin, continueLabEndless, claimLabTreasureChoice, createLabRunForFighter, createLabTreasurePreview, LAB_FINAL_FLOOR, LAB_SHOP_SIZE,
   skipLabTreasureChest, startLabFloor,
 } from '@/lab/engine';
 import { LabMode } from '@/lab/LabMode';
@@ -33,7 +33,7 @@ const withChest = (seed = 4242, over: Partial<LabRunState> = {}): { run: LabRunS
 const win = ({ run, fight }: { run: LabRunState; fight: LabFightState }) => advanceAfterLabFloorWin(run, { ...fight, foeHp: 0, status: 'won' });
 
 describe('the chest, in the rules', () => {
-  it('respects maxStacks=1 relics after chest claim and keeps 4 distinct Shop offers (allowing weapon stacking)', () => {
+  it('respects maxStacks=1 relics after chest claim and keeps a full Shop of distinct offers (allowing weapon stacking)', () => {
     for (let seed = 1; seed <= 80; seed++) {
       const { run, claimed } = claimLabTreasureChoice(win(withChest(seed)), seed % 3);
       if (!claimed) continue;
@@ -44,14 +44,14 @@ describe('the chest, in the rules', () => {
       // Within any single Shop roll, weapon offers remain distinct even though owned weapons can stack
       const weaponOfferIds = run.shop!.offers.filter(o => o.kind === 'weapon').map(o => o.itemId);
       expect(new Set(weaponOfferIds).size).toBe(weaponOfferIds.length);
-      expect(run.shop!.offers.length).toBe(4);
+      expect(run.shop!.offers.length).toBe(LAB_SHOP_SIZE);
     }
   });
 
   it('keeps the offers you locked through a chest', () => {
     const start = withChest(7);
     const shop = skipLabTreasureChest(win(withChest(8))).shop!;
-    const locked = { ...shop.offers[3], locked: true };
+    const locked = { ...shop.offers[2], locked: true };
     const won = win({ ...start, run: { ...start.run, lockedShopOffers: [locked] } });
     expect(won.lockedShopOffers.map(o => o.itemId)).toEqual([locked.itemId]);
     expect(skipLabTreasureChest(won).shop!.offers.map(o => o.itemId)).toContain(locked.itemId);

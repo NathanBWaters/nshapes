@@ -4,7 +4,7 @@
  * Supports deterministic query params for motion-loop capture & visual QA:
  *   - `?start=true&seed=4242&chest=4`  -> auto-start Floor 1 with Hidden Treasure Chest behind slot 4
  *   - `?view=chest-reveal&seed=4242`   -> floor 1 won with a Treasure Chest: it is opened before the Shop
- *   - `?view=shop|evo|fight|victory|defeat` -> that screen on a climb a bot has really played
+ *   - `?view=win|foe|shop|evo|fight|victory|defeat` -> that screen on a climb a bot has really played
  *     (`&floor=5` how far up, `&fighter=Panda|Monkey|Fox`, `&seed=7`); `view=shop` alone is the first Shop
  *   - `?view=demo` -> the demo a new player starts in (`&lesson=shape|both|quiz|weapon` begins there)
  *   - `?view=victory&crew=4` -> the end of a climb with a team
@@ -41,7 +41,7 @@ import { FIGHTER_SHORT_NAMES, normalizeCanonicalFighterName } from '@/utils/figh
 const firstParam = (val?: string | string[]): string | undefined =>
   Array.isArray(val) ? val[0] : val;
 
-const BOOT_VIEWS: readonly LabBootView[] = ['fight', 'shop', 'evo', 'victory', 'defeat', 'demo'];
+const BOOT_VIEWS: readonly LabBootView[] = ['fight', 'win', 'foe', 'shop', 'evo', 'victory', 'defeat', 'demo'];
 
 const SHORT_FIGHTER_MAP: Readonly<Record<string, CharacterName>> = {
   ...Object.fromEntries(

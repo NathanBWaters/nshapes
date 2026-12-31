@@ -1,14 +1,12 @@
 /**
- * Summit Peak Unified 4-Card Mobile Shop (`src/lab/LabShopView.tsx`).
+ * The Shop: three cards, as in a Treasure Chest, with their prices. Under them Roll and Auto Buy, at the bottom Build
+ * and Fight, and nothing has to be scrolled to.
  *
- * Clean, dead-simple flow on 375px mobile:
- *  - Top bar: back, climb dots, hearts, and unified coin purse (+ transient wave pay delta).
- *  - Next foe (`LabNextFoe`): what it does, in its own speech bubble, and the cards you will match, as a picture.
- *  - ONE unified 4-card Shop grid (Weapons, Relics, Deck/Tile upgrades, and Risk/Dare items — all rolled & locked together;
- *    buying a Board-Tile item opens the live board grid picker right after you tap it!).
- *  - Tools row: Lock, escalating Roll, build-aware Auto Buy (500 ms beat), and Free Evolve ONLY when earned at Floor 3 / Floor 5 Elites.
- *  - Inline weapon belt (`3` Panda / `6` default / `9` Raccoon) with `⇄ Fuse` Union preview.
- *  - Bottom dock: Build (it holds the deck and the damage too) and Fight. Two things to press, so the way on is plain.
+ *  - What the floor brought is on the win screen before it (`LabWinScreen`), who comes next on the foe screen after it
+ *    (`LabFoeIntro`), and what you own, fusing, luck and the words are on the Build page (`LabBuildDrawer`).
+ *  - A first Shop has the cards, Roll and the way out. Auto Buy joins in the second one, and Lock, Fuse and a look at
+ *    the next foe once somebody knows their way around (`stage`).
+ *  - Buttons that belong to one card (Lock, pay with a heart, Fuse) stand beside it, not on it.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
@@ -21,20 +19,18 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Icon from '@/components/Icon';
 import { CraftIcon } from '@/components/papercraft';
 import { RollingNumber } from '@/components/RollingNumber';
-import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
-import { AnimatedDisclosure, INK, TactilePressable } from '@/components/ui';
-import { RotatingCaret } from '@/components/hudShared';
-import { band, sfx } from '@/audio';
-import type { FunRating, FunTag } from '@/analytics/fightEvent';
+import { INK, TactilePressable } from '@/components/ui';
+import { sfx } from '@/audio';
+import { EnemyAvatar } from '@/components/enemies';
+import { FighterAvatar } from '@/components/fighters';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { SpotlightTarget } from '@/spotlight';
 import { useAppActive } from '@/hooks/useAppActive';
 import { PAPER } from '@/utils/colors';
-import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
+import { DISPLAY_FONT } from '@/utils/fonts';
 import {
   BTN_PRESS,
   EASE,
@@ -43,7 +39,6 @@ import {
   SHOP_AUTO,
   SPRING,
   STAGGER,
-  exitMs,
   reducedFadeMs,
   reducedStaggerDelay,
   staySequence,
@@ -59,48 +54,26 @@ import {
 } from './autoBuy';
 import { formatAutoBuyDoneLine, formatAutoBuyNote } from './autoBuyNotes';
 import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from './LabAutoBuyLedger';
-import { getLabEnemySquad, LAB_RARITIES, LAB_SHOP_CRAFT_MAP } from './catalog';
-import { labEnemyFor } from './difficulty';
-import { BRAIN_EVERY_SETS, DRACONIS_EVERY_SETS, HYDRA_RAINBOW_MULT } from './enemyEngine';
+import { LAB_SHOP_CRAFT_MAP } from './catalog';
 import {
+  LAB_SHOP_SIZE,
   canRollLabShop,
   labRollHearts,
-  computeLabLiveStats,
-  getUnderstudyTargets,
-  hasLabWeapon,
   maxLabWeaponsFor,
   targetLabBoardSize,
-  understudyStatus,
 } from './engine';
 import { HERO } from './heroRules';
 import { canPayHearts } from './prices';
 import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModal';
-import { LabWordList, labWordsIn } from './LabBullets';
-import { LabGrowthStrip } from './LabGrowthStrip';
-import { LabNextFoe } from './LabNextFoe';
-import {
-  LabItemArt,
-  LabItemCard,
-  labItemInfo,
-  LabPriceTag,
-  LabToolButton,
-  labUnionItemInfo,
-} from './LabItemCard';
-import { LabPlace, LabTag } from './LabPlace';
+import { nextLabFoe } from './LabFoeIntro';
+import { fusablePairs } from './LabBuildDrawer';
+import { LabItemCard, labItemInfo, LabPriceTag, LabToolButton } from './LabItemCard';
+import { LabPlace, LabSign, LabTag } from './LabPlace';
 import { getSummitOnboardingStage, loadSummitProgress } from './progress';
-import {
-  canBuyAndFuse,
-  canFuseWeaponSlots,
-  getUnionPreview,
-  normalizeWeaponSlots,
-  type LabComposedUnion,
-} from './unions';
-import type { LabRunState, LabWeaponSlot } from './types';
+import { canBuyAndFuse, normalizeWeaponSlots } from './unions';
+import type { LabRunState } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-const WAVE_PAYOUT_SHOW_MS = 5000;
-/** The last floor whose pay has been counted into the purse on screen. */
-let countedPay = '';
 
 const MAX_HEART_BLOCKED_IDS: ReadonlySet<string> = new Set(['immortal-bloom', 'high-tide']);
 
@@ -166,7 +139,7 @@ const ShopOfferMotion: React.FC<{
     if (rollWave <= prevRoll.current) return;
     prevRoll.current = rollWave;
     if (IS_TEST || locked) return;
-    const delay = reducedStaggerDelay(index, 4, STAGGER.card, reducedMotion);
+    const delay = reducedStaggerDelay(index, LAB_SHOP_SIZE, STAGGER.card, reducedMotion);
     if (reducedMotion) {
       opacity.value = 0.48;
       opacity.value = stayTiming(1, { duration: reducedFadeMs(SHOP_AUTO.rollDealMs), easing: EASE.ui });
@@ -237,61 +210,44 @@ const ToolPulseWrap: React.FC<{
   return <Animated.View style={[style, animStyle]}>{children}</Animated.View>;
 };
 
-const BeltSlotMotion: React.FC<{
-  joinKey: string;
-  isFresh: boolean;
-  reducedMotion: boolean;
-  style?: StyleProp<ViewStyle>;
-  children: React.ReactNode;
-}> = ({ joinKey, isFresh, reducedMotion, style, children }) => {
-  const scale = useSharedValue(1);
-  const animatedKey = useRef<string | null>(isFresh ? null : joinKey);
-
-  useEffect(() => {
-    if (!isFresh || animatedKey.current === joinKey) {
-      animatedKey.current = joinKey;
-      return;
-    }
-    animatedKey.current = joinKey;
-    if (IS_TEST || reducedMotion) return;
-    scale.value = SHOP_AUTO.beltJoinScale;
-    scale.value = withSpring(1, SPRING.lively);
-  }, [joinKey, isFresh, reducedMotion, scale]);
-
-  useEffect(() => () => { cancelAnimation(scale); }, [scale]);
-
-  const animStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
-  return <Animated.View style={[style, animStyle]}>{children}</Animated.View>;
+/** One small job that belongs to one card: a picture and a word, beside it. */
+const CardButton: React.FC<{
+  testID: string; icon: 'lock' | 'heart' | 'recycle'; word: string; tone: 'plain' | 'on' | 'heart' | 'fuse'; disabled?: boolean; onPress: () => void; accessibilityLabel: string; selected?: boolean;
+}> = ({ testID, icon, word, tone, disabled = false, onPress, accessibilityLabel, selected }) => {
+  const textScale = useTextScale();
+  return (
+    <TactilePressable testID={testID} translateY={BTN_PRESS.smallTranslateY} disabled={disabled} onPress={onPress}
+      style={[st.side, st[`side_${tone}`], disabled && st.sideOff]} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}>
+      <CraftIcon name={icon} size={20} />
+      <Text style={[st.sideText, st[`sideText_${tone}`], { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{word}</Text>
+    </TactilePressable>
+  );
 };
 
 // ─── Props Interface ─────────────────────────────────────────────────────────
 
 export interface LabShopViewProps {
   run: LabRunState;
-  funRating: FunRating | null;
-  funTags: FunTag[];
-  onRateFight: (rating: FunRating | null, tags: FunTag[]) => void;
   onBuyOffer: (index: number, opts?: { payWithHeart?: boolean; targetSlot?: number; buyStreak?: number }) => void;
   onToggleLock: (index: number) => void;
   onReroll: () => void;
   onAutoBuyStart?: () => void;
-  onReorderWeapon?: (fromIdx: number, toIdx: number) => void;
   onOpenEvoModal?: () => void;
   onOpenBuild: () => void;
   onNextFloor: () => void;
   onExit: () => void;
-  onFuseWeapons?: (uidA: string, uidB: string) => void;
   onBuyAndFuse?: (offerIndex: number, partnerUid: string, opts?: { payWithHeart?: boolean }) => void;
   /** Orange Tabby 9-Lives Blood Shop purchase callback (costs 1 Max Heart instead of coins). */
   onBuyWithHeart?: (offerIndex: number, opts?: { targetSlot?: number }) => void;
-  /** Explicit 3-stage onboarding override (`1`: clean Shop 1 · `2+`: Fuse unlocked). */
+  /** How well this player knows the Shop: `1` sees no Lock and no Fuse. */
   onboardingStage?: 1 | 2 | 3;
   /** Optional Co-Op multiplayer Shop integrations (omitted in Solo runs). */
   isCoop?: boolean;
-  /** A player's first Shop: four cards, Roll, a heart and the way out. The rest waits for the next one. */
+  /** A player's first Shop: the cards, Roll and the way out. */
   first?: boolean;
+  /** A look at the next foe before you buy. */
+  onSeeFoe?: () => void;
   coopBanner?: React.ReactNode;
-  coopComparisonCard?: React.ReactNode;
   coopNextFloorLabel?: string;
   coopNextFloorActive?: boolean;
   /** Safe-area space under the pinned dock. */
@@ -301,26 +257,21 @@ export interface LabShopViewProps {
 
 export const LabShopView: React.FC<LabShopViewProps> = ({
   run,
-  funRating,
-  funTags,
-  onRateFight,
   onBuyOffer,
   onToggleLock,
   onReroll,
   onAutoBuyStart,
-  onReorderWeapon,
   onOpenEvoModal,
   onOpenBuild,
   onNextFloor,
   onExit,
-  onFuseWeapons,
   onBuyAndFuse,
   onBuyWithHeart,
   onboardingStage,
   isCoop,
   first = false,
+  onSeeFoe,
   coopBanner,
-  coopComparisonCard,
   coopNextFloorLabel,
   coopNextFloorActive,
   topInset = 0,
@@ -330,26 +281,17 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const textScale = useTextScale();
   const reducedMotion = useReducedMotion();
   const appActive = useAppActive();
-  const [lockMode, setLockMode] = useState(false);
-  const [showWords, setShowWords] = useState(false);
   const [boughtAt, setBoughtAt] = useState(-1);
   const [pendingTilePurchase, setPendingTilePurchase] = useState<PendingTilePurchase | null>(null);
-  const [fuseMode, setFuseMode] = useState(false);
-  const [fusePickA, setFusePickA] = useState<string | null>(null);
-  const [fusePickB, setFusePickB] = useState<string | null>(null);
   const [autoBuying, setAutoBuying] = useState(false);
   const [ledgerEntries, setLedgerEntries] = useState<readonly AutoBuyLedgerEntry[]>([]);
   const [ledgerDoneLine, setLedgerDoneLine] = useState<string | null>(null);
   const [ledgerHidden, setLedgerHidden] = useState(false);
-  const [buyStamps, setBuyStamps] = useState<readonly number[]>([0, 0, 0, 0]);
-  const [buyKinds, setBuyKinds] = useState<readonly ('buy' | 'fuse')[]>(['buy', 'buy', 'buy', 'buy']);
+  const [buyStamps, setBuyStamps] = useState<readonly number[]>(() => Array.from({ length: LAB_SHOP_SIZE }, () => 0));
+  const [buyKinds, setBuyKinds] = useState<readonly ('buy' | 'fuse')[]>(() => Array.from({ length: LAB_SHOP_SIZE }, () => 'buy' as const));
   const [rollPulse, setRollPulse] = useState(0);
-  const scrollRef = useRef<ScrollView | null>(null);
-  const scrollViewportHRef = useRef(0);
-  const offersYRef = useRef(0);
-  const toolsYRef = useRef(0);
-  const ledgerBoxRef = useRef({ y: 0, height: 0 });
-  const autoScrollFollowRef = useRef(false);
+  /** The space left under the tools: the notes of Auto Buy show as many lines as fit in it. */
+  const [notesH, setNotesH] = useState(0);
   const latestRunRef = useRef(run);
   const autoBuyActiveRef = useRef(false);
   const autoBuyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -407,25 +349,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     if (!appActive && autoBuyActiveRef.current) stopAutoBuy();
   }, [appActive, stopAutoBuy]);
 
-  const scrollToFrameLedger = useCallback(
-    (animated: boolean) => {
-      if (IS_TEST || !autoScrollFollowRef.current) return;
-      const vpH = scrollViewportHRef.current;
-      const { y: ledY, height: ledH } = ledgerBoxRef.current;
-      if (vpH <= 0 || ledY <= 0 || ledH <= 0) return;
-      const minY = Math.max(0, offersYRef.current - 6);
-      const wantBottomY = ledY + ledH - vpH + 14;
-      // Never scroll the Tools row (Stop button) off the top of the screen while Auto Buy is running!
-      const maxTopY = toolsYRef.current > 0 ? Math.max(minY, toolsYRef.current - 8) : wantBottomY;
-      const targetY = Math.max(minY, Math.min(maxTopY, wantBottomY));
-      scrollRef.current?.scrollTo({ y: targetY, animated: animated && !reducedMotion });
-    },
-    [reducedMotion]
-  );
-
   useEffect(() => {
     stopAutoBuy();
-    autoScrollFollowRef.current = false;
     setLedgerEntries([]);
     setLedgerDoneLine(null);
     setLedgerHidden(false);
@@ -438,51 +363,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
   const shop = run.shop;
   const maxWeapons = maxLabWeaponsFor(run);
-  const [pointed] = useState(() =>
-    (shop?.offers ?? []).findIndex(
-      o => !o.sold && o.price <= run.coins && (o.kind !== 'weapon' || run.weapons.length < maxWeapons)
-    )
-  );
-  const stats = useMemo(() => computeLabLiveStats(run, null), [run]);
-  const nextEnemy = useMemo(
-    () =>
-      labEnemyFor(run.floor, run.difficulty, {
-        seed: run.seed,
-        slug: run.floorEnemySlugs?.[run.floor] ?? (run.floor === 6 ? run.selectedBossSlug : undefined),
-        traitPlan: run.floorTraitPlan,
-      }),
-    [run.floor, run.difficulty, run.seed, run.floorEnemySlugs, run.selectedBossSlug, run.floorTraitPlan]
-  );
-  const peakBossPreview = useMemo(() => {
-    if (first || run.floor >= 6) return null;
-    const boss = labEnemyFor(6, run.difficulty, {
-      seed: run.seed,
-      slug: run.selectedBossSlug,
-      traitPlan: run.floorTraitPlan,
-    });
-    const rule =
-      boss.abilityId === 'boss_tri_hydra'
-        ? `Rainbows +${Math.round((HYDRA_RAINBOW_MULT - 1) * 100)}%`
-        : boss.abilityId === 'boss_all_brains'
-          ? `Brain every ${BRAIN_EVERY_SETS} Sets`
-          : boss.abilityId === 'boss_chrono_zero'
-            ? 'Fast clock +40% / Freeze'
-            : boss.abilityId === 'boss_void_maw'
-              ? 'Eats cards · Stall −2♥'
-              : boss.abilityId === 'boss_quill_star'
-                ? '3 crystals block hits'
-                : boss.abilityId === 'boss_draconis'
-                  ? `Shifts traits every ${DRACONIS_EVERY_SETS} Sets`
-                  : boss.ability?.name ?? '';
-    return {
-      name: boss.name,
-      rule,
-      icon: boss.ability?.icon ?? 'lorc/crown',
-      accent: boss.ability?.accent ?? '#5B21B6',
-    };
-  }, [first, run.floor, run.difficulty, run.seed, run.selectedBossSlug, run.floorTraitPlan]);
-
-  const weaponSlots: LabWeaponSlot[] = useMemo(() => normalizeWeaponSlots(run), [run]);
+  const nextFoe = useMemo(() => nextLabFoe(run), [run]);
+  const weaponSlots = useMemo(() => normalizeWeaponSlots(run), [run]);
   const unevolvedWeapons = useMemo(() => {
     const owned = new Set<string>();
     for (const sl of weaponSlots) {
@@ -492,85 +374,18 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     return [...owned].filter(id => !run.evolvedWeapons.includes(id));
   }, [weaponSlots, run.evolvedWeapons]);
 
-  // All valid Union pairs currently on the belt (Stage 2+ only)
-  const beltFusePairs = useMemo(() => {
-    if (stage < 2 || weaponSlots.length < 2) return [] as { a: LabWeaponSlot; b: LabWeaponSlot; union: LabComposedUnion; fee: number }[];
-    const pairs: { a: LabWeaponSlot; b: LabWeaponSlot; union: LabComposedUnion; fee: number }[] = [];
-    for (let i = 0; i < weaponSlots.length; i++) {
-      for (let j = i + 1; j < weaponSlots.length; j++) {
-        const res = canFuseWeaponSlots(weaponSlots[i], weaponSlots[j], run);
-        if (res.ok && res.union) {
-          pairs.push({ a: weaponSlots[i], b: weaponSlots[j], union: res.union, fee: res.fee });
-        }
-      }
-    }
-    return pairs;
-  }, [stage, weaponSlots, run]);
-
-  const eligibleFuseUids = useMemo(() => {
-    const set = new Set<string>();
-    for (const p of beltFusePairs) {
-      set.add(p.a.uid);
-      set.add(p.b.uid);
-    }
-    return set;
-  }, [beltFusePairs]);
-
-  const partnerUidsForPickA = useMemo(() => {
-    if (!fusePickA) return eligibleFuseUids;
-    const set = new Set<string>();
-    for (const p of beltFusePairs) {
-      if (p.a.uid === fusePickA) set.add(p.b.uid);
-      if (p.b.uid === fusePickA) set.add(p.a.uid);
-    }
-    return set;
-  }, [fusePickA, beltFusePairs, eligibleFuseUids]);
-
-  const activeFusePreview = useMemo(() => {
-    if (!fuseMode || !fusePickA || !fusePickB) return null;
-    const sA = weaponSlots.find(s => s.uid === fusePickA);
-    const sB = weaponSlots.find(s => s.uid === fusePickB);
-    if (!sA || !sB) return null;
-    return getUnionPreview(sA, sB);
-  }, [fuseMode, fusePickA, fusePickB, weaponSlots]);
-
-  // Keep transient Shop selection state coherent if offers reroll/sell or belt slots change externally.
+  // An open tile picker closes when its card is rolled away or sold.
   useEffect(() => {
-    if (pendingTilePurchase) {
-      const offer = shop?.offers[pendingTilePurchase.offerIndex];
-      const craftDef = offer?.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
-      if (!offer || offer.sold || craftDef?.boardTileStamp !== pendingTilePurchase.stamp) {
-        setPendingTilePurchase(null);
-      }
-    }
-    if (fusePickA && !weaponSlots.some(s => s.uid === fusePickA)) {
-      setFusePickA(null);
-      setFusePickB(null);
-    } else if (fusePickB && !weaponSlots.some(s => s.uid === fusePickB)) {
-      setFusePickB(null);
-    }
-    if (fuseMode && beltFusePairs.length === 0) {
-      setFuseMode(false);
-    }
-  }, [shop, pendingTilePurchase, fusePickA, fusePickB, fuseMode, weaponSlots, beltFusePairs.length]);
+    if (!pendingTilePurchase) return;
+    const offer = shop?.offers[pendingTilePurchase.offerIndex];
+    const craftDef = offer?.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
+    if (!offer || offer.sold || craftDef?.boardTileStamp !== pendingTilePurchase.stamp) setPendingTilePurchase(null);
+  }, [shop, pendingTilePurchase]);
 
-  const lastVic = run.lastVictory;
-  const coinReward = lastVic?.coinReward ?? 0;
-  const victoryKey = lastVic ? `${run.runId}-f${lastVic.floor}` : '';
-  const [paying] = useState(() => Boolean(lastVic && coinReward > 0 && countedPay !== victoryKey && run.coins === lastVic.coinsAfterReward));
-  const [counted, setCounted] = useState(() => IS_TEST || reducedMotion || !paying);
-  const [payShown, setPayShown] = useState(paying);
-  const untouched = run.coins === lastVic?.coinsAfterReward;
-  const purse = counted || !untouched ? run.coins : lastVic?.coinsBeforeReward ?? run.coins;
   const purseScale = useSharedValue(1);
   const heartScale = useSharedValue(1);
-  const payOp = useSharedValue(1);
   const prevCoinsRef = useRef(run.coins);
   const prevHeartsRef = useRef(run.hearts);
-  const [initialBeltKeys] = useState<ReadonlySet<string>>(
-    () => new Set(weaponSlots.map(s => `${s.uid}:${s.unionId ?? ''}`))
-  );
-
   useEffect(() => {
     if (run.coins < prevCoinsRef.current && !IS_TEST && !reducedMotion) {
       purseScale.value = withSequence(
@@ -591,27 +406,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     prevHeartsRef.current = run.hearts;
   }, [run.hearts, reducedMotion, heartScale]);
 
-  useEffect(() => () => { cancelAnimation(heartScale); }, [heartScale]);
-
-  useEffect(() => {
-    if (!paying) return;
-    countedPay = victoryKey;
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    if (!IS_TEST && !reducedMotion) {
-      timers.push(setTimeout(() => {
-        setCounted(true);
-        try { band.cue('coins', { amount: Math.min(8, Math.max(3, Math.round(coinReward / 12))) }); } catch { sfx('coin'); }
-        purseScale.value = withSequence(withTiming(SCALE.pop, { duration: MS.feedback, easing: EASE.enter }), withSpring(1, SPRING.snappy));
-      }, 120));
-    }
-    timers.push(setTimeout(() => { payOp.value = withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft }); }, WAVE_PAYOUT_SHOW_MS));
-    timers.push(setTimeout(() => setPayShown(false), WAVE_PAYOUT_SHOW_MS + exitMs(MS.quick) + 20));
-    return () => { timers.forEach(clearTimeout); cancelAnimation(purseScale); cancelAnimation(payOp); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paying]);
-
-  const showPay = payShown && untouched;
-  const dismissPay = () => setPayShown(false);
+  useEffect(() => () => { cancelAnimation(heartScale); cancelAnimation(purseScale); }, [heartScale, purseScale]);
 
   const purseAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: purseScale.value }],
@@ -619,7 +414,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const heartAnimStyle = useAnimatedStyle(() => ({
     transform: [{ scale: heartScale.value }],
   }));
-  const payStyle = useAnimatedStyle(() => ({ opacity: payOp.value }));
 
   const executeAutoBuyStep = useCallback(() => {
     if (!autoBuyActiveRef.current) return;
@@ -758,168 +552,40 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     }
     const cur = latestRunRef.current;
     if (!canAutoBuyNow(cur, stage)) return;
-    setLockMode(false);
-    setFuseMode(false);
     setPendingTilePurchase(null);
-    setPayShown(false);
     setLedgerHidden(false);
     setLedgerDoneLine(null);
     onAutoBuyStart?.();
     autoBuyActiveRef.current = true;
-    autoScrollFollowRef.current = true;
     autoBuyCtxRef.current = { paidRollsUsed: 0, stepsTaken: 0, stage };
     autoBuyStreakRef.current = 0;
     autoBuyPrevSnapRef.current = null;
     setAutoBuying(true);
-    // Start framed cleanly on the offer cards + tools; as Shop Notes unfolds below Tools,
-    // `scrollToFrameLedger` glides down so the newest rationale stays cleanly in view!
-    if (!IS_TEST && offersYRef.current > 0) {
-      scrollRef.current?.scrollTo({ y: Math.max(0, offersYRef.current - 6), animated: false });
-    }
     executeAutoBuyStep();
   }, [executeAutoBuyStep, onAutoBuyStart, stage, stopAutoBuy]);
 
   if (!shop) return null;
 
-  const activeOffers = shop.offers.filter(o => !o.sold);
-  const words = labWordsIn(activeOffers.flatMap(o => labItemInfo(o.kind, o.itemId)?.bullets ?? []));
-  if (
-    stage >= 2 &&
-    onBuyAndFuse &&
-    activeOffers.some(o => o.kind === 'weapon' && canBuyAndFuse(run, o.itemId, o.price).eligible) &&
-    !words.includes('fuse')
-  ) {
-    words.push('fuse');
-  }
   const isFreeReroll = shop.freeRerollsLeft > 0;
-  const effectiveRerollCost = isFreeReroll ? 0 : shop.rerollCost;
   const rollHearts = labRollHearts(run);
   const noHeartToRoll = rollHearts > 0 && run.hearts <= rollHearts;
-  // Evolutions happen ONLY via earned Free Evolution Sparks (Floor 3 Elite, Floor 5 Elite, Endless Elites, or Master's Anvil at Floor 3+)!
-  const hasFreeEvo = run.freeEvoTokens > 0;
-  const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0 && hasFreeEvo;
-
+  // Evolutions happen only with a Free Evolution somebody earned (Elite floors, Master's Anvil).
+  const canOpenEvo = Boolean(onOpenEvoModal) && unevolvedWeapons.length > 0 && run.freeEvoTokens > 0;
   const isTabbyBloodShop = Boolean(run.bloodShopHearts || run.fighter === 'Orange Tabby');
-  const canPayBloodHeart = isTabbyBloodShop && run.maxHearts > HERO.tabbyMinMaxHearts && run.hearts > 1 && Boolean(onBuyWithHeart);
-  const fightBoardSize = targetLabBoardSize(run);
+  const canPayBloodHeart = !first && isTabbyBloodShop && run.maxHearts > HERO.tabbyMinMaxHearts && run.hearts > 1 && Boolean(onBuyWithHeart);
+  const knowsShop = stage >= 2;
 
-  const narrow = winW < 380;
-  /** Two things share the dock, so only the smallest phones need the small ones. */
   const slimDock = winW < 350;
-  /** The tools (Lock, Roll, Auto Buy, Evolve) stack icon-over-label on phones and sit side-by-side on wider views. */
-  const coreToolCount = first ? 2 : 3;
-  const evoInOwnRow = canOpenEvo && winW < 440;
-  const inlineToolCount = coreToolCount + (canOpenEvo && !evoInOwnRow ? 1 : 0);
-  const toolsInRow = inlineToolCount <= 3 ? winW >= 360 : winW >= 500;
-  const tightTools = !toolsInRow && inlineToolCount >= 4 && winW < 365;
   const tagSize = winW < 360 ? 'slim' : 'normal';
   const wide = winW >= 760;
   const short = winH < 700;
+  /** The smallest phones give the stall's place to the cards. */
+  const tiny = winH < 620;
+  /** Small rows on every phone that is not a tall one: three cards, the tools and the dock are always all there. */
+  const compact = !wide && winH < 820;
   const beltFullNow = weaponSlots.length >= maxWeapons;
-  const understudy = understudyStatus(run);
-  const copied = new Set(getUnderstudyTargets(run));
-  const pointAt = first && winH < 780 ? pointed : -1;
-  const canPoint = first && pointed >= 0;
-  const canReorder = Boolean(onReorderWeapon) && weaponSlots.length >= 2 && hasLabWeapon(run, 'understudy');
-
-  const handleToggleFuseMode = () => {
-    stopAutoBuy();
-    sfx('click');
-    if (fuseMode) {
-      setFuseMode(false);
-      setFusePickA(null);
-      setFusePickB(null);
-      return;
-    }
-    setLockMode(false);
-    setFuseMode(true);
-    if (beltFusePairs.length === 1) {
-      setFusePickA(beltFusePairs[0].a.uid);
-      setFusePickB(beltFusePairs[0].b.uid);
-    } else {
-      setFusePickA(null);
-      setFusePickB(null);
-    }
-  };
-
-  const handleTapBeltSlot = (slot: LabWeaponSlot) => {
-    if (!fuseMode) {
-      onOpenBuild();
-      return;
-    }
-    if (!eligibleFuseUids.has(slot.uid)) return;
-    sfx('click');
-    if (!fusePickA || fusePickA === slot.uid) {
-      setFusePickA(fusePickA === slot.uid ? null : slot.uid);
-      setFusePickB(null);
-      return;
-    }
-    if (partnerUidsForPickA.has(slot.uid)) {
-      setFusePickB(slot.uid);
-    } else {
-      setFusePickA(slot.uid);
-      setFusePickB(null);
-    }
-  };
-
-  const renderSlotTile = (slot: LabWeaponSlot | undefined, i: number) => {
-    if (!slot) return <View key={`empty-${i}`} style={st.slot}><View style={st.slotEmpty} /></View>;
-    const evolved = Boolean(slot.evolvedBranch || run.evolvedWeapons.includes(slot.id));
-    const item = labItemInfo('weapon', slot.id, evolved, slot.evolvedBranch ?? 'A');
-    if (!item) return <View key={slot.uid} style={st.slot}><View style={st.slotEmpty} /></View>;
-    const isUnion = Boolean(slot.unionId);
-    const isFuseCandidate = fuseMode && partnerUidsForPickA.has(slot.uid);
-    const isFuseSelected = fuseMode && (fusePickA === slot.uid || fusePickB === slot.uid);
-    const displayName = slot.unionName ?? item.name;
-    const joinKey = `${slot.uid}:${slot.unionId ?? ''}`;
-    const isFresh = !initialBeltKeys.has(joinKey);
-    return (
-      <BeltSlotMotion key={`belt-slot-${i}`} joinKey={joinKey} isFresh={isFresh} reducedMotion={reducedMotion} style={st.slot}>
-        <TactilePressable
-          testID={`lab-shop-belt-slot-${i}`}
-          onPress={() => handleTapBeltSlot(slot)}
-          style={[
-            st.slotBtn,
-            copied.has(slot.id) && st.slotCopied,
-            isUnion && st.slotUnion,
-            isFuseCandidate && st.slotFuseGlow,
-            isFuseSelected && st.slotFusePicked,
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={`${displayName}${evolved ? ' (evolved)' : ''}${isUnion ? ' (union)' : ''}${copied.has(slot.id) ? ', copied by the Understudy' : ''}`}
-        >
-          <LabItemArt item={item} size={narrow ? 38 : 44} evolved={evolved || isUnion} />
-          {isUnion && (
-            <View style={st.unionPip} pointerEvents="none">
-              <Text style={st.unionPipText}>⇄</Text>
-            </View>
-          )}
-        </TactilePressable>
-        {canReorder && !fuseMode && (
-          <View style={st.moveRow}>
-            {([-1, 1] as const).map(step => {
-              const off = i + step < 0 || i + step >= weaponSlots.length;
-              const dir = step < 0 ? 'left' : 'right';
-              return (
-                <TactilePressable
-                  key={dir}
-                  testID={`lab-shop-weapon-move-${dir}-${i}`}
-                  disabled={off}
-                  onPress={() => { stopAutoBuy(); onReorderWeapon?.(i, i + step); }}
-                  hitSlop={{ top: 4, bottom: 8, left: 0, right: 0 }}
-                  style={[st.moveBtn, off && st.moveOff]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Move ${displayName} ${dir}`}
-                >
-                  <Text style={st.moveText}>{step < 0 ? '◀' : '▶'}</Text>
-                </TactilePressable>
-              );
-            })}
-          </View>
-        )}
-      </BeltSlotMotion>
-    );
-  };
+  /** Two weapons you own can become one, and you can pay for it: a mark on Build says so. */
+  const canFuse = knowsShop && !first && fusablePairs(run).some(p => p.fee <= run.coins);
 
   /**
    * Somebody new buys one card a Shop and fights on with a full purse. Who has bought fewer than two a Shop is told that
@@ -929,6 +595,131 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     run.fighter !== 'Plump Pig' &&
     run.stats.shopBuys < 2 * (run.floor - 1) &&
     shop.offers.some(o => !o.sold && run.coins >= o.price && !(o.kind === 'weapon' && beltFullNow) && canPayHearts(run, o.kind, o.itemId));
+
+  /** The card the Lock guide points at: the first one that costs too much. */
+  const firstTooDear = shop.offers.findIndex(o => !o.sold && !o.locked && o.price > run.coins);
+
+  const offerCard = (offer: (typeof shop.offers)[number], idx: number) => {
+    const item = labItemInfo(offer.kind, offer.itemId);
+    if (!item) return null;
+    const tileStamp = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId)?.boardTileStamp : undefined;
+    const canAfford = run.coins >= offer.price;
+    const beltFull = item.kind === 'weapon' && beltFullNow;
+    const heartsShort = !offer.sold && !canPayHearts(run, offer.kind, offer.itemId);
+    const canBuy = !offer.sold && canAfford && !beltFull && !heartsShort;
+
+    // Orange Tabby pays with a heart instead (never for free cards, or for cards that give hearts).
+    const heartPays =
+      canPayBloodHeart &&
+      !offer.sold &&
+      !offer.gift &&
+      offer.price > 0 &&
+      !beltFull &&
+      offer.bloodShopEligible !== false &&
+      canPayHearts(run, offer.kind, offer.itemId, 1) &&
+      !(offer.kind === 'relic' && MAX_HEART_BLOCKED_IDS.has(offer.itemId));
+
+    const fuse = knowsShop && onBuyAndFuse && offer.kind === 'weapon' && !offer.sold ? canBuyAndFuse(run, offer.itemId, offer.price) : null;
+    const match = fuse?.eligible ? fuse.matches[0] : null;
+    const fuseWithHeart = Boolean(
+      match &&
+      isTabbyBloodShop &&
+      !offer.gift &&
+      offer.price > 0 &&
+      run.maxHearts > HERO.tabbyMinMaxHearts &&
+      run.hearts > 1 &&
+      run.coins < match.totalCost &&
+      run.coins >= match.fuseFee
+    );
+    const locked = Boolean(offer.locked) && !offer.sold;
+    const canLock = knowsShop && !offer.sold;
+
+    const buy = () => {
+      if (offer.sold || !canBuy) return;
+      stopAutoBuy();
+      if (tileStamp) {
+        sfx('click');
+        setPendingTilePurchase({ offerIndex: idx, stamp: tileStamp, price: offer.price, payWithHeart: false });
+        return;
+      }
+      setBoughtAt(idx);
+      bumpBuyStamp(idx, 'buy');
+      onBuyOffer(idx);
+    };
+
+    const card = (
+      <ShopOfferMotion index={idx} locked={locked} buyStamp={buyStamps[idx] ?? 0} buyKind={buyKinds[idx] ?? 'buy'} rollWave={shop.rerolls} reducedMotion={reducedMotion} style={st.offerFill}>
+        <LabItemCard
+          testID={`lab-shop-offer-${idx}`}
+          item={{ ...item, rarity: offer.rarity }}
+          layout={wide ? 'tile' : 'row'}
+          compact={compact}
+          style={st.offerFill}
+          used={offer.sold}
+          dimmed={!offer.sold && !canBuy && !heartPays && !match}
+          disabled={!canBuy}
+          corner={
+            <LabPriceTag
+              testID={`lab-shop-price-${idx}`}
+              locked={locked}
+              lockedTestID={locked ? `lab-shop-held-${idx}` : undefined}
+              coins={offer.price > 0 ? offer.price : undefined}
+              word={offer.sold ? 'Yours' : beltFull ? 'Belt full' : heartsShort ? 'Low hearts' : offer.gift ? 'Free' : undefined}
+              tone={offer.sold || beltFull || heartsShort ? 'quiet' : offer.gift ? 'free' : canAfford ? 'gold' : 'cant'}
+            />
+          }
+          onPress={buy}
+          accessibilityLabel={offer.sold ? `${item.name}, yours` : offer.gift ? `Take ${item.name} for free` : `Buy ${item.name} for ${offer.price} coins`}
+        />
+      </ShopOfferMotion>
+    );
+
+    return (
+      <View key={`slot-${idx}`} style={[st.offer, wide && st.offerWide]}>
+        <SpotlightTarget id={first && idx === boughtAt ? 'lab:shop-bought' : null} style={st.offerFill}>{card}</SpotlightTarget>
+        {(canLock || heartPays || match) && (
+          <View style={[st.sides, wide && st.sidesWide]}>
+            {canLock && (
+              <SpotlightTarget id={idx === firstTooDear ? 'lab:shop-lock' : null} style={st.sideSlot}>
+              <CardButton testID={`lab-shop-lock-${idx}`} icon="lock" word={locked ? 'Locked' : 'Lock'} tone={locked ? 'on' : 'plain'} selected={locked}
+                onPress={() => { stopAutoBuy(); onToggleLock(idx); }}
+                accessibilityLabel={locked ? `${item.name} is locked for the next Shop. Unlock it` : `Lock ${item.name} for the next Shop`} />
+              </SpotlightTarget>
+            )}
+            {heartPays && (
+              <CardButton testID={`lab-shop-buy-heart-${idx}`} icon="heart" word="Pay 1" tone="heart"
+                onPress={() => {
+                  stopAutoBuy();
+                  if (tileStamp) {
+                    sfx('click');
+                    setPendingTilePurchase({ offerIndex: idx, stamp: tileStamp, price: offer.price, payWithHeart: true });
+                    return;
+                  }
+                  setBoughtAt(idx);
+                  bumpBuyStamp(idx, 'buy');
+                  onBuyWithHeart?.(idx);
+                }}
+                accessibilityLabel={`Buy ${item.name} for 1 heart`} />
+            )}
+            {match && (
+              <CardButton testID={`lab-shop-buy-fuse-${idx}`} icon="recycle" word={fuseWithHeart ? `Fuse 1♥` : `Fuse ${match.totalCost}`} tone="fuse" disabled={!match.canAfford && !fuseWithHeart}
+                onPress={() => {
+                  stopAutoBuy();
+                  setBoughtAt(idx);
+                  bumpBuyStamp(idx, 'fuse');
+                  onBuyAndFuse?.(idx, match.partnerSlot.uid, fuseWithHeart ? { payWithHeart: true } : undefined);
+                }}
+                accessibilityLabel={
+                  fuseWithHeart
+                    ? `Buy ${item.name} with 1 heart and fuse into ${match.union.name}${match.fuseFee > 0 ? ` for ${match.fuseFee} coins` : ''}`
+                    : `Buy and fuse into ${match.union.name} for ${match.totalCost} coins`
+                } />
+            )}
+          </View>
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={st.root} testID="lab-shop-view">
@@ -941,28 +732,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         floor={run.floor}
         right={
           <>
-            {stats.shields > 0 && (
-              <LabTag
-                icon="shield"
-                value={stats.shields}
-                label={`${stats.shields} shields`}
-                size={tagSize}
-              />
-            )}
             <Animated.View style={heartAnimStyle}>
-              <LabTag
-                icon="heart"
-                value={run.hearts}
-                label={`${run.hearts} of ${run.maxHearts} hearts`}
-                hot={run.hearts <= 1}
-                size={tagSize}
-              />
+              <LabTag icon="heart" value={run.hearts} label={`${run.hearts} of ${run.maxHearts} hearts`} hot={run.hearts <= 1} size={tagSize} />
             </Animated.View>
             <SpotlightTarget id="lab:shop-coins">
               <Animated.View style={purseAnimStyle} testID="lab-shop-coins">
                 <LabTag icon="coin" label={`${run.coins} coins`} size={tagSize}>
                   <RollingNumber
-                    value={purse}
+                    value={run.coins}
                     format={formatCoinTotal}
                     durationMs={autoBuying ? 320 : 520}
                     popOnChange
@@ -970,340 +747,58 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                     testID="lab-shop-coins-total"
                   />
                 </LabTag>
-                {showPay && (
-                  <Animated.View style={[st.earned, tagSize === 'slim' && st.earnedSlim, payStyle]} testID="lab-shop-coin-earned">
-                    <Text style={[st.earnedText, { fontSize: scaleText(14, textScale) }]}>+{coinReward}</Text>
-                  </Animated.View>
-                )}
               </Animated.View>
             </SpotlightTarget>
           </>
         }
       >
-        <LabNextFoe run={run} foe={nextEnemy} short={short} narrow={winW < 360} coop={Boolean(coopBanner)} />
+        {!tiny && <View style={[st.stall, short && st.stallShort]}>
+          <View style={st.stallSide}><FighterAvatar character={run.fighter} size={short ? 50 : 78} mood="idle" lightweight paperCutout showStandeeBase /></View>
+          <LabSign text="Shop" size={short ? 19 : 25} />
+          <View style={st.stallSide}>
+            {knowsShop && !first && onSeeFoe && (
+              <TactilePressable testID="lab-shop-see-foe" onPress={() => { stopAutoBuy(); onSeeFoe(); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                style={st.foe} accessibilityRole="button" accessibilityLabel={`Next foe: ${nextFoe.name}. See what it does`}>
+                <EnemyAvatar enemy={nextFoe.enemy} size={short ? 46 : 66} mood="idle" animate={false} lightweight paperCutout />
+                <View style={st.foeTag}><Text style={[st.foeTagText, { fontSize: scaleText(11.5, textScale) }]}>Next</Text></View>
+              </TactilePressable>
+            )}
+          </View>
+        </View>}
       </LabPlace>
 
-      <ScrollView
-        ref={scrollRef}
-        style={st.scroll}
-        contentContainerStyle={[st.content, wide && st.contentWide]}
-        onLayout={e => { scrollViewportHRef.current = e.nativeEvent.layout.height; }}
-        onScrollBeginDrag={() => { autoScrollFollowRef.current = false; }}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView style={st.scroll} bounces={false} contentContainerStyle={[st.content, compact && st.contentCompact, wide && st.contentWide]} showsVerticalScrollIndicator={false}>
         {coopBanner}
-        {coopComparisonCard}
+        <SpotlightTarget id={first ? 'lab:shop-offers' : null} style={[st.offers, compact && st.offersCompact, wide && st.offersWide]}>
+          {shop.offers.map(offerCard)}
+        </SpotlightTarget>
 
-        {!!lastVic?.grew?.length && <LabGrowthStrip grew={lastVic.grew} play={paying && !IS_TEST && !reducedMotion} />}
-
-        {peakBossPreview && (
-          <View
-            style={st.peakBossBar}
-            testID="lab-shop-peak-boss-preview"
-            accessible
-            accessibilityLabel={`Floor 6 Peak Boss: ${peakBossPreview.name}. ${peakBossPreview.rule}`}
-          >
-            <Icon name={peakBossPreview.icon} size={14} color={peakBossPreview.accent} noShadow />
-            <Text style={[st.peakBossText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>
-              <Text style={st.peakBossLead}>Floor 6 Boss: </Text>
-              {peakBossPreview.name}
-              {peakBossPreview.rule ? ` · ${peakBossPreview.rule}` : ''}
-            </Text>
-          </View>
-        )}
-
-        {lockMode && (
-          <View style={st.lockNote} testID="lab-lock-mode-banner">
-            <CraftIcon name="lock" size={18} />
-            <Text style={[st.lockNoteText, { fontSize: scaleText(13.5, textScale) }]}>Tap a card to keep it for the next Shop</Text>
-          </View>
-        )}
-
-        <View onLayout={e => { offersYRef.current = e.nativeEvent.layout.y; }}>
-        <SpotlightTarget id={canPoint && pointAt < 0 ? 'lab:shop-offers' : null} scrollRef={scrollRef} style={st.offers}>
-          {shop.offers.map((offer, idx) => {
-            const item = labItemInfo(offer.kind, offer.itemId);
-            if (!item) return null;
-            const craftDef = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
-            const tileStamp = craftDef?.boardTileStamp;
-            const canAfford = run.coins >= offer.price;
-            const beltFull = item.kind === 'weapon' && beltFullNow;
-            const heartsShort = !offer.sold && !canPayHearts(run, offer.kind, offer.itemId);
-            const canBuy = !offer.sold && canAfford && !beltFull && !heartsShort;
-            const picking = lockMode && !offer.sold;
-            const place = wide ? st.offerQuarter : winW >= 340 ? st.offerHalf : st.offerFull;
-
-            // Orange Tabby 9-Lives Blood Shop chip (never on +Max Heart items or 0¢ free items!)
-            const bloodEligible =
-              canPayBloodHeart &&
-              !offer.sold &&
-              !offer.gift &&
-              offer.price > 0 &&
-              !picking &&
-              !beltFull &&
-              offer.bloodShopEligible !== false &&
-              canPayHearts(run, offer.kind, offer.itemId, 1) &&
-              !(offer.kind === 'relic' && MAX_HEART_BLOCKED_IDS.has(offer.itemId));
-
-            // Inline Buy & Fuse union chip for offered weapons (Stage 2+)
-            const buyFuseCheck =
-              stage >= 2 && offer.kind === 'weapon' && !offer.sold && !picking
-                ? canBuyAndFuse(run, offer.itemId, offer.price)
-                : null;
-            const bestFuseMatch = buyFuseCheck?.eligible ? buyFuseCheck.matches[0] : null;
-            const showBuyAndFuse = Boolean(bestFuseMatch && onBuyAndFuse);
-            const payFuseWithHeart = Boolean(
-              bestFuseMatch &&
-              isTabbyBloodShop &&
-              !offer.gift &&
-              offer.price > 0 &&
-              run.maxHearts > HERO.tabbyMinMaxHearts &&
-              run.hearts > 1 &&
-              run.coins < bestFuseMatch.totalCost &&
-              run.coins >= bestFuseMatch.fuseFee
-            );
-            const canAffordBuyFuse = Boolean(
-              bestFuseMatch && (bestFuseMatch.canAfford || payFuseWithHeart)
-            );
-            const buyFuseLabel = !bestFuseMatch
-              ? ''
-              : payFuseWithHeart
-                ? (bestFuseMatch.fuseFee > 0 ? `⇄ Fuse (1♥+${bestFuseMatch.fuseFee})` : '⇄ Fuse (1♥)')
-                : `⇄ Buy & Fuse (${bestFuseMatch.totalCost})`;
-
-            // Render Or pay 1 heart / ⇄ Buy & Fuse as SIBLING buttons below LabItemCard (zero nested <button> DOM error!)
-            const stackOfferActions = !wide && bloodEligible && showBuyAndFuse;
-            const siblingActions =
-              bloodEligible || showBuyAndFuse ? (
-                <View style={[st.offerActions, stackOfferActions && st.offerActionsStack]}>
-                  {bloodEligible && (
-                    <TactilePressable
-                      testID={`lab-shop-buy-heart-${idx}`}
-                      translateY={BTN_PRESS.smallTranslateY}
-                      onPress={() => {
-                        stopAutoBuy();
-                        dismissPay();
-                        if (tileStamp) {
-                          sfx('click');
-                          setPendingTilePurchase({ offerIndex: idx, stamp: tileStamp, price: offer.price, payWithHeart: true });
-                          return;
-                        }
-                        setBoughtAt(idx);
-                        bumpBuyStamp(idx, 'buy');
-                        onBuyWithHeart?.(idx);
-                      }}
-                      style={[st.bloodBtn, stackOfferActions && st.actionStackedBtn]}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Buy ${item.name} for 1 heart`}
-                    >
-                      <Text style={[st.bloodBtnText, { fontSize: scaleText(13, textScale) }]} numberOfLines={1}>
-                        Or pay 1
-                      </Text>
-                      <CraftIcon name="heart" size={17} />
-                    </TactilePressable>
-                  )}
-                  {showBuyAndFuse && bestFuseMatch && (
-                    <TactilePressable
-                      testID={`lab-shop-buy-fuse-${idx}`}
-                      translateY={BTN_PRESS.smallTranslateY}
-                      disabled={!canAffordBuyFuse}
-                      onPress={() => {
-                        stopAutoBuy();
-                        dismissPay();
-                        setBoughtAt(idx);
-                        bumpBuyStamp(idx, 'fuse');
-                        onBuyAndFuse?.(
-                          idx,
-                          bestFuseMatch.partnerSlot.uid,
-                          payFuseWithHeart ? { payWithHeart: true } : undefined
-                        );
-                      }}
-                      style={[
-                        st.buyFuseBtn,
-                        stackOfferActions && st.actionStackedBtn,
-                        payFuseWithHeart && st.buyFuseBloodBtn,
-                        !canAffordBuyFuse && st.buyFuseOff,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        payFuseWithHeart
-                          ? `Buy ${item.name} with 1 heart and fuse into ${bestFuseMatch.union.name}${bestFuseMatch.fuseFee > 0 ? ` for ${bestFuseMatch.fuseFee} coins` : ''}`
-                          : `Buy and fuse into ${bestFuseMatch.union.name} for ${bestFuseMatch.totalCost} coins`
-                      }
-                    >
-                      <Text
-                        style={[
-                          st.buyFuseText,
-                          payFuseWithHeart && st.buyFuseBloodText,
-                          { fontSize: scaleText(11.5, textScale) },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {buyFuseLabel}
-                      </Text>
-                    </TactilePressable>
-                  )}
-                </View>
-              ) : null;
-
-            const card = (
-              <LabItemCard
-                testID={`lab-shop-offer-${idx}`}
-                item={{ ...item, rarity: offer.rarity }}
-                style={st.offerFill}
-                used={offer.sold}
-                dimmed={!offer.sold && !picking && !canBuy && !bloodEligible && !showBuyAndFuse}
-                disabled={!picking && !canBuy}
-                corner={
-                  <LabPriceTag
-                    testID={`lab-shop-price-${idx}`}
-                    locked={!offer.sold && !picking && Boolean(offer.locked)}
-                    lockedTestID={!offer.sold && Boolean(offer.locked) ? `lab-shop-held-${idx}` : undefined}
-                    coins={offer.price > 0 ? offer.price : undefined}
-                    word={
-                      offer.sold
-                        ? 'Yours'
-                        : picking
-                          ? offer.locked
-                            ? 'Kept ✓'
-                            : 'Keep'
-                          : beltFull
-                            ? 'Belt full'
-                            : heartsShort
-                              ? 'Low hearts'
-                              : offer.gift
-                              ? 'Free'
-                              : undefined
-                    }
-                    tone={
-                      offer.sold || ((beltFull || heartsShort) && !picking)
-                        ? 'quiet'
-                        : picking
-                          ? offer.locked
-                            ? 'saved'
-                            : 'quiet'
-                          : offer.locked
-                            ? 'saved'
-                            : offer.gift
-                              ? 'free'
-                              : canAfford
-                                ? 'gold'
-                                : 'cant'
-                    }
-                  />
-                }
-                onPress={() => {
-                  if (offer.sold) return;
-                  stopAutoBuy();
-                  if (lockMode) onToggleLock(idx);
-                  else if (canBuy) {
-                    dismissPay();
-                    if (tileStamp) {
-                      sfx('click');
-                      setPendingTilePurchase({ offerIndex: idx, stamp: tileStamp, price: offer.price, payWithHeart: false });
-                      return;
-                    }
-                    setBoughtAt(idx);
-                    bumpBuyStamp(idx, 'buy');
-                    onBuyOffer(idx);
-                  }
-                }}
+        <View style={st.tools}>
+          <ToolPulseWrap pulse={rollPulse} reducedMotion={reducedMotion} style={st.toolSlot}>
+            <SpotlightTarget id="lab:shop-roll" style={st.toolSlot}>
+              <LabToolButton
+                row
+                testID="lab-shop-reroll"
+                craftIcon="dice"
+                label={first ? 'Roll new cards' : 'Roll'}
+                tone={isFreeReroll ? 'free' : 'plain'}
+                coins={isFreeReroll || noHeartToRoll ? undefined : shop.rerollCost}
+                hearts={rollHearts}
+                note={noHeartToRoll ? 'Low hearts' : isFreeReroll ? (rollHearts > 0 ? `${rollHearts} heart${rollHearts > 1 ? 's' : ''}` : shop.freeRerollsLeft > 1 ? `Free ×${shop.freeRerollsLeft}` : 'Free') : undefined}
+                disabled={!canRollLabShop(run)}
+                onPress={() => { stopAutoBuy(); onReroll(); }}
                 accessibilityLabel={
-                  offer.sold
-                    ? `${item.name}, yours`
-                    : lockMode
-                      ? `${offer.locked ? 'Stop keeping' : 'Keep'} ${item.name} for the next Shop`
-                      : offer.gift
-                        ? `Take ${item.name} for free`
-                        : `Buy ${item.name} for ${offer.price} coins`
+                  isFreeReroll
+                    ? `Roll new cards for free (${shop.freeRerollsLeft} free ${shop.freeRerollsLeft === 1 ? 'Roll' : 'Rolls'} left)`
+                    : `Roll new cards for ${shop.rerollCost} coins${rollHearts > 0 ? ` and ${rollHearts} heart${rollHearts > 1 ? 's' : ''}` : ''}`
                 }
               />
-            );
-            const animatedCard = (
-              <ShopOfferMotion
-                index={idx}
-                locked={Boolean(offer.locked)}
-                buyStamp={buyStamps[idx] ?? 0}
-                buyKind={buyKinds[idx] ?? 'buy'}
-                rollWave={shop.rerolls}
-                reducedMotion={reducedMotion}
-                style={st.offerFill}
-              >
-                {card}
-              </ShopOfferMotion>
-            );
-            const offerUnit = (
-              <View key={`slot-${idx}`} style={[place, st.offerCol]}>
-                {animatedCard}
-                {siblingActions}
-              </View>
-            );
-            if (!first) return offerUnit;
-            return (
-              <SpotlightTarget key={`slot-${idx}`} id={idx === pointAt ? 'lab:shop-offers' : null} scrollRef={scrollRef} style={place}>
-                <SpotlightTarget id={idx === boughtAt ? 'lab:shop-bought' : null} scrollRef={scrollRef} style={[st.offerFill, st.offerCol]}>
-                  {animatedCard}
-                  {siblingActions}
-                </SpotlightTarget>
-              </SpotlightTarget>
-            );
-          })}
-        </SpotlightTarget>
-        </View>
-
-        <View style={st.toolsWrap} onLayout={e => { toolsYRef.current = e.nativeEvent.layout.y; }}>
-          <View style={[st.tools, tightTools && st.toolsTight]}>
-            {!first && (
-              <SpotlightTarget id="lab:shop-lock" scrollRef={scrollRef} style={st.toolSlot}>
-                <LabToolButton
-                  row={toolsInRow}
-                  tight={tightTools}
-                  testID="lab-shop-lock-mode"
-                  craftIcon="lock"
-                  label={lockMode ? 'Done' : 'Lock'}
-                  note={lockMode ? undefined : 'Free'}
-                  tone={lockMode ? 'on' : 'plain'}
-                  selected={lockMode}
-                  onPress={() => {
-                    stopAutoBuy();
-                    setFuseMode(false);
-                    setLockMode(m => !m);
-                  }}
-                  accessibilityLabel={lockMode ? 'Done keeping cards' : 'Lock: keep cards for the next Shop'}
-                />
-              </SpotlightTarget>
-            )}
-            <ToolPulseWrap pulse={rollPulse} reducedMotion={reducedMotion} style={st.toolSlot}>
-              <SpotlightTarget id="lab:shop-roll" scrollRef={scrollRef} style={st.toolFill}>
-                <LabToolButton
-                  row={toolsInRow}
-                  tight={tightTools}
-                  testID="lab-shop-reroll"
-                  craftIcon="dice"
-                  label="Roll"
-                  tone={isFreeReroll ? 'free' : 'plain'}
-                  coins={isFreeReroll || noHeartToRoll ? undefined : shop.rerollCost}
-                  hearts={rollHearts}
-                  note={noHeartToRoll ? 'Low hearts' : isFreeReroll ? (rollHearts > 0 ? `${rollHearts} heart${rollHearts > 1 ? 's' : ''}` : shop.freeRerollsLeft > 1 ? `Free ×${shop.freeRerollsLeft}` : 'Free') : undefined}
-                  disabled={!canRollLabShop(run)}
-                  onPress={() => {
-                    stopAutoBuy();
-                    setLockMode(false);
-                    if (effectiveRerollCost > 0) dismissPay();
-                    onReroll();
-                  }}
-                  accessibilityLabel={
-                    isFreeReroll
-                      ? `Roll four new cards for free (${shop.freeRerollsLeft} free rolls left)`
-                      : `Roll four new cards for ${shop.rerollCost} coins${rollHearts > 0 ? ` and ${rollHearts} heart${rollHearts > 1 ? 's' : ''}` : ''}`
-                  }
-                />
-              </SpotlightTarget>
-            </ToolPulseWrap>
-            <SpotlightTarget id="lab:shop-auto-buy" scrollRef={scrollRef} style={st.toolSlot}>
+            </SpotlightTarget>
+          </ToolPulseWrap>
+          {!first && (
+            <SpotlightTarget id="lab:shop-auto-buy" style={st.toolSlot}>
               <LabToolButton
-                row={toolsInRow}
-                tight={tightTools}
+                row
                 testID="lab-shop-auto-buy"
                 craftIcon="wand"
                 label={autoBuying ? 'Stop' : 'Auto Buy'}
@@ -1312,48 +807,20 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 selected={autoBuying}
                 disabled={!autoBuying && !canAutoBuy}
                 onPress={handleToggleAutoBuy}
-                accessibilityLabel={
-                  autoBuying
-                    ? 'Stop Auto Buy'
-                    : 'Auto Buy: automatically buy cards that fit your build and roll'
-                }
+                accessibilityLabel={autoBuying ? 'Stop Auto Buy' : 'Auto Buy: automatically buy cards that fit your build and roll'}
               />
             </SpotlightTarget>
-            {canOpenEvo && !evoInOwnRow && (
-              <LabToolButton
-                row={toolsInRow}
-                tight={tightTools}
-                testID="lab-shop-open-evo"
-                craftIcon="sparkles"
-                label="Evolve"
-                tone="free"
-                note={run.freeEvoTokens > 1 ? `Free ×${run.freeEvoTokens}` : 'Free'}
-                onPress={() => { stopAutoBuy(); onOpenEvoModal?.(); }}
-                accessibilityLabel="Evolve a weapon for free"
-              />
-            )}
-          </View>
-          {canOpenEvo && evoInOwnRow && (
-            <LabToolButton
-              row
-              testID="lab-shop-open-evo"
-              craftIcon="sparkles"
-              label="Evolve a weapon"
-              tone="free"
-              note={run.freeEvoTokens > 1 ? `Free ×${run.freeEvoTokens}` : 'Free'}
-              onPress={() => { stopAutoBuy(); onOpenEvoModal?.(); }}
-              accessibilityLabel="Evolve a weapon for free"
-            />
+          )}
+          {canOpenEvo && (
+            <View style={st.toolSlot}>
+              <LabToolButton row testID="lab-shop-open-evo" craftIcon="sparkles" label="Evolve" tone="free" note={run.freeEvoTokens > 1 ? `Free ×${run.freeEvoTokens}` : 'Free'}
+                onPress={() => { stopAutoBuy(); onOpenEvoModal?.(); }} accessibilityLabel="Evolve a weapon for free" />
+            </View>
           )}
         </View>
 
-        {!ledgerHidden && ledgerEntries.length > 0 && (
-          <View
-            onLayout={e => {
-              ledgerBoxRef.current = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height };
-              scrollToFrameLedger(ledgerEntries.length > 1);
-            }}
-          >
+        <View style={st.notes} onLayout={e => setNotesH(e.nativeEvent.layout.height)}>
+          {!ledgerHidden && ledgerEntries.length > 0 && (
             <LabAutoBuyLedger
               entries={ledgerEntries}
               build={buildIdentity}
@@ -1362,165 +829,21 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               totalSpent={ledgerTotals.spent}
               boughtCount={ledgerTotals.bought}
               reducedMotion={reducedMotion}
-              onDismiss={() => {
-                sfx('click');
-                autoScrollFollowRef.current = false;
-                setLedgerHidden(true);
-              }}
-            />
-          </View>
-        )}
-
-        {!first && words.length > 0 && (
-          <View style={st.words}>
-            <TactilePressable
-              testID="lab-shop-words"
-              onPress={() => {
-                sfx('click');
-                setShowWords(w => !w);
-              }}
-              translateY={0}
-              style={st.wordsBtn}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: showWords }}
-            >
-              <CraftIcon name="lightbulb" size={20} />
-              <Text style={[st.wordsText, { fontSize: scaleText(13.5, textScale) }]}>What do these words mean?</Text>
-              <RotatingCaret open={showWords} size={12} color={INK} />
-            </TactilePressable>
-            <AnimatedDisclosure visible={showWords}>
-              <View style={st.wordsList}>
-                <LabWordList words={words} testID="lab-shop-word-list" />
-              </View>
-            </AnimatedDisclosure>
-          </View>
-        )}
-
-        <View style={st.belt} testID="lab-shop-weapon-belt">
-          <View style={st.beltHead}>
-            <Text style={[st.beltTitle, { fontSize: scaleText(14.5, textScale) }]}>Your weapons</Text>
-            <View style={st.beltHeadRight}>
-              {stage >= 2 && beltFusePairs.length > 0 && (
-                <TactilePressable
-                  testID="lab-shop-fuse-toggle"
-                  translateY={BTN_PRESS.smallTranslateY}
-                  onPress={handleToggleFuseMode}
-                  style={[st.fuseBtn, fuseMode && st.fuseBtnOn]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: fuseMode }}
-                  accessibilityLabel={fuseMode ? 'Cancel weapon fusion' : 'Fuse two weapons into one Union'}
-                >
-                  <Text style={[st.fuseBtnText, fuseMode && st.fuseBtnTextOn, { fontSize: scaleText(12, textScale) }]}>
-                    {fuseMode ? 'Done' : '⇄ Fuse'}
-                  </Text>
-                </TactilePressable>
-              )}
-              <Text style={[st.beltCount, { fontSize: scaleText(13, textScale) }]}>
-                {weaponSlots.length}/{maxWeapons}
-              </Text>
-            </View>
-          </View>
-
-          {fuseMode && (
-            <View style={st.fuseHint} testID="lab-shop-fuse-banner">
-              <Text style={[st.fuseHintText, { fontSize: scaleText(12.5, textScale) }]}>
-                {!fusePickA
-                  ? 'Tap a glowing weapon to start a Union'
-                  : !fusePickB
-                    ? 'Tap a glowing partner to preview the Union'
-                    : 'Tap Fuse to combine and free 1 weapon slot'}
-              </Text>
-            </View>
-          )}
-
-          {understudy && (
-            <View testID="lab-shop-understudy-status" style={[st.understudy, understudy.warn && st.understudyWarn]}>
-              <Text style={[st.understudyText, understudy.warn && st.understudyTextWarn, { fontSize: scaleText(12.5, textScale) }]}>
-                {understudy.text}
-              </Text>
-            </View>
-          )}
-
-          {maxWeapons > 6 ? (
-            // Bandit Raccoon 9-slot trenchcoat rack: clean 5 + 4 two-row layout on 375px phones!
-            <View style={st.rackRows}>
-              <View style={st.slots}>
-                {Array.from({ length: 5 }).map((_, i) => renderSlotTile(weaponSlots[i], i))}
-              </View>
-              <View style={st.slots}>
-                {Array.from({ length: maxWeapons - 5 }).map((_, i) => renderSlotTile(weaponSlots[i + 5], i + 5))}
-              </View>
-            </View>
-          ) : (
-            <View style={st.slots}>
-              {Array.from({ length: maxWeapons }).map((_, i) => renderSlotTile(weaponSlots[i], i))}
-            </View>
-          )}
-
-          {activeFusePreview && fusePickA && fusePickB && (
-            <LabItemCard
-              testID="lab-shop-union-preview"
-              layout="row"
-              evolved
-              item={labUnionItemInfo(activeFusePreview.union)}
-              corner={
-                <LabPriceTag
-                  coins={activeFusePreview.fee}
-                  tone={run.coins >= activeFusePreview.fee ? 'gold' : 'cant'}
-                />
-              }
-              disabled={run.coins < activeFusePreview.fee || !onFuseWeapons}
-              dimmed={run.coins < activeFusePreview.fee}
-              onPress={() => {
-                if (run.coins < activeFusePreview.fee || !onFuseWeapons) return;
-                dismissPay();
-                onFuseWeapons(fusePickA, fusePickB);
-                setFuseMode(false);
-                setFusePickA(null);
-                setFusePickB(null);
-              }}
-              accessibilityLabel={`Fuse into ${activeFusePreview.union.name} for ${activeFusePreview.fee} coins`}
+              maxVisible={IS_TEST ? undefined : Math.max(1, Math.min(3, Math.floor((notesH - 78) / 52)))}
+              onDismiss={() => { sfx('click'); setLedgerHidden(true); }}
             />
           )}
         </View>
-
-        {!first && (
-          <View
-            style={st.odds}
-            testID="lab-shop-rarity-odds"
-            accessible
-            accessibilityLabel={`Luck ${stats.luck}. ${LAB_RARITIES.map((r, i) => `${r.label} ${shop.rarityOdds[i] ?? 0}%`).join(', ')}`}
-          >
-            <Text style={[st.oddsLabel, { fontSize: scaleText(12.5, textScale) }]}>
-              Luck <Text style={st.oddsLuck}>+{stats.luck}</Text>
-            </Text>
-            <View style={st.oddsBar}>
-              {LAB_RARITIES.map((r, i) => {
-                const pct = shop.rarityOdds[i] ?? 0;
-                return pct > 0 ? (
-                  <View key={r.tier} style={[st.oddsPart, { flexGrow: Math.max(pct, 9), backgroundColor: r.color }]}>
-                    <Text style={[st.oddsPct, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
-                      {pct}%
-                    </Text>
-                  </View>
-                ) : null;
-              })}
-            </View>
-          </View>
-        )}
-
-        {lastVic && (
-          <RoundFunPrompt compact title="Was that floor fun?" rating={funRating} tags={funTags} onChange={onRateFight} testIDPrefix="lab-fun" />
-        )}
       </ScrollView>
 
       <ModeDock bottomInset={bottomInset} narrow={slimDock}>
-        <View style={[st.dockLeftGroup, slimDock && st.dockLeftGroupNarrow]} testID="lab-shop-dock-left">
+        <View style={st.dockLeft} testID="lab-shop-dock-left">
           <DockButton
             testID="lab-shop-build-btn"
             compact={slimDock}
             craftIcon="briefcase"
             label="Build"
+            badge={canFuse}
             onPress={() => { stopAutoBuy(); onOpenBuild(); }}
             accessibilityLabel="Build: everything you own, your deck and your damage"
           />
@@ -1531,36 +854,20 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             narrow={slimDock}
             label={coopNextFloorLabel ?? `Fight Floor ${run.floor}`}
             labelLines={coopNextFloorLabel ? 2 : 1}
-            sub={
-              coopNextFloorLabel
-                ? undefined
-                : couldBuyMore
-                  ? 'You can buy more!'
-                  : (() => {
-                      const count = getLabEnemySquad(nextEnemy).length;
-                      return count > 1
-                        ? `${count} foes · ${nextEnemy.hp.toLocaleString('en-US')} total`
-                        : `${nextEnemy.hp.toLocaleString('en-US')} health`;
-                    })()
-            }
+            sub={!coopNextFloorLabel && couldBuyMore ? 'You can buy more!' : undefined}
             selected={isCoop ? Boolean(coopNextFloorActive) : undefined}
             leading={<CraftIcon name="swords" size={slimDock ? 28 : 38} />}
-            onPress={() => {
-              stopAutoBuy();
-              setLockMode(false);
-              setFuseMode(false);
-              onNextFloor();
-            }}
+            onPress={() => { stopAutoBuy(); onNextFloor(); }}
           />
         </SpotlightTarget>
       </ModeDock>
 
-      {/* Live board-tile picker shown ONLY right after clicking & buying a Board-Tile Shop item! */}
+      {/* The board, to pick the place of a Board Tile somebody is buying. */}
       {pendingTilePurchase && (
         <LabBoardForgeModal
           visible
           run={run}
-          fightBoardSize={fightBoardSize}
+          fightBoardSize={targetLabBoardSize(run)}
           pendingStamp={pendingTilePurchase.stamp}
           priceOverride={pendingTilePurchase.price}
           payWithHeart={pendingTilePurchase.payWithHeart}
@@ -1569,14 +876,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             setPendingTilePurchase(null);
             setBoughtAt(pending.offerIndex);
             bumpBuyStamp(pending.offerIndex, 'buy');
-            if (pending.payWithHeart && onBuyWithHeart) {
-              onBuyWithHeart(pending.offerIndex, { targetSlot: slotIdx });
-            } else {
-              onBuyOffer(pending.offerIndex, {
-                targetSlot: slotIdx,
-                ...(pending.payWithHeart ? { payWithHeart: true } : null),
-              });
-            }
+            if (pending.payWithHeart && onBuyWithHeart) onBuyWithHeart(pending.offerIndex, { targetSlot: slotIdx });
+            else onBuyOffer(pending.offerIndex, { targetSlot: slotIdx, ...(pending.payWithHeart ? { payWithHeart: true } : null) });
           }}
           onClose={() => setPendingTilePurchase(null)}
         />
@@ -1587,103 +888,40 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
 const st = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
-  scroll: { flex: 1 },
-  content: { padding: 12, paddingTop: 13, paddingBottom: 20, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center' },
-  contentWide: { maxWidth: 940 },
-
+  stall: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 14, paddingTop: 6, paddingBottom: 8 },
+  stallShort: { gap: 10, paddingTop: 0, paddingBottom: 5 },
+  /** Both sides are as wide, so the sign stays in the middle with or without a foe. */
+  stallSide: { width: 92, alignItems: 'center' },
+  foe: { alignItems: 'center' },
+  foeTag: { marginTop: -7, paddingHorizontal: 9, paddingVertical: 1, borderRadius: 9, backgroundColor: '#FFFDF7', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#CBB28B' },
+  foeTagText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   purseText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: PAPER.ink, fontVariant: ['tabular-nums'] },
-  earned: {
-    position: 'absolute',
-    top: 35,
-    right: 2,
-    backgroundColor: '#15703A',
-    borderRadius: 999,
-    borderWidth: 2,
-    borderColor: PAPER.stickerWhite,
-    paddingHorizontal: 9,
-    paddingVertical: 1,
-  },
-  earnedSlim: { top: 26 },
-  earnedText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
 
-  lockNote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    backgroundColor: '#FBE7B8',
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: '#8A4B0F',
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    marginBottom: 4,
-  },
-  lockNoteText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5F320A', flexShrink: 1 },
-  peakBossBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#F3EEFF',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#C4B5FD',
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-  },
-  peakBossLead: { color: '#5B21B6' },
-  peakBossText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1, padding: 12, gap: 12, maxWidth: 540, width: '100%', alignSelf: 'center' },
+  contentCompact: { padding: 9, gap: 8 },
+  contentWide: { maxWidth: 940 },
+  offers: { gap: 11 },
+  offersCompact: { gap: 7 },
+  offersWide: { flexDirection: 'row', alignItems: 'stretch', gap: 14, minHeight: 250 },
+  offer: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
+  offerWide: { flex: 1, flexDirection: 'column' },
+  offerFill: { flex: 1, minWidth: 0 },
 
-  offers: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 12 },
-  offerCol: { flexDirection: 'column', gap: 6, minWidth: 0 },
-  offerFill: { flexGrow: 1 },
-  offerFull: { width: '100%' },
-  offerHalf: { flexBasis: '46%', flexGrow: 1 },
-  offerQuarter: { flexBasis: '22%', flexGrow: 1 },
-  offerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
-  offerActionsStack: { flexDirection: 'column', alignItems: 'stretch', gap: 5 },
-  actionStackedBtn: { flex: 0, width: '100%' },
-  bloodBtn: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    minHeight: 36,
-    paddingVertical: 4,
-    borderRadius: 10,
-    backgroundColor: '#FDE7E4',
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#B42318',
-  },
-  bloodBtnText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#991B1B' },
-  buyFuseBtn: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 8,
-    minHeight: 36,
-    paddingVertical: 4,
-    borderRadius: 10,
-    backgroundColor: '#EDE9FE',
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#6D28D9',
-  },
-  buyFuseBloodBtn: {
-    backgroundColor: '#FCE7F3',
-    borderColor: '#BE185D',
-  },
-  buyFuseOff: { opacity: 0.48, borderBottomWidth: 1.5 },
-  buyFuseText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#4C1D95' },
-  buyFuseBloodText: { color: '#9D174D' },
+  sides: { width: 58, gap: 5 },
+  sideSlot: { flex: 1 },
+  sidesWide: { width: '100%', flexDirection: 'row' },
+  side: { flexGrow: 1, flexBasis: 0, minHeight: 38, alignItems: 'center', justifyContent: 'center', gap: 0, paddingHorizontal: 2, paddingVertical: 2, borderRadius: 12, borderWidth: 1.5, borderBottomWidth: 3.5 },
+  side_plain: { backgroundColor: PAPER.stickerWhite, borderColor: '#BCA380' },
+  side_on: { backgroundColor: '#8A4B0F', borderColor: '#5F320A' },
+  side_heart: { backgroundColor: '#FDE7E4', borderColor: '#B42318' },
+  side_fuse: { backgroundColor: '#EDE9FE', borderColor: '#6D28D9' },
+  sideOff: { opacity: 0.45 },
+  sideText: { fontFamily: DISPLAY_FONT, fontWeight: '900' },
+  sideText_plain: { color: INK },
+  sideText_on: { color: '#FFFDF7' },
+  sideText_heart: { color: '#991B1B' },
+  sideText_fuse: { color: '#4C1D95' },
 
   buyStampOverlay: {
     ...StyleSheet.absoluteFillObject,
@@ -1695,126 +933,15 @@ const st = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 8,
   },
-  buyStampFuseOverlay: {
-    borderColor: '#6D28D9',
-    backgroundColor: 'rgba(237, 233, 254, 0.46)',
-  },
-  buyStampPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: '#15803D',
-    borderWidth: 2,
-    borderColor: PAPER.stickerWhite,
-  },
-  buyStampFusePill: {
-    backgroundColor: '#6D28D9',
-  },
-  buyStampText: {
-    fontFamily: DISPLAY_FONT,
-    fontWeight: '900',
-    fontSize: 13,
-    color: '#FFFDF7',
-  },
+  buyStampFuseOverlay: { borderColor: '#6D28D9', backgroundColor: 'rgba(237, 233, 254, 0.46)' },
+  buyStampPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 2, borderColor: PAPER.stickerWhite },
+  buyStampFusePill: { backgroundColor: '#6D28D9' },
+  buyStampText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 13, color: '#FFFDF7' },
 
-  toolsWrap: { gap: 8, marginTop: 2 },
   tools: { flexDirection: 'row', gap: 8 },
-  toolsTight: { gap: 5 },
   toolSlot: { flex: 1, minWidth: 0 },
-  toolFill: { flex: 1, minWidth: 0 },
-
-  odds: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  oddsLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  oddsLuck: { color: '#15703A' },
-  oddsBar: { flex: 1, flexDirection: 'row', height: 21, borderRadius: 7, overflow: 'hidden', borderWidth: 1.5, borderColor: '#8C7354' },
-  oddsPart: { flexBasis: 0, minWidth: 30, alignItems: 'center', justifyContent: 'center' },
-  oddsPct: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-
-  words: { alignSelf: 'stretch' },
-  wordsBtn: { alignSelf: 'center', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10 },
-  wordsText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  wordsList: { padding: 12, borderRadius: 15, backgroundColor: '#FFFAEE', borderWidth: 1.5, borderColor: '#CDB993' },
-
-  belt: { gap: 8, backgroundColor: PAPER.creamDeep, borderRadius: 15, borderWidth: 1.5, borderColor: '#CDB993', padding: 11 },
-  beltHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  beltHeadRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  beltTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  beltCount: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5C4A3A', fontVariant: ['tabular-nums'] },
-  fuseBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-    backgroundColor: '#EDE9FE',
-    borderWidth: 1.5,
-    borderBottomWidth: 3,
-    borderColor: '#6D28D9',
-  },
-  fuseBtnOn: { backgroundColor: '#6D28D9', borderColor: '#4C1D95' },
-  fuseBtnText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#4C1D95' },
-  fuseBtnTextOn: { color: '#FFFDF7' },
-  fuseHint: {
-    backgroundColor: '#EDE9FE',
-    borderRadius: 9,
-    borderWidth: 1.2,
-    borderStyle: 'dashed',
-    borderColor: '#6D28D9',
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-  },
-  fuseHintText: { fontFamily: BODY_FONT, fontWeight: '800', color: '#4C1D95', textAlign: 'center' },
-  rackRows: { gap: 6 },
-  slots: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
-  slot: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4 },
-  slotBtn: {
-    position: 'relative',
-    minHeight: 46,
-    minWidth: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 14,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  slotCopied: { borderColor: '#7C3AED' },
-  slotUnion: { borderColor: '#C49A3D', backgroundColor: '#FEF3C7' },
-  slotFuseGlow: { borderColor: '#7C3AED', backgroundColor: '#EDE9FE' },
-  slotFusePicked: { borderColor: '#15803D', backgroundColor: '#DCFCE7' },
-  unionPip: {
-    position: 'absolute',
-    bottom: -4,
-    right: -4,
-    width: 17,
-    height: 17,
-    borderRadius: 9,
-    backgroundColor: '#6D28D9',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.2,
-    borderColor: '#FFFDF7',
-  },
-  unionPipText: { fontSize: 10, fontWeight: '900', color: '#FFFDF7' },
-  slotEmpty: { width: 42, height: 42, marginTop: 2, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#B59B78' },
-  moveRow: { flexDirection: 'row', gap: 2 },
-  moveBtn: {
-    width: 25,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 7,
-    borderWidth: 1.2,
-    borderBottomWidth: 2.5,
-    borderColor: '#BCA380',
-    backgroundColor: PAPER.stickerWhite,
-  },
-  moveOff: { opacity: 0.3 },
-  moveText: { fontSize: 11, fontWeight: '900', color: INK },
-  understudy: { backgroundColor: '#EDE9FE', borderRadius: 9, paddingHorizontal: 9, paddingVertical: 5 },
-  understudyWarn: { backgroundColor: '#FBE7B8' },
-  understudyText: { fontFamily: BODY_FONT, fontWeight: '800', color: '#5B21B6' },
-  understudyTextWarn: { color: '#7A3E06' },
-
-  dockLeftGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
-  dockLeftGroupNarrow: { gap: 3 },
+  notes: { flex: 1, minHeight: 0 },
+  dockLeft: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   plateSlot: { flex: 1, minWidth: 0, maxWidth: 300 },
 });
 

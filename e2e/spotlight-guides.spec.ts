@@ -20,28 +20,26 @@ function attachErrorGuard(page: Page): () => void {
 test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
   test.use({ viewport: MOBILE_VIEWPORT });
 
-  test('Studio sandbox: the Shop guide, a one-step guide, and Turn off tips', async ({ page }) => {
+  test('Studio sandbox: the Shop guide, a one-step guide, and one in a fight', async ({ page }) => {
     const assertNoErrors = attachErrorGuard(page);
 
     await page.goto('/dev/spotlight', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('dev-spotlight-studio')).toBeVisible({ timeout: 20000 });
 
-    // 1. The Shop guide: it says what the place is, and can be skipped
+    // 1. The Shop guide: it says what to do, and can be skipped
     await page.getByTestId('sandbox-launch-shop').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
     await expect(page.getByTestId('spotlight-cutout')).toBeVisible();
     await expect(page.getByTestId('spotlight-focus-ring')).toBeVisible();
-    await expect(page.getByText('This is the Shop!')).toBeVisible();
+    await expect(page.getByText('Tap a card to buy it!')).toBeVisible();
 
     await page.getByTestId('spotlight-skip').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
     await expect(page.getByText(/CATALOG \(1\/\d+ SEEN/)).toBeVisible();
 
-    // 2. Menu Bottom-Right calm pause guide (no pushy tap-target lockout)
+    // 2. One card and one button
     await page.getByTestId('sandbox-launch-menu').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByTestId('spotlight-speaker-right')).toBeVisible();
     await expect(page.getByText('You can try again!')).toBeVisible();
     await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
@@ -50,17 +48,12 @@ test.describe('Spotlight Coach — Just-in-Time Guided Learning E2E', () => {
     await page.getByTestId('sandbox-interactive-btn').click();
     await expect(page.getByText(/tapped 1×/)).toBeVisible({ timeout: 3000 });
 
-    // 3. 1-tap "Turn off tips" escape hatch disables tutorials globally until Reset
+    // 3. Everything but the lit card is dark, and one tap ends it
     await page.getByTestId('sandbox-launch-marked').click();
-    await expect(page.getByTestId('spotlight-exit-all')).toBeVisible({ timeout: 5000 });
-    await expect(page.getByTestId('spotlight-exit-all')).toContainText('Turn off tips');
-    await page.getByTestId('spotlight-exit-all').click();
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Match this marked card!', { timeout: 5000 });
+    await expect(page.getByTestId('spotlight-dialogue').getByRole('button')).toHaveCount(1);
+    await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 4000 });
-    await expect(page.getByText(/MUTED/)).toBeVisible();
-
-    // Reset restores ACTIVE state
-    await page.getByTestId('dev-spotlight-reset').click();
-    await expect(page.getByText(/ACTIVE/)).toBeVisible();
 
     assertNoErrors();
   });

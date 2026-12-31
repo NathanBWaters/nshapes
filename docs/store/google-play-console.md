@@ -42,11 +42,11 @@ ONE MOUNTAIN, SIX FLOORS
 • Stop whenever you like. Your climb is saved, and you start again at the beginning of the floor.
 
 15 HEROES TO WIN WITH
-• Eight are ready from the start, each with their own power and starting weapons.
+• Three are ready from the start, each with their own power and starting weapons.
 • Win with a hero to unlock a friend, a powerful item made for the hero you won with, and hats, shades, outfits, and capes to wear.
 
-THREE DIFFICULTIES
-• Standard, Challenging, and Big Brain, which adds one more card trait to every floor.
+FOUR DIFFICULTIES
+• Relaxed gives you twice the time against gentle foes. Then Standard, Challenging, and Big Brain, which adds one more card trait to every floor.
 
 CLIMB WITH FRIENDS
 • Up to 8 players fight the same foe online, joined by a 4-character room code. See who did what, and take a team photo at the top.
@@ -57,7 +57,7 @@ MADE FOR EVERYONE
 • Larger text, and switches for effects, screen shake, and flashes.
 • Solo climbs work offline.
 ```
-*(1,564 / 4,000 characters)*
+*(1,622 / 4,000 characters)*
 
 ### Contact & Legal URLs *(all verified HTTP 200 live on Cloudflare Workers — `trioevo.com`)*
 - **Privacy Policy URL:** `https://trioevo.com/privacy`
@@ -114,7 +114,7 @@ All assets are pre-generated in the repository (reproducible via `npm run store:
 - **Do NOT check any age band under 13** (Under 5, 6–8, 9–12).
   - *Why:* Including under-13 age bands automatically opts TrioEvo into the **Google Play Families Policy**, which enforces strict restrictions on third-party analytics SDKs (PostHog is not on Google's Families Self-Certified Ads/Analytics SDK list), external community links (Discord), and user-editable public leaderboard display names — causing automatic review rejection.
 - **"Could your store listing unintentionally appeal to children?":** Select **No**.
-  - *If Google Play questions the cute animal art style during review:* Point out that TrioEvo is a deep strategic roguelike deckbuilder / pattern-logic puzzle game (38 weapons, 153 items, three difficulties) designed for teen and adult strategy/roguelike players, with zero children-oriented marketing copy or kids-focused onboarding.
+  - *If Google Play questions the cute animal art style during review:* Point out that TrioEvo is a deep strategic roguelike deckbuilder / pattern-logic puzzle game (38 weapons, 153 items, four difficulties) designed for teen and adult strategy/roguelike players, with zero children-oriented marketing copy or kids-focused onboarding.
 
 ### IARC Content Rating Questionnaire
 - **Category:** Game

@@ -25,6 +25,13 @@ const findLabSet = (page, slot = -1) => page.evaluate(must => {
 }, slot);
 let thirdOfSet = null;
 
+/** No first-time guide over the screen. */
+const withoutGuides = async (p, h, ready) => {
+  await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
+  await p.reload({ waitUntil: 'domcontentloaded' });
+  await h.until(ready);
+};
+
 export default {
   'lab-set': {
     id: 'lab-set',
@@ -73,18 +80,31 @@ export default {
   },
   'lab-growth': {
     id: 'lab-growth',
-    about: 'Summit Peak, into the Shop after a floor: the coins count up, then every stat the floor raised counts from what it was to what it is',
-    path: '/dev/lab?view=shop&floor=6&fighter=Corgi&seed=7',
-    ready: async (p, h) => {
-      // No first-time guide over it.
-      await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
-      await p.reload({ waitUntil: 'domcontentloaded' });
-      await h.until('lab-shop-view');
-    },
-    // Opening the Shop is the trigger: capture from its first frames.
+    about: 'The floor is won, on its own screen: the hero lands, the coins count up, then every stat the floor raised counts from what it was to what it is',
+    path: '/dev/lab?view=win&floor=6&fighter=Corgi&seed=7',
+    ready: (p, h) => withoutGuides(p, h, 'lab-win-screen'),
+    // Opening the screen is the trigger: capture from its first frames.
     settleMs: 0,
     trigger: async () => {},
     frames: 100,
+  },
+  'lab-foe-in': {
+    id: 'lab-foe-in',
+    about: 'Who comes next, between the Shop and the fight: the foe drops in and lands, what it does and the cards to look for come up under it',
+    path: '/dev/lab?view=shop&floor=4&seed=7',
+    ready: (p, h) => withoutGuides(p, h, 'lab-shop-view'),
+    prepare: (p, h) => h.advance(1500),
+    trigger: (p, h) => h.tap('lab-shop-next-floor'),
+    frames: 60,
+  },
+  'lab-evo-pick': {
+    id: 'lab-evo-pick',
+    about: 'A free Evolution: another weapon is tapped, and the two things it can become come up into place',
+    path: '/dev/lab?view=evo&floor=4&seed=7',
+    ready: (p, h) => withoutGuides(p, h, 'lab-evo-window'),
+    prepare: (p, h) => h.advance(900),
+    trigger: async p => { await p.locator('[data-testid^="lab-evo-weapon-"]').nth(3).click(); },
+    frames: 36,
   },
   'lab-finisher': {
     id: 'lab-finisher',
@@ -142,7 +162,7 @@ export default {
     path: '/dev/lab',
     ready: (p, h) => h.until('lab-setup-screen'),
     prepare: (p, h) => h.advance(900),
-    trigger: (p, h) => h.tap('lab-fighter-corgi_fetch'),
+    trigger: (p, h) => h.tap('lab-fighter-axolotl_echo'),
     frames: 36,
   },
   'lab-chest-reveal': {
@@ -198,6 +218,16 @@ export default {
     actions: [{ at: 60, do: p => p.locator('[data-testid^="lab-souvenir-wear-"]').first().dispatchEvent('click') }],
     frames: 110, preroll: 1, settleMs: 0, ambient: 0, mute: ['DEAD-STRETCH'],
   },
+  'lab-demo-rule': {
+    id: 'lab-demo-rule',
+    about: 'The demo opens with the rule as one picture: all the same, all different, and 2 and 1, which is never a Set; then "Let me try!" deals the board',
+    path: '/dev/lab?view=demo&seed=3',
+    ready: (p, h) => h.until('lab-demo-rule-page'),
+    settleMs: 0,
+    trigger: async () => {},
+    actions: [{ at: 90, do: (p, h) => h.tap('lab-demo-go') }],
+    frames: 130,
+  },
   'lab-demo-goal': {
     id: 'lab-demo-goal',
     about: 'The demo, the first Set a new player makes: the cards fly at the foe and the Set check says why it is one, the goal gets its tick',
@@ -205,10 +235,12 @@ export default {
     ready: (p, h) => h.until('lab-demo-line'),
     prepare: async (p, h) => {
       await h.advance(900);
-      // The first thing it asks for: three different colors.
+      await h.tap('lab-demo-go');
+      await h.advance(1200);
+      // The first thing it asks for: three of the same color.
       thirdOfSet = await pickTwoCards(h, await p.evaluate(() => {
         const color = [...document.querySelectorAll('[data-testid^="card-slot-"]')].map(slot => [...slot.querySelectorAll('[data-testid]')].map(el => /^card-(?:diamond|squiggle|oval)-(\w+)/.exec(el.dataset.testid)?.[1]).find(Boolean));
-        return ['red', 'green', 'purple'].map(c => color.indexOf(c));
+        return ['red', 'green', 'purple'].map(c => color.flatMap((x, i) => (x === c ? [i] : []))).find(at => at.length >= 3).slice(0, 3);
       }));
     },
     trigger: (p, h) => h.tap(thirdOfSet),
@@ -221,10 +253,10 @@ export default {
     ready: (p, h) => h.until('lab-demo-line'),
     prepare: async (p, h) => {
       await h.advance(900);
-      // One of each color and each shape.
+      // One color, and each shape.
       thirdOfSet = await pickTwoCards(h, await p.evaluate(() => {
         const look = [...document.querySelectorAll('[data-testid^="card-slot-"]')].map(slot => [...slot.querySelectorAll('[data-testid]')].map(el => /^card-(diamond|squiggle|oval)-(\w+)/.exec(el.dataset.testid)).find(Boolean));
-        return [['oval', 'red'], ['diamond', 'green'], ['squiggle', 'purple']].map(([s, c]) => look.findIndex(l => l && l[1] === s && l[2] === c));
+        return ['red', 'green', 'purple'].map(c => ['oval', 'diamond', 'squiggle'].map(s => look.findIndex(l => l && l[1] === s && l[2] === c))).find(at => at.every(i => i >= 0));
       }));
     },
     trigger: (p, h) => h.tap(thirdOfSet),
@@ -232,25 +264,21 @@ export default {
   },
   'lab-quiz-turn': {
     id: 'lab-quiz-turn',
-    about: 'The demo\'s quiz, from one question to the next: the old cards leave, the new trait comes in alone',
+    about: 'The demo\'s quiz, from the first question to the next: the old cards leave, the new ones come in with a second trait',
     path: '/dev/lab?view=demo&seed=3&lesson=quiz',
     ready: (p, h) => h.until('lab-set-quiz'),
-    prepare: async (p, h) => {
-      await h.advance(700);
-      await h.tap('lab-quiz-yes'); await h.advance(400); await h.tap('lab-quiz-next'); await h.advance(900);
-      await h.tap('lab-quiz-no'); await h.advance(900);
-    },
+    prepare: async (p, h) => { await h.advance(700); await h.tap('lab-quiz-no'); await h.advance(900); },
     trigger: (p, h) => h.tap('lab-quiz-next'),
     frames: 50,
   },
-  'lab-quiz-four': {
-    id: 'lab-quiz-four',
-    about: 'The end of the demo\'s quiz: four traits, all different. The ticks come down the list, the bomb is full, the hero says the rule once more',
+  'lab-quiz-last': {
+    id: 'lab-quiz-last',
+    about: 'The end of the demo\'s quiz: two traits, all different. The ticks come down the list, the bomb is full, the hero says the rule once more',
     path: '/dev/lab?view=demo&seed=3&lesson=quiz',
     ready: (p, h) => h.until('lab-set-quiz'),
     prepare: async (p, h) => {
       await h.advance(700);
-      for (const answer of ['yes', 'no', 'yes', 'no', 'yes', 'yes', 'no', 'yes']) { await h.tap(`lab-quiz-${answer}`); await h.advance(400); await h.tap('lab-quiz-next'); await h.advance(700); }
+      for (const answer of ['no', 'yes', 'no']) { await h.tap(`lab-quiz-${answer}`); await h.advance(400); await h.tap('lab-quiz-next'); await h.advance(700); }
     },
     trigger: (p, h) => h.tap('lab-quiz-yes'),
     frames: 90,
@@ -333,13 +361,13 @@ export default {
   },
   'lab-shop-guide': {
     id: 'lab-shop-guide',
-    about: 'The first Shop, by doing: a card is bought, the guide says what it does, then moves on to the free Roll',
+    about: 'The first Shop, by doing: a card is bought, the guide says that it works by itself, then moves on to the way out',
     path: '/dev/lab?view=shop&floor=2&seed=7&learn=true',
     ready: (p, h) => h.until('lab-shop-view'),
-    prepare: async (p, h) => { await h.advance(1600); await h.tap('spotlight-next'); await h.advance(900); },
+    prepare: (p, h) => h.advance(2200),
     trigger: async (p, h) => { await h.tap('lab-shop-offer-0'); },
-    actions: [{ at: 80, do: (p, h) => h.tap('spotlight-next') }, { at: 125, do: (p, h) => h.tap('lab-shop-reroll') }],
-    frames: 170,
+    actions: [{ at: 90, do: (p, h) => h.tap('spotlight-next') }],
+    frames: 135,
   },
   'lab-shop-auto-buy': {
     id: 'lab-shop-auto-buy',
@@ -356,24 +384,25 @@ export default {
   },
   'lab-win-prizes': {
     id: 'lab-win-prizes',
-    about: 'The top of Summit Peak: the look, the new hero and the item spring in one after the other, then one piece and the whole look are put on',
-    path: '/dev/lab?view=victory&fighter=Sly%20Fox&seed=7&unlock=none&crew=4',
+    about: 'The top of Summit Peak, one prize at a time: the look springs in and is put on, then the new hero, then the item',
+    path: '/dev/lab?view=victory&fighter=Panda&seed=7&unlock=none&crew=4',
     ready: (p, h) => h.until('lab-win-rewards'),
     actions: [
-      { at: 70, do: p => p.locator('[data-testid^="lab-look-piece-"]').first().dispatchEvent('click') },
-      { at: 100, do: p => p.locator('[data-testid^="lab-look-wear-"]').dispatchEvent('click') },
+      { at: 60, do: p => p.locator('[data-testid^="lab-look-wear-"]').dispatchEvent('click') },
+      { at: 95, do: (p, h) => h.tap('lab-next-prize') },
+      { at: 135, do: (p, h) => h.tap('lab-next-prize') },
     ],
     trigger: async () => {},
-    frames: 140, preroll: 1, settleMs: 0, ambient: 0,
+    frames: 175, preroll: 1, settleMs: 0, ambient: 0,
   },
-  'lab-look-try': {
-    id: 'lab-look-try',
-    about: 'Base camp: the look this climb wins is tried on, and the hero hops in it',
+  'lab-difficulty': {
+    id: 'lab-difficulty',
+    about: 'Base camp: the hero is picked, and "how hard?" opens as a screen of its own',
     path: '/dev/lab',
-    ready: (p, h) => h.until('lab-look-to-win'),
+    ready: (p, h) => h.until('lab-setup-screen'),
     prepare: (p, h) => h.advance(1500),
-    trigger: (p, h) => h.tap('lab-look-to-win'),
-    frames: 70,
+    trigger: (p, h) => h.tap('lab-start-run'),
+    frames: 40,
   },
   'lab-hero-tell': {
     id: 'lab-hero-tell',
@@ -387,26 +416,13 @@ export default {
   'lab-photo': {
     id: 'lab-photo',
     about: 'The team photo at the top: the page opens, the shutter is pressed, the flash and the finished picture',
-    path: '/dev/lab?view=victory&fighter=Sly%20Fox&seed=7&unlock=none&crew=4',
-    ready: (p, h) => h.until('lab-take-photo'),
-    prepare: (p, h) => h.advance(1500),
+    path: '/dev/lab?view=victory&fighter=Panda&seed=7&unlock=none&crew=4',
+    ready: (p, h) => h.until('lab-win-rewards'),
+    // Three prizes stand before it.
+    prepare: async (p, h) => { for (let i = 0; i < 3; i++) { await h.advance(700); await h.tap('lab-next-prize'); } await h.advance(900); },
     trigger: (p, h) => h.tap('lab-take-photo'),
     actions: [{ at: 50, do: (p, h) => h.tap('lab-photo-snap') }],
     frames: 110,
-  },
-  'lab-next-foe-squad': {
-    id: 'lab-next-foe-squad',
-    about: 'Endless Shop (Floor 18, 3 foes): tapping from foe 1 to foe 2 ("Also:") and foe 3 ("And also:") hops the incoming foe forward on a papercraft arc while the bubble pops cleanly',
-    path: '/dev/lab?view=shop&floor=18&fighter=Corgi&seed=19',
-    ready: async (p, h) => {
-      await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
-      await p.reload({ waitUntil: 'domcontentloaded' });
-      await h.until('lab-shop-squad-tab-2');
-    },
-    prepare: (p, h) => h.advance(900),
-    trigger: (p, h) => h.tap('lab-shop-squad-tab-1'),
-    actions: [{ at: 32, do: (p, h) => h.tap('lab-shop-squad-tab-2') }],
-    frames: 72,
   },
   'lab-squad-member-ko': {
     id: 'lab-squad-member-ko',

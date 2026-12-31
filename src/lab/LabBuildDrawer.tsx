@@ -24,7 +24,7 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { getLabFighterPassive } from './catalog';
+import { getLabFighterPassive, LAB_RARITIES } from './catalog';
 import { buildLabFloorDamageStory } from './damageStory';
 import {
   formatLabStatValue,
@@ -48,13 +48,14 @@ import {
   LabEffectGlyphs,
   LabItemArt,
   LabItemCard,
+  LabPriceTag,
   LabSentence,
   labItemInfo,
   labUnionItemInfo,
   type LabItemInfo,
   type LabItemKind,
 } from './LabItemCard';
-import { composeAnyWeaponUnion, normalizeWeaponSlots } from './unions';
+import { canFuseWeaponSlots, composeAnyWeaponUnion, normalizeWeaponSlots, type LabComposedUnion } from './unions';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabMatchRecord, LabRunState, LabWeaponSlot } from './types';
 
 export type LabDrawerTab = 'build' | 'deck' | 'breakdown';
@@ -65,6 +66,8 @@ export interface LabBuildDrawerProps {
   run: LabRunState;
   fight: LabFightState | null;
   onReorderWeapon?: (fromIdx: number, toIdx: number) => void;
+  /** Two weapons into one. Only in the Shop, for who knows it. */
+  onFuseWeapons?: (uidA: string, uidB: string) => void;
   onClose: () => void;
 }
 
@@ -173,13 +176,23 @@ const stepRule = (step: ChainStep, run: LabRunState): Bullets | string => {
 
 const StepRule: React.FC<{ rule: Bullets | string }> = ({ rule }) => (typeof rule === 'string' ? <LabSentence text={rule} size={13.5} /> : <LabBullets bullets={rule} size={13.5} />);
 
+/** Every two weapons on the belt that can become one. */
+export const fusablePairs = (run: LabRunState): { a: LabWeaponSlot; b: LabWeaponSlot; union: LabComposedUnion; fee: number }[] => {
+  const slots = normalizeWeaponSlots(run);
+  return slots.flatMap((a, i) => slots.slice(i + 1).flatMap(b => {
+    const can = canFuseWeaponSlots(a, b, run);
+    return can.ok && can.union ? [{ a, b, union: can.union, fee: can.fee }] : [];
+  }));
+};
+
 const BuildTab: React.FC<{
   run: LabRunState;
   fight: LabFightState | null;
   didOf: (ref: string) => Did;
   when: string;
   onReorderWeapon?: (from: number, to: number) => void;
-}> = ({ run, fight, didOf, when, onReorderWeapon }) => {
+  onFuseWeapons?: (uidA: string, uidB: string) => void;
+}> = ({ run, fight, didOf, when, onReorderWeapon, onFuseWeapons }) => {
   const textScale = useTextScale();
   const slots = useMemo(() => normalizeWeaponSlots(run), [run]);
   const maxWeapons = maxLabWeaponsFor(run);
@@ -192,6 +205,8 @@ const BuildTab: React.FC<{
   const copied = new Set(getUnderstudyTargets(run));
   const understudy = understudyStatus(run);
   const canReorder = Boolean(onReorderWeapon) && slots.length >= 2;
+  const pairs = useMemo(() => (onFuseWeapons ? fusablePairs(run) : []), [onFuseWeapons, run]);
+  const odds = run.phase === 'shop' ? run.shop?.rarityOdds : undefined;
 
   // Dynamic belt cell width: Panda 3-slot (33.3%), Default 6-slot (16.66%), Raccoon 9-slot (5+4 -> 20%)
   const weaponCellStyle = maxWeapons <= 3 ? s.cell3 : maxWeapons > 6 ? s.cell5 : s.cell;
@@ -343,6 +358,23 @@ const BuildTab: React.FC<{
         {readingWeapon()}
       </View>
 
+      {pairs.length > 0 && (
+        <View style={s.section} testID="lab-build-fuse">
+          <Heading text="Fuse two into one" />
+          {pairs.map(({ a, b, union, fee }) => {
+            const can = run.coins >= fee;
+            const parents = [a, b].map(sl => labItemInfo('weapon', sl.id, false)?.name).filter(Boolean).join(' + ');
+            return (
+              <View key={`${a.uid}-${b.uid}`} style={s.fuse}>
+                <Text style={[s.quiet, { fontSize: scaleText(13.5, textScale) }]}>{parents}</Text>
+                <LabItemCard testID={`lab-build-fuse-${a.id}-${b.id}`} layout="row" compact evolved item={labUnionItemInfo(union)} disabled={!can} dimmed={!can}
+                  corner={<LabPriceTag coins={fee} tone={can ? 'gold' : 'cant'} />} onPress={() => onFuseWeapons?.(a.uid, b.uid)} accessibilityLabel={`Fuse ${parents} into ${union.name} for ${fee} coins`} />
+              </View>
+            );
+          })}
+        </View>
+      )}
+
       <View style={s.section} testID="lab-build-relics">
         <Heading text="Items" note={run.relics.length ? String(run.relics.length) : undefined} />
         {summary.groupedRelics.length ? (
@@ -379,6 +411,20 @@ const BuildTab: React.FC<{
           </>
         )}
       </View>
+
+      {odds && (
+        <View style={s.section} testID="lab-build-odds" accessible accessibilityLabel={`What the Shop shows. ${LAB_RARITIES.map((r, i) => `${r.label} ${odds[i] ?? 0}%`).join(', ')}`}>
+          <Heading text="What the Shop shows" />
+          <View style={s.odds}>
+            {LAB_RARITIES.map((r, i) => (odds[i] ?? 0) > 0 && (
+              <View key={r.tier} style={[s.oddsPart, { backgroundColor: r.color }]}>
+                <Text style={[s.oddsText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{r.label}</Text>
+                <Text style={[s.oddsText, { fontSize: scaleText(14, textScale) }]}>{odds[i]}%</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
 
       {summary.activeLoops.length > 0 && (
         <View style={s.section} testID="lab-build-loops">
@@ -496,7 +542,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
   );
 };
 
-export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initialTab, run, fight, onReorderWeapon, onClose }) => {
+export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initialTab, run, fight, onReorderWeapon, onFuseWeapons, onClose }) => {
   const textScale = useTextScale();
   const { width, height } = useWindowDimensions();
   const insets = usePWASafeAreaInsets();
@@ -554,7 +600,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
           </View>
           <ScrollView key={tab} style={s.body} contentContainerStyle={[s.content, tab === 'deck' && picked && { paddingBottom: readingH + 24 }]} showsVerticalScrollIndicator={false} testID={`lab-${tab}-tab-content`}>
             {tab === 'build'
-              ? <BuildTab run={run} fight={fight} when={live ? 'This floor' : 'Last floor'} onReorderWeapon={onReorderWeapon}
+              ? <BuildTab run={run} fight={fight} when={live ? 'This floor' : 'Last floor'} onReorderWeapon={onReorderWeapon} onFuseWeapons={onFuseWeapons}
                   didOf={ref => ({ damage: damage[ref] ?? 0, coins: coins[ref] ?? 0, times: times[ref] ?? 0 })} />
               : tab === 'deck'
               ? <LabDeckTab deck={run.deck ?? []} drawPile={fight && run.phase === 'fight' ? (fight as LabFightRuntimeState).deckState?.drawPile : undefined}
@@ -595,6 +641,10 @@ const s = StyleSheet.create({
   subhead: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: SOFT, marginTop: 2 },
   quiet: { fontFamily: BODY_FONT, fontWeight: '700', color: SOFT },
 
+  fuse: { gap: 4 },
+  odds: { flexDirection: 'row', gap: 5 },
+  oddsPart: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 4, borderRadius: 10 },
+  oddsText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
   cell: { width: '16.66%', alignItems: 'center' },
   cell3: { width: '33.33%', alignItems: 'center' },

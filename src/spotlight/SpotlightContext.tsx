@@ -9,7 +9,7 @@ import { SPOTLIGHT_BY_ID, SPOTLIGHT_CATALOG } from './catalog';
 import { intersectRect } from './geometry';
 import { SpotlightStorage } from './storage';
 import type {
-  SpeakerPlacement, SpotlightPersistedState, SpotlightStepSpec,
+  SpotlightPersistedState, SpotlightStepSpec,
   SpotlightTargetEntry, SpotlightTourSpec, TargetRect, TriggerTourOptions,
 } from './types';
 
@@ -29,7 +29,6 @@ type NativeScroller = {
 };
 type SessionOverride = {
   speaker?: CharacterName;
-  speakerPosition?: SpeakerPlacement;
   forced?: boolean;
   nonBlocking?: boolean;
   titleOverride?: string;
@@ -223,7 +222,7 @@ const GUIDEWAY_TOURS: TourDefinition[] = SPOTLIGHT_CATALOG.map(spec => ({
 
 export interface ActiveSpotlightSession {
   tour: SpotlightTourSpec; step: SpotlightStepSpec; stepIndex: number; totalSteps: number;
-  isFirst: boolean; isLast: boolean; speaker: CharacterName; speakerPosition: SpeakerPlacement;
+  isFirst: boolean; isLast: boolean; speaker: CharacterName;
   rect: TargetRect | null; measuring: boolean; nonBlocking: boolean;
 }
 export interface SpotlightContextValue {
@@ -231,7 +230,7 @@ export interface SpotlightContextValue {
   speaker: CharacterName; setSpeaker: (fighter: CharacterName) => void;
   autoEnabled: boolean; setAutoEnabled: (enabled: boolean) => void;
   triggerTour: (tourId: string, options?: TriggerTourOptions) => boolean;
-  next: () => void; back: () => void; skip: () => void; exitAllTutorials: () => void;
+  next: () => void; back: () => void; skip: () => void;
   dismissTransient: (tourId?: string) => void; setGuidesDisabled: (disabled: boolean) => void;
   resetAllGuides: () => void; markSeen: (tourId: string) => void;
   registerTarget: (entry: SpotlightTargetEntry) => void;
@@ -306,12 +305,11 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       stepIndex >= spec.steps.length - 1 ? endSession('NEXT', spec.id) : dispatch({ type: 'NEXT' });
     const stepReady = (s: SpotlightStepSpec, allowRequiredUnmounted: boolean) =>
       hasTarget(s.targetId) || Boolean(s.allowFloatingFallback) || (!s.optional && allowRequiredUnmounted);
-    const closeWithBack = (disableAll: boolean) => {
+    const closeWithBack = () => {
       const id = latestRef.current.tourState.activeTourId;
       sfx('back');
       if (id) markSeen(id);
-      if (disableAll) latestRef.current.persisted = SpotlightStorage.setDisabled(true);
-      endSession(disableAll ? 'STOP' : 'SKIP');
+      endSession('SKIP');
     };
     const onTargetChanged = (id: string, onCurrentStep: (active: NonNullable<ReturnType<typeof getActive>>) => void) => {
       const active = getActive();
@@ -357,8 +355,7 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
           }
         }
       },
-      skip: () => closeWithBack(false),
-      exitAllTutorials: () => closeWithBack(true),
+      skip: () => closeWithBack(),
       dismissTransient: (tourId?: string) => {
         const { tourState: st, override: ov } = latestRef.current;
         if (st.status !== 'active' || (tourId && st.activeTourId !== tourId)) return;
@@ -412,7 +409,6 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
           ...v,
           override: {
             speaker: options.speaker,
-            speakerPosition: options.speakerPosition,
             forced: force,
             nonBlocking: Boolean(options.nonBlocking),
             titleOverride: options.titleOverride,
@@ -614,7 +610,6 @@ export const SpotlightProvider: React.FC<SpotlightProviderProps> = ({
       tour: activeTour, step: resolvedStep, stepIndex, totalSteps,
       isFirst: stepIndex === 0, isLast: stepIndex >= totalSteps - 1,
       speaker: view.override.speaker ?? speaker,
-      speakerPosition: view.override.speakerPosition ?? activeTour.speakerPosition,
       rect: view.rect, measuring: view.measuring,
       nonBlocking: Boolean(view.override.nonBlocking),
     };

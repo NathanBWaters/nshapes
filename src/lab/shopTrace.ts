@@ -2,7 +2,7 @@
  * Pure Summit Peak Shop & Treasure Chest Trace Helpers (`src/lab/shopTrace.ts`).
  *
  * Captures a compact, strictly bounded, chronological trace of every Shop & Chest visit
- * (exact 4-card rolls, prices, affordability, belt-block status, buys, Blood Shop hearts,
+ * (exact three-card rolls, prices, affordability, belt-block status, buys, Blood Shop hearts,
  * Black Market gifts, Buy & Fuse, belt Fuses, Evolutions, locks, rerolls, heals, skips)
  * so we can debug any full Summit run end-to-end and analyze item pick vs. skip rates
  * on TrioEvo's single wide `fight_ended` event (zero extra PostHog events).

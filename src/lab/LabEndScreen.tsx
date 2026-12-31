@@ -1,6 +1,6 @@
 /**
  * The end of a climb. Won: your hero at the summit. Lost: your hero in the snow, and how close the foe was.
- * One line of what happened, three numbers, and one gold button for what most people want next.
+ * The prizes come one at a time; then one gold button for what most people want next. The numbers are behind a button.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -8,13 +8,14 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { FighterAvatar } from '@/components/fighters';
 import Icon from '@/components/Icon';
 import { CraftIcon, StitchedButton, type CraftIconName } from '@/components/papercraft';
-import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
+import { GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
 import { INK } from '@/components/ui';
 import {
   areRewardedAdsAvailable,
   isCrazyGamesBuild,
   subscribeAdsAvailability,
 } from '@/platform/crazygames';
+import { sfx } from '@/audio';
 import { SpotlightTarget } from '@/spotlight';
 import { copyToClipboard } from '@/utils/clipboard';
 import { DISPLAY_FONT, MONO_FONT } from '@/utils/fonts';
@@ -27,7 +28,7 @@ import { LabPlace } from './LabPlace';
 import { LabCrewStory } from './LabCrewStory';
 import { LabGroupPhoto } from './LabGroupPhoto';
 import { LabSouvenirs } from './LabSouvenirs';
-import { LabWinRewards } from './LabWinRewards';
+import { LabNextLook, LabWinPrize, winPrizes } from './LabWinRewards';
 import { crewStories, type CrewClimber } from './crewStory';
 import { labDifficulty, labEnemyFor } from './difficulty';
 import { loadSummitProgress, subscribeSummitProgressChange } from './progress';
@@ -46,7 +47,9 @@ export interface LabEndScreenProps {
   coop: { on: boolean; host: boolean };
   /** Everyone who climbed, you first. */
   crew: readonly CrewClimber[];
-  /** The damage story, the party's damage and the "was it fun" question. */
+  /** The "was it fun" question. */
+  ask?: React.ReactNode;
+  /** The damage story and the party's damage: behind a button, for those who want numbers. */
   children: React.ReactNode;
   topInset: number;
   bottomInset: number;
@@ -83,7 +86,7 @@ const Fact: React.FC<{ icon: CraftIconName; value: number; label: string }> = ({
 };
 
 export const LabEndScreen: React.FC<LabEndScreenProps> = ({
-  run, foeHpLeft, fightEnemy, defeatedSquadCount = 0, fightId, coop, crew, children, topInset, bottomInset,
+  run, foeHpLeft, fightEnemy, defeatedSquadCount = 0, fightId, coop, crew, ask, children, topInset, bottomInset,
   onRetry, onRewardedRetry, rewardedAdNotice = null, adBusy = false, onEndless, onRematch, onNewClimb, onExit, onBuild,
 }) => {
   const { width, height } = useWindowDimensions();
@@ -97,7 +100,7 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
     return labEnemyFor(run.floor, run.difficulty, { seed: run.seed, slug, traitPlan: run.floorTraitPlan });
   }, [fightEnemy, run.floor, run.difficulty, run.seed, run.selectedBossSlug, run.floorEnemySlugs, run.floorTraitPlan]);
   const retries = run.retriesLeft ?? 0;
-  const canRetry = !won && !coop.on && retries > 0;
+  const canRetry = !won && (!coop.on || coop.host) && retries > 0;
   const [rewardedAvail, setRewardedAvail] = useState<boolean>(() => areRewardedAdsAvailable());
   useEffect(() => {
     setRewardedAvail(areRewardedAdsAvailable());
@@ -108,8 +111,9 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   );
   /** Dressed in something new: the hero hops. */
   const [hops, setHops] = useState(0);
-  const heroSize = short ? 104 : 136;
+  const heroSize = height < 620 ? 72 : short ? 104 : 136;
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [numbersOpen, setNumbersOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stories = useMemo(() => crewStories(crew), [crew]);
@@ -122,6 +126,10 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
     return loadSummitProgress();
   }, [progressRev, run.runId, run.phase]);
   const rewards = won && progress.rewards?.runId === run.runId ? progress.rewards : null;
+  // One prize at a time, and the way on comes after the last of them.
+  const prizes = useMemo(() => winPrizes(rewards, run.fighter), [rewards, run.fighter]);
+  const [prizeAt, setPrizeAt] = useState(0);
+  const prize = prizes[prizeAt];
   const gameId = (fightId && fightId.trim()) || getLastLabFightId() || run.runId;
 
   useEffect(() => () => {
@@ -140,7 +148,9 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
     });
   }, [gameId]);
 
-  const primary = canRetry
+  const primary = prize
+    ? { id: 'lab-next-prize', label: 'Next', sub: prizes.length > 1 ? `Prize ${prizeAt + 1} of ${prizes.length}` : 'Your prize', go: () => { sfx('confirm'); setPrizeAt(at => at + 1); } }
+    : canRetry
     ? { id: 'lab-retry-floor', label: `Retry Floor ${run.floor}`, sub: `${retries} ${retries === 1 ? 'try' : 'tries'} left`, go: onRetry }
     : won && (!coop.on || coop.host) ? { id: 'lab-continue-endless', label: 'Keep climbing', sub: 'Endless floors', go: onEndless }
     : coop.on && coop.host ? { id: 'lab-coop-rematch', label: 'Party lobby', sub: 'Climb again together', go: onRematch }
@@ -196,23 +206,26 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
           </View>
         </LabPlace>
 
-        <View style={s.body}>
-          {rewards && <LabWinRewards rewards={rewards} progress={progress} hero={run.fighter} onWorn={() => setHops((n) => n + 1)} />}
+        <View style={[s.body, height < 620 && s.bodyShort]}>
+          {prize ? <LabWinPrize key={prizeAt} prize={prize} waits={prizeAt === 0} hero={run.fighter} onWorn={() => setHops((n) => n + 1)} /> : <>
           <LabSouvenirs run={run} onWear={() => setHops((n) => n + 1)} />
           {(won || coop.on) && stories.length > 0 && <LabCrewStory stories={stories} won={won} onPhoto={() => setPhotoOpen(true)} />}
-          {won && <LabClimbRidge floor={run.floor} height={92} style={s.ridge} />}
-          <View style={s.facts}>
+          {won && numbersOpen && <LabClimbRidge floor={run.floor} height={92} style={s.ridge} />}
+          {numbersOpen && <View style={s.facts}>
             <Fact icon="fist" value={run.stats.totalDamage} label="Damage" />
             <Fact icon="flame" value={run.stats.biggestChainDamage} label="Best Set" />
             <Fact icon="mountain-comet" value={run.stats.floorsCleared} label="Floors" />
-          </View>
+          </View>}
           {!won && !coop.on && retries <= 0 && <Text testID="lab-no-retries" style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>No tries left on this climb</Text>}
           {!won && !coop.on && Boolean(rewardedAdNotice) && (
             <Text testID="lab-rewarded-ad-notice" style={[s.note, { fontSize: scaleText(13, textScale) }]}>{rewardedAdNotice}</Text>
           )}
-          {coop.on && !coop.host && <Text style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>{won ? 'Your host can keep climbing or go back to the lobby' : 'Your host can start a rematch'}</Text>}
-          {children}
-          <View style={s.gameIdRow}>
+          {coop.on && !coop.host && <Text style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>{won ? 'Your host can keep climbing or go back to the lobby' : retries > 0 ? 'Your host can try this floor again' : 'Your host can start a new climb'}</Text>}
+          {ask}
+          {numbersOpen && won && <LabNextLook progress={progress} hero={run.fighter} />}
+          {numbersOpen && children}
+          {numbersOpen && <StitchedButton testID="lab-end-build-btn" variant="cream" size="md" fullWidth label="See my build" onPress={onBuild} />}
+          {numbersOpen && <View style={s.gameIdRow}>
             <Pressable
               testID="lab-copy-game-id"
               accessibilityRole="button"
@@ -228,18 +241,19 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
                 {gameId}
               </Text>
             </Pressable>
-          </View>
+          </View>}
+          </>}
         </View>
       </ScrollView>
 
       <ModeDock bottomInset={bottomInset} narrow={narrow} centered
-        above={!showRewardedRetry && (primary.id !== 'lab-play-again' || (coop.on && coop.host && won)) ? (
+        above={!prize ? (
           <View style={s.more}>
-            {coop.on && coop.host && won && <StitchedButton testID="lab-coop-rematch" variant="cream" size="sm" label="Party lobby" disabled={adBusy} onPress={onRematch} />}
-            {primary.id !== 'lab-play-again' && <StitchedButton testID="lab-play-again" variant="cream" size="sm" label={coop.on ? 'Leave the party' : 'New climb'} disabled={adBusy} onPress={onNewClimb} />}
+            <StitchedButton testID="lab-end-numbers" variant="cream" size="sm" label={numbersOpen ? 'Hide numbers' : 'Numbers'} onPress={() => { sfx('click'); setNumbersOpen(open => !open); }} />
+            {!showRewardedRetry && coop.on && coop.host && primary.id !== 'lab-coop-rematch' && <StitchedButton testID="lab-coop-rematch" variant="cream" size="sm" label="Party lobby" disabled={adBusy} onPress={onRematch} />}
+            {!showRewardedRetry && primary.id !== 'lab-play-again' && <StitchedButton testID="lab-play-again" variant="cream" size="sm" label={coop.on ? 'Leave the party' : 'New climb'} disabled={adBusy} onPress={onNewClimb} />}
           </View>
         ) : undefined}>
-        <DockButton testID="lab-end-build-btn" craftIcon="briefcase" label="Build" onPress={onBuild} />
         {showRewardedRetry && onRewardedRetry ? (
           <View style={s.equalChoiceRow} testID="lab-rewarded-choice-row">
             <StitchedButton
@@ -292,13 +306,14 @@ const s = StyleSheet.create({
   cast: { marginTop: 14, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 12 },
   close: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', backgroundColor: 'rgba(24, 28, 52, 0.72)', borderRadius: 12, overflow: 'hidden', paddingHorizontal: 12, paddingVertical: 4, textAlign: 'center' },
   body: { padding: 12, gap: 13, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  bodyShort: { paddingVertical: 8, gap: 9 },
   ridge: { borderRadius: 16, backgroundColor: '#DCEBF2' },
   facts: { flexDirection: 'row', gap: 8 },
   fact: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 9, paddingHorizontal: 4, borderRadius: 16, backgroundColor: '#F6EBD2' },
   factValue: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   factLabel: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
   note: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744', textAlign: 'center' },
-  more: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  more: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   plate: { flex: 1, minWidth: 0, maxWidth: 420 },
   equalChoiceRow: { flex: 1, minWidth: 0, maxWidth: 460, flexDirection: 'row', alignItems: 'stretch', gap: 8 },
   equalChoiceBtn: { flex: 1, minWidth: 0 },

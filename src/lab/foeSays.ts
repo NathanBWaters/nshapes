@@ -1,5 +1,5 @@
 /**
- * What a foe does, in its own words: one short line, said in a bubble that points at the foe (`LabNextFoe`), and again
+ * What a foe does, in its own words: one short line, said in a bubble that points at the foe (`LabFoeIntro`), and again
  * when its badge is tapped in the fight. The only place these words are written.
  *
  * Every number is asked of the engine: the seconds change with the traits, the difficulty and the hero, and a line that
@@ -82,15 +82,7 @@ export function labFoeAlso(foe: Pick<LabEnemyDef, 'abilityId' | 'ability' | 'isB
   }
 }
 
-/** Playful tag-team lead-in when partner foes step forward in the Shop preview (`LabNextFoe`). */
-export function labFoePartnerLead(index: number): string | null {
-  if (index <= 0) return null;
-  if (index === 1) return 'Also:';
-  if (index === 2) return 'And also:';
-  return 'Plus:';
-}
-
-/** Crisp 1–2 word label for compact multi-foe chips on the Shop and Fight HUD. */
+/** Crisp 1–2 word label for compact multi-foe chips in the fight. */
 export function labAbilityShortName(ability: LabEnemyAbilityId): string {
   switch (ability) {
     case 'gleam_warmup': return 'Shiny';

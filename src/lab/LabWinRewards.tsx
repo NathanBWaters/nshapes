@@ -1,7 +1,7 @@
 /**
- * What a win pays, one prize under another on the summit screen: the looks it brought, the friend who joins, the item
- * made for the hero you just won as, and what this hero can win next. Looks come first, because the hero who can put
- * them on stands right above: one button wears all of it, a tap on a piece wears only that.
+ * What a win pays, one prize at a time on the summit screen: the looks it brought, the friend who joins and the item
+ * made for the hero you just won as. Looks come first, because the hero who can put them on stands right above: one
+ * button wears all of it, a tap on a piece wears only that.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -17,7 +17,7 @@ import { describeWardrobeAsset, type WardrobeAssetKey } from '@/rig/cosmeticUnlo
 import type { WardrobeLoadout } from '@/rig/types';
 import type { CharacterName } from '@/types';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { MS, SPRING, STAGGER } from '@/utils/motion';
+import { MS, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { labDifficulty } from './difficulty';
 import { LabItemCard, labItemInfo } from './LabItemCard';
@@ -25,11 +25,11 @@ import { dressedIn, LookPiece, wears, withPiece } from './LabLookPieces';
 import { labLook, type LabLook } from './looks';
 import { nextLook, type SummitProgress, type SummitRewards } from './progress';
 
-/** Each prize springs in after the one above it. */
-const Prize: React.FC<{ index: number; children: React.ReactNode; testID: string }> = ({ index, children, testID }) => {
+/** A prize springs in under the hero: the first one once they have landed, the others with the tap that asks for them. */
+const Prize: React.FC<{ children: React.ReactNode; testID: string; waits: boolean }> = ({ children, testID, waits }) => {
   const reduced = useReducedMotion();
   const up = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => { if (!reduced) up.value = withDelay(MS.feedback + index * STAGGER.word * 2, withSpring(1, SPRING.lively)); }, [index, reduced, up]);
+  useEffect(() => { if (!reduced) up.value = withDelay(waits ? MS.feedback : 0, withSpring(1, SPRING.lively)); }, [reduced, up, waits]);
   const pop = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 34 }, { scale: 0.86 + up.value * 0.14 }], opacity: Math.min(1, up.value * 2) }));
   return <Animated.View style={pop} testID={testID}>{children}</Animated.View>;
 };
@@ -62,7 +62,7 @@ const LookCard: React.FC<{ look: LabLook; loadout: WardrobeLoadout; onWear: (nex
     <View style={s.card}>
       <View style={[s.lookTop, { minHeight: scaleText(60, textScale) }]}>
         <CraftIcon name={labDifficulty(look.difficulty).icon} size={30} />
-        <View style={s.words}><Heading text={look.name} note={said ? `${said.name}${said.kind === 'cosmetic' ? `. ${said.tagline}` : said.kind === 'eye' ? ' eyes' : ', a dance'}` : 'New look! Tap a piece, or wear it all'} /></View>
+        <View style={s.words}><Heading text={look.name} note={said ? `${said.name}${said.kind === 'cosmetic' ? `. ${said.tagline}` : said.kind === 'eye' ? ' eyes' : ', a dance'}` : 'New look!'} /></View>
       </View>
       <View style={s.row}>
         {look.pieces.map(piece => {
@@ -94,60 +94,72 @@ const NextLook: React.FC<{ look: LabLook }> = ({ look }) => (
   </View>
 );
 
-export const LabWinRewards: React.FC<{
-  rewards: SummitRewards; progress: SummitProgress; hero: CharacterName;
+/** What the hero can win next. It stands with the numbers, for those who look for it. */
+export const LabNextLook: React.FC<{ progress: SummitProgress; hero: CharacterName }> = ({ progress, hero }) => {
+  const next = nextLook(progress, hero);
+  return next ? <View testID="lab-next-look"><NextLook look={next} /></View> : null;
+};
+
+type WinPrize = { kind: 'look'; look: LabLook } | { kind: 'hero'; hero: CharacterName } | { kind: 'item'; item: NonNullable<ReturnType<typeof labItemInfo>> };
+/** The prizes in the order they are handed over. */
+export const winPrizes = (rewards: SummitRewards | null, hero: CharacterName): WinPrize[] => {
+  if (!rewards) return [];
+  const item = rewards.item ? labItemInfo('relic', rewards.item) : null;
+  return [
+    // The hardest one is the news.
+    ...[...rewards.looks].reverse().flatMap((id): WinPrize[] => { const look = labLook(hero, id); return look ? [{ kind: 'look', look }] : []; }),
+    ...(rewards.hero ? [{ kind: 'hero' as const, hero: rewards.hero }] : []),
+    ...(item ? [{ kind: 'item' as const, item }] : []),
+  ];
+};
+
+export const LabWinPrize: React.FC<{
+  prize: WinPrize; hero: CharacterName;
   /** The hero above has something new on. */
   onWorn: () => void;
-}> = ({ rewards, progress, hero, onWorn }) => {
+  /** The first one, right as the screen opens. */
+  waits: boolean;
+}> = ({ prize, hero, onWorn, waits }) => {
   const textScale = useTextScale();
   const { getLoadout, setLoadout } = useWardrobe();
   const rig = resolveRigCharacterId(hero);
-  const item = rewards.item ? labItemInfo('relic', rewards.item) : null;
-  // The hardest one is the news.
-  const looks = [...rewards.looks].reverse().flatMap(id => labLook(hero, id) ?? []);
-  const next = nextLook(progress, hero);
   const wear = (loadout: WardrobeLoadout, on: boolean) => {
     if (!rig) return;
     sfx(on ? 'confirm' : 'deselect');
     setLoadout(rig, loadout);
     if (on) onWorn();
   };
-
-  let place = 0;
   return (
-    <View style={s.list} testID="lab-win-rewards">
-      {looks.map(look => (
-        <Prize key={look.id} index={place++} testID={`lab-reward-look-${look.difficulty}`}>
-          <LookCard look={look} loadout={getLoadout(hero)} onWear={wear} />
+    <View testID="lab-win-rewards">
+      {prize.kind === 'look' && (
+        <Prize key={prize.look.id} testID={`lab-reward-look-${prize.look.difficulty}`} waits={waits}>
+          <LookCard look={prize.look} loadout={getLoadout(hero)} onWear={wear} />
         </Prize>
-      ))}
-      {rewards.hero && (
-        <Prize index={place++} testID="lab-reward-hero">
+      )}
+      {prize.kind === 'hero' && (
+        <Prize key="hero" testID="lab-reward-hero" waits={waits}>
           <View style={[s.card, s.friend]}>
-            <FighterAvatar character={rewards.hero} size={92} mood="victory" paperCutout showStandeeBase />
+            <FighterAvatar character={prize.hero} size={92} mood="victory" paperCutout showStandeeBase />
             <View style={s.words}>
               <Text style={[s.eyebrow, { fontSize: scaleText(13, textScale) }]}>New hero!</Text>
-              <Text style={[s.name, { fontSize: scaleText(22, textScale) }]} numberOfLines={2}>{rewards.hero}</Text>
-              <Text style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>Joins your team. Pick them on your next climb!</Text>
+              <Text style={[s.name, { fontSize: scaleText(22, textScale) }]} numberOfLines={2}>{prize.hero}</Text>
             </View>
           </View>
         </Prize>
       )}
-      {item && (
-        <Prize index={place++} testID="lab-reward-item">
+      {prize.kind === 'item' && (
+        <Prize key="item" testID="lab-reward-item" waits={waits}>
           <View style={s.card}>
-            <Heading text={`Made for ${hero}`} note="It will be in the Shop on your next climbs" />
-            <LabItemCard item={item} layout="row" testID={`lab-reward-item-${item.id}`} />
+            <Heading text="New in the Shop!" />
+            <LabItemCard item={prize.item} layout="row" testID={`lab-reward-item-${prize.item.id}`} />
           </View>
         </Prize>
       )}
-      {next && <Prize index={place++} testID="lab-next-look"><NextLook look={next} /></Prize>}
     </View>
   );
 };
 
 const s = StyleSheet.create({
-  list: { gap: 12 },
   card: { gap: 10, padding: 13, borderRadius: 20, backgroundColor: '#FFF8E7' },
   next: { backgroundColor: '#EBDFC6' },
   friend: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: '#FFE9A8' },

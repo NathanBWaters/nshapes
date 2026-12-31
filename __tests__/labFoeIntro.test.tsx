@@ -4,9 +4,10 @@ import { getLabEnemySquad, LAB_ENEMY_ABILITIES, labEnemySquadSize } from '@/lab/
 import { LAB_DIFFICULTIES, labEnemyFor } from '@/lab/difficulty';
 import { computeLabLiveStats, createLabRunForFighter, startLabFloor } from '@/lab/engine';
 import { getBoardShrinkIntervalSeconds, getStallStrikeSeconds } from '@/lab/enemyEngine';
-import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeAlso, labFoePartnerLead, labFoeSays } from '@/lab/foeSays';
+import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeAlso, labFoeSays } from '@/lab/foeSays';
 import { LabFightHud } from '@/lab/LabFightHud';
-import { allDifferent, LabFoeSets, LabNextFoe } from '@/lab/LabNextFoe';
+import { allDifferent, foeHasSomethingToSay, LabFoeIntro, LabFoeSets, nextLabFoe } from '@/lab/LabFoeIntro';
+import type { LabDifficultyId, LabRunState } from '@/lab/types';
 import type { AttributeName } from '@/types';
 
 const MIXES: AttributeName[][] = [['shape', 'color'], ['color', 'shading'], ['shape', 'number', 'shading'], ['shape', 'color', 'number', 'shading']];
@@ -23,6 +24,8 @@ describe('what a foe says', () => {
   it('stays short with the numbers of every real foe, and its second habit is a few words more', () => {
     for (const d of LAB_DIFFICULTIES) for (let seed = 1; seed <= 40; seed++) for (let floor = 1; floor <= 8; floor++) {
       const foe = labEnemyFor(floor, d.id, { seed });
+      // Relaxed: a foe without a habit has nothing to say.
+      if (!foe.abilityId) { expect([d.id, floor < 6, labFoeAlso(foe, d.id)]).toEqual(['relaxed', true, null]); continue; }
       for (const coop of [false, true]) {
         const says = labFoeSays(foe.abilityId!, { traits: foe.startTraits, difficulty: d.id, foe, coop });
         const also = labFoeAlso(foe, d.id) ?? '';
@@ -58,12 +61,32 @@ describe('the cards you will match', () => {
     expect(view.getByLabelText('You match Color, Count. Later in the fight: Shape, Count')).toBeTruthy();
   });
 
-  it('show no arrow when your gear already brought the later trait', () => {
-    const run = createLabRunForFighter('Corgi', 7);
-    const foe = { ...labEnemyFor(2, 'standard', { seed: 7 }), startTraits: ['color', 'shape'] as const, shiftTraits: ['shape', 'color'] as const };
-    const view = render(<LabNextFoe run={run} foe={foe} short={false} narrow={false} />);
-    expect(view.getByLabelText('You match Color, Shape')).toBeTruthy();
-    expect(view.queryByText(/Peak/)).toBeNull();
+});
+
+const intro = (run: LabRunState, over: Partial<React.ComponentProps<typeof LabFoeIntro>> = {}) =>
+  render(<LabFoeIntro run={run} onGo={() => undefined} onBack={() => undefined} topInset={0} bottomInset={0} {...over} />);
+
+describe('the screen before a fight', () => {
+  it('says what the foe does and what you match, with one way on and one way back', () => {
+    const go = jest.fn(), back = jest.fn();
+    const run = { ...createLabRunForFighter('Corgi', 7, { difficulty: 'standard' }), floor: 3 };
+    const foe = nextLabFoe(run), view = intro(run, { onGo: go, onBack: back });
+    expect(view.getByText(foe.name)).toBeTruthy();
+    expect(view.getByTestId('lab-foe-rule')).toBeTruthy();
+    expect(view.getByTestId('lab-foe-sets')).toBeTruthy();
+    fireEvent.press(view.getByTestId('lab-foe-go'));
+    fireEvent.press(view.getByTestId('lab-foe-back'));
+    expect([go.mock.calls.length, back.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('is skipped when there is nothing to say: floor 1, and Relaxed before the boss', () => {
+    const at = (difficulty: LabDifficultyId, floor: number) => foeHasSomethingToSay({ ...createLabRunForFighter('Corgi', 7, { difficulty }), floor });
+    expect([1, 2, 5, 6, 7].map(f => at('relaxed', f))).toEqual([false, false, false, true, true]);
+    expect([1, 2, 5, 6].map(f => at('standard', f))).toEqual([false, true, true, true]);
+  });
+
+  it('leads back to the Shop when it was opened from there', () => {
+    expect(intro({ ...createLabRunForFighter('Corgi', 7), floor: 3 }, { peek: true }).getByText('Back to the Shop')).toBeTruthy();
   });
 });
 
@@ -76,35 +99,14 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
     expect(labEnemySquadSize(40)).toBe(5);
   });
 
-  it('shows both foes, cycles with "Also:" lead-in on tap, and lists every challenge in LabNextFoe (Floor 7 & Floor 18)', () => {
-    const run7 = { ...createLabRunForFighter('Corgi', 19), floor: 7 };
-    const foe7 = labEnemyFor(7, 'standard', { seed: 19 });
-    const squad7 = getLabEnemySquad(foe7);
-    expect(squad7).toHaveLength(2);
-
-    const view7 = render(<LabNextFoe run={run7} foe={foe7} short={false} narrow={false} />);
-    expect(view7.getByTestId('lab-shop-enemy-squad')).toBeTruthy();
-    expect(view7.getByTestId('lab-shop-squad-tab-0')).toBeTruthy();
-    expect(view7.getByTestId('lab-shop-squad-tab-1')).toBeTruthy();
-    expect(view7.getByText(squad7[0].name)).toBeTruthy();
-
-    fireEvent.press(view7.getByTestId('lab-shop-squad-tab-1'));
-    expect(view7.getByText(squad7[1].name)).toBeTruthy();
-    expect(view7.getByText(new RegExp(labFoePartnerLead(1)!))).toBeTruthy();
-
-    const run18 = { ...createLabRunForFighter('Corgi', 19), floor: 18 };
-    const foe18 = labEnemyFor(18, 'standard', { seed: 19 });
-    const squad18 = getLabEnemySquad(foe18);
-    expect(squad18).toHaveLength(3);
-
-    const view18 = render(<LabNextFoe run={run18} foe={foe18} short={false} narrow={false} />);
-    expect(view18.getByTestId('lab-shop-squad-tab-0')).toBeTruthy();
-    expect(view18.getByTestId('lab-shop-squad-tab-1')).toBeTruthy();
-    expect(view18.getByTestId('lab-shop-squad-tab-2')).toBeTruthy();
-
-    fireEvent.press(view18.getByTestId('lab-shop-squad-tab-2'));
-    expect(view18.getByText(squad18[2].name)).toBeTruthy();
-    expect(view18.getByText(new RegExp(labFoePartnerLead(2)!))).toBeTruthy();
+  it('gives every foe of a squad its own row, with its own words', () => {
+    for (const floor of [7, 18, 29]) {
+      const run = { ...createLabRunForFighter('Corgi', 19), floor };
+      const squad = getLabEnemySquad(nextLabFoe(run)), view = intro(run);
+      expect(squad).toHaveLength(labEnemySquadSize(floor));
+      expect(view.getByTestId('lab-foe-squad')).toBeTruthy();
+      for (const m of squad) expect(view.getAllByText(m.name).length).toBeGreaterThan(0);
+    }
   });
 
   it('shows multi-foe squad standees, live compact pills, and full Squad Inspect Card in LabFightHud', () => {

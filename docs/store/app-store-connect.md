@@ -49,11 +49,11 @@ ONE MOUNTAIN, SIX FLOORS
 • Stop whenever you like. Your climb is saved, and you start again at the beginning of the floor.
 
 15 HEROES TO WIN WITH
-• Eight are ready from the start, each with their own power and starting weapons.
+• Three are ready from the start, each with their own power and starting weapons.
 • Win with a hero to unlock a friend, a powerful item made for the hero you won with, and hats, shades, outfits, and capes to wear.
 
-THREE DIFFICULTIES
-• Standard, Challenging, and Big Brain, which adds one more card trait to every floor.
+FOUR DIFFICULTIES
+• Relaxed gives you twice the time against gentle foes. Then Standard, Challenging, and Big Brain, which adds one more card trait to every floor.
 
 CLIMB WITH FRIENDS
 • Up to 8 players fight the same foe online, joined by a 4-character room code. See who did what, and take a team photo at the top.
@@ -64,18 +64,18 @@ MADE FOR EVERYONE
 • Larger text, and switches for effects, screen shake, and flashes.
 • Solo climbs work offline.
 ```
-*(1,564 / 4,000 characters)*
+*(1,622 / 4,000 characters)*
 
 ### What's New in Version 1.0.0 *(max 4,000 chars)*
 ```text
 Welcome to TrioEvo!
 • Climb Summit Peak: six floors, a Shop after each, a boss at the top, and endless floors after that
 • 38 weapons, 153 items, and 15 heroes
-• Three difficulties: Standard, Challenging, and Big Brain
+• Four difficulties: Relaxed, Standard, Challenging, and Big Brain
 • Win to unlock heroes, powerful items, and styles
 • Online co-op for up to 8 players, with a team photo at the top
 ```
-*(334 / 4,000 characters)*
+*(342 / 4,000 characters)*
 
 ### URLs *(all verified HTTP 200 live on Cloudflare Workers — `trioevo.com`)*
 - **Support URL:** `https://trioevo.com/support`

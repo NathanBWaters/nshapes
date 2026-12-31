@@ -2,7 +2,7 @@
  * Live-Grid Board Tile Picker Modal (`LabBoardForgeModal.tsx`).
  *
  * Shown ONLY right after clicking & buying a board-tile Shop item (`Tile Anvil` or `Echo Well`)
- * from the regular 4-card Shop. Reuses the ACTUAL `GameBoard` at your exact `6–18` fight size
+ * from the regular three-card Shop. Reuses the ACTUAL `GameBoard` at your exact `6–18` fight size
  * so you see all live tile stats before tapping where to place the item.
  */
 import React, { useMemo } from 'react';

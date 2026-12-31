@@ -6,6 +6,7 @@ import { LAB_FIGHTER_PASSIVES,LAB_RELIC_MAP,LAB_RELICS,LAB_WEAPON_MAP } from '@/
 import { crewStories,type CrewClimber,type CrewStats } from '@/lab/crewStory';
 import { answerDemoQuiz,DEMO_LESSONS,demoAnswer,demoLesson,demoMistake,isDemoRun,nextDemoQuestion,playDemoSet,startDemo,turnDemoPage } from '@/lab/demo';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
+import { NEVER_TWO,SET_RULE } from '@/lab/setCheck';
 import { dressedIn,wears } from '@/lab/LabLookPieces';
 import { LAB_LOOKS,labLook,lookHint } from '@/lab/looks';
 import { createLabRunForFighter,generateLabShop,startLabFloor } from '@/lab/engine';
@@ -13,7 +14,7 @@ import {
 countClimb,countPractice,giveWonLooks,hardestWin,heroNextIn,isNewPlayer,isPracticing,loadSummitProgress,looksWon,markDemoDone,markTaught,nextLook,SUMMIT_PROGRESS_KEY,traitsToTeach,winSummit,
 } from '@/lab/progress';
 import { clearLabRun,LAB_RUN_KEY,loadLabRun,saveLabRun } from '@/lab/runSave';
-import { heroWhoBrings,LAB_LOCKED_HEROES,LAB_SIGNATURE_ITEM,LAB_STARTING_HEROES } from '@/lab/signatures';
+import { heroWhoBrings,LAB_FIRST_HERO,LAB_LOCKED_HEROES,LAB_SIGNATURE_ITEM,LAB_STARTING_HEROES } from '@/lab/signatures';
 import type { LabRunState } from '@/lab/types';
 import { storage } from '@/utils/storage';
 
@@ -23,11 +24,17 @@ beforeEach(() => { storage.clearAll(); WardrobeStorage.resetAll(); });
 const win = (fighter: LabRunState['fighter'], difficulty: LabRunState['difficulty'] = 'standard', n = 1) => winSummit({ runId: `${fighter}-${difficulty}-${n}`, seed: 40 + n, fighter, difficulty });
 
 describe('who is in the cast', () => {
-  it('opens with half of it, and every locked hero has someone who brings them', () => {
+  it('opens with three, and every locked hero has someone who brings them', () => {
     const all = LAB_FIGHTER_PASSIVES.map(f => f.fighter).sort();
     expect([...LAB_STARTING_HEROES, ...LAB_LOCKED_HEROES].sort()).toEqual(all);
-    expect(LAB_STARTING_HEROES).toHaveLength(8);
-    for (const hero of LAB_LOCKED_HEROES) expect(LAB_STARTING_HEROES).toContain(heroWhoBrings(hero));
+    expect(LAB_STARTING_HEROES).toHaveLength(3);
+    expect(LAB_STARTING_HEROES).toContain(LAB_FIRST_HERO);
+    // Back along the chain of friends there is always somebody who was there from the start.
+    for (const hero of LAB_LOCKED_HEROES) {
+      let who: ReturnType<typeof heroWhoBrings> = hero;
+      for (let i = 0; i < 15 && who && !LAB_STARTING_HEROES.includes(who); i++) who = heroWhoBrings(who);
+      expect([hero, LAB_STARTING_HEROES.includes(who!)]).toEqual([hero, true]);
+    }
     expect(loadSummitProgress().heroes).toEqual(LAB_STARTING_HEROES);
   });
 
@@ -52,25 +59,27 @@ describe('who is in the cast', () => {
 
 describe('winning a climb', () => {
   it('pays a new hero, the item made for the winner, and their look, once per climb', () => {
-    const first = win('Sly Fox');
-    expect([first.hero, first.item, first.looks]).toEqual(['Bandit Raccoon', 'lightning-tail', ['standard']]);
-    expect(win('Sly Fox')).toEqual(first);
+    const first = win('Panda');
+    expect([first.hero, first.item, first.looks]).toEqual(['Sly Fox', 'iron-bamboo', ['standard']]);
+    expect(win('Panda')).toEqual(first);
     const p = loadSummitProgress();
-    expect([p.heroes.includes('Bandit Raccoon'), p.items, hardestWin(p, 'Sly Fox')]).toEqual([true, ['lightning-tail'], 'standard']);
+    expect([p.heroes.includes('Sly Fox'), p.items, hardestWin(p, 'Panda')]).toEqual([true, ['iron-bamboo'], 'standard']);
 
-    const again = win('Sly Fox', 'standard', 2);
+    const again = win('Panda', 'standard', 2);
     expect([again.hero, again.item, again.looks]).toEqual([null, null, []]);
-    const harder = win('Sly Fox', 'big_brain', 3);
+    const harder = win('Panda', 'big_brain', 3);
     expect(harder.hero).not.toBeNull();
     expect(harder.looks).toEqual(['challenging', 'big_brain']);
-    expect(hardestWin(loadSummitProgress(), 'Sly Fox')).toBe('big_brain');
+    expect(hardestWin(loadSummitProgress(), 'Panda')).toBe('big_brain');
   });
 
   it('opens the whole cast before every hero has won, and then stops promising heroes', () => {
     let climbs = 0;
-    for (const hero of LAB_STARTING_HEROES) { win(hero); climbs++; if (LAB_LOCKED_HEROES.every(h => loadSummitProgress().heroes.includes(h))) break; }
+    // Somebody who takes a new friend up as soon as they join.
+    const waiting = () => { const { heroes, wins } = loadSummitProgress(); return heroes.find(h => !wins[h]); };
+    for (let hero = waiting(); hero && loadSummitProgress().heroes.length < 15; hero = waiting()) { win(hero); climbs++; }
     const p = loadSummitProgress();
-    expect(climbs).toBeLessThanOrEqual(8);
+    expect(climbs).toBeLessThan(15);
     expect(new Set(p.heroes).size).toBe(15);
     expect(heroNextIn(p, 'Monkey', 'big_brain')).toBeNull();
   });
@@ -88,10 +97,11 @@ describe('winning a climb', () => {
 });
 
 describe('looks', () => {
-  const has = (hero: LabRunState['fighter']) => LAB_DIFFICULTIES.map(d => labLook(hero, d.id)!.pieces.every(k => WardrobeStorage.isAssetUnlocked(k)));
+  const LOOK_DIFFICULTIES = LAB_DIFFICULTIES.map(d => d.id).filter(id => id !== 'relaxed');
+  const has = (hero: LabRunState['fighter']) => LOOK_DIFFICULTIES.map(d => labLook(hero, d)!.pieces.every(k => WardrobeStorage.isAssetUnlocked(k)));
 
   it('is one for every hero at every difficulty, and every locked style is in exactly one', () => {
-    expect(LAB_LOOKS.map(l => l.id).sort()).toEqual(LAB_FIGHTER_PASSIVES.flatMap(f => LAB_DIFFICULTIES.map(d => `${f.fighter}:${d.id}`)).sort());
+    expect(LAB_LOOKS.map(l => l.id).sort()).toEqual(LAB_FIGHTER_PASSIVES.flatMap(f => LOOK_DIFFICULTIES.map(d => `${f.fighter}:${d}`)).sort());
     const pieces = LAB_LOOKS.flatMap(l => l.pieces);
     expect(pieces.filter(k => !isValidWardrobeAssetKey(k))).toEqual([]);
     expect([...pieces].sort()).toEqual(ALL_WARDROBE_ASSET_KEYS.filter(k => !STARTER_WARDROBE_ASSET_SET.has(k)).sort());
@@ -105,6 +115,8 @@ describe('looks', () => {
     expect(win('Panda', 'big_brain').looks).toEqual(['standard', 'challenging', 'big_brain']);
     expect(has('Panda')).toEqual([true, true, true]);
     expect(win('Panda', 'standard', 2).looks).toEqual([]);
+    // Relaxed is for learning: it brings a new hero and their item, and no look.
+    expect(win('Axolotl', 'relaxed')).toMatchObject({ hero: expect.any(String), item: 'high-tide', looks: [] });
     const p = loadSummitProgress();
     expect([looksWon(p), nextLook(p, 'Corgi')?.difficulty, nextLook(p, 'Panda'), nextLook(p, 'Axolotl')?.difficulty]).toEqual([5, 'big_brain', null, 'standard']);
   });
@@ -187,7 +199,7 @@ describe('the demo', () => {
           demo = nextDemoQuestion(answerDemoQuiz(demo, questions[at].isSet !== (seed % 2 === 1 && !questions[at].again)));
           expect(demo.line.length).toBeLessThanOrEqual(62);
         }
-        if (demo.turning) { ({ run, fight, demo } = turnDemoPage(demo, run, fight)); continue; }
+        if (demo.turning || demoLesson(demo).id === 'rule') { ({ run, fight, demo } = turnDemoPage(demo, run, fight)); continue; }
         const trio = demoAnswer(demo, fight.board);
         expect([seed, demo.lesson, sets, trio?.length]).toEqual([seed, demo.lesson, sets, 3]);
         const played = playDemoSet(demo, run, fight, trio!);
@@ -196,18 +208,20 @@ describe('the demo', () => {
         if (demo.turning) ({ run, fight, demo } = turnDemoPage(demo, run, fight));
       }
       expect([demoLesson(demo).id, fight.status, run.hearts, run.weapons]).toEqual(['weapon', 'won', hearts, ['blast-powder']]);
-      expect(sets).toBeLessThan(30);
+      expect(sets).toBeLessThan(12);
     }
   });
 
-  it('teaches in short lines and explains a wrong pick with the cards that were picked', () => {
+  it('teaches in short lines, begins with the rule, and explains a wrong pick with the cards that were picked', () => {
     for (const line of DEMO_LESSONS.flatMap(l => [l.open, l.done, ...l.goals.map(g => g.ask)])) {
       expect(line.length).toBeLessThanOrEqual(62);
       expect(line).not.toMatch(/attribute|dimension/i);
     }
-    const { fight, demo } = startDemo(3);
+    const start = startDemo(3);
+    expect([demoLesson(start.demo).id, start.demo.line]).toEqual(['rule', `A Set is 3 cards. ${SET_RULE}`]);
+    const { fight, demo } = turnDemoPage(start.demo, start.run, start.fight);
     const pick = (c: string, n: number) => fight.board.filter(x => x.color === c).slice(0, n);
-    expect(demoMistake(demo, [...pick('red', 2), ...pick('green', 1)]).line).toBe('Not a Set. 2 orange and 1 blue. All the same, or all different!');
+    expect(demoMistake(demo, [...pick('red', 2), ...pick('green', 1)]).line).toBe(`2 orange and 1 blue. ${NEVER_TWO}`);
   });
 });
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E120",
-  "currentAppVersion": "0.1.521",
+  "currentEraId": "E121",
+  "currentAppVersion": "0.1.522",
   "eras": [
     {
       "id": "E0",
@@ -2224,18 +2224,31 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E121",
+      "minVersion": "0.1.522",
+      "date": "2026-12-31",
+      "commit": "35f6150f",
+      "summary": "New easiest difficulty Relaxed (twice Standard's time, foes without a habit until the boss); Standard has 40% more time; the Shop shows 3 cards with 1 free Roll; 3 heroes open at the start; a first climb brings one trait a floor and hides no chest on floor 1",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "9ea1be0b3f9a68b3",
-      "src/lab/signatures.ts": "fd3ca101c507d2f6",
+      "src/lab/engine.ts": "44a99f33c3809ee4",
+      "src/lab/signatures.ts": "a1b8d71b79f1f78a",
       "src/lab/heroRules.ts": "00eb5ce2d794fe32",
       "src/lab/heroNumbers.ts": "630d83b7e5d25c70",
       "src/lab/prices.ts": "d84a327a68b04a73",
-      "src/lab/difficulty.ts": "caf6f85e6fd8a093",
+      "src/lab/difficulty.ts": "322ca9127210b41b",
       "src/lab/deckEngine.ts": "8d2b23ee52d48ce2",
-      "src/lab/enemyEngine.ts": "e2e7dd62a1ea5bca",
+      "src/lab/enemyEngine.ts": "cd9e7da1eb77d5ae",
       "src/lab/balance/archetypeManifest.ts": "e726fba4247205e4"
     },
     "items": {
@@ -2459,12 +2472,12 @@
         "Sly Fox": "70355f3878db6ebd"
       },
       "levels": {
-        "lab-floor-1": "19ac9b348cdebf55",
-        "lab-floor-2": "6bbfed2eedfe8dfc",
-        "lab-floor-3": "0419b9d1147ed958",
-        "lab-floor-4": "05a9559ca65d121d",
-        "lab-floor-5": "3b130653c107cb36",
-        "lab-floor-6": "c3f4ca277fd99086"
+        "lab-floor-1": "783564587f2eb07e",
+        "lab-floor-2": "788ecbd80c1776a5",
+        "lab-floor-3": "d87bbf37c8b80162",
+        "lab-floor-4": "c7482c1db84c5bf4",
+        "lab-floor-5": "3b766368ff90fef1",
+        "lab-floor-6": "b29f48cbc022b219"
       }
     }
   }

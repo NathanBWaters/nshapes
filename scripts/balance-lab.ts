@@ -12,6 +12,8 @@
  *   npm run balance -- --worth a.json      takes what items are worth from that report: twice as fast while tuning foes and heroes
  *   npm run balance -- --items 600        more climbs for the item trial: before a decision about a single item
  *   npm run balance -- --only styles      styles | items | choice | evos | heroes: just that part
+ *   npm run balance -- --only styles --who typical,newcomer --on relaxed,standard --climbs 12
+ *                                          just these players on these difficulties: a check that takes a minute
  *
  * What it measures and why: docs/plans/2026-12-30-balance-lab-design.md. How to read it: the balance-analysis skill.
  */
@@ -198,9 +200,18 @@ const realFights = async (fresh: boolean): Promise<{ fights: RealFight[]; note: 
 const main = async (): Promise<void> => {
   const flags = parseCliFlags(process.argv.slice(2));
   const size = flags.quick ? 'quick' : flags.deep ? 'deep' : 'normal';
-  const n = { ...SIZES[size], ...(Number(flags.items) > 0 ? { items: Number(flags.items) } : null) };
+  const n = {
+    ...SIZES[size],
+    ...(Number(flags.items) > 0 ? { items: Number(flags.items) } : null),
+    ...(Number(flags.climbs) > 0 ? { styles: Number(flags.climbs), others: Number(flags.climbs) } : null),
+  };
   const only = typeof flags.only === 'string' ? (flags.only as Part) : undefined;
   const wants = (part: Part) => !only || only === part;
+  const list = (flag: unknown): readonly string[] | null => (typeof flag === 'string' ? flag.split(',') : null);
+  const [who, on] = [list(flags.who), list(flags.on)];
+  if ((who || on || flags.climbs) && flags.write) throw new Error('--who, --on and --climbs leave players out: they cannot be written as the report.');
+  /** The climbs of the players and difficulties asked for (everybody, without `--who` and `--on`). */
+  const picked = (job: Job): boolean => job.part !== 'styles' || ((!who || who.includes(job.style)) && (!on || on.includes(job.difficulty)));
   const started = Date.now();
 
   const workers = Number(flags.workers) || defaultWorkers();
@@ -210,18 +221,21 @@ const main = async (): Promise<void> => {
   const whatIf = { ...(foeHealth ? { foeHealth } : null), ...(foeClock ? { foeClock } : null), ...(retryClock ? { retryClock } : null) };
   if (Object.keys(whatIf).length > 0 && flags.write) throw new Error('--foe-health, --clock and --retry-clock are what-ifs: they cannot be written as the report.');
   const playAll = (label: string, jobs: Job[]) =>
-    runJobs<Job, JobResult>(__filename, jobs.map(job => ({ ...job, ...whatIf })), workers, done => {
+    runJobs<Job, JobResult>(__filename, jobs.filter(picked).map(job => ({ ...job, ...whatIf })), workers, done => {
       if (process.stderr.isTTY) process.stderr.write(`\r${label} ${done}/${jobs.length}   `);
     });
   const forHeroes = (jobsOf: (hero: CharacterName) => Job[]) => HEROES.flatMap(jobsOf);
-  const standardOf = (style: string, hero: CharacterName, climbs: number, worth?: WorthTable) =>
-    chunk({ part: 'styles', style, hero, difficulty: 'standard', worth }, climbs, 10);
+  /** Everybody climbs Standard and Challenging: the first is where people play, the second is what the goals are graded on. */
+  const bothOf = (style: string, hero: CharacterName, climbs: number, worth?: WorthTable) =>
+    (['standard', 'challenging'] as const).flatMap(difficulty => chunk({ part: 'styles', style, hero, difficulty, worth }, climbs, 10));
 
   // First the item trial and everybody who does not need its answer, then the shoppers who do.
   const known = typeof flags.worth === 'string' ? (JSON.parse(fs.readFileSync(flags.worth, 'utf8')) as LabReport).items : undefined;
   if (known && flags.write) throw new Error('--worth uses the items of an earlier run: it cannot be written as the report.');
+  /** Nobody who was asked for needs to know what items are worth. */
+  const nobodyAsks = only === 'styles' && who !== null && !PLAY_STYLES.some(s => who.includes(s.id) && knowsWorth(s));
   const first = forHeroes(hero => [
-    ...(known
+    ...(known || nobodyAsks
       ? []
       : [
           ...chunk({ part: 'items', style: 'random_shop', hero, difficulty: 'standard' }, n.items, 10),
@@ -230,10 +244,9 @@ const main = async (): Promise<void> => {
     ...(wants('heroes') ? chunk({ part: 'heroes', style: 'typical', hero, difficulty: 'standard' }, n.heroes, 10) : []),
     ...(wants('styles')
       ? [
-          ...PLAY_STYLES.filter(s => !knowsWorth(s)).flatMap(s => standardOf(s.id, hero, n.styles)),
-          ...(['challenging', 'big_brain'] as const).flatMap(difficulty =>
-            ['typical', 'random_shop'].flatMap(style => chunk({ part: 'styles', style, hero, difficulty }, n.others, 10))
-          ),
+          ...PLAY_STYLES.filter(s => !knowsWorth(s)).flatMap(s => bothOf(s.id, hero, n.styles)),
+          ...['typical', 'newcomer', 'slow'].flatMap(style => chunk({ part: 'styles', style, hero, difficulty: 'relaxed' }, n.others, 10)),
+          ...['typical', 'random_shop'].flatMap(style => chunk({ part: 'styles', style, hero, difficulty: 'big_brain' }, n.others, 10)),
         ]
       : []),
   ]);
@@ -249,10 +262,8 @@ const main = async (): Promise<void> => {
     ...(wants('choice') ? chunk({ part: 'choice', style: 'planner', hero, difficulty: 'standard', worth }, n.choice, 3) : []),
     ...(wants('styles')
       ? [
-          ...PLAY_STYLES.filter(knowsWorth).flatMap(s => standardOf(s.id, hero, n.styles, worth)),
-          ...(['challenging', 'big_brain'] as const).flatMap(difficulty =>
-            chunk({ part: 'styles', style: 'planner', hero, difficulty, worth }, n.others, 10)
-          ),
+          ...PLAY_STYLES.filter(knowsWorth).flatMap(s => bothOf(s.id, hero, n.styles, worth)),
+          ...chunk({ part: 'styles', style: 'planner', hero, difficulty: 'big_brain', worth }, n.others, 10),
         ]
       : []),
   ]);
@@ -262,14 +273,13 @@ const main = async (): Promise<void> => {
   const climbs = results.flatMap(r => r.climbs ?? []);
   const choices = results.flatMap(r => r.choices ?? []);
   const heroTrials = results.flatMap(r => r.heroes ?? []);
-  const standard = climbs.filter(c => c.difficulty === 'standard');
   const before = typeof flags.against === 'string' ? flags.against : OUT_JSON;
   const previous = fs.existsSync(before) ? (JSON.parse(fs.readFileSync(before, 'utf8')) as LabReport) : undefined;
   const report = buildLabReport({
     version: JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version,
     era: CURRENT_BALANCE_ERA.id,
     size,
-    goals: standard.length > 0 ? gradeGoals({ climbs: standard, items, choices, heroes: heroTrials }) : [],
+    goals: climbs.length > 0 ? gradeGoals({ climbs, items, choices, heroes: heroTrials }) : [],
     climbs,
     items,
     trialClimbs: new Set(trials.map(t => t.climb)).size,

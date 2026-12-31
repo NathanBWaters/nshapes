@@ -27,6 +27,7 @@ const RETURNING = JSON.stringify({
   v: 1,
   demoDone: true,
   climbs: 3,
+  heroes: ['Corgi'],
   lastHero: 'Corgi',
   lastDifficulty: 'standard',
 });

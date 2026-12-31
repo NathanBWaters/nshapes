@@ -25,7 +25,7 @@ import { fetchBalanceEventsFromPostHog, mdTable, parseCliFlags, parsePostHogFile
 
 const OUT_JSON = path.resolve(__dirname, '../docs/balance/real-player-report.json');
 const OUT_MD = path.resolve(__dirname, '../docs/balance/real-player-report.md');
-const NAMES: Record<LabDifficultyId, string> = { standard: 'Standard', challenging: 'Challenging', big_brain: 'Big Brain' };
+const NAMES: Record<LabDifficultyId, string> = { relaxed: 'Relaxed', standard: 'Standard', challenging: 'Challenging', big_brain: 'Big Brain' };
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const floorWins = (r: RealPlayerRow) =>

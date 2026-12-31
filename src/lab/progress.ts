@@ -54,7 +54,7 @@ export const PRACTICED = 8;
 const allPracticed = (traits: readonly SetTrait[]): SummitProgress['practice'] => Object.fromEntries(traits.map(t => [t, PRACTICED]));
 
 const fresh = (): SummitProgress => ({
-  v: 1, heroes: [...LAB_STARTING_HEROES], items: [], wins: {}, demoDone: false, climbs: 0, lastHero: null, lastDifficulty: 'standard', rewards: null, taught: [], practice: {},
+  v: 1, heroes: [...LAB_STARTING_HEROES], items: [], wins: {}, demoDone: false, climbs: 0, lastHero: null, lastDifficulty: 'relaxed', rewards: null, taught: [], practice: {},
 });
 
 const CAST: ReadonlySet<string> = new Set([...LAB_STARTING_HEROES, ...LAB_LOCKED_HEROES]);

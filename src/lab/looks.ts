@@ -101,8 +101,11 @@ const ROWS: Readonly<Partial<Record<CharacterName, readonly [standard: Row, chal
 
 const keyOf = (piece: string): WardrobeAssetKey => (piece.includes(':') ? piece : `cosmetic:${piece}`) as WardrobeAssetKey;
 
+/** Relaxed has no looks of its own: it is the way in, and the wardrobe is what comes after. */
+const LOOK_DIFFICULTIES = LAB_DIFFICULTIES.filter(d => d.rank >= 0);
+
 export const LAB_LOOKS: readonly LabLook[] = (Object.entries(ROWS) as [CharacterName, readonly Row[]][]).flatMap(([hero, rows]) =>
-  rows.map(([name, pieces], i) => ({ id: `${hero}:${LAB_DIFFICULTIES[i].id}`, hero, difficulty: LAB_DIFFICULTIES[i].id, name, pieces: pieces.split(' ').map(keyOf) })));
+  rows.map(([name, pieces], i) => ({ id: `${hero}:${LOOK_DIFFICULTIES[i].id}`, hero, difficulty: LOOK_DIFFICULTIES[i].id, name, pieces: pieces.split(' ').map(keyOf) })));
 
 const LOOK_OF: ReadonlyMap<string, LabLook> = new Map(LAB_LOOKS.flatMap(look => look.pieces.map(key => [key, look] as const)));
 

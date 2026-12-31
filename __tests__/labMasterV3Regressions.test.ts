@@ -37,6 +37,8 @@ import {
   LAB_MAX_CHAIN_STEPS,
   LAB_MAX_PRIMARY_SEQ_WAVES,
   LAB_REROLL_LADDER,
+  LAB_SHOP_FREE_ROLLS,
+  LAB_SHOP_SIZE,
   labWeaponCount,
   rerollLabShop,
   resolveLabMatch,
@@ -387,14 +389,17 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
       seenCosts.push(shopRun.shop!.rerollCost);
       shopRun = rerollLabShop(shopRun);
     }
-    expect(seenCosts).toEqual([5, 10, 15, 25, 40, 60, 90]);
+    // Every Shop has one free Roll, then the ladder.
+    expect(seenCosts).toEqual([0, 5, 10, 15, 25, 40, 60]);
 
-    // Buying ALL 4 offers MUST NOT mint a free reroll!
+    // Buying ALL offers MUST NOT mint a free reroll!
     let buyOut = generateLabShop({ ...base, floor: 2, coins: 1000 }, 0).run;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < LAB_SHOP_SIZE; i++) {
       buyOut = buyLabShopOffer(buyOut, i, { targetSlot: 0 });
     }
     expect(buyOut.shop!.offers.every(o => o.sold)).toBe(true);
+    expect(buyOut.shop!.freeRerollsLeft).toBe(LAB_SHOP_FREE_ROLLS);
+    buyOut = rerollLabShop(buyOut);
     expect(buyOut.shop!.freeRerollsLeft).toBe(0);
     expect(buyOut.shop!.rerollCost).toBeGreaterThanOrEqual(4);
     expect(buyOut.shop!.rerollCost).toBeLessThanOrEqual(5);
@@ -475,14 +480,14 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
       expect(s.offers.some(o => o.itemId === 'master-anvil')).toBe(false);
     }
 
-    // Unified 4-card Shop rolls Deck upgrades (`craft`) & Risk items (`dare`) directly inside `offers` (0 Traps on Standard, dareOffer always null!)
+    // Deck upgrades (`craft`) and Risk items (`dare`) come from the third Shop on, among the other cards (0 Traps on Standard, dareOffer always null!)
     let sawCraft = false;
     let sawDare = false;
     for (let seed = 1; seed <= 60; seed++) {
-      const stdRun = { ...createLabRunForFighter('Corgi', seed, { difficulty: 'standard' }), floor: 3, coins: 200, stats: { ...createLabRunForFighter('Corgi', seed).stats, shopBuys: 2 } };
+      const stdRun = { ...createLabRunForFighter('Corgi', seed, { difficulty: 'standard' }), floor: 4, coins: 200, stats: { ...createLabRunForFighter('Corgi', seed).stats, shopBuys: 2 } };
       const s = generateLabShop(stdRun, 0).shop;
       expect(s.dareOffer).toBeNull();
-      expect(s.offers).toHaveLength(4);
+      expect(s.offers).toHaveLength(LAB_SHOP_SIZE);
       for (const o of s.offers) {
         if (o.kind === 'craft') sawCraft = true;
         if (o.kind === 'dare') {
@@ -731,12 +736,12 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(fused.weaponSlots!.some(s => s.unionPartnerId === 'blast-powder' && s.unionName === 'Siege Mortar')).toBe(true);
     expect(fused.shop!.offers[0].sold).toBe(true);
 
-    // Bandit Raccoon: 9 weapon slots, 55 starter coins, 2 free rolls every visit!
+    // Bandit Raccoon: 9 weapon slots, 55 starter coins, 2 more free Rolls every visit!
     const raccoon = createLabRunForFighter('Bandit Raccoon', 102);
     expect(raccoon.maxWeapons).toBe(9);
     expect(raccoon.coins).toBe(HERO.raccoonStarterCoins);
     const rShop = generateLabShop({ ...raccoon, floor: 2 }, 0).run;
-    expect(rShop.shop!.freeRerollsLeft).toBe(2);
+    expect(rShop.shop!.freeRerollsLeft).toBe(LAB_SHOP_FREE_ROLLS + 2);
     expect(rShop.shop!.rerollCost).toBe(0);
   });
 

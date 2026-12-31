@@ -4,10 +4,9 @@ import React,{ useEffect } from 'react';
 import { View } from 'react-native';
 import { act,render,waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { SPOTLIGHT_CATALOG,SpotlightAppProvider,SpotlightStorage,buildSpotlightSvgPath,computeScrimBands,resolveDialogueDock,resolveHandPlacement,useSpotlight,useSpotlightTarget,type SpotlightContextValue } from '@/spotlight';
+import { SPOTLIGHT_CATALOG,SpotlightAppProvider,SpotlightStorage,buildSpotlightSvgPath,computeScrimBands,placeGuideCard,resolveHandPlacement,useSpotlight,useSpotlightTarget,type SpotlightContextValue } from '@/spotlight';
 import { storage } from '@/utils/storage';
-import type { Anchors } from '@/fx/anchors';
-import type { Card,CharacterName } from '@/types';
+import type { CharacterName } from '@/types';
 
 jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconTestIdText());
 jest.mock('@/audio', () => ({
@@ -25,20 +24,6 @@ const wrapCoach = (node: React.ReactElement, initialSpeaker?: CharacterName) => 
   <SafeAreaProvider initialMetrics={SAFE_METRICS}><SpotlightAppProvider initialSpeaker={initialSpeaker}>{node}</SpotlightAppProvider></SafeAreaProvider>
 );
 const getTour = (id: string) => SPOTLIGHT_CATALOG.find(t => t.id === id)!;
-const stripSpecials = (c: Card): Card => ({
-  ...c, bonusMoney: undefined, bonusPoints: undefined, holo: undefined, isWild: undefined, bounty: undefined,
-  marked: undefined, health: undefined,
-});
-const makeMockAnchors = (slotY = 320): Anchors => ({
-  ref: () => () => undefined, rootRef: () => undefined,
-  rect: (name: string) => ({ x: 10, y: name.startsWith('slot:') ? slotY : 120, w: 80, h: 100 }),
-  measure: jest.fn(), bump: jest.fn(), onBump: () => () => undefined,
-});
-const SAMPLE_IGNITION = {
-  id: 1, foeName: 'Dozy Bunny', lethal: false, isBossOrElite: false,
-  math: { cards: 6, collateral: {}, flatBonus: 0, multiplier: 1, rainbow: false, extra: 0, hit: 6, diffTraits: 1, sinceLastMs: 1000, combo: 0 },
-};
-
 type Rect = { x: number; y: number; width: number; height: number };
 const StaticTarget: React.FC<{ id: string; rect: Rect | null; enabled?: boolean }> = ({ id, rect, enabled = true }) => {
   const ref = useSpotlightTarget(id, { enabled, measure: async () => rect });
@@ -52,33 +37,26 @@ const TargetHarness: React.FC<{ onApi: (c: SpotlightContextValue) => void; targe
   return <View>{targets.map((t, i) => <StaticTarget key={`${t.id}-${i}`} {...t} />)}{children}</View>;
 };
 
-const COMBAT_TARGET_RECTS: Record<'foe' | 'belt' | 'score' | 'idle', { id: string; rect: Rect }> = {
-  foe: { id: 'combat:foe-bar', rect: { x: 20, y: 40, width: 320, height: 32 } },
-  belt: { id: 'lab:card-marked', rect: { x: 10, y: 160, width: 320, height: 48 } },
-  score: { id: 'combat:score-bar', rect: { x: 10, y: 120, width: 320, height: 28 } },
-  idle: { id: 'lab:card-pinata', rect: { x: 24, y: 84, width: 220, height: 6 } },
-};
-
 describe('Spotlight Coach System', () => {
   beforeEach(() => { SpotlightStorage.resetAll(); });
 
   describe('Catalog integrity & coverage', () => {
-    it('defines unique tour IDs, unique step IDs, valid icons, and proper corner placement', () => {
+    it('defines unique tour IDs, unique step IDs, valid icons, and few words', () => {
       const ids = new Set<string>();
       for (const tour of SPOTLIGHT_CATALOG) {
         expect(ids.has(tour.id)).toBe(false);
         ids.add(tour.id);
         expect(tour.steps.length).toBeGreaterThan(0);
-        expect(tour.speakerPosition).toBe(tour.category === 'combat' ? 'combat-top-left' : 'menu-bottom-right');
         const stepIds = new Set<string>();
         for (const step of tour.steps) {
           expect(stepIds.has(step.stepId)).toBe(false);
           stepIds.add(step.stepId);
           expect(step.title.trim().length > 0 && step.body.trim().length > 0).toBe(true);
           if (step.ctaLabel) expect(step.ctaLabel.length).toBeLessThanOrEqual(16);
-          if (step.badge) expect(step.badge.length).toBeLessThanOrEqual(tour.steps.length > 1 ? 13 : 15);
+          // A title and one short line: it is read at a glance or not at all.
+          expect([step.stepId, step.title.split(' ').length <= 7, step.body.split(' ').length <= 10]).toEqual([step.stepId, true, true]);
           if (step.icon) expect(VALID_ICONS.has(step.icon)).toBe(true);
-          const copy = `${step.badge ?? ''} ${step.title} ${step.body}`;
+          const copy = `${step.title} ${step.body}`;
           const copyWithoutWeaponNames = copy.replace(/\bRainbow Charm\b/g, '');
           expect(copyWithoutWeaponNames).not.toMatch(/\b(Trio|Stun|Stunned|Charm|click|woodland|lightning|Pink)\b/i);
           expect(copy).not.toMatch(/\bSets?\b/);
@@ -92,15 +70,15 @@ describe('Spotlight Coach System', () => {
       expect(SPOTLIGHT_CATALOG.map(t => t.id).sort()).toEqual([
         'lab_evo_intro', 'lab_floor_retry', 'lab_hidden_chest', 'lab_marked_card', 'lab_pinata_auto', 'lab_shop_auto_buy', 'lab_shop_intro', 'lab_shop_lock',
       ]);
-      // The first Shop says what it is, then it is learned by doing: buying and rolling are real taps, followed by Auto Buy and Fight.
+      // The first Shop is learned by doing: buy one, see that it works by itself, go on.
       expect(getTour('lab_shop_intro').steps.map(s => [s.targetId, s.interaction])).toEqual([
-        ['lab:shop-coins', 'pause'], ['lab:shop-offers', 'tap-target'], ['lab:shop-bought', 'pause'], ['lab:shop-roll', 'tap-target'], ['lab:shop-auto-buy', 'pause'], ['lab:shop-fight', 'pause'],
+        ['lab:shop-offers', 'tap-target'], ['lab:shop-bought', 'pause'], ['lab:shop-fight', 'pause'],
       ]);
       for (const tour of SPOTLIGHT_CATALOG) if (tour.category !== 'combat' && tour.id !== 'lab_shop_intro') expect(tour.steps.every(s => s.interaction === 'pause')).toBe(true);
     });
   });
 
-  describe('Pure geometry (cutout path, 4-band interactive scrim, corner dodge & hand)', () => {
+  describe('Pure geometry (cutout path, 4-band interactive scrim, card & hand)', () => {
     const screen = { width: 375, height: 667 };
     const insets = { top: 20, right: 0, bottom: 16, left: 0 };
 
@@ -117,20 +95,21 @@ describe('Spotlight Coach System', () => {
       });
     });
 
-    it('keeps combat speaker TOP-LEFT by default and dodges to bottom-left only when target is in the top band', () => {
-      expect(resolveDialogueDock('combat-top-left', { x: 100, y: 380, width: 90, height: 110 }, screen, insets)).toMatchObject({ avatarSide: 'left', vertical: 'top', dodged: false });
-      expect(resolveDialogueDock('combat-top-left', { x: 20, y: 44, width: 335, height: 32 }, screen, insets)).toMatchObject({ avatarSide: 'left', vertical: 'bottom', dodged: true });
-    });
-
-    it('keeps menu speaker BOTTOM-RIGHT by default and dodges to top-right when target is near the bottom', () => {
-      expect(resolveDialogueDock('menu-bottom-right', { x: 20, y: 90, width: 335, height: 80 }, screen, insets)).toMatchObject({ avatarSide: 'right', vertical: 'bottom', dodged: false });
-      expect(resolveDialogueDock('menu-bottom-right', { x: 20, y: 580, width: 335, height: 54 }, screen, insets)).toMatchObject({ avatarSide: 'right', vertical: 'top', dodged: true });
+    it('puts the card beside the lit thing, never over it and never off the screen', () => {
+      for (const at of [{ x: 20, y: 44, width: 335, height: 32 }, { x: 100, y: 380, width: 90, height: 110 }, { x: 20, y: 580, width: 335, height: 54 }, { x: 10, y: 130, width: 355, height: 90 }]) {
+        const card = placeGuideCard(at, screen, insets, 170);
+        expect([card.left >= 0, card.left + card.width <= screen.width, card.top >= insets.top, card.top + 170 <= screen.height - insets.bottom]).toEqual([true, true, true, true]);
+        expect(card.top + 170 <= at.y || card.top >= at.y + at.height).toBe(true);
+        expect(card.side).toBe(card.top < at.y ? 'above' : 'below');
+      }
     });
 
     it('places the pointing hand cleanly inside screen bounds', () => {
       const hole = { x: 120, y: 560, width: 140, height: 48 };
-      const hand = resolveHandPlacement(hole, screen, resolveDialogueDock('menu-bottom-right', hole, screen, insets));
-      expect(hand.x >= 8 && hand.x <= screen.width - 44 && hand.y >= 8 && hand.y <= screen.height - 44).toBe(true);
+      for (const side of ['above', 'below'] as const) {
+        const hand = resolveHandPlacement(hole, screen, side);
+        expect(hand.x >= 8 && hand.x <= screen.width - 44 && hand.y >= 8 && hand.y <= screen.height - 44).toBe(true);
+      }
     });
   });
 

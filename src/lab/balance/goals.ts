@@ -98,7 +98,9 @@ export interface Goal {
 /** What each goal wants. `reach` is how far outside still counts as close. */
 export const GOAL_RANGES = {
   clockLeft: { low: 0.15, high: 0.3, reach: 0.08 },
-  typicalClear: { low: 0.45, high: 0.7, reach: 0.06 },
+  typicalClear: { low: 0.65, high: 0.85, reach: 0.06 },
+  newcomerRelaxed: { low: 0.75, high: 0.97, reach: 0.07 },
+  newcomerStandard: { low: 0.25, high: 0.55, reach: 0.07 },
   expertClear: { low: 0.75, high: 0.95, reach: 0.06 },
   heroClear: { low: 0, high: 0.2, reach: 0.1 },
   heroPower: { low: 1, high: 1.35, reach: 0.15 },
@@ -158,7 +160,7 @@ export interface ChoiceRow {
 }
 
 export interface GoalInput {
-  /** Standard climbs of every style. */
+  /** Climbs of every style. What needs somebody who knows the game is graded on Challenging, the rest where it is played. */
   climbs: readonly LabClimbRow[];
   items: readonly ItemWorth[];
   choices: readonly ChoiceRow[];
@@ -166,7 +168,7 @@ export interface GoalInput {
 }
 
 export const gradeGoals = ({ climbs, items, choices, heroes: heroTrials }: GoalInput): Goal[] => {
-  const of = (style: string) => climbs.filter(c => c.style === style);
+  const of = (style: string, difficulty = 'challenging') => climbs.filter(c => c.style === style && c.difficulty === difficulty);
   const typical = of('typical');
   const planner = of('planner');
   const goals: Goal[] = [];
@@ -187,12 +189,22 @@ export const gradeGoals = ({ climbs, items, choices, heroes: heroTrials }: GoalI
     verdict: grade(shoppers.clockLeft, GOAL_RANGES.clockLeft),
   });
 
-  const normal = clearRate(typical);
+  for (const [id, difficulty, title, target, wants] of [
+    ['newcomer-relaxed', 'relaxed', 'Somebody new wins on Relaxed', '75 to 97%', GOAL_RANGES.newcomerRelaxed],
+    ['newcomer-standard', 'standard', 'Somebody new can win on Standard', '25 to 55%', GOAL_RANGES.newcomerStandard],
+  ] as const) {
+    const rows = of('newcomer', difficulty);
+    if (rows.length === 0) continue;
+    const e = clearRate(rows);
+    add({ id, title, now: `clears ${range(e)}`, target, value: e.value, verdict: grade(e.value, wants) });
+  }
+
+  const normal = clearRate(of('typical', 'standard'));
   add({
     id: 'typical',
-    title: 'A normal player gets to the top about every second time',
+    title: 'A normal player usually gets to the top on Standard',
     now: `clears ${range(normal)}`,
-    target: '45 to 70%',
+    target: '65 to 85%',
     value: normal.value,
     verdict: grade(normal.value, GOAL_RANGES.typicalClear),
   });

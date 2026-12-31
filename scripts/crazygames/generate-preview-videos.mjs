@@ -323,8 +323,7 @@ async function generateOneVideo(browser, { baseUrl, name, coverFile, outFile, ca
         targetSec: 4.2,
         drive: async (page) => {
           await page.waitForTimeout(850);
-          // Skip non-clickable `lab-evolve-group-*` container wrappers and click the first Branch A weapon card.
-          const evoBtn = page.locator('[data-testid^="lab-evolve-"]:not([data-testid^="lab-evolve-group-"])').first();
+          const evoBtn = page.locator('[data-testid^="lab-evolve-"]').first();
           if ((await evoBtn.count()) > 0) {
             await evoBtn.click({ timeout: 2500 }).catch(() => {});
           }

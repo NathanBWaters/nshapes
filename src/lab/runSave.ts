@@ -21,6 +21,7 @@ import {
   LAB_SHOP_CRAFT_MAP,
   LAB_WEAPON_MAP,
 } from './catalog';
+import { LAB_DIFFICULTIES } from './difficulty';
 import { computeSquadMaxHps, syncSquadHpFromTotal } from './enemyEngine';
 import type {
   BigBrainChallengeId,
@@ -134,7 +135,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 const VALID_FIGHTERS: ReadonlySet<string> = new Set(LAB_FIGHTER_PASSIVES.map(f => f.fighter));
 const VALID_PHASES: ReadonlySet<LabRunState['phase']> = new Set(['setup', 'fight', 'shop', 'victory', 'defeat']);
-const VALID_DIFFICULTIES: ReadonlySet<LabDifficultyId> = new Set(['standard', 'challenging', 'big_brain']);
+const VALID_DIFFICULTIES: ReadonlySet<LabDifficultyId> = new Set(LAB_DIFFICULTIES.map(d => d.id));
 const VALID_SHAPES: ReadonlySet<Shape> = new Set(['oval', 'diamond', 'squiggle']);
 const VALID_COLORS: ReadonlySet<Color> = new Set(['red', 'green', 'purple']);
 const VALID_SHADINGS: ReadonlySet<Shading> = new Set(['solid', 'striped', 'open']);

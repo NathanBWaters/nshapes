@@ -450,7 +450,8 @@ test.describe('iPhone 14 Interaction Snappiness & Zero-Late-Image Guardrails', (
     await auditScreenImages(page, 'Build');
     await measureTap(page, page.getByTestId('lab-drawer-close').first(), 'Build -> Shop', { maxPaintMs: 650, maxLongTaskMs: 600 });
     await expect(page.getByTestId('lab-build-drawer')).toHaveCount(0);
-    await measureTap(page, page.getByTestId('lab-shop-next-floor'), 'Shop -> Fight', { maxPaintMs: 1350, maxLongTaskMs: 1100 });
+    await measureTap(page, page.getByTestId('lab-shop-next-floor'), 'Shop -> Next foe', { maxPaintMs: 900, maxLongTaskMs: 850 });
+    await measureTap(page, page.getByTestId('lab-foe-go'), 'Next foe -> Fight', { maxPaintMs: 1350, maxLongTaskMs: 1100 });
 
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('card-slot-0-0')).toBeVisible({ timeout: 15_000 });

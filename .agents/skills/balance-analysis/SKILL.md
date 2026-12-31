@@ -45,7 +45,7 @@ npm run analytics:posthog:pull-balance             # real players (needs the key
 ## What we aim for
 
 - **Nathan's goals** are in [docs/balance-philosophy.md](../../../docs/balance-philosophy.md), section 0, and `goals.ts` grades them.
-- **Difficulty:** the median person clears Standard about every second time, somebody who buys for a build 4 times in 5. Buying at random should lose 60 to 70%, twice as slow with a good build about 40%. The three difficulties are data in `src/lab/difficulty.ts`.
+- **Difficulty:** somebody new wins Relaxed 75 to 97% and Standard 25 to 55% of the time, a normal player Standard 65 to 85%. The goals for people who know the game are graded on Challenging: buying at random loses 60 to 70%, twice as slow with a good build about 40%. The four difficulties are data in `src/lab/difficulty.ts`.
 - **Items are meant to be exciting.** A strong Legendary is fine; an item that does nothing is not. Fix dead items first, then traps, then runaways.
 - **A hero's signature item** should visibly lift that hero, more than it lifts anyone else.
 

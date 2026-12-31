@@ -473,7 +473,7 @@ export const getStallStrikeSeconds = (
   difficulty?: LabDifficultyId | null,
   heroId?: CharacterName | null
 ): number => {
-  const isStd = labDifficulty(difficulty).id === 'standard';
+  const isStd = !labDifficulty(difficulty).trapsEnabled;
   const traits = Math.max(2, Math.min(4, Math.floor(activeTraitCount)));
   let base: number;
   if (isStd) {
@@ -512,7 +512,7 @@ export const getThickShellSize = (enemy: Pick<LabEnemyDef, 'hp'>): number => {
 export const getThawBonus = (floor: number): number => FROST_THAW_POWER_BONUS * Math.max(1, Math.min(6, Math.floor(floor)));
 
 /** Seconds a mistake costs against a Clock Thief. */
-export const getClockThiefSeconds = (difficulty?: LabDifficultyId | null): number => (labDifficulty(difficulty).id === 'standard' ? 6 : 8);
+export const getClockThiefSeconds = (difficulty?: LabDifficultyId | null): number => (labDifficulty(difficulty).trapsEnabled ? 8 : 6);
 
 /** Cards a Spike Trapper keeps spiked. */
 export const getSpikeCount = (difficulty?: LabDifficultyId | null): number => (labDifficulty(difficulty).trapDensity === 2 ? 3 : 2);
@@ -522,7 +522,7 @@ export const getBoardShrinkIntervalSeconds = (
   activeTraitCount: number,
   difficulty?: LabDifficultyId | null
 ): number => {
-  const isStd = labDifficulty(difficulty).id === 'standard';
+  const isStd = !labDifficulty(difficulty).trapsEnabled;
   const traits = Math.max(2, Math.min(4, Math.floor(activeTraitCount)));
   if (isStd) {
     return traits <= 2 ? 14 : traits === 3 ? 17 : 20;

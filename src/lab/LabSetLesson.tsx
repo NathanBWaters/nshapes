@@ -55,17 +55,41 @@ const Arrive: React.FC<{ index: number; side?: boolean; children: React.ReactNod
 };
 
 /** Three real cards and what they are. */
-const Example: React.FC<{ trait: SetTrait; values: readonly string[]; good: boolean; text: string; low: boolean; side: boolean }> = ({ trait, values, good, text, low, side }) => {
+const Example: React.FC<{ trait: SetTrait; values: readonly string[]; good: boolean; text: string; low: boolean; tiny?: boolean; side: boolean }> = ({ trait, values, good, text, low, tiny = false, side }) => {
   const textScale = useTextScale();
   return (
-    <View style={[s.example, side && s.exampleSide, good ? s.good : s.bad]}>
-      <View style={[s.exampleCards, low && s.exampleCardsLow, side && s.exampleCardsSide]}>
+    <View style={[s.example, tiny && s.exampleTiny, side && s.exampleSide, good ? s.good : s.bad]}>
+      <View style={[s.exampleCards, low && s.exampleCardsLow, tiny && s.exampleCardsTiny, side && s.exampleCardsSide]}>
         {values.map((v, i) => <View key={i} style={s.exampleCard}><StaticCardFace card={exampleCard(trait, v, `eg-${text.replace(/\W/g, '')}-${i}`)} spaciousSingle={trait !== 'number'} instanceKey="eg" /></View>)}
       </View>
       <View style={[s.exampleSays, side && s.exampleSaysSide]}>
         <SetVerdictIcon good={good} size={26} />
         <Text style={[s.exampleText, { fontSize: scaleText(14.5, textScale), color: good ? '#155C39' : '#96250A' }]}>{text}</Text>
       </View>
+    </View>
+  );
+};
+
+/** One trait in three examples: the same, different, and the one that is never a Set. */
+export const LabSetExamples: React.FC<{ trait: SetTrait; low: boolean; tiny?: boolean; side?: boolean }> = ({ trait, low, tiny = false, side = false }) => {
+  const values = TRAIT_VALUES[trait];
+  return (
+    <>
+      <Arrive index={0} side={side}><Example trait={trait} values={[values[1], values[1], values[1]]} good text="All the same" low={low} tiny={tiny} side={side} /></Arrive>
+      <Arrive index={1} side={side}><Example trait={trait} values={values} good text="All different" low={low} tiny={tiny} side={side} /></Arrive>
+      <Arrive index={2} side={side}><Example trait={trait} values={[values[1], values[1], values[2]]} good={false} text="2 and 1: never!" low={low} tiny={tiny} side={side} /></Arrive>
+    </>
+  );
+};
+
+/** The demo's first page, where the board will be: the rule as one picture. */
+export const LabDemoRule: React.FC<{ onGo: () => void }> = ({ onGo }) => {
+  const { width, height } = useWindowDimensions();
+  const side = width > height;
+  return (
+    <View style={s.demoRule} testID="lab-demo-rule-page">
+      <View style={[s.demoExamples, side && s.pageSide]}><LabSetExamples trait="color" low={height < 760} tiny={height < 620} side={side} /></View>
+      <StitchedButton testID="lab-demo-go" variant="gold" size="lg" fullWidth label="Let me try!" onPress={() => { sfx('confirm'); onGo(); }} />
     </View>
   );
 };
@@ -79,14 +103,13 @@ export const LabSetLesson: React.FC<LabSetLessonProps> = ({ fresh, all, hero, fl
   const one = traits.length === 1 ? traits[0] : null;
   const low = height < 700, side = width > height && height < 560;
   const said = quizLine(quiz);
-  const line = asking ? said.line : one ? `New trait: ${TRAIT_NAME[one]}! Same rule. ${SET_RULE}` : `A Set is 3 cards. Look at each trait. ${SET_RULE}`;
+  const line = asking ? said.line : one ? `New trait: ${TRAIT_NAME[one]}! Same rule.` : `A Set is 3 cards. Look at each trait. ${SET_RULE}`;
   const tone = asking ? said.tone : 'ask';
   const next = () => {
     const after = nextQuestion(quiz);
     if (quizDone(after)) onDone();
     else setQuiz(after);
   };
-  const values = one ? TRAIT_VALUES[one] : null;
   return (
     <View style={[s.root, { paddingBottom: bottomInset }]} testID="lab-set-lesson">
       <PaperTextureLayer tone="cream" opacity={0.42} />
@@ -106,12 +129,8 @@ export const LabSetLesson: React.FC<LabSetLessonProps> = ({ fresh, all, hero, fl
       {asking ? <LabSetQuiz quiz={quiz} onAnswer={isSet => setQuiz(answerQuiz(quiz, isSet))} onNext={next} /> : (
         <>
           <ScrollView style={s.scroll} contentContainerStyle={[s.page, side && one ? s.pageSide : null]} showsVerticalScrollIndicator={false}>
-            {one && values ? (
-              <>
-                <Arrive index={0} side={side}><Example trait={one} values={[values[1], values[1], values[1]]} good text="All the same" low={low} side={side} /></Arrive>
-                <Arrive index={1} side={side}><Example trait={one} values={values} good text="All different" low={low} side={side} /></Arrive>
-                <Arrive index={2} side={side}><Example trait={one} values={[values[1], values[1], values[2]]} good={false} text="2 and 1. Not a Set" low={low} side={side} /></Arrive>
-              </>
+            {one ? (
+              <LabSetExamples trait={one} low={low} side={side} />
             ) : <Arrive index={0}><View style={s.tableBox}><LabRuleTable traits={all} narrow={width < 360} big={!low} testID="lab-lesson-rule" /></View></Arrive>}
           </ScrollView>
           <View style={s.dock}><StitchedButton testID="lab-lesson-go" variant="gold" size="lg" fullWidth label="Let me try!" onPress={() => { sfx('confirm'); setAsking(true); }} /></View>
@@ -125,6 +144,8 @@ const s = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   scroll: { flex: 1 },
   page: { flexGrow: 1, justifyContent: 'center', padding: 14, gap: 12, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  demoRule: { flex: 1, width: '100%', maxWidth: 460, alignSelf: 'center', justifyContent: 'space-evenly', gap: 10, paddingHorizontal: 12, paddingBottom: 12 },
+  demoExamples: { gap: 10 },
   dock: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 14, width: '100%', maxWidth: 480, alignSelf: 'center' },
   speaker: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingTop: 7, paddingBottom: 6, width: '100%', maxWidth: 560, alignSelf: 'center' },
   bubble: { flex: 1, minWidth: 0, minHeight: 64, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 17, backgroundColor: '#FFFDF7', borderWidth: 2, borderColor: '#B98B58' },
@@ -138,6 +159,8 @@ const s = StyleSheet.create({
   bad: { backgroundColor: '#FDE9DF', borderColor: '#DD8A6A' },
   exampleCards: { flex: 1.9, flexDirection: 'row', gap: 6, height: 98 },
   exampleCardsLow: { height: 76 },
+  exampleCardsTiny: { height: 62 },
+  exampleTiny: { paddingVertical: 7 },
   exampleCard: { flex: 1, minWidth: 0 },
   pageSide: { flexDirection: 'row', maxWidth: 760, alignItems: 'center' },
   arriveSide: { flex: 1, minWidth: 0 },

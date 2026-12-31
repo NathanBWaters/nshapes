@@ -28,7 +28,7 @@ const wonShop = (coins: number): LabRunState => {
   return advanceAfterLabFloorWin(started.run, { ...started.fight, status: 'won', foeHp: 0 });
 };
 const shopOf = (run: LabRunState) => wrap(
-  <LabShopView run={run} funRating={null} funTags={[]} onRateFight={noop} onBuyOffer={noop} onToggleLock={noop} onReroll={noop}
+  <LabShopView run={run} onBuyOffer={noop} onToggleLock={noop} onReroll={noop}
     onOpenEvoModal={noop} onNextFloor={noop} onOpenBuild={noop} onExit={noop} />,
 );
 
@@ -49,7 +49,6 @@ describe('the purse in the Shop', () => {
     expect(after.evolvedWeapons).toContain(before.weapons[0]);
     const again = render(shopOf(after));
     expect(purse(again)).toBe(after.coins);
-    expect(again.queryByTestId('lab-shop-coin-earned')).toBeNull();
   });
 
   it('does not stick when the coins go down and come back to the same number', () => {

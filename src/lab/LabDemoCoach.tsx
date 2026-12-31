@@ -83,7 +83,7 @@ export const LabDemoCoach: React.FC<{ demo: DemoState }> = ({ demo }) => {
         <View style={[s.tail, demo.tone === 'cheer' && s.cheer, demo.tone === 'oops' && s.oops]} />
         <Text testID="lab-demo-line" style={[s.line, { fontSize: scaleText(17, textScale), lineHeight: Math.round(scaleText(17, textScale) * 1.25) }]}>{demo.line}</Text>
       </View>
-      {!demo.quiz && <Row demo={demo} />}
+      {!demo.quiz && demoLesson(demo).id !== 'rule' && <Row demo={demo} />}
     </View>
   );
 };

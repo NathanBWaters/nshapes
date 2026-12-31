@@ -58,6 +58,8 @@ export function sayBroken(line: SetLine): string {
 }
 
 export const SET_RULE = 'All the same, or all different!';
+/** The other half of the rule. It is said every time somebody meets it. */
+export const NEVER_TWO = '2 and 1 is never a Set!';
 /** Why three cards are not a Set. Names the first trait that broke, never all of them at once. */
 export function sayMiss(cards: readonly CardLook[], traits: readonly AttributeName[]): string | null {
   const broken = checkSet(cards, traits).find(l => l.verdict === 'broken');

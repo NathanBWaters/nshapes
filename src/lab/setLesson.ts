@@ -3,7 +3,7 @@
  * weapon), and one stands before the first floor where a trait counts that this player has not met yet.
  */
 import type { AttributeName, Card } from '@/types';
-import { checkSet, inTeachingOrder, sayBroken, TRAIT_NAME, TRAIT_VALUES, type SetTrait } from './setCheck';
+import { checkSet, inTeachingOrder, NEVER_TWO, sayBroken, TRAIT_NAME, TRAIT_VALUES, type SetTrait } from './setCheck';
 
 /** How the three cards relate on one trait. */
 export type AskKind = 'same' | 'different' | 'broken';
@@ -68,20 +68,14 @@ export function makeQuestion(ask: Ask, seed: number): SetQuestion {
 }
 
 /**
- * The demo's quiz. It starts with the two traits they know. A new trait comes in alone, all different, so all three of
- * its looks are seen and nothing else changes; then one trait more is asked about at a time, some of them the same and
- * some different. The last one has everything different.
+ * The demo's quiz: 2 and 1 first, because that is the half of the rule people miss, then two traits to check one after
+ * the other, one of them broken, and everything different at the end.
  */
 export const DEMO_ASKS: readonly Ask[] = [
-  { color: 'different', shape: 'same', say: 'Quick quiz! Is this a Set?' },
+  { color: 'broken', say: 'Quick quiz! Is this a Set?' },
+  { color: 'different', shape: 'same', say: 'Check color, then shape. Is this a Set?' },
   { color: 'same', shape: 'broken' },
-  { number: 'different', fresh: 'number', say: 'New trait: Count! Only the count changes. Is this a Set?' },
-  { color: 'different', number: 'broken', say: 'Now color and count. Is this a Set?' },
-  { shading: 'different', fresh: 'shading', say: 'New trait: Shading! Only the shading changes. Is this a Set?' },
-  { number: 'same', shading: 'different', say: 'Every trait has the same rule. Is this a Set?' },
-  { shape: 'different', number: 'same', shading: 'broken', say: '3 traits! Look at one at a time. Is this a Set?' },
-  { color: 'same', shape: 'different', number: 'different', shading: 'different', say: 'All 4 traits! Each one: all the same, or all different.' },
-  { color: 'different', shape: 'different', number: 'different', shading: 'different', say: 'This one looks crazy! Is it a Set?' },
+  { color: 'different', shape: 'different', say: 'This one looks crazy! Is it a Set?' },
 ];
 
 /** A new trait alone, then one trait more in every question, up to all of the floor's. A few about each when several are new. */
@@ -130,9 +124,8 @@ export function quizLine(q: SetQuiz): { line: string; tone: 'ask' | 'cheer' | 'o
   const right = wasRight(q);
   const lines = checkSet(now.cards, now.traits), broken = lines.find(l => l.verdict === 'broken');
   const alike = lines.every(l => l.verdict === lines[0].verdict);
-  const why = broken
-    ? `${sayBroken(broken)}. Not a Set`
-    : lines.length === 1 ? `all ${HOW[lines[0].verdict as 'same' | 'different']}. A Set`
+  if (broken) return { line: `${right ? 'Right! ' : ''}${upper(sayBroken(broken))}. ${NEVER_TWO}`, tone: right ? 'cheer' : 'oops' };
+  const why = lines.length === 1 ? `all ${HOW[lines[0].verdict as 'same' | 'different']}. A Set`
     : alike ? `${lines.length} traits, all ${HOW[lines[0].verdict as 'same' | 'different']}. A Set`
     : lines.length > 2 ? 'every trait is all the same or all different. A Set'
     : `${lines.map(l => `${TRAIT_NAME[l.trait].toLowerCase()} ${HOW[l.verdict as 'same' | 'different']}`).join(', ')}. A Set`;

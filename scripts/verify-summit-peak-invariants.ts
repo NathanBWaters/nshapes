@@ -487,7 +487,7 @@ async function main(): Promise<void> {
     for (const fp of catalog.LAB_FIGHTER_PASSIVES) {
       const anchors = fp.requiredTrait ? [fp.requiredTrait] : [];
       const norm = fp.requiredTrait === 'count' ? 'number' : fp.requiredTrait;
-      for (const diff of ['standard', 'challenging', 'big_brain'] as const) {
+      for (const diff of ['relaxed', 'standard', 'challenging', 'big_brain'] as const) {
         for (const first of [false, true]) {
           const plan = difficulty.generateRunTraitPlan(42, diff, anchors, first);
           for (let f = 1; f <= 6; f++) {

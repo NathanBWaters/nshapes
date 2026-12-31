@@ -14,6 +14,8 @@ import {
   type LabClimbRow,
   type MoneyRow,
 } from './goals';
+import { labDifficulty } from '../difficulty';
+import type { LabDifficultyId } from '../types';
 import type { RealFight } from './realFights';
 import type { ItemVerdict, ItemWorth } from './shopExperiment';
 import { geoMean, median, quantile, share, type Estimate } from './stats';
@@ -109,7 +111,7 @@ const realGroups = (fights: readonly RealFight[], climbs: readonly LabClimbRow[]
 export const buildLabReport = (input: LabReportInput): LabReport => {
   const { climbs, items } = input;
   const styles: StyleRow[] = [];
-  for (const difficulty of ['standard', 'challenging', 'big_brain']) {
+  for (const difficulty of ['relaxed', 'standard', 'challenging', 'big_brain']) {
     for (const style of PLAY_STYLES) {
       const mine = climbs.filter(c => c.difficulty === difficulty && c.style === style.id);
       if (mine.length === 0) continue;
@@ -223,9 +225,9 @@ export const reportToMarkdown = (report: LabReport, previous?: LabReport): strin
         return m ? `${m.earned} · ${m.purse} · ${m.cards}` : '–';
       })]))
     );
-    const harder = report.styles.filter(s => s.difficulty !== 'standard');
-    if (harder.length > 0) {
-      lines.push('', '## Harder climbs', '', ...table(['Difficulty', ...STYLE_HEAD], harder.map((s, i) => [s.difficulty === 'challenging' ? 'Challenging' : 'Big Brain', ...styleRows([harder[i]])[0]])));
+    const others = report.styles.filter(s => s.difficulty !== 'standard');
+    if (others.length > 0) {
+      lines.push('', '## Relaxed, Challenging and Big Brain', '', ...table(['Difficulty', ...STYLE_HEAD], others.map(s => [labDifficulty(s.difficulty as LabDifficultyId).name, ...styleRows([s])[0]])));
     }
     lines.push(
       '',
@@ -298,7 +300,7 @@ export const reportToSummary = (report: LabReport, previous?: LabReport): string
   if (styles.length > 0) {
     lines.push('', 'Player               clears  power  left  | per floor: won/clock left');
     for (const s of styles) {
-      const name = s.difficulty === 'standard' ? s.label : `${s.label} (${s.difficulty === 'challenging' ? 'Chal.' : 'Big B.'})`;
+      const name = s.difficulty === 'standard' ? s.label : `${s.label} (${labDifficulty(s.difficulty as LabDifficultyId).name})`;
       lines.push(
         `${name.padEnd(26)} ${pct(s.clear.value).padStart(4)}  ${s.fights.power.value.toFixed(2)}  ${pct(s.fights.clockLeft).padStart(4)}  | ${s.floors.map(f => (f.won.n ? `${pct(f.won.value)}/${pct(f.clockLeft)}` : '–').padEnd(9)).join(' ')} spread ${s.fights.spread.toFixed(2)}`
       );

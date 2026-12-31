@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'child_process';
 import * as path from 'path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { assertAllTextVisible } from './support/textVisible';
 
 /** Two phones climb together through the real co-op server, run on this machine (`npm run test:e2e:coop`; not part of CI). */
@@ -79,7 +80,7 @@ const phone = async (browser: Browser, name: string, isNew = false): Promise<{ p
   page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   if (!isNew) await page.addInitScript(prefix => {
     localStorage.setItem(`${prefix}spotlight_guides_v1`, JSON.stringify({ version: 1, seenIds: [], disabledAll: true }));
-    if (!localStorage.getItem(`${prefix}summit_progress`)) localStorage.setItem(`${prefix}summit_progress`, JSON.stringify({ v: 1, demoDone: true, climbs: 2, lastHero: 'Corgi' }));
+    if (!localStorage.getItem(`${prefix}summit_progress`)) localStorage.setItem(`${prefix}summit_progress`, JSON.stringify({ v: 1, demoDone: true, climbs: 2, heroes: ['Corgi'], lastHero: 'Corgi' }));
   }, KEY);
   return { page, errors };
 };
@@ -151,4 +152,56 @@ test('a friend who has never played learns the rule before Ready, and still play
   for (const at of [0, 1]) await friend.page.locator('[data-testid^="card-slot-"]').nth(at).click();
   await expect(friend.page.getByTestId('lab-learn-check')).toBeVisible();
   expect([...host.errors, ...friend.errors]).toEqual([]);
+});
+
+/** Two cards of one color and one of another: never a Set. */
+const missASet = async (page: Page) => {
+  const cards = page.locator('[data-testid="lab-board-wrap"] [data-testid^="card-slot-"] [aria-label]');
+  const colors = await cards.evaluateAll(els => els.map(e => /orange|blue|purple/.exec(e.getAttribute('aria-label')!.toLowerCase())?.[0] ?? ''));
+  const two = ['orange', 'blue', 'purple'].map(c => colors.flatMap((x, i) => (x === c ? [i] : []))).find(at => at.length >= 2)!;
+  const other = colors.findIndex(c => c !== '' && c !== colors[two[0]]);
+  for (const at of [two[0], two[1], other]) await cards.nth(at).click({ timeout: 1500 }).catch(() => {});
+  await page.waitForTimeout(1100);
+};
+
+test('a party that loses a floor on Relaxed can try it again together, with every heart back', async ({ browser }) => {
+  test.setTimeout(170_000);
+  const server = encodeURIComponent(COOP_SERVER_URL);
+  const host = await phone(browser, 'host'), guest = await phone(browser, 'guest');
+  await host.page.goto(`/?coopServer=${server}`, { waitUntil: 'domcontentloaded' });
+  await host.page.getByTestId('menu-party').click({ timeout: 60_000 });
+  await host.page.getByTestId('coop-create-btn').click({ timeout: 20_000 });
+  await expect(host.page.getByTestId('coop-room-code')).toHaveText(/^[A-Z0-9]{4,8}$/, { timeout: 20_000 });
+  const code = (await host.page.getByTestId('coop-room-code').innerText()).trim();
+  await guest.page.goto(`/?coop=${code}&coopServer=${server}`, { waitUntil: 'domcontentloaded' });
+  await expect(guest.page.getByTestId('coop-room-code')).toHaveText(code, { timeout: 60_000 });
+
+  // The host picks the easiest one, and the friend sees it.
+  await host.page.getByTestId('lab-difficulty-relaxed').click();
+  await expect(guest.page.getByTestId('lab-difficulty-line')).toHaveText(LAB_DIFFICULTIES.find(d => d.id === 'relaxed')!.line, { timeout: 10_000 });
+  await host.page.waitForTimeout(500);
+  await assertAllTextVisible(host.page, 'Lobby with four difficulties');
+  await guest.page.getByTestId('coop-ready-btn').click();
+  await host.page.getByTestId('coop-ready-btn').click();
+  await host.page.getByTestId('coop-start-btn').click({ timeout: 20_000 });
+  const friends = [host.page, guest.page];
+  for (const page of friends) await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 30_000 });
+  await host.page.waitForTimeout(1200);
+
+  const defeated = (page: Page) => page.getByTestId('lab-defeat-screen').count();
+  for (let round = 0; round < 2; round++) {
+    await Promise.all(friends.map(async page => { for (let i = 0; i < 24 && !(await defeated(page)); i++) await missASet(page); }));
+    for (const page of friends) await expect(page.getByTestId('lab-defeat-screen')).toBeVisible({ timeout: 20_000 });
+    await expect(guest.page.getByTestId('lab-retry-floor')).toHaveCount(0);
+    await expect(guest.page.getByText('Your host can try this floor again')).toBeVisible();
+    await expect(host.page.getByTestId('lab-retry-floor')).toContainText('Retry Floor 1');
+    if (round === 0) await assertAllTextVisible(host.page, 'A lost floor, in a party');
+    await host.page.getByTestId('lab-retry-floor').click();
+    for (const page of friends) {
+      await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByTestId('card-slot-0-0')).toBeVisible({ timeout: 20_000 });
+    }
+    await host.page.waitForTimeout(1200);
+  }
+  expect([...host.errors, ...guest.errors]).toEqual([]);
 });

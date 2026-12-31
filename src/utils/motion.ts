@@ -173,6 +173,12 @@ export const BIG_BURST = {
 /** What grew on a floor, in the Shop: it waits for the coins, then each number counts up in turn. */
 export const GROWTH = { afterCoinsMs: 420, gapMs: 90, countMs: 420, popTo: 1.22, hop: 6 } as const;
 
+/** The floor is won: the hero lands, then the coins count up, then (`GROWTH`) every number that grew. */
+export const WIN_SCREEN = { heroFrom: 0.72, coinsAtMs: 200, countMs: 520 } as const;
+
+/** The next foe steps in: it drops from above and lands on its feet, and only then its words come up. */
+export const FOE_SCREEN = { dropPx: -46, foeFrom: 0.82, wordsAtMs: 130, wordsRisePx: 12 } as const;
+
 /** Shop Buy, Roll & Auto Buy choreography: a steady 500 ms beat where bought cards pop, rolled cards deal in, and Shop Notes snap in at the top. */
 export const SHOP_AUTO = {
   beatMs: 500,

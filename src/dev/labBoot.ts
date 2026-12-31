@@ -15,7 +15,7 @@ import { loadSummitProgress, resetSummitProgress, unlockWholeSummit, winSummit }
 import type { LabDifficultyId, LabFightState, LabRunState } from '@/lab/types';
 import type { Card, CharacterName } from '@/types';
 
-export type LabBootView = 'fight' | 'shop' | 'evo' | 'victory' | 'defeat' | 'demo';
+export type LabBootView = 'fight' | 'win' | 'foe' | 'shop' | 'evo' | 'victory' | 'defeat' | 'demo';
 /** Every badge a card can carry, on every card, on a board of any size: the worst case for reading the shapes. */
 const crowdBoard = (fight: LabFightState, size: number, counts: boolean): LabFightState => {
   const board = Array.from({ length: size }, (_, i) => {
@@ -46,7 +46,7 @@ const statesBoard = (fight: LabFightState): LabFightState => ({
   }),
 });
 
-export interface LabBootState { run: LabRunState; fight: LabFightState | null; demo?: DemoState; crew?: CrewClimber[] }
+export interface LabBootState { run: LabRunState; fight: LabFightState | null; demo?: DemoState; crew?: CrewClimber[]; screen?: 'win' | 'foe' }
 
 const MAX_MATCHES_PER_FLOOR = 60;
 
@@ -65,7 +65,7 @@ const playFloor = (start: LabRunState, stopAfter = MAX_MATCHES_PER_FLOOR): { run
 const buyWhatFits = (run: LabRunState): LabRunState =>
   (run.shop?.offers ?? []).reduce((acc, _, i) => buyLabShopOffer(acc, i), run);
 
-/** `floor` is the floor you are on (fight, defeat) or about to climb to (shop, evo). */
+/** `floor` is the floor you are on (fight, defeat) or about to climb to (win, foe, shop, evo). */
 export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; states?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none'; lesson?: string; against?: string }): LabBootState => {
   if (view === 'demo') {
     let at = startDemo(opts.seed);
@@ -74,7 +74,7 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
   }
   if (opts.unlock === 'all') unlockWholeSummit();
   if (opts.unlock === 'none') resetSummitProgress();
-  const target = view === 'victory' ? LAB_FINAL_FLOOR + 1 : Math.max(view === 'shop' || view === 'evo' ? 2 : 1, opts.floor ?? 4);
+  const target = view === 'victory' ? LAB_FINAL_FLOOR + 1 : Math.max(view === 'fight' || view === 'defeat' ? 1 : 2, opts.floor ?? 4);
   let run = createLabRunForFighter(opts.fighter, opts.seed, { difficulty: opts.difficulty, unlockedItems: loadSummitProgress().items });
   if (opts.against) {
     const foe = [...LAB_ALIEN_POOL, ...LAB_PEAK_BOSSES].find(f => f.slug === opts.against || f.abilityId === opts.against);
@@ -98,7 +98,7 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
     if (run.phase === 'shop' && run.floor < target) run = buyWhatFits(run);
   }
   if (view === 'victory') { winSummit(run); return { run, fight }; }
-  if (view === 'shop') return { run: { ...run, freeEvoTokens: 0 }, fight: null };
+  if (view === 'shop' || view === 'win' || view === 'foe') return { run: { ...run, freeEvoTokens: 0 }, fight: null, ...(view === 'shop' ? null : { screen: view }) };
   if (view === 'evo') return { run: { ...run, freeEvoTokens: Math.max(1, run.freeEvoTokens) }, fight: null };
   const live = playFloor(run, 4);
   if (view === 'defeat') {

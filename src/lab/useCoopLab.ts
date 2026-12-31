@@ -74,7 +74,8 @@ import { getLabFighterPassive } from './catalog';
 import { buildLabCoopDamageBreakdown } from './damageStory';
 import { LAB_VOICE_MAP } from './engine';
 import type { CrewClimber, CrewStats } from './crewStory';
-import type { LabFightState, LabRequiredTrait, LabRunState } from './types';
+import { labDifficultyToWire } from './difficulty';
+import type { LabDifficultyId, LabFightState, LabRequiredTrait, LabRunState } from './types';
 
 export { disambiguateCoopPlayerNames, scaleCoopPartyTimeDelta };
 
@@ -390,7 +391,7 @@ export interface UseCoopLabResult {
   selectFighter: (fighter: CharacterName) => void;
   kickPlayer: (playerId: string) => void;
   /** The host's choice for the whole party: 0, 1 or 2 (`difficulty.ts`). */
-  chooseDifficulty: (rank: number) => void;
+  chooseDifficulty: (id: LabDifficultyId) => void;
   startClimb: (seed?: number) => void;
   startFloorFight: (payload: StartLabFloorFightPayload) => void;
   reportMatchDamage: (payload: ReportLabMatchDamagePayload) => void;
@@ -1401,7 +1402,7 @@ export const useCoopLab = ({
     [clientRef],
   );
 
-  const chooseDifficulty = useCallback((rank: number) => { clientRef.current?.updateLobby({ ascension: rank }); }, [clientRef]);
+  const chooseDifficulty = useCallback((id: LabDifficultyId) => { clientRef.current?.updateLobby(labDifficultyToWire(id)); }, [clientRef]);
 
   const startClimb = useCallback(
     (seed?: number) => {
@@ -1439,7 +1440,8 @@ export const useCoopLab = ({
         return;
       }
 
-      const startKey = `${snap?.code ?? roomCode ?? 'peak'}:${nodeId}:${snap?.phase ?? 'fight'}`;
+      // The fight before it is part of the key: a floor lost twice can be started twice.
+      const startKey = `${snap?.code ?? roomCode ?? 'peak'}:${nodeId}:${snap?.phase ?? 'fight'}:${snap?.fight?.fightId ?? ''}`;
       if (lastStartedFightKeyRef.current === startKey) return;
       lastStartedFightKeyRef.current = startKey;
 

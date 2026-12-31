@@ -1,6 +1,6 @@
 /** What you found on a climb that fell. One tap and your hero, standing right above, has it on. */
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { INK } from '@/components/ui';
 import { StitchedButton } from '@/components/papercraft';
@@ -19,15 +19,15 @@ import type { LabRunState } from './types';
 
 const Souvenir: React.FC<{ item: CosmeticItemDef; worn: boolean; onWear: () => void }> = ({ item, worn, onWear }) => {
   const reduced = useReducedMotion(), textScale = useTextScale(), up = useSharedValue(reduced ? 1 : 0);
+  const narrow = useWindowDimensions().width < 360;
   useEffect(() => { if (!reduced) up.value = withDelay(MS.feedback, withSpring(1, SPRING.lively)); }, [reduced, up]);
   const pop = useAnimatedStyle(() => ({ transform: [{ scale: up.value }, { rotate: `${(1 - up.value) * -14}deg` }] }));
   return (
     <View style={s.card} testID={`lab-souvenir-${item.id}`}>
-      <Animated.View style={pop}><CosmeticThumb item={item} colors={item.defaultColors} size={84} /></Animated.View>
+      <Animated.View style={pop}><CosmeticThumb item={item} colors={item.defaultColors} size={narrow ? 58 : 84} /></Animated.View>
       <View style={s.words}>
-        <Text style={[s.eyebrow, { fontSize: scaleText(12.5, textScale) }]}>You found this!</Text>
-        <Text style={[s.name, { fontSize: scaleText(19, textScale) }]} numberOfLines={2}>{item.name}</Text>
-        <Text style={[s.line, { fontSize: scaleText(13.5, textScale) }]}>{item.tagline}</Text>
+        <Text style={[s.eyebrow, { fontSize: scaleText(narrow ? 11.5 : 12.5, textScale) }]}>You found this!</Text>
+        <Text style={[s.name, { fontSize: scaleText(narrow ? 16 : 19, textScale) }]} numberOfLines={2}>{item.name}</Text>
       </View>
       <View style={s.button}><StitchedButton testID={`lab-souvenir-wear-${item.id}`} variant={worn ? 'cream' : 'teal'} size="sm" label={worn ? 'Take off' : 'Wear it'} onPress={onWear} /></View>
     </View>
@@ -58,5 +58,4 @@ const s = StyleSheet.create({
   button: { width: 92, alignItems: 'flex-end' },
   eyebrow: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#2F7F73' },
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  line: { color: '#6B5744' },
 });

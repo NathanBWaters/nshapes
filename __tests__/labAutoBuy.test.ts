@@ -202,7 +202,8 @@ describe('Summit Peak Shop Auto Buy intelligence & safety', () => {
       { id: 'x3', kind: 'dare', itemId: 'glass_vow', rarity: 3, price: 22, sold: false },
     ];
     // With 12 coins and rerollCost=5, rolling leaves 7 coins (< 16) — stop instead of wasting coins!
-    const lowCoins = makeShopRun('Emperor Penguin', { coins: 12, offers });
+    const shop = makeShopRun('Emperor Penguin', { coins: 12, offers });
+    const lowCoins = { ...shop, shop: { ...shop.shop!, freeRerollsLeft: 0, rerollCost: 5 } };
     expect(canAutoBuyNow(lowCoins)).toBe(false);
     expect(chooseNextAutoBuyAction(lowCoins, { paidRollsUsed: 0, stepsTaken: 0, stage: 2 })).toBeNull();
   });

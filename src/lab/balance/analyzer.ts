@@ -830,8 +830,12 @@ const EPISTASIS_PAIRS: readonly { relicA: string; relicB: string; fighter: Chara
   { relicA: 'bulwark-bash', relicB: 'aegis-nova', fighter: 'Corgi', weapon: 'aegis-ward' },
 ];
 
+/** Relaxed is not audited here: its foes have no habits, and `npm run balance` says how often its players win. */
+type AuditedDifficultyId = Exclude<LabDifficultyId, 'relaxed'>;
+const AUDITED_DIFFICULTIES = LAB_DIFFICULTIES.filter((d): d is (typeof LAB_DIFFICULTIES)[number] & { id: AuditedDifficultyId } => d.id !== 'relaxed');
+
 const PERSONA_CLEAR_BANDS: Readonly<
-  Record<SimBotPersona, Readonly<Record<LabDifficultyId, readonly [number, number]>>>
+  Record<SimBotPersona, Readonly<Record<AuditedDifficultyId, readonly [number, number]>>>
 > = {
   Pure1Bot: { standard: [0.75, 0.94], challenging: [0.55, 0.74], big_brain: [0.40, 0.62] },
   Dual2Bot: { standard: [0.75, 0.94], challenging: [0.55, 0.74], big_brain: [0.40, 0.62] },
@@ -1338,7 +1342,7 @@ export const runSummitPeakBalanceAudit = (
 ): SummitPeakBalanceReport => {
   const seedOffset = opts.seedOffset ?? 0;
   // Careful mode sizing: quick <= 25s, standard ~55s, deep ~130s, marathon ~18,000+ climbs!
-  const gauntletSeedsByDiff: Record<LabDifficultyId, number> =
+  const gauntletSeedsByDiff: Record<AuditedDifficultyId, number> =
     mode === 'quick'
       ? { standard: 1, challenging: 1, big_brain: 1 }
       : mode === 'marathon'
@@ -1386,7 +1390,7 @@ export const runSummitPeakBalanceAudit = (
   const focusedSourceDamage: Record<string, number> = {};
   let focusedTotalSourceDamage = 0;
 
-  for (const diffDef of LAB_DIFFICULTIES) {
+  for (const diffDef of AUDITED_DIFFICULTIES) {
     const diff = diffDef.id;
     const seedsCount = gauntletSeedsByDiff[diff];
     for (const persona of ALL_SIM_PERSONAS) {
@@ -1454,7 +1458,7 @@ export const runSummitPeakBalanceAudit = (
   // ── HONEST PILLAR 4 + PILLAR 1: Independent-Seed Multi-Persona Human Parity Gauntlet ──
   // Truly independent seeds across ALL 15 heroes × ALL 3 difficulties × ALL 3 human personas
   // (`calibrated_human`, `zero_reroll_casual`, `slow_accurate`) + Sane-vs-Aggressive Tabby!
-  const calHumanSeedsByDiff: Record<LabDifficultyId, number> =
+  const calHumanSeedsByDiff: Record<AuditedDifficultyId, number> =
     mode === 'quick'
       ? { standard: 8, challenging: 4, big_brain: 4 }
       : mode === 'marathon'
@@ -1463,7 +1467,7 @@ export const runSummitPeakBalanceAudit = (
           ? { standard: 64, challenging: 24, big_brain: 24 }
           : { standard: 24, challenging: 12, big_brain: 12 };
 
-  const secondaryHumanSeedsByDiff: Record<LabDifficultyId, number> =
+  const secondaryHumanSeedsByDiff: Record<AuditedDifficultyId, number> =
     mode === 'quick'
       ? { standard: 4, challenging: 2, big_brain: 2 }
       : mode === 'marathon'
@@ -1503,7 +1507,7 @@ export const runSummitPeakBalanceAudit = (
   const diffSeedStride = (d: LabDifficultyId): number =>
     d === 'standard' ? 0 : d === 'challenging' ? 30_000 : 60_000;
 
-  for (const diffDef of LAB_DIFFICULTIES) {
+  for (const diffDef of AUDITED_DIFFICULTIES) {
     const diff = diffDef.id;
     const dOff = diffSeedStride(diff);
     const nCal = calHumanSeedsByDiff[diff];
@@ -1577,7 +1581,7 @@ export const runSummitPeakBalanceAudit = (
 
   // Build 6-Persona × 3-Difficulty Matrix (including experience clock-left, blowout & nail-biter metrics!)
   const personaMatrix: PersonaDifficultyRow[] = [];
-  for (const diffDef of LAB_DIFFICULTIES) {
+  for (const diffDef of AUDITED_DIFFICULTIES) {
     const diff = diffDef.id;
     for (const persona of ALL_SIM_PERSONAS) {
       const subset = allGauntletRuns.filter(r => r.difficulty === diff && r.persona === persona);

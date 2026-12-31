@@ -62,6 +62,8 @@ getUnderstudyTargets,
 getVisibleLabAttributes,
 LAB_MAX_ACTIVE_LINKS,
 LAB_MAX_RETRIES,
+LAB_SHOP_FREE_ROLLS,
+LAB_SHOP_SIZE,
 LAB_SPOT_UPGRADE,
 labWeaponCount,
 reorderLabWeapon,
@@ -185,7 +187,7 @@ describe('Summit Peak Engine', () => {
     // Early shop offers 2 weapons + allows Shop Lock to preserve item & price across reroll and next floor!
     const base = createLabRun('links_coins_bombs', 501);
     const { run: shopRun } = generateLabShop({ ...base, floor: 2, coins: 200 }, 0);
-    expect(shopRun.shop?.offers.length).toBe(4);
+    expect(shopRun.shop?.offers.length).toBe(LAB_SHOP_SIZE);
     expect(shopRun.shop?.offers.filter(o => o.kind === 'weapon').length).toBe(2);
 
     const lockedOfferId = shopRun.shop!.offers[0].itemId;
@@ -465,12 +467,12 @@ describe('Summit Peak Engine', () => {
     expect(computeLabLiveStats(raccoonRun, null).luck).toBeGreaterThanOrEqual(30); // 15 preset + 15 Lucky Clover!
     const raccoonStart = startLabFloor(raccoonRun);
     const rShop = advanceAfterLabFloorWin(raccoonStart.run, { ...raccoonStart.fight, foeHp: 0, status: 'won' });
-    expect(rShop.shop?.freeRerollsLeft).toBe(2);
+    expect(rShop.shop?.freeRerollsLeft).toBe(LAB_SHOP_FREE_ROLLS + 2);
     const coinsBefore = rShop.coins;
     const afterFree = rerollLabShop(rShop);
     expect(afterFree.coins).toBe(coinsBefore);
-    expect(afterFree.shop?.freeRerollsLeft).toBe(1);
-    const afterBoth = rerollLabShop(afterFree);
+    expect(afterFree.shop?.freeRerollsLeft).toBe(LAB_SHOP_FREE_ROLLS + 1);
+    const afterBoth = rerollLabShop(rerollLabShop(afterFree));
     expect(afterBoth.coins).toBe(coinsBefore);
     expect(afterBoth.shop?.freeRerollsLeft).toBe(0);
     expect(afterBoth.shop?.rerollCost).toBeGreaterThan(0);
@@ -1064,14 +1066,14 @@ describe('Summit Peak Engine', () => {
     expect(claimed.run.coins).toBe(won.coins);
     expect(claimed.run.weapons.length + claimed.run.relics.length).toBe(gearBefore + 1);
     expect(claimed.run.stats.chestsOpened).toBe(1);
-    expect(claimed.run.shop!.offers.length).toBe(4);
+    expect(claimed.run.shop!.offers.length).toBe(LAB_SHOP_SIZE);
     expect(claimLabTreasureChoice(claimed.run, 0).claimed).toBeNull();
 
     const skipped = skipLabTreasureChest(won);
     expect(skipped.pendingTreasure).toBeNull();
     expect(skipped.coins).toBe(won.coins + won.pendingTreasure!.skipCoins);
     expect(skipped.stats.chestsOpened).toBe(1);
-    expect(skipped.shop!.offers.length).toBe(4);
+    expect(skipped.shop!.offers.length).toBe(LAB_SHOP_SIZE);
 
     // The floor is lost, and the chest with it.
     const afterRetry = retryLabFloor({ ...mRes.run, phase: 'defeat', hearts: 0 });
@@ -1279,7 +1281,8 @@ describe('Summit Peak Engine', () => {
 
     const couponShop = generateLabShop({ ...base, floor: 3, coins: 200, relics: ['coupon-clip'] }, 0).run;
     const plainShop = generateLabShop({ ...base, floor: 3, coins: 200, relics: [] }, 0).run;
-    expect(couponShop.shop!.rerollCost).toBeLessThan(plainShop.shop!.rerollCost);
+    // The first Roll is free for everybody; the next one is cheaper with a coupon.
+    expect(rerollLabShop(couponShop).shop!.rerollCost).toBeLessThan(rerollLabShop(plainShop).shop!.rerollCost);
 
     // Abyssal Hook does NOT discount same-shop lock; wait a battle into the next Shop for -35% + +30% dmg all climb!
     const hookBase = generateLabShop({ ...base, floor: 3, coins: 200, relics: ['cursed-hook'] }, 0).run;

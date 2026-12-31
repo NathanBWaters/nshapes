@@ -3260,6 +3260,8 @@ export const pickBossForRun = (seed: number, requireCompleteArt = false): LabPea
   return pool[idx] ?? LAB_PEAK_BOSSES[0];
 };
 
+const TRAP_DIFFICULTIES: ReadonlySet<LabDifficultyId> = new Set(['challenging', 'big_brain']);
+
 /**
  * Seeded Floor 1–5 alien picker drawing across all 71 floor aliens in `LAB_ALIEN_POOL`.
  * Guarantees ZERO trap abilities on `standard` difficulty!
@@ -3271,7 +3273,7 @@ export const pickAlienForFloor = (
   usedSlugs?: ReadonlySet<string>
 ): LabAlienPoolEntry => {
   const clamped = Math.max(1, Math.min(5, ((floor - 1) % 5) + 1));
-  const trapsAllowed = difficulty !== 'standard';
+  const trapsAllowed = TRAP_DIFFICULTIES.has(difficulty);
   const eligible = LAB_ALIEN_POOL.filter(a => {
     const ab = LAB_ENEMY_ABILITY_MAP[a.abilityId];
     if (!trapsAllowed && ab.isTrap) return false;
@@ -3386,7 +3388,7 @@ export const pickEndlessSquad = (
 ): LabEnemyMember[] => {
   const safe = Math.max(ENDLESS_SQUAD_START_FLOOR, Math.floor(floor));
   const targetSize = labEnemySquadSize(safe);
-  const trapsAllowed = difficulty !== 'standard';
+  const trapsAllowed = TRAP_DIFFICULTIES.has(difficulty);
   const isBossFloor = safe % 3 === 0;
   const posInBand = (safe - ENDLESS_SQUAD_START_FLOOR) % ENDLESS_SQUAD_STEP_FLOORS;
   const tierForFloor = safe >= 13 ? 3 : 2;

@@ -1,5 +1,5 @@
 /** The one rule of the game, trait by trait, and the quizzes that teach it. */
-import { checkSet, sayMiss, sayBroken, SET_TRAITS, TRAIT_VALUES } from '@/lab/setCheck';
+import { checkSet, NEVER_TWO, sayMiss, sayBroken, SET_TRAITS, TRAIT_VALUES } from '@/lab/setCheck';
 import { answerQuiz, asksFor, DEMO_ASKS, makeQuestion, nextQuestion, quizDone, quizLine, quizQuestion, quizShare, startQuiz } from '@/lab/setLesson';
 import { livePick } from '@/lab/livePick';
 import type { AttributeName, Card } from '@/types';
@@ -48,31 +48,28 @@ describe('the quiz', () => {
     }
   });
 
-  it('the demo starts with two traits, shows a new one alone and all different, and never adds more than one at a time', () => {
+  it('the demo asks about 2 and 1 first, then about two traits, and never adds more than one at a time', () => {
     const asked = DEMO_ASKS.map(a => makeQuestion(a, 1)), sizes = asked.map(q => q.traits.length);
-    expect([sizes[0], sizes[sizes.length - 1]]).toEqual([2, 4]);
+    expect(asked.length).toBeLessThanOrEqual(5);
+    expect([sizes[0], asked[0].isSet, quizLine({ ...startQuiz(DEMO_ASKS, 1), said: false }).line]).toEqual([1, false, expect.stringContaining(NEVER_TWO)]);
     sizes.forEach((n, i) => { if (i) expect(n - sizes[i - 1]).toBeLessThanOrEqual(1); });
-    expect(asked[0].traits).toEqual(['color', 'shape']);
-    const met = new Set<string>(['color', 'shape']);
-    for (const { ask, traits } of asked) for (const t of traits) {
-      if (!met.has(t)) expect([ask.fresh, traits, ask[t]]).toEqual([t, [t], 'different']);
-      met.add(t);
-    }
-    // Both ways of being a Set, and both answers, all along.
-    expect(asked.filter(q => q.isSet && q.traits.some(t => q.ask[t] === 'same')).length).toBeGreaterThanOrEqual(3);
-    expect(asked.filter(q => !q.isSet).length).toBeGreaterThanOrEqual(3);
+    // Only what the demo has taught, both ways of being a Set, and both answers.
+    for (const { traits } of asked) expect(traits.every(t => t === 'color' || t === 'shape')).toBe(true);
+    expect(asked.filter(q => q.isSet).length).toBeGreaterThanOrEqual(2);
+    expect(asked.filter(q => !q.isSet).length).toBeGreaterThanOrEqual(2);
+    expect(asked.some(q => q.isSet && q.traits.some(t => q.ask[t] === 'same'))).toBe(true);
     for (const all of [['color', 'number'], ['shape', 'color', 'number'], ['shape', 'color', 'number', 'shading']] as AttributeName[][]) {
       const steps = asksFor(all.slice(-1), all).map(a => makeQuestion(a, 1).traits.length);
       expect([steps[0], steps[steps.length - 1]]).toEqual([1, all.length]);
       steps.forEach((n, i) => { if (i) expect(n - steps[i - 1]).toBeLessThanOrEqual(1); });
     }
     const wild = makeQuestion(DEMO_ASKS[DEMO_ASKS.length - 1], 4);
-    expect([wild.isSet, checkSet(wild.cards, SET_TRAITS).map(l => l.verdict)]).toEqual([true, SET_TRAITS.map(() => 'different')]);
+    expect([wild.isSet, checkSet(wild.cards, ['color', 'shape']).map(l => l.verdict)]).toEqual([true, ['different', 'different']]);
     // A miss on the way comes back before it, so it is still the last thing seen.
     let q = startQuiz(DEMO_ASKS, 4);
     while (!quizDone(q)) q = nextQuestion(answerQuiz(q, q.at < 2 ? !quizQuestion(q)!.isSet : quizQuestion(q)!.isSet));
     expect(q.questions.map(x => Boolean(x.again))).toEqual([...DEMO_ASKS.slice(1).map(() => false), true, true, false]);
-    expect(quizLine({ ...q, at: q.questions.length - 1, said: true }).line).toBe('Yes! 4 traits, all different. A Set!');
+    expect(quizLine({ ...q, at: q.questions.length - 1, said: true }).line).toBe('Yes! 2 traits, all different. A Set!');
     expect(quizShare(q)).toBe(1);
   });
 

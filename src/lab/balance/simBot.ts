@@ -1225,7 +1225,7 @@ const runPersonaShopPhase = (
                 ? 3
                 : 2;
 
-  const bloodMinMaxHearts = cur.difficulty === 'standard' ? 3 : 4;
+  const bloodMinMaxHearts = cur.difficulty === 'standard' || cur.difficulty === 'relaxed' ? 3 : 4;
   // Sane-Heart human default (`<= 3` Max Hearts spent on Orange Tabby) vs Aggressive expert (`<= 7`)!
   const maxBloodHeartsSpent =
     config.maxBloodHeartsSpent ??

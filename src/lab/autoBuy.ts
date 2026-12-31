@@ -990,7 +990,7 @@ export const chooseNextAutoBuyAction = (
   const reserve = autoBuyCoinReserve(run);
   const spendableCoins = Math.max(0, run.coins - reserve);
 
-  // 1. Pick the highest-scoring affordable offer on the current 4-card shelf
+  // 1. Pick the highest-scoring affordable offer on the current three-card shelf
   const profile = buildProfileFor(run);
   let bestBuy:
     | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number; meta: AutoBuyReasonMeta }

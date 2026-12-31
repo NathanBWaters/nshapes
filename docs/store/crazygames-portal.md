@@ -36,7 +36,8 @@ CLIMB SUMMIT PEAK
 • Play as Orange Tabby, Sly Fox, Corgi, Axolotl, Emperor Penguin, Panda, and more—each with their own signature passive and starting kit.
 • Win climbs to unlock new heroes, signature items, and papercraft hats, shades, outfits, and capes.
 
-3 DIFFICULTIES
+4 DIFFICULTIES
+• Relaxed: Twice the time, and foes that leave you alone until the boss.
 • Standard: A smooth, trap-free climb to learn combos and experiment with builds.
 • Challenging: Adds tactical Bomb and Spike traps for higher stakes.
 • Big Brain: Adds an extra active card trait on every floor for maximum multiplier payoffs.

@@ -127,3 +127,12 @@ export async function assertAllTextVisible(page: Page, contextLabel: string): Pr
 
   expect(violations, `Layout/text clipping violations on ${contextLabel}`).toEqual([]);
 }
+
+/** A phone game does not scroll: everything on this screen fits, on the smallest phone too. */
+export async function assertNothingScrolls(page: Page, contextLabel: string): Promise<void> {
+  const tooTall = await page.evaluate(() =>
+    [...document.querySelectorAll('*')]
+      .filter(el => /auto|scroll/.test(getComputedStyle(el).overflowY) && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 2)
+      .map(el => `${el.getAttribute('data-testid') ?? el.parentElement?.closest('[data-testid]')?.getAttribute('data-testid') ?? el.tagName}: ${el.scrollHeight} in ${el.clientHeight}`));
+  expect(tooTall, `${contextLabel} scrolls`).toEqual([]);
+}

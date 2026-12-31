@@ -151,7 +151,7 @@ const yardstick = (): number => {
 };
 
 const ALL_TRAITS: readonly AttributeName[] = ['shape', 'color', 'number', 'shading'];
-const DIFFICULTIES: readonly LabDifficultyId[] = ['standard', 'challenging', 'big_brain'];
+const DIFFICULTIES: readonly LabDifficultyId[] = ['relaxed', 'standard', 'challenging', 'big_brain'];
 
 // ─── Category 1: 2,500 Fresh-Refill Cycle Bombs ──────────────────────────────
 

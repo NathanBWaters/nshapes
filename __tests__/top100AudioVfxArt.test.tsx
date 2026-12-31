@@ -251,7 +251,7 @@ describe('Top-100 Audio / VFX / Art / Rig / Asset Fixes', () => {
       )
     );
     fireEvent.press(view.getByTestId('style-store-char-monkey'));
-    expect(view.getByText(/Win a climb with Panda and Monkey joins/)).toBeTruthy();
+    expect(view.getByText(/Win a climb with Ember Tiger and Monkey joins/)).toBeTruthy();
 
     fireEvent.press(view.getByTestId('style-store-item-royal_crown'));
     const expectedHint = lookHint('cosmetic:royal_crown');

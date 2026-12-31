@@ -59,6 +59,8 @@ export interface LabAutoBuyLedgerProps {
   totalSpent: number;
   boughtCount: number;
   reducedMotion: boolean;
+  /** As many rows as there is room for. */
+  maxVisible?: number;
   onDismiss: () => void;
 }
 
@@ -148,6 +150,7 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
   totalSpent,
   boughtCount,
   reducedMotion,
+  maxVisible = AUTO_BUY_LEDGER_MAX_VISIBLE,
   onDismiss,
 }) => {
   const textScale = useTextScale();
@@ -211,8 +214,8 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
   if (entries.length === 0) return null;
 
   const attrMeta = LAB_ATTR_MAP[build.lane];
-  const visibleEntries = expanded ? entries : entries.slice(0, AUTO_BUY_LEDGER_MAX_VISIBLE);
-  const hiddenCount = Math.max(0, entries.length - AUTO_BUY_LEDGER_MAX_VISIBLE);
+  const visibleEntries = expanded ? entries : entries.slice(0, maxVisible);
+  const hiddenCount = Math.max(0, entries.length - maxVisible);
 
   return (
     <Animated.View
@@ -371,7 +374,7 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
             accessibilityLabel={expanded ? 'Show fewer shop notes' : `Show all ${entries.length} shop notes`}
           >
             <Text style={[st.toggleText, { fontSize: scaleText(11.5, textScale) }]}>
-              {expanded ? 'Show top 3 ▴' : `See all ${entries.length} notes ▾`}
+              {expanded ? 'Show fewer ▴' : `See all ${entries.length} notes ▾`}
             </Text>
           </TactilePressable>
         )}

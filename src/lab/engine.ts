@@ -3208,7 +3208,9 @@ export const startLabFloor = (
     : Math.min(5, nextRun.attrs.startingShields + aegisShields + tardigradeShields + bulwarkShields + aegisNovaShields);
 
   // Hidden Treasure Chest behind a card (33% base -> 100% Dread Banner)
-  const chestChancePct = computeLabHiddenChestChancePct(openingStats.luck, nextRun);
+  // A first climb hides none on floor 1, where a glowing card looks like the answer, and always one on floor 2.
+  const firstClimbChest = nextRun.isFirstRun && nextRun.floor <= 2 ? (nextRun.floor === 2 ? 100 : 0) : null;
+  const chestChancePct = firstClimbChest ?? computeLabHiddenChestChancePct(openingStats.luck, nextRun);
   let hiddenChestSlot: number | null = null;
   if (typeof opts?.forceHiddenChestSlot === 'number' && opts.forceHiddenChestSlot >= 0 && opts.forceHiddenChestSlot < boardSize) {
     hiddenChestSlot = Math.floor(opts.forceHiddenChestSlot);
@@ -11273,6 +11275,11 @@ const computeRerollCostForShop = (fighter: CharacterName, floor: number, paidRer
   return Math.max(1, Math.floor(base * Math.pow(0.9, couponCount))); // down, so 10% off a 5-coin Roll is felt
 };
 
+/** How many cards the Shop lays out: as many as a Treasure Chest, few enough to read them all. */
+export const LAB_SHOP_SIZE = 3;
+/** The first Roll of every Shop is on the house: three cards you do not like are never the end of it. */
+export const LAB_SHOP_FREE_ROLLS = 1;
+
 export const generateLabShop = (
   run: LabRunState,
   rerolls = 0,
@@ -11303,7 +11310,7 @@ export const generateLabShop = (
       if (o.kind === 'dare') return canOfferDare(nextRun, o.itemId);
       return canOfferRelic(nextRun, o.itemId);
     })
-    .slice(0, 4)
+    .slice(0, LAB_SHOP_SIZE)
     .map(o => {
       const fromPrev = Boolean(opts?.carryLocksFromPrevShop || o.lockedFromPrevShop);
       const baseP = o.preLockPrice ?? o.price;
@@ -11341,7 +11348,7 @@ export const generateLabShop = (
   if (
     ownItem &&
     nextRun.floor === LAB_SIGNATURE_SHOP_FLOOR &&
-    offers.length < 4 &&
+    offers.length < LAB_SHOP_SIZE &&
     !usedRelicIds.has(ownItem) &&
     canOfferRelic(nextRun, ownItem)
   ) {
@@ -11362,7 +11369,7 @@ export const generateLabShop = (
     });
   }
 
-  const openSlots = Math.max(0, 4 - offers.length);
+  const openSlots = Math.max(0, LAB_SHOP_SIZE - offers.length);
   const canTakeWeapons = nextRun.weapons.length < maxWeapons;
   const lockedWeaponCount = offers.filter(o => o.kind === 'weapon').length;
   // Fix #5 (`#18 F1`): Full-belt `Buy & Fuse` eligibility! Offer fusable weapons when belt is full!
@@ -11518,7 +11525,7 @@ export const generateLabShop = (
     return picked?.id ?? null;
   };
 
-  for (let wIdx = 0; wIdx < targetWeapons && offers.length < 4; wIdx++) {
+  for (let wIdx = 0; wIdx < targetWeapons && offers.length < LAB_SHOP_SIZE; wIdx++) {
     const wid = pickWeaponForSlot(offers.length);
     if (!wid) break;
     usedWeaponIds.add(wid);
@@ -11539,7 +11546,7 @@ export const generateLabShop = (
     });
   }
 
-  // Unified 4-card Shop — Fix #4 (`#18 F2`): exactTier first so T3/T4 crafts actually appear!
+  // One Shop for every kind of card — Fix #4 (`#18 F2`): exactTier first so T3/T4 crafts actually appear!
   const pickCraftForSlot = (): string | null => {
     const targetTier = rollLabRarity(rarityOdds, rng);
     const eligible = LAB_SHOP_CRAFTS.filter(c => !usedCraftIds.has(c.id) && canOfferCraft(nextRun, c.id));
@@ -11564,7 +11571,7 @@ export const generateLabShop = (
 
   let craftsInShop = offers.filter(o => o.kind === 'craft').length;
   let daresInShop = offers.filter(o => o.kind === 'dare').length;
-  let wantCraftSlot = craftsInShop === 0 && offers.length < 4 && rng() < (nextRun.floor >= 3 ? 0.62 : 0.45);
+  let wantCraftSlot = craftsInShop === 0 && offers.length < LAB_SHOP_SIZE && rng() < (nextRun.floor >= 3 ? 0.62 : 0.45);
   const validDares =
     nextRun.floor >= 2 && nextRun.floor <= 5
       ? getAvailableCrimsonDares(nextRun, nextRun.difficulty, { shopFloor: nextRun.floor }).filter(
@@ -11575,17 +11582,17 @@ export const generateLabShop = (
   let wantDareSlot =
     daresInShop === 0 &&
     validDares.length > 0 &&
-    offers.length < 4 &&
+    offers.length < LAB_SHOP_SIZE &&
     !(nextRun.floor === 2 && nextRun.stats.shopBuys === 0) &&
     rng() < 0.28;
 
-  // Fix #1: Cap `Craft + Dare <= 1` per 4-card roll AND guarantee `>= 1` non-sig Relic slot!
+  // Fix #1: Cap `Craft + Dare <= 1` per roll AND guarantee `>= 1` non-sig Relic slot!
   if (wantCraftSlot && wantDareSlot) {
     if (rng() < 0.62) wantDareSlot = false;
     else wantCraftSlot = false;
   }
   const hasNonSigRelicCarried = offers.some(o => o.kind === 'relic' && !o.signature);
-  if (4 - offers.length <= 1 && !hasNonSigRelicCarried) {
+  if (LAB_SHOP_SIZE - offers.length <= 1 && !hasNonSigRelicCarried) {
     wantCraftSlot = false;
     wantDareSlot = false;
   }
@@ -11593,9 +11600,9 @@ export const generateLabShop = (
   let rIdx = 0;
   let cIdx = 0;
   let dIdx = 0;
-  while (offers.length < 4) {
+  while (offers.length < LAB_SHOP_SIZE) {
     // Reserve last slots for rolled Deck/Tile craft or Dare item so weapons & hero signature stay prominent first!
-    const slotsLeft = 4 - offers.length;
+    const slotsLeft = LAB_SHOP_SIZE - offers.length;
     if (wantCraftSlot && craftsInShop === 0 && slotsLeft <= (wantDareSlot && daresInShop === 0 ? 2 : 1)) {
       const cid = pickCraftForSlot();
       if (cid) {
@@ -11720,7 +11727,7 @@ export const generateLabShop = (
     }
   }
 
-  // Record exact 4-card roll snapshot (AFTER Black Market gift applies) into activeShopLog
+  // Record exact three-card roll snapshot (AFTER Black Market gift applies) into activeShopLog
   const nextActiveShopLog = appendShopRollToLog(
     ensureActiveShopLog(nextRun),
     rerolls,
@@ -11734,7 +11741,7 @@ export const generateLabShop = (
     activeShopLog: nextActiveShopLog,
   };
 
-  const computedBaseFree = (getLabFighterPassive(nextRun.fighter).freeShopRolls ?? 0) + relicCount(nextRun, 'lucky-bunny') * 2;
+  const computedBaseFree = LAB_SHOP_FREE_ROLLS + (getLabFighterPassive(nextRun.fighter).freeShopRolls ?? 0) + relicCount(nextRun, 'lucky-bunny') * 2;
   const existingBaseFree = run.shop?.baseFreeRerolls;
   const baseFreeRerolls = opts?.baseFreeRerollsOverride ?? (rerolls > 0 && existingBaseFree !== undefined ? existingBaseFree : computedBaseFree);
   const freeRerollsLeft = rerolls === 0 ? baseFreeRerolls : 0;

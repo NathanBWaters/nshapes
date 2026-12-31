@@ -88,9 +88,9 @@ export default function DevSpotlightStudio() {
           </View>
 
           <View style={st.btnRow}>
-            <StudioChip testID="sandbox-launch-shop" tone="preset" label="Menu Bottom-Right (Shop)" onPress={() => spotlight.triggerTour('lab_shop_intro', { force: true, speaker: fighter })} />
-            <StudioChip testID="sandbox-launch-marked" tone="preset" label="Combat Top-Left (Marked Card)" onPress={() => spotlight.triggerTour('lab_marked_card', { force: true, speaker: fighter })} />
-            <StudioChip testID="sandbox-launch-menu" tone="teal" label="Menu Bottom-Right (Retry)" onPress={() => spotlight.triggerTour('lab_floor_retry', { force: true, speaker: fighter })} />
+            <StudioChip testID="sandbox-launch-shop" tone="preset" label="First Shop" onPress={() => spotlight.triggerTour('lab_shop_intro', { force: true, speaker: fighter })} />
+            <StudioChip testID="sandbox-launch-marked" tone="preset" label="Marked card" onPress={() => spotlight.triggerTour('lab_marked_card', { force: true, speaker: fighter })} />
+            <StudioChip testID="sandbox-launch-menu" tone="teal" label="A lost floor" onPress={() => spotlight.triggerTour('lab_floor_retry', { force: true, speaker: fighter })} />
           </View>
         </StudioPanel>
 
@@ -107,7 +107,7 @@ export default function DevSpotlightStudio() {
                   <Text style={st.catalogTitle} numberOfLines={1}>
                     {tour.label} ({tour.steps.length} step{tour.steps.length === 1 ? '' : 's'})
                   </Text>
-                  <Text style={st.catalogSub}>{tour.id} · {tour.speakerPosition} · {tour.modes.join('+')}</Text>
+                  <Text style={st.catalogSub}>{tour.id} · {tour.modes.join('+')}</Text>
                 </View>
                 <View style={[st.statusPill, seen && st.statusPillSeen]}>
                   <Text style={st.statusText}>{seen ? 'SEEN' : 'NEW'}</Text>

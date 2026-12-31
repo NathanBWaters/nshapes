@@ -95,7 +95,7 @@ Watch for the **6 core metrics** in the natural first ten minutes (menu → STAR
 
 - **0:00 – 0:30, the menu:** is there one clear thing to press?
 - **0:30 – 2:30, the demo:** do they work out the rule themselves? Does the bomb land? Does anyone press Skip, and are they lost afterwards?
-- **2:30 – 3:30, picking a hero:** how long do they take, and what decides it? Do they notice the locked heroes and the three difficulties?
+- **2:30 – 3:30, picking a hero:** how long do they take, and what decides it? Do they notice the locked heroes and the four difficulties?
 - **3:30 – 7:00, floors 1 and 2:** do they see their weapons doing something? Do they read the item cards or guess?
 - **7:00 – 10:00, floor 3 or a loss:** if they lose, do they try again without being told they can?
 

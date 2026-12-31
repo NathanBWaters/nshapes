@@ -83,14 +83,15 @@ describe('Summit Peak Fast CI Balance Canary', () => {
 
   // An older bot that also fights badly and has no Retries. What random buying costs a real player is a goal of the lab
   // (`npm run balance`, "What you buy matters"), and it is far less than this.
-  it('prevents BlindSoupBot from cruising through Standard (< 30% clear rate)', () => {
+  // Standard is gentle since v0.1.522, so that new players win: what you buy has to matter on Challenging.
+  it('prevents BlindSoupBot from cruising through Challenging (< 30% clear rate)', () => {
     let clears = 0;
     // 3 climbs with every hero: 8 climbs swing 12 points on one lucky shop.
     const total = LAB_FIGHTER_PASSIVES.length * 3;
     for (let i = 0; i < total; i++) {
       const hero = LAB_FIGHTER_PASSIVES[i % LAB_FIGHTER_PASSIVES.length].fighter;
       const sim = simulateSummitPeakRun(hero, 9300 + i * 41, {
-        difficulty: 'standard',
+        difficulty: 'challenging',
         persona: 'BlindSoupBot',
         calibrationProfileId: 'calibrated_human',
       });
@@ -101,15 +102,16 @@ describe('Summit Peak Fast CI Balance Canary', () => {
 
   it('guards the two climbs real players ran away with, over the dozen seeds around each', () => {
     // One seed says nothing once a rule draws one more random number: every shop after it is another shop.
-    const around = (hero: CharacterName, seed: number, config: Parameters<typeof simulateSummitPeakRun>[2]) =>
-      Array.from({ length: 12 }, (_, i) => simulateSummitPeakRun(hero, seed + i, { maxFloor: 6, ...config }));
+    const around = (hero: CharacterName, seed: number, config: Parameters<typeof simulateSummitPeakRun>[2], climbs = 12) =>
+      Array.from({ length: climbs }, (_, i) => simulateSummitPeakRun(hero, seed + i, { maxFloor: 6, ...config }));
 
     // 1. Standard Axolotl, 99740: a strong player wins often enough, and typical runs never blow the boss away.
     // Checking median + majority tolerates 1–2 outlier high-rolls when unrelated shop-rarity edits shift RNG,
     // while still catching any systemic runaway (e.g. crit-shrapnel ×2 outlier flagged for Nathan).
     const axo = around('Axolotl', 99740, { difficulty: 'standard', persona: 'VeteranEconBot', calibrationProfileId: 'veteran_expert', unlockedItems: ['high-tide'] });
-    const axoWins = axo.filter(r => r.clearedMainClimb);
-    expect(axoWins.length).toBeGreaterThanOrEqual(3);
+    // Three dozen for the share: one dozen swings between 67% and 92%.
+    const axoWins = around('Axolotl', 99740, { difficulty: 'standard', persona: 'VeteranEconBot', calibrationProfileId: 'veteran_expert', unlockedItems: ['high-tide'] }, 36).filter(r => r.clearedMainClimb);
+    expect(axoWins.length).toBeGreaterThanOrEqual(9);
     const sortedMatches = axoWins.map(r => r.floors.find(f => f.floor === 6)!.matches).sort((a, b) => a - b);
     const medianMatches = sortedMatches[Math.floor(sortedMatches.length / 2)];
     expect(medianMatches).toBeGreaterThanOrEqual(4);

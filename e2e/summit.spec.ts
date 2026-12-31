@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { advanceAfterLabFloorWin, createLabRunForFighter, LAB_FINAL_FLOOR, startLabFloor } from '../src/lab/engine';
 import { isValidCombination } from '../src/utils/gameUtils';
-import { assertAllTextVisible } from './support/textVisible';
+import { assertAllTextVisible, assertNothingScrolls } from './support/textVisible';
 
 /** The whole game from the front door: a new player's demo, Start and Resume, and what a win brings. */
 const KEY = 'trioevo-storage\\';
 const PHONES = [{ width: 320, height: 568 }, { width: 393, height: 852 }] as const;
 const NO_GUIDES = JSON.stringify({ version: 1, seenIds: [], disabledAll: true });
-const RETURNING = JSON.stringify({ v: 1, demoDone: true, climbs: 2, lastHero: 'Corgi', lastDifficulty: 'challenging' });
+const RETURNING = JSON.stringify({ v: 1, demoDone: true, climbs: 2, heroes: ['Corgi'], lastHero: 'Corgi', lastDifficulty: 'challenging' });
 
 const seed = (page: Page, stores: Record<string, string>) => page.addInitScript(([prefix, all]) => {
   if (sessionStorage.getItem('seeded')) return;
@@ -35,6 +35,10 @@ const answerQuiz = async (page: Page, wrong = false) => {
 /** Plays the demo by reading what it asks for and the cards' own labels, as a screen reader user would. */
 const playDemo = async (page: Page) => {
   let quizzed = false;
+  // The rule first, as one picture.
+  await expect(page.getByTestId('lab-demo-rule-page')).toContainText('2 and 1');
+  await assertNothingScrolls(page, 'The rule');
+  await page.getByTestId('lab-demo-go').click();
   for (let turn = 0; turn < 60 && !(await page.getByTestId('lab-setup-screen').count()); turn++) {
     if (await page.getByTestId('lab-quiz-yes').count()) {
       // The first answer is wrong on purpose: it is explained, and its kind comes back at the end.
@@ -43,7 +47,7 @@ const playDemo = async (page: Page) => {
       await answerQuiz(page, wrong);
       await page.waitForTimeout(300);
       await assertAllTextVisible(page, `Quiz, ${wrong ? 'wrong' : 'right'} answer`);
-      if (wrong) await expect(page.getByTestId('lab-demo-line')).toContainText('Look:');
+      if (wrong) await expect(page.getByTestId('lab-demo-line')).toContainText('2 and 1 is never a Set!');
       await page.getByTestId('lab-quiz-next').click({ timeout: 1500 }).catch(() => {});
       await page.waitForTimeout(250);
       continue;
@@ -109,10 +113,22 @@ for (const size of PHONES) {
     // Played to the end, it brings the first Shop's guide back, and leaves tips off for who turned them off.
     expect(await stored(page, 'spotlight_guides_v1')).toEqual({ version: 1, seenIds: [], disabledAll: true });
     expect(await stored(page, 'lab_run')).toBeNull();
+    await assertNothingScrolls(page, 'Pick a hero');
 
-    await page.getByTestId('lab-back-menu').click();
-    await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('menu-start-here')).toHaveCount(0);
+    // Three heroes, one of them picked; then how hard, on its own screen; and the easiest one is really what is played.
+    await expect(page.getByTestId('lab-hero-Panda')).toBeVisible();
+    await page.getByTestId('lab-start-run').click();
+    await expect(page.getByTestId('lab-difficulty-screen')).toBeVisible({ timeout: 10_000 });
+    await page.waitForTimeout(500);
+    await assertAllTextVisible(page, 'How hard');
+    await assertNothingScrolls(page, 'How hard');
+    await page.getByTestId('lab-difficulty-relaxed').click();
+    await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+    await page.waitForTimeout(700);
+    await assertAllTextVisible(page, 'The first fight');
+    // No card gives the answer away, and none glows, in the first real fight.
+    const { run, fight } = await stored(page, 'lab_run');
+    expect([run.difficulty, run.fighter, run.floor, fight.hiddenChestSlot, fight.enemy.abilityId ?? null, fight.activeHintCardIds ?? []]).toEqual(['relaxed', 'Panda', 1, null, null, []]);
     expect(errors).toEqual([]);
   });
 }
@@ -126,6 +142,7 @@ test('quit in the middle of a fight, come back to the same floor and the same ca
   await page.getByTestId('menu-start').click({ timeout: 60_000 });
   await expect(page.getByTestId('lab-hero-Corgi')).toBeVisible({ timeout: 20_000 });
   await page.getByTestId('lab-start-run').click();
+  await page.getByTestId('lab-difficulty-challenging').click();
   await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
   const before = await stored(page, 'lab_run');
   expect([before.run.fighter, before.run.difficulty, before.run.floor]).toEqual(['Corgi', 'challenging', 1]);
@@ -321,27 +338,20 @@ for (const size of PHONES) {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.getByTestId('menu-start').click({ timeout: 60_000 });
 
-    // What the Shop is, buy, what it does for you, then a Roll that costs nothing, then the way out.
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText(`This is the Shop!`, { timeout: 20_000 });
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText(`You have ${run.coins} coins`);
-    await page.waitForTimeout(600);
-    await page.getByTestId('spotlight-next').click();
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Tap a card to buy it!', { timeout: 10_000 });
-    await expect(page.getByTestId('lab-shop-lock-mode')).toHaveCount(0);
+    // Buy a card, it works by itself, then the way out. Nothing else is on the screen yet.
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Tap a card to buy it!', { timeout: 20_000 });
+    for (const id of ['lab-shop-lock-0', 'lab-shop-auto-buy', 'lab-shop-see-foe']) await expect(page.getByTestId(id)).toHaveCount(0);
+    await assertNothingScrolls(page, 'The first Shop');
     const coins = run.coins, at = run.shop!.offers.findIndex(o => o.price <= coins), price = run.shop!.offers[at].price;
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(800);
     await page.getByTestId(`lab-shop-offer-${at}`).click();
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText('It’s yours', { timeout: 10_000 });
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('It works by itself!', { timeout: 10_000 });
     await page.waitForTimeout(600);
+    await assertAllTextVisible(page, 'The Shop guide');
     await page.getByTestId('spotlight-next').click();
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Tap Roll', { timeout: 10_000 });
-    await page.waitForTimeout(600);
-    await page.getByTestId('lab-shop-reroll').click();
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Auto Buy', { timeout: 10_000 });
-    await page.waitForTimeout(400);
-    await page.getByTestId('spotlight-next').click();
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText('then fight!', { timeout: 10_000 });
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('or fight!', { timeout: 10_000 });
     expect((await stored(page, 'lab_run')).run.coins).toBe(coins - price);
+    await page.waitForTimeout(600);
     await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 5_000 });
 
@@ -358,6 +368,12 @@ for (const size of PHONES) {
       await page.getByTestId('lab-quiz-next').click();
       await page.waitForTimeout(300);
     }
+    // Then who is waiting up there, on a screen of its own.
+    await expect(page.getByTestId('lab-foe-intro')).toBeVisible({ timeout: 10_000 });
+    await page.waitForTimeout(700);
+    await assertAllTextVisible(page, 'The next foe');
+    await assertNothingScrolls(page, 'The next foe');
+    await page.getByTestId('lab-foe-go').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 10_000 });
     expect((await stored(page, 'summit_progress')).taught).toEqual(['color', 'shape', 'number']);
 
@@ -413,8 +429,12 @@ test('the last blow on Big Brain, played for real, brings all three looks and ke
   for (const at of trio) await page.locator('[data-testid^="card-slot-"]').nth(at).click();
 
   await expect(page.getByTestId('lab-win-rewards')).toBeVisible({ timeout: 30_000 });
-  for (const id of ['standard', 'challenging', 'big_brain']) await expect(page.getByTestId(`lab-reward-look-${id}`)).toBeAttached();
-  await expect(page.getByTestId('lab-next-look')).toHaveCount(0);
+  // One prize at a time, the hardest one first, and nothing beside it.
+  for (const id of ['big_brain', 'challenging', 'standard']) {
+    await expect(page.getByTestId(`lab-reward-look-${id}`)).toBeVisible();
+    await expect(page.locator('[data-testid^="lab-reward-look-"]')).toHaveCount(1);
+    await page.getByTestId('lab-next-prize').click();
+  }
   expect((await stored(page, 'summit_progress')).rewards.looks).toEqual(['standard', 'challenging', 'big_brain']);
   expect(errors).toEqual([]);
 });
@@ -425,18 +445,28 @@ for (const size of PHONES) {
     const errors = watch(page);
     await page.setViewportSize(size);
     await seed(page, {});
-    await page.goto('/dev/lab?view=victory&fighter=Sly%20Fox&seed=7&unlock=none&crew=4', { waitUntil: 'domcontentloaded' });
+    await page.goto('/dev/lab?view=victory&fighter=Panda&seed=7&unlock=none&crew=4', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('lab-win-rewards')).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByTestId('lab-reward-hero')).toContainText('Raccoon');
-    await expect(page.getByTestId('lab-reward-item-lightning-tail')).toBeVisible();
-    await page.waitForTimeout(900);
-    await assertAllTextVisible(page, 'Victory');
-
+    // The look, the hero, the item: one after the other.
     expect((await stored(page, 'summit_progress')).rewards.looks).toEqual(['standard']);
+    await expect(page.getByTestId('lab-reward-hero')).toHaveCount(0);
+    await page.waitForTimeout(900);
+    await assertAllTextVisible(page, 'A new look');
+    await assertNothingScrolls(page, 'A new look');
     await page.getByTestId('lab-look-wear-standard').click();
     await expect(page.getByTestId('lab-look-wear-standard')).toContainText('Take it off');
-    await assertAllTextVisible(page, 'Dressed');
-    await expect(page.getByTestId('lab-next-look')).toContainText('Challenging');
+    await page.getByTestId('lab-next-prize').click();
+    await expect(page.getByTestId('lab-reward-hero')).toContainText('Sly Fox');
+    await page.waitForTimeout(600);
+    await assertAllTextVisible(page, 'A new hero');
+    await page.getByTestId('lab-next-prize').click();
+    await expect(page.getByTestId('lab-reward-item-iron-bamboo')).toBeVisible();
+    await page.waitForTimeout(600);
+    await assertAllTextVisible(page, 'A new item');
+    await assertNothingScrolls(page, 'A new item');
+    await page.getByTestId('lab-next-prize').click();
+    await page.waitForTimeout(600);
+    await assertAllTextVisible(page, 'Who was who');
 
     await expect(page.locator('[data-testid="lab-crew-story"] [data-testid^="lab-crew-"]')).toHaveCount(4);
     await page.getByTestId('lab-take-photo').click();

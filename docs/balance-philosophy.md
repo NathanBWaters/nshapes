@@ -6,9 +6,12 @@ Restored and adapted from Adventure Mode's `balance-philosophy.md` (`81fec0e8~1`
 
 `npm run balance` (about 5 minutes) plays thousands of climbs as fifteen kinds of player, measures every item, evolution and hero, puts real PostHog fights beside them and grades the result against Nathan's goals of Dec 30 2026 (`goals.ts`). How it works: [the design](./plans/2026-12-30-balance-lab-design.md). The last report: [lab-report.md](./balance/lab-report.md). How close the simulated player is to real ones: [player-fit.md](./balance/player-fit.md).
 
+**Standard is where people learn the game** (since v0.1.522, after a first-time player lost every fight to the clock). It has 40% more time than Challenging, and Relaxed has twice Standard's. Goals 1, 3 and 4 are for people who know the game, so they are graded on **Challenging**; goal 0 is graded on the two easier ones.
+
+0. **Somebody new can win:** 75 to 97% of the climbs on Relaxed, 25 to 55% on Standard. A normal player clears Standard 65 to 85% of the time.
 1. **Wins are close:** about 20% of the clock left.
 2. **No hero is a dud** or a free win.
-3. **The Shop matters most:** buying at random loses 60–70% of the climbs. A normal player clears about every second one, a good shopper four in five.
+3. **The Shop matters most:** buying at random loses 60–70% of the climbs. A good shopper gets to the top four times in five.
 4. **Slow people can win by playing the build better:** twice as slow with a good build loses about 40%.
 5. **Total destruction is earned:** a great build, played fast and with the right Sets, may flatten the last boss in 3 Sets. A random build may not.
 6. **Items are choices.** An item that is right for every build is a bug in the Shop, and so is one that does nothing. The answer to the first is a price on *another* stat (`src/lab/prices.ts`), so that it is bad for some builds and free for others.

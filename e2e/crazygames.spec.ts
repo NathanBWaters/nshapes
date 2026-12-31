@@ -202,7 +202,7 @@ async function installCrazyGamesStubAndSeed(page: Page, opts: StubOptions = {}) 
         );
         localStorage.setItem(
           `${prefix}summit_progress`,
-          JSON.stringify({ v: 1, demoDone: true, climbs: 1, lastHero: 'Corgi', lastDifficulty: 'standard' })
+          JSON.stringify({ v: 1, demoDone: true, climbs: 1, heroes: ['Corgi'], lastHero: 'Corgi', lastDifficulty: 'standard' })
         );
       }
     },
@@ -514,6 +514,7 @@ test.describe('CrazyGames subpath HTML5 build', () => {
 
       // 4. Live Battle (loads Floor 1 alien enemy + hero puppet + weapons/icons from cg-packs/)
       await page.getByTestId('lab-start-run').click();
+      await page.getByTestId('lab-difficulty-standard').click();
       await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
       await expect(page.getByTestId('lab-board-wrap')).toBeVisible({ timeout: 20_000 });
       await page.waitForTimeout(700);
@@ -674,6 +675,7 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await page.getByTestId('menu-start').click();
     await expect(page.getByTestId('lab-setup-screen')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('lab-start-run').click();
+    await page.getByTestId('lab-difficulty-standard').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
     // Pause back to Main Menu before editing localStorage so live pagehide autosave doesn't overwrite the test mutation.
     await page.getByTestId('lab-fight-exit').click();
@@ -747,6 +749,7 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await page.getByTestId('menu-start').click();
     await expect(page.getByTestId('lab-setup-screen')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('lab-start-run').click();
+    await page.getByTestId('lab-difficulty-standard').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('lab-fight-exit').click();
     await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 20_000 });
@@ -799,6 +802,7 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await page.getByTestId('menu-start').click();
     await expect(page.getByTestId('lab-setup-screen')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('lab-start-run').click();
+    await page.getByTestId('lab-difficulty-standard').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('lab-fight-exit').click();
     await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 20_000 });
