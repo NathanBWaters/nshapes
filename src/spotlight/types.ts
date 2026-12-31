@@ -24,7 +24,7 @@ export interface SpotlightStepSpec {
 }
 
 export type SpotlightTourId =
-  | 'lab_shop_intro' | 'lab_shop_lock' | 'lab_evo_intro' | 'lab_pinata_auto'
+  | 'lab_shop_intro' | 'lab_shop_auto_buy' | 'lab_shop_lock' | 'lab_evo_intro' | 'lab_pinata_auto'
   | 'lab_marked_card' | 'lab_floor_retry' | 'lab_hidden_chest';
 
 export interface SpotlightTourSpec {

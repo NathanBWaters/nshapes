@@ -173,6 +173,20 @@ export const BIG_BURST = {
 /** What grew on a floor, in the Shop: it waits for the coins, then each number counts up in turn. */
 export const GROWTH = { afterCoinsMs: 420, gapMs: 90, countMs: 420, popTo: 1.22, hop: 6 } as const;
 
+/** Shop Buy, Roll & Auto Buy choreography: a steady 500 ms beat where bought cards pop and rolled cards deal in. */
+export const SHOP_AUTO = {
+  beatMs: 500,
+  buyPopScale: SCALE.pop,
+  buyLiftPx: -5,
+  buyFlashMs: MS.move,
+  rollDealMs: MS.quick,
+  rollDropPx: 10,
+  rollStartScale: 0.95,
+  rollStartOpacity: 0.25,
+  beltJoinScale: 0.78,
+  toolPulseScale: 0.94,
+} as const;
+
 /** "YOU WIN!" over the slow motion: two words dropped from close to the lens, 8 frames apart, then a slow push in. */
 export const YOU_WIN = { from: 2.3, flat: 0.9, dropMs: 80, showMs: 48, gapMs: 128, burstLeadMs: 112, push: 1.06, maxSize: 190, wideStar: 2.1, readMs: 480 } as const;
 

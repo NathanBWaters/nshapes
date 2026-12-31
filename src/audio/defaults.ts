@@ -291,7 +291,7 @@ export const DEFAULT_CUE_TIERS: Record<CueName, SfxTier> = Object.fromEntries(
 
 export const DEFAULT_IMMEDIATE_CUE_SET: ReadonlySet<CueName> = new Set<CueName>([
   'tap', 'back', 'slowMoDefeat', 'star', 'starSwoosh', 'rankSeal', 'storyClimax', 'keyFound', 'friendRescued',
-  'mistake', 'hurt', 'parryWarn', 'parry', 'perfectParry', 'foeStrike', 'hint',
+  'mistake', 'hurt', 'parryWarn', 'parry', 'perfectParry', 'foeStrike', 'hint', 'heal', 'redeal',
   'multStep', 'multSlam', 'register', 'weaponGet', 'reelSpin', 'reelStop', 'killCamRiser', 'killCamShatter',
 ]);
 

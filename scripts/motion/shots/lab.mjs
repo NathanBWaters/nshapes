@@ -341,6 +341,19 @@ export default {
     actions: [{ at: 80, do: (p, h) => h.tap('spotlight-next') }, { at: 125, do: (p, h) => h.tap('lab-shop-reroll') }],
     frames: 170,
   },
+  'lab-shop-auto-buy': {
+    id: 'lab-shop-auto-buy',
+    about: 'Summit Peak Shop Auto Buy: tapping Auto Buy beside Roll steps through build-smart buys and rolls on a 500 ms beat with card stamp pops and staggered roll deal-ins',
+    path: '/dev/lab?view=shop&floor=4&fighter=Emperor%20Penguin&seed=7',
+    ready: async (p, h) => {
+      await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));
+      await p.reload({ waitUntil: 'domcontentloaded' });
+      await h.until('lab-shop-auto-buy');
+    },
+    prepare: (p, h) => h.advance(1200),
+    trigger: (p, h) => h.tap('lab-shop-auto-buy'),
+    frames: 160,
+  },
   'lab-win-prizes': {
     id: 'lab-win-prizes',
     about: 'The top of Summit Peak: the look, the new hero and the item spring in one after the other, then one piece and the whole look are put on',

@@ -1002,7 +1002,14 @@ const CUES: Record<CueName, (c: CueCtx) => void> = {
   // Money
   coins: c => { for (let i = 0, n = Math.max(1, Math.min(6, Math.ceil(c.amount / 2))); i < n; i++) rung(c, c.slot + i, 6, i * c.g, 0.18, 0.58, i % 2 ? 0.5 : -0.5); },
   overkill: c => { for (let i = 0; i < 6; i++) rung(c, i, 6, i * c.g * 0.5, 0.18, 0.58, i % 2 ? 0.6 : -0.6); CUES.register({ ...c, t: c.t + c.g * 3 }); },
-  register: c => { D(c, 'tick', 0, 0.85); D(c, 'anvil', c.g, 0.45); N(c, 'bell', 4, 6, c.g, 0.36, 0.75); N(c, 'bell', 7, 6, c.g * 2, 0.55, 0.78); },
+  register: c => {
+    const lift = Math.max(0, Math.min(4, Math.round(c.amount) - 1));
+    const [d0, d1] = ([[4, 7], [7, 9], [9, 11], [11, 14], [14, 16]] as const)[lift];
+    D(c, 'tick', 0, 0.85);
+    D(c, 'anvil', c.g, 0.45);
+    N(c, 'bell', d0, 6, c.g, 0.36, 0.75);
+    N(c, 'bell', d1, 6, c.g * 2, 0.55, 0.78);
+  },
   coinRoll: c => {
     const n = Math.max(4, Math.min(14, c.amount));
     for (let i = 0; i < n; i++) {

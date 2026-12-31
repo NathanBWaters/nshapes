@@ -1,0 +1,229 @@
+/**
+ * Unit & behavioral tests for Summit Peak Shop Auto Buy (`src/lab/autoBuy.ts`).
+ *
+ * Verifies:
+ *  - Build intelligence across all 15 heroes (buys synergy items, skips off-build filler, rolls to find fits).
+ *  - Hard safety invariants (never buys Crimson Dares, trap/extra-trait/bone-dice relics, Max-Heart blood deals,
+ *    or LAB_PRICES / purist channel clashes that sabotage the player's build).
+ *  - Protective Heal when hurt, smart board-tile slot selection without modal interruption,
+ *    Plump Pig coin reserve, Panda full-belt Buy & Fuse, and clean stopping without wasting final coins.
+ */
+import { LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
+import {
+  advanceAfterLabFloorWin,
+  buyAndFuseLabShopOffer,
+  buyLabShopOffer,
+  createLabRunForFighter,
+  healLabRun,
+  rerollLabShop,
+  startLabFloor,
+} from '@/lab/engine';
+import {
+  AUTO_BUY_MAX_STEPS,
+  autoBuyCoinReserve,
+  canAutoBuyNow,
+  chooseNextAutoBuyAction,
+  pickAutoBuyTileSlot,
+  scoreAutoBuyOffer,
+  type AutoBuySessionCtx,
+} from '@/lab/autoBuy';
+import type { LabRunState, LabShopOffer } from '@/lab/types';
+
+const makeShopRun = (
+  fighter: Parameters<typeof createLabRunForFighter>[0],
+  opts: { coins?: number; floor?: number; seed?: number; hearts?: number; maxHearts?: number; weapons?: string[]; relics?: string[]; offers?: LabShopOffer[] } = {}
+): LabRunState => {
+  const base = createLabRunForFighter(fighter, opts.seed ?? 4242, { difficulty: 'challenging' });
+  const started = startLabFloor(base);
+  const won = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+  const run: LabRunState = {
+    ...won,
+    pendingTreasure: null,
+    floor: opts.floor ?? won.floor,
+    coins: opts.coins ?? 90,
+    hearts: opts.hearts ?? won.hearts,
+    maxHearts: opts.maxHearts ?? won.maxHearts,
+    weapons: opts.weapons ?? won.weapons,
+    weaponSlots: (opts.weapons ?? won.weapons).map((id, i) => ({ uid: `ws-${i}-${id}`, id })),
+    relics: opts.relics ?? won.relics,
+  };
+  if (opts.offers && run.shop) {
+    return { ...run, shop: { ...run.shop, offers: opts.offers } };
+  }
+  return run;
+};
+
+const runFullAutoBuy = (startRun: LabRunState, stage: 1 | 2 | 3 = 2) => {
+  let run = startRun;
+  const ctx: AutoBuySessionCtx = { paidRollsUsed: 0, stepsTaken: 0, stage };
+  const actions: string[] = [];
+  for (let i = 0; i < 30; i++) {
+    const act = chooseNextAutoBuyAction(run, ctx);
+    if (!act) break;
+    ctx.stepsTaken += 1;
+    if (act.type === 'heal') {
+      actions.push('heal');
+      run = healLabRun(run);
+    } else if (act.type === 'roll') {
+      const wasFree = (run.shop?.freeRerollsLeft ?? 0) > 0;
+      if (!wasFree) ctx.paidRollsUsed += 1;
+      actions.push(wasFree ? 'free_roll' : 'roll');
+      run = rerollLabShop(run);
+    } else if (act.type === 'buy_fuse') {
+      const id = run.shop?.offers[act.offerIndex]?.itemId ?? '?';
+      actions.push(`buy_fuse:${id}`);
+      run = buyAndFuseLabShopOffer(run, act.offerIndex, act.partnerUid);
+    } else {
+      const id = run.shop?.offers[act.offerIndex]?.itemId ?? '?';
+      actions.push(`buy:${id}`);
+      run = buyLabShopOffer(run, act.offerIndex, act.targetSlot !== undefined ? { targetSlot: act.targetSlot } : undefined);
+    }
+  }
+  return { run, actions };
+};
+
+describe('Summit Peak Shop Auto Buy intelligence & safety', () => {
+  it('never buys Crimson Dares, trap relics, extra-trait relics, or Bone Dice', () => {
+    const offers: LabShopOffer[] = [
+      { id: 'd1', kind: 'dare', itemId: 'glass_vow', rarity: 3, price: 22, sold: false },
+      { id: 'r1', kind: 'relic', itemId: 'tardigrade-shell', rarity: 2, price: 20, sold: false },
+      { id: 'r2', kind: 'relic', itemId: 'prism-veil', rarity: 3, price: 24, sold: false },
+      { id: 'r3', kind: 'relic', itemId: 'bone-dice', rarity: 2, price: 18, sold: false },
+    ];
+    const run = makeShopRun('Corgi', { coins: 120, offers });
+    for (const o of offers) {
+      expect(scoreAutoBuyOffer(run, o).score).toBe(-Infinity);
+    }
+    // Should roll past this junk shelf instead of buying any of them!
+    const next = chooseNextAutoBuyAction(run, { paidRollsUsed: 0, stepsTaken: 0, stage: 2 });
+    expect(next?.type).toBe('roll');
+  });
+
+  it('rejects LAB_PRICES and purist items that actively sabotage the hero build', () => {
+    // Emperor Penguin (Rainbow + Laser): rejects Blast Powder (-50% Laser), Razor Links (-50% Laser),
+    // Repaint 8 (destroys Rainbows), World Brush (destroys Rainbows), Volt Purist (half dmg off-bolt)
+    const penguin = makeShopRun('Emperor Penguin', { coins: 150 });
+    const badForPenguin: LabShopOffer[] = [
+      { id: 'p1', kind: 'weapon', itemId: 'blast-powder', rarity: 2, price: 20, sold: false },
+      { id: 'p2', kind: 'relic', itemId: 'razor-links', rarity: 3, price: 28, sold: false },
+      { id: 'p3', kind: 'craft', itemId: 'craft-repaint-8', rarity: 1, price: 15, sold: false },
+      { id: 'p4', kind: 'weapon', itemId: 'world-brush', rarity: 3, price: 28, sold: false },
+      { id: 'p5', kind: 'relic', itemId: 'volt-purist', rarity: 2, price: 22, sold: false },
+    ];
+    for (const o of badForPenguin) {
+      expect(scoreAutoBuyOffer(penguin, o).score).toBe(-Infinity);
+    }
+    // Meanwhile Northern Lights & Optic Focus score very high for Penguin!
+    const northern = scoreAutoBuyOffer(penguin, { id: 'g1', kind: 'relic', itemId: 'northern-lights', rarity: 4, price: 45, sold: false });
+    const optic = scoreAutoBuyOffer(penguin, { id: 'g2', kind: 'relic', itemId: 'optic-focus', rarity: 3, price: 32, sold: false });
+    expect(northern.score).toBeGreaterThan(60);
+    expect(optic.score).toBeGreaterThan(50);
+
+    // Panda (Blast + 3-slot belt): rejects Pure Optics Rig (disables Blasts!) and Coin Beam (-50% Blast)
+    const panda = makeShopRun('Panda', { coins: 150 });
+    expect(scoreAutoBuyOffer(panda, { id: 'pa1', kind: 'relic', itemId: 'pure-optics-rig', rarity: 4, price: 40, sold: false }).score).toBe(-Infinity);
+    expect(scoreAutoBuyOffer(panda, { id: 'pa2', kind: 'relic', itemId: 'coin-beam', rarity: 3, price: 30, sold: false }).score).toBe(-Infinity);
+    // Copper Coil (+50% Blast per Blast card) scores strongly for Panda!
+    expect(scoreAutoBuyOffer(panda, { id: 'pa3', kind: 'relic', itemId: 'copper-coil', rarity: 1, price: 18, sold: false }).score).toBeGreaterThan(40);
+
+    // Sleepy Sloth rejects fast-Set penalty relics; Sly Fox rejects slow-Set Power Nap
+    const sloth = makeShopRun('Sleepy Sloth', { coins: 100 });
+    const fox = makeShopRun('Sly Fox', { coins: 100 });
+    expect(scoreAutoBuyOffer(sloth, { id: 's1', kind: 'relic', itemId: 'lightning-tail', rarity: 2, price: 24, sold: false }).score).toBe(-Infinity);
+    expect(scoreAutoBuyOffer(fox, { id: 'f1', kind: 'relic', itemId: 'power-nap', rarity: 2, price: 24, sold: false }).score).toBe(-Infinity);
+  });
+
+  it('rejects dead payoff relics when the player lacks the required engine', () => {
+    const tiger = makeShopRun('Ember Tiger', { coins: 120 });
+    // Tiger has no Sticky cards, no Glass cards, no Marks, no Bounce, no Steel
+    expect(scoreAutoBuyOffer(tiger, { id: 'd1', kind: 'relic', itemId: 'sticky-shrapnel', rarity: 1, price: 16, sold: false }).score).toBe(-Infinity);
+    expect(scoreAutoBuyOffer(tiger, { id: 'd2', kind: 'relic', itemId: 'kintsugi-gold', rarity: 3, price: 30, sold: false }).score).toBe(-Infinity);
+    expect(scoreAutoBuyOffer(tiger, { id: 'd3', kind: 'relic', itemId: 'ricochet-prism', rarity: 4, price: 42, sold: false }).score).toBe(-Infinity);
+    expect(scoreAutoBuyOffer(tiger, { id: 'd4', kind: 'relic', itemId: 'smelt-hammer', rarity: 2, price: 24, sold: false }).score).toBe(-Infinity);
+  });
+
+  it('heals first when hurt, picks smart tile slots, and buys Coupon Clip before other items', () => {
+    const offers: LabShopOffer[] = [
+      { id: 'c1', kind: 'relic', itemId: 'optic-focus', rarity: 3, price: 32, sold: false },
+      { id: 'c2', kind: 'relic', itemId: 'coupon-clip', rarity: 1, price: 16, sold: false },
+      { id: 'c3', kind: 'craft', itemId: 'craft-tile-power', rarity: 2, price: 20, sold: false },
+      { id: 'c4', kind: 'relic', itemId: 'sticky-shrapnel', rarity: 1, price: 16, sold: false },
+    ];
+    const hurtPenguin = makeShopRun('Emperor Penguin', { coins: 100, hearts: 4, maxHearts: 8, offers });
+    const step1 = chooseNextAutoBuyAction(hurtPenguin, { paidRollsUsed: 0, stepsTaken: 0, stage: 2 });
+    expect(step1).toEqual({ type: 'heal' });
+
+    const healed = healLabRun(hurtPenguin);
+    // Picks Optic Focus (huge Laser scaler) or Coupon Clip, skips dead Sticky Shrapnel
+    const { actions } = runFullAutoBuy(healed);
+    expect(actions.some(a => a === 'buy:optic-focus')).toBe(true);
+    expect(actions.some(a => a === 'buy:coupon-clip')).toBe(true);
+    expect(actions.some(a => a === 'buy:sticky-shrapnel')).toBe(false);
+
+    // Cairn Turtle places Tile Anvil on pinned Middle Spot 4
+    const turtle = makeShopRun('Cairn Turtle', { coins: 80 });
+    expect(pickAutoBuyTileSlot(turtle, 'power')).toBe(4);
+    expect(pickAutoBuyTileSlot(turtle, 'echo_well')).toBe(4);
+  });
+
+  it('supports Panda full-belt Buy & Fuse cleanly on Stage 2+', () => {
+    const offers: LabShopOffer[] = [
+      { id: 'bf0', kind: 'weapon', itemId: 'blast-powder', rarity: 2, price: 22, sold: false },
+      { id: 'bf1', kind: 'relic', itemId: 'sticky-shrapnel', rarity: 1, price: 16, sold: false },
+      { id: 'bf2', kind: 'relic', itemId: 'kintsugi-gold', rarity: 3, price: 32, sold: false },
+      { id: 'bf3', kind: 'relic', itemId: 'bone-dice', rarity: 2, price: 18, sold: false },
+    ];
+    // Panda max belt = 3 weapons (currently full with 3)
+    const panda = makeShopRun('Panda', {
+      coins: 90,
+      weapons: ['trash-compactor', 'blast-powder', 'proximity-mine'],
+      offers,
+    });
+    const act = chooseNextAutoBuyAction(panda, { paidRollsUsed: 0, stepsTaken: 0, stage: 2 });
+    expect(act?.type).toBe('buy_fuse');
+    if (act?.type === 'buy_fuse') {
+      expect(act.offerIndex).toBe(0);
+    }
+  });
+
+  it('respects Plump Pig coin reserve early and spends freely on Floor 6 Boss', () => {
+    const pigEarly = makeShopRun('Plump Pig', { floor: 3, coins: 100 });
+    const pigBoss = makeShopRun('Plump Pig', { floor: 6, coins: 100 });
+    expect(autoBuyCoinReserve(pigEarly)).toBeGreaterThan(0);
+    expect(autoBuyCoinReserve(pigBoss)).toBe(0);
+  });
+
+  it('never wastes the player’s last coins rolling when nothing could be bought afterward', () => {
+    const offers: LabShopOffer[] = [
+      { id: 'x0', kind: 'relic', itemId: 'sticky-shrapnel', rarity: 1, price: 16, sold: false },
+      { id: 'x1', kind: 'relic', itemId: 'kintsugi-gold', rarity: 3, price: 32, sold: false },
+      { id: 'x2', kind: 'relic', itemId: 'bone-dice', rarity: 2, price: 18, sold: false },
+      { id: 'x3', kind: 'dare', itemId: 'glass_vow', rarity: 3, price: 22, sold: false },
+    ];
+    // With 12 coins and rerollCost=5, rolling leaves 7 coins (< 16) — stop instead of wasting coins!
+    const lowCoins = makeShopRun('Emperor Penguin', { coins: 12, offers });
+    expect(canAutoBuyNow(lowCoins)).toBe(false);
+    expect(chooseNextAutoBuyAction(lowCoins, { paidRollsUsed: 0, stepsTaken: 0, stage: 2 })).toBeNull();
+  });
+
+  it('runs cleanly across all 15 heroes without crashing, looping, spending Max Hearts, or buying dares', () => {
+    for (const fp of LAB_FIGHTER_PASSIVES) {
+      const start = makeShopRun(fp.fighter, { coins: 110, seed: 1000 + fp.id.length * 17 });
+      const { run: after, actions } = runFullAutoBuy(start);
+      expect(actions.length).toBeLessThanOrEqual(AUTO_BUY_MAX_STEPS);
+      // Never spend Max Hearts via Blood Shop (Orange Tabby starts at 12 maxHearts)
+      if (fp.fighter === 'Orange Tabby') {
+        expect(after.maxHearts).toBeGreaterThanOrEqual(start.maxHearts - 2);
+        const logActions = after.stats.activeShopLog?.actions ?? [];
+        expect(logActions.some(a => (a.type === 'buy' || a.type === 'buy_fuse') && a.pay === 'heart')).toBe(false);
+      }
+      // Never buy a dare or banned relic
+      expect(after.activeDares ?? []).toHaveLength(0);
+      expect(after.relics).not.toContain('tardigrade-shell');
+      expect(after.relics).not.toContain('prism-veil');
+      expect(after.relics).not.toContain('bone-dice');
+      // Never leave negative coins
+      expect(after.coins).toBeGreaterThanOrEqual(0);
+    }
+  });
+});

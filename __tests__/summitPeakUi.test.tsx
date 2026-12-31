@@ -675,4 +675,121 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(listText3).not.toContain('Piñata');
     expect(listText3).not.toContain('Fuse');
   });
+
+  it('places Auto Buy to the right of Roll, steps on a 500 ms beat buying build-smart offers and rolling, and stops cleanly on tap', () => {
+    jest.useFakeTimers();
+    try {
+      const started = startLabFloor(createLabRunForFighter('Emperor Penguin', 707));
+      const baseShopRun = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+      const initialOffers: NonNullable<typeof baseShopRun.shop>['offers'] = [
+        { id: 'ab0', kind: 'relic', itemId: 'optic-focus', rarity: 3, price: 32, sold: false },
+        { id: 'ab1', kind: 'dare', itemId: 'glass_vow', rarity: 3, price: 22, sold: false },
+        { id: 'ab2', kind: 'relic', itemId: 'bone-dice', rarity: 2, price: 18, sold: false },
+        { id: 'ab3', kind: 'relic', itemId: 'sticky-shrapnel', rarity: 1, price: 16, sold: false },
+      ];
+      let liveRun = {
+        ...baseShopRun,
+        coins: 80,
+        pendingTreasure: null,
+        shop: { ...baseShopRun.shop!, offers: initialOffers },
+      };
+
+      const buyCalls: Array<{ idx: number; streak?: number }> = [];
+      const rerollCalls: number[] = [];
+      const onAutoBuyStart = jest.fn();
+
+      const ShopHarness: React.FC = () => {
+        const [runState, setRunState] = React.useState(liveRun);
+        return (
+          <LabShopView
+            run={runState}
+            funRating={null}
+            funTags={[]}
+            onboardingStage={2}
+            onRateFight={noop}
+            onAutoBuyStart={onAutoBuyStart}
+            onBuyOffer={(idx, opts) => {
+              buyCalls.push({ idx, streak: opts?.buyStreak });
+              setRunState(cur => {
+                const next = {
+                  ...cur,
+                  coins: cur.coins - cur.shop!.offers[idx].price,
+                  relics: [...cur.relics, cur.shop!.offers[idx].itemId],
+                  stats: { ...cur.stats, shopBuys: cur.stats.shopBuys + 1 },
+                  shop: {
+                    ...cur.shop!,
+                    offers: cur.shop!.offers.map((o, i) => (i === idx ? { ...o, sold: true } : o)),
+                  },
+                };
+                liveRun = next;
+                return next;
+              });
+            }}
+            onToggleLock={noop}
+            onReroll={() => {
+              rerollCalls.push(1);
+              setRunState(cur => {
+                const next = {
+                  ...cur,
+                  coins: cur.coins - cur.shop!.rerollCost,
+                  stats: { ...cur.stats, shopRerolls: cur.stats.shopRerolls + 1 },
+                  shop: {
+                    ...cur.shop!,
+                    rerolls: cur.shop!.rerolls + 1,
+                    rerollCost: cur.shop!.rerollCost + 5,
+                    offers: [
+                      { id: 'r0', kind: 'relic' as const, itemId: 'northern-lights', rarity: 4 as const, price: 36, sold: false },
+                      { id: 'r1', kind: 'relic' as const, itemId: 'tardigrade-shell', rarity: 2 as const, price: 20, sold: false },
+                      { id: 'r2', kind: 'relic' as const, itemId: 'prism-veil', rarity: 3 as const, price: 22, sold: false },
+                      { id: 'r3', kind: 'relic' as const, itemId: 'sticky-shrapnel', rarity: 1 as const, price: 16, sold: false },
+                    ],
+                  },
+                };
+                liveRun = next;
+                return next;
+              });
+            }}
+            onHeal={noop}
+            onOpenBuild={noop}
+            onNextFloor={noop}
+            onExit={noop}
+          />
+        );
+      };
+
+      const view = render(wrap(<ShopHarness />));
+      const fullJson = JSON.stringify(view.toJSON());
+      // Auto Buy sits directly to the right of Roll in the rendered tools row
+      expect(fullJson.indexOf('lab-shop-reroll')).toBeGreaterThan(-1);
+      expect(fullJson.indexOf('lab-shop-auto-buy')).toBeGreaterThan(fullJson.indexOf('lab-shop-reroll'));
+      expect(fullJson.indexOf('lab-shop-heal')).toBeGreaterThan(fullJson.indexOf('lab-shop-auto-buy'));
+      expect(collectText(view.getByTestId('lab-shop-auto-buy'))).toContain('Auto Buy');
+
+      // Beat 0 (t = 0 ms): immediately buys Optic Focus (idx 0, streak 1) and turns button into Stop
+      fireEvent.press(view.getByTestId('lab-shop-auto-buy'));
+      expect(onAutoBuyStart).toHaveBeenCalledTimes(1);
+      expect(buyCalls).toEqual([{ idx: 0, streak: 1 }]);
+      expect(collectText(view.getByTestId('lab-shop-auto-buy'))).toContain('Stop');
+
+      // Beat 1 (t = 500 ms): skips Dare / Bone Dice / dead Sticky Shrapnel and Rolls!
+      React.act(() => { jest.advanceTimersByTime(500); });
+      expect(rerollCalls).toHaveLength(1);
+      expect(buyCalls).toHaveLength(1);
+
+      // Beat 2 (t = 1000 ms): buys Northern Lights (idx 0, streak 2)
+      React.act(() => { jest.advanceTimersByTime(500); });
+      expect(buyCalls).toEqual([{ idx: 0, streak: 1 }, { idx: 0, streak: 2 }]);
+
+      // Beat 3 (t = 1500 ms): only 7 coins left -> stops automatically & restores label to Auto Buy!
+      React.act(() => { jest.advanceTimersByTime(500); });
+      expect(collectText(view.getByTestId('lab-shop-auto-buy'))).toContain('Auto Buy');
+      expect(liveRun.relics).toContain('optic-focus');
+      expect(liveRun.relics).toContain('northern-lights');
+      expect(liveRun.relics).not.toContain('bone-dice');
+      expect(liveRun.relics).not.toContain('tardigrade-shell');
+      expect(liveRun.relics).not.toContain('prism-veil');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

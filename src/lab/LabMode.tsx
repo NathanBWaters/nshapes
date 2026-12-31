@@ -84,6 +84,7 @@ import {
   stageLabFight,
   syncStagedLabPostShop,
 } from './analytics';
+import { canAutoBuyNow } from './autoBuy';
 import { buildLabClimbDamageStory } from './damageStory';
 import { labDifficultyFromRank, labDifficultyRank, labEnemyFor } from './difficulty';
 import { labSourceCopy } from './LabBullets';
@@ -2650,6 +2651,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   const firstShop = runPhase === 'shop' && !SpotlightStorage.isDisabled() && (firstShopFloor === runFloor || !SpotlightStorage.hasSeen('lab_shop_intro'));
   const runCoins = run?.coins ?? 0;
   const shopTooDear = Boolean(run?.shop?.offers.some(o => !o.sold && !o.locked && o.price > runCoins));
+  const shopOnboardingStage: 1 | 2 | 3 = firstShop ? 1 : getSummitOnboardingStage(progress, run?.difficulty ?? difficulty);
+  const shopCanAutoBuy = Boolean(run && runPhase === 'shop' && canAutoBuyNow(run, shopOnboardingStage));
   /** A chest to open stands before everything the Shop has to say. */
   const chestFirst = Boolean(run?.phase === 'shop' && run.pendingTreasure);
 
@@ -2666,9 +2669,15 @@ export const LabMode: React.FC<LabModeProps> = ({
       const t = setTimeout(() => {
         if (!triggerSpotlightTour('lab_shop_intro', { speaker: runFighter, bodyOverride: `You have ${runCoins} coins. Spend them here to get stronger!` })) return;
         setFirstShopFloor(runFloor);
+        // `lab_shop_intro` already introduces Auto Buy, so brand-new players don't see a duplicate Auto Buy tour on Shop 2.
+        SpotlightStorage.markSeen('lab_shop_auto_buy');
         // The Roll it asks for is on the house (and bumps `baseFreeRerolls` so the first paid Roll stays 5¢!).
         applyRunMutation(prev => grantLabShopFreeReroll(prev));
       }, 260);
+      return () => clearTimeout(t);
+    }
+    if (runPhase === 'shop' && !showEvoWindow && !lessonOpen && !firstShop && shopCanAutoBuy && !seen('lab_shop_auto_buy')) {
+      const t = setTimeout(() => { triggerSpotlightTour('lab_shop_auto_buy', { speaker: runFighter }); }, 260);
       return () => clearTimeout(t);
     }
     if (runPhase === 'shop' && !showEvoWindow && !lessonOpen && !firstShop && shopTooDear && !seen('lab_shop_lock')) {
@@ -2684,7 +2693,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   }, [
     triggerSpotlightTour, seenSpotlightIds, runPhase, runFloor, runFreeEvoTokens,
     runRetriesLeft, runFighter, showEvoWindow, spotlightActive, chestFirst, coop.isCoop,
-    lessonOpen, runCoins, shopTooDear, firstShop, applyRunMutation,
+    lessonOpen, runCoins, shopCanAutoBuy, shopTooDear, firstShop, applyRunMutation,
   ]);
 
   // Clear open HUD inspect card on a new Set or floor change (never on portrait <-> landscape / Split-View rotation!).
@@ -2918,39 +2927,51 @@ export const LabMode: React.FC<LabModeProps> = ({
           first={firstShop}
           onboardingStage={getSummitOnboardingStage(progress, run.difficulty)}
           onBuyOffer={(idx, opts) => {
-            try { band.cue('register'); } catch { sfx('coin'); }
-            spotlight?.notifyTargetActivated('lab:shop-offers');
             const prev = runRef.current;
             const next = applyRunMutation(cur => buyLabShopOffer(cur, idx, opts));
-            if (next && prev && next !== prev && coop.isCoop) {
-              if (next.maxHearts !== prev.maxHearts || next.hearts !== prev.hearts) {
-                coop.reportHearts(next.hearts, next.maxHearts, 0);
+            if (next && prev && next !== prev) {
+              const buyStreak = opts?.buyStreak;
+              try { band.cue('register', buyStreak ? { amount: buyStreak } : undefined); } catch { sfx('coin'); }
+              spotlight?.notifyTargetActivated('lab:shop-offers');
+              if (coop.isCoop) {
+                if (next.maxHearts !== prev.maxHearts || next.hearts !== prev.hearts) {
+                  coop.reportHearts(next.hearts, next.maxHearts, 0);
+                }
+                coop.syncBuildState(next);
               }
-              coop.syncBuildState(next);
             }
           }}
           onBuyWithHeart={handleShopBuyWithHeart}
           onFuseWeapons={handleShopFuseWeapons}
           onBuyAndFuse={handleShopBuyAndFuse}
+          onAutoBuyStart={() => {
+            SpotlightStorage.markSeen('lab_shop_auto_buy');
+            spotlight?.notifyTargetActivated('lab:shop-auto-buy');
+          }}
           onToggleLock={idx => {
             sfx('click');
             applyRunMutation(cur => toggleLabShopLock(cur, idx));
           }}
           onReroll={() => {
-            try { band.cue('reelSpin'); } catch { sfx('click'); }
-            spotlight?.notifyTargetActivated('lab:shop-roll');
-            applyRunMutation(cur => rerollLabShop(cur));
+            const prev = runRef.current;
+            const next = applyRunMutation(cur => rerollLabShop(cur));
+            if (next && prev && next !== prev) {
+              try { band.cue('redeal'); } catch { sfx('deal'); }
+              spotlight?.notifyTargetActivated('lab:shop-roll');
+            }
           }}
           onOpenEvoModal={() => {
             sfx('click');
             setManualEvoOpen(true);
           }}
           onHeal={() => {
-            sfx('heart');
             const prev = runRef.current;
             const next = applyRunMutation(cur => healLabRun(cur));
-            if (next && prev && next !== prev && coop.isCoop) {
-              coop.reportHearts(next.hearts, next.maxHearts, 0);
+            if (next && prev && next !== prev) {
+              try { band.cue('heal'); } catch { sfx('heart'); }
+              if (coop.isCoop) {
+                coop.reportHearts(next.hearts, next.maxHearts, 0);
+              }
             }
           }}
           onReorderWeapon={(fromIdx, toIdx) => {

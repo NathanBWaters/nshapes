@@ -198,6 +198,52 @@ test('quit in the Shop via Back button, come back to the exact same Shop with pu
   expect(errors).toEqual([]);
 });
 
+test('Auto Buy sits beside Roll, steps through build-smart buys and rolls on a 500 ms beat, and triggers its returning-player spotlight once', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = watch(page);
+  let run = createLabRunForFighter('Emperor Penguin', 7, { difficulty: 'standard', unlockedItems: [] });
+  const f = startLabFloor(run);
+  run = { ...advanceAfterLabFloorWin(f.run, { ...f.fight, foeHp: 0, status: 'won' }), coins: 95, pendingTreasure: null };
+  await page.setViewportSize(PHONES[0]);
+  await seed(page, {
+    summit_progress: RETURNING,
+    // Returning player: already saw `lab_shop_intro`, has NOT seen `lab_shop_auto_buy` yet!
+    spotlight_guides_v1: JSON.stringify({ version: 1, seenIds: ['lab_shop_intro', 'lab_shop_lock'], disabledAll: false }),
+    lab_run: JSON.stringify({ v: 1, run, fight: null }),
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('menu-start').click({ timeout: 60_000 });
+  await expect(page.getByTestId('lab-shop-view')).toBeVisible({ timeout: 20_000 });
+
+  // Returning-player Auto Buy spotlight appears cleanly and dismisses on tap
+  await expect(page.getByTestId('spotlight-dialogue')).toContainText('Auto Buy', { timeout: 10_000 });
+  await page.getByTestId('spotlight-next').click();
+  await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 5_000 });
+
+  // Verify layout & zero text clipping on 320px iPhone SE with Lock + Roll + Auto Buy + Heal 2!
+  await page.waitForTimeout(300);
+  await assertAllTextVisible(page, 'Shop with Auto Buy 320×568');
+
+  // Verify Auto Buy is positioned directly to the right of Roll
+  const rollBox = await page.getByTestId('lab-shop-reroll').boundingBox();
+  const autoBox = await page.getByTestId('lab-shop-auto-buy').boundingBox();
+  expect(rollBox && autoBox && autoBox.x > rollBox.x).toBe(true);
+
+  // Trigger Auto Buy and let it run its 500 ms beats to completion
+  const coinsBefore = (await stored(page, 'lab_run')).run.coins as number;
+  await page.getByTestId('lab-shop-auto-buy').click();
+  await expect(page.getByTestId('lab-shop-auto-buy')).toContainText('Auto Buy', { timeout: 12_000 });
+
+  const after = (await stored(page, 'lab_run')).run;
+  expect(after.coins).toBeLessThan(coinsBefore);
+  expect(after.stats.shopBuys).toBeGreaterThanOrEqual(1);
+  expect(after.activeDares ?? []).toHaveLength(0);
+  expect(after.relics).not.toContain('tardigrade-shell');
+  expect(after.relics).not.toContain('prism-veil');
+  expect(after.relics).not.toContain('bone-dice');
+  expect(errors).toEqual([]);
+});
+
 test('Endless Floor 13 March Hare pause via Back -> Main Menu -> Resume keeps Floor 13 mid-fight state', async ({ page }) => {
   test.setTimeout(90_000);
   const errors = watch(page);
@@ -273,6 +319,9 @@ for (const size of PHONES) {
     await expect(page.getByTestId('spotlight-dialogue')).toContainText('Tap Roll', { timeout: 10_000 });
     await page.waitForTimeout(600);
     await page.getByTestId('lab-shop-reroll').click();
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('Auto Buy', { timeout: 10_000 });
+    await page.waitForTimeout(400);
+    await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-dialogue')).toContainText('go fight', { timeout: 10_000 });
     expect((await stored(page, 'lab_run')).run.coins).toBe(coins - price);
     await page.getByTestId('spotlight-next').click();

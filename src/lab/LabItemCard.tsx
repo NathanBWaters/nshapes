@@ -258,26 +258,27 @@ export const LabTraitChips: React.FC<{ traits: readonly AttributeName[] }> = mem
   );
 });
 
-/** A picture you press for one small job (Lock, Roll, Heal), with its price under it. */
+/** A picture you press for one small job (Lock, Roll, Auto Buy, Heal), with its price under it. */
 export const LabToolButton: React.FC<{
-  craftIcon: CraftIconName; label: string; coins?: number; note?: string; tone?: 'plain' | 'on' | 'free';
+  craftIcon: CraftIconName; label: string; coins?: number; note?: string; tone?: 'plain' | 'on' | 'free' | 'stop';
   onPress: () => void; disabled?: boolean; selected?: boolean; accessibilityLabel?: string; testID?: string; style?: StyleProp<ViewStyle>;
   /** The picture beside the words instead of over them. */
   row?: boolean;
-}> = memo(function LabToolButton({ row = false, craftIcon, label, coins, note, tone = 'plain', onPress, disabled = false, selected, accessibilityLabel, testID, style }) {
+  /** Tighter label sizing for 4-up rows on 320px phones. */
+  tight?: boolean;
+}> = memo(function LabToolButton({ row = false, tight = false, craftIcon, label, coins, note, tone = 'plain', onPress, disabled = false, selected, accessibilityLabel, testID, style }) {
   const textScale = useTextScale();
-  const light = tone !== 'plain';
-  const ink = light ? '#FFFDF7' : INK;
+  const ink = tone === 'on' || tone === 'free' ? '#FFFDF7' : tone === 'stop' ? '#991B1B' : INK;
   return (
     <TactilePressable testID={testID} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}
-      style={[s.tool, row && s.toolRow, tone === 'on' && s.toolOn, tone === 'free' && s.toolFree, disabled && s.toolOff, style]}>
-      <CraftIcon name={craftIcon} size={24} />
+      style={[s.tool, row && s.toolRow, tight && s.toolTight, tone === 'on' && s.toolOn, tone === 'free' && s.toolFree, tone === 'stop' && s.toolStop, disabled && s.toolOff, style]}>
+      <CraftIcon name={craftIcon} size={tight ? 22 : 24} />
       <View style={row ? s.toolWords : s.toolWordsUnder}>
-      <Text style={[s.toolLabel, { color: ink, fontSize: scaleText(row ? 13.5 : 12.5, textScale) }]} numberOfLines={1}>{label}</Text>
+      <Text style={[s.toolLabel, { color: ink, fontSize: scaleText(row ? 13.5 : tight ? 11.5 : 12.5, textScale) }]} numberOfLines={1}>{label}</Text>
       {coins !== undefined ? (
-        <View style={s.toolCost}><CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, { color: ink, fontSize: scaleText(12, textScale) }]}>{coins}</Text></View>
-      ) : note ? <Text style={[s.toolCostText, { color: ink, fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{note}</Text> : null}
+        <View style={s.toolCost}><CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]}>{coins}</Text></View>
+      ) : note ? <Text style={[s.toolCostText, { color: ink, fontSize: scaleText(tight ? 11 : 12, textScale) }]} numberOfLines={1}>{note}</Text> : null}
       </View>
     </TactilePressable>
   );
@@ -326,11 +327,13 @@ const s = StyleSheet.create({
   traitText: { fontFamily: BODY_FONT, fontWeight: '800' },
 
   tool: { flex: 1, minWidth: 0, minHeight: 70, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 6, paddingHorizontal: 3, backgroundColor: PAPER.stickerWhite, borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#BCA380' },
+  toolTight: { paddingHorizontal: 2, minHeight: 66 },
   toolRow: { flexDirection: 'row', minHeight: 50, gap: 7, paddingVertical: 4 },
   toolWords: { flexShrink: 1, minWidth: 0, alignItems: 'flex-start' },
   toolWordsUnder: { maxWidth: '100%', alignItems: 'center', gap: 1 },
   toolOn: { backgroundColor: '#8A4B0F', borderColor: '#5F320A' },
   toolFree: { backgroundColor: '#15803D', borderColor: '#14532D' },
+  toolStop: { backgroundColor: '#FEE2E2', borderColor: '#DC2626' },
   toolOff: { opacity: 0.45, borderBottomWidth: 1.5 },
   toolLabel: { fontFamily: DISPLAY_FONT, fontWeight: '900', flexShrink: 1 },
   toolCost: { flexDirection: 'row', alignItems: 'center', gap: 2 },
