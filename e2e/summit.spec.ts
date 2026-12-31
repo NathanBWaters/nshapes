@@ -267,7 +267,8 @@ test('Endless Floor 13 March Hare pause via Back -> Main Menu -> Resume keeps Fl
   let run = createLabRunForFighter('March Hare', 57649, { difficulty: 'standard', unlockedItems: [] });
   run = { ...run, floor: 13, weapons: [...run.weapons, 'blast-powder'] };
   const started = startLabFloor(run);
-  const bigFight = { ...started.fight, foeHp: 25_000_000, foeMaxHp: 25_000_000, matches: 2 };
+  const bigFight = { ...started.fight, matches: 2 };
+  const initialFoeHp = bigFight.foeHp;
   await page.setViewportSize(PHONES[1]);
   await seed(page, {
     summit_progress: RETURNING,
@@ -294,7 +295,7 @@ test('Endless Floor 13 March Hare pause via Back -> Main Menu -> Resume keeps Fl
   const paused = await stored(page, 'lab_run');
   expect(paused.run.floor).toBe(13);
   expect(paused.fight.matches).toBe(3);
-  expect(paused.fight.foeHp).toBeLessThan(25_000_000);
+  expect(paused.fight.foeHp).toBeLessThan(initialFoeHp);
 
   await page.getByTestId('menu-start').click();
   await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
@@ -339,7 +340,7 @@ for (const size of PHONES) {
     await expect(page.getByTestId('spotlight-dialogue')).toContainText('Auto Buy', { timeout: 10_000 });
     await page.waitForTimeout(400);
     await page.getByTestId('spotlight-next').click();
-    await expect(page.getByTestId('spotlight-dialogue')).toContainText('go fight', { timeout: 10_000 });
+    await expect(page.getByTestId('spotlight-dialogue')).toContainText('then fight!', { timeout: 10_000 });
     expect((await stored(page, 'lab_run')).run.coins).toBe(coins - price);
     await page.getByTestId('spotlight-next').click();
     await expect(page.getByTestId('spotlight-overlay')).toBeHidden({ timeout: 5_000 });
