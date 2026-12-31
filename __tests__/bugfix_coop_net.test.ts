@@ -148,7 +148,13 @@ describe('BUGFIX coop-net: Analytics engine, dashboard & PostHog client', () => 
 });
 
 describe('BUGFIX coop-net: Feedback store, composer, context & deck', () => {
-  beforeEach(() => { mockStorageMap.clear(); __resetFeedbackStoreForTests(); });
+  const origFetch = globalThis.fetch;
+  beforeEach(() => {
+    mockStorageMap.clear();
+    __resetFeedbackStoreForTests();
+    globalThis.fetch = jest.fn(() => Promise.resolve(makeJsonResponse({}, 503))) as unknown as typeof fetch;
+  });
+  afterEach(() => { globalThis.fetch = origFetch; });
 
   it('BUG-NET-23: same-ms save + clear does not resurrect deleted entry, flushes are serialized, and array storage is ignored', async () => {
     mockStorageMap.set('trioevo_item_feedback_entries_v1', '[]');
