@@ -39,7 +39,14 @@ const playDemo = async (page: Page) => {
   await expect(page.getByTestId('lab-demo-rule-page')).toContainText('2 and 1');
   await assertNothingScrolls(page, 'The rule');
   await page.getByTestId('lab-demo-go').click();
+  let missed = false;
   for (let turn = 0; turn < 60 && !(await page.getByTestId('lab-setup-screen').count()); turn++) {
+    // Tapping fast can pick three cards of a board that has just changed: its page is read and closed like any other.
+    if (await page.getByTestId('lab-miss-got-it').count()) {
+      await page.getByTestId('lab-miss-got-it').click({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(350);
+      continue;
+    }
     if (await page.getByTestId('lab-quiz-yes').count()) {
       // The first answer is wrong on purpose: it is explained, and its kind comes back at the end.
       const wrong = !quizzed;
@@ -75,7 +82,22 @@ const playDemo = async (page: Page) => {
       if (lesson === 'color' || lesson === 'shape') return want === 'mix' ? kinds(t, lesson) === 3 : kinds(t, lesson) === 1;
       return want === 'mix' ? c === 3 && s === 3 : want === 'color' ? c === 1 && s === 3 : s === 1 && c === 3;
     };
-    const trio = seen.flatMap((a, i) => seen.slice(i + 1).flatMap((b, j) => seen.slice(i + j + 2).map(c => [a, b, c]))).find(fits);
+    const trios = seen.flatMap((a, i) => seen.slice(i + 1).flatMap((b, j) => seen.slice(i + j + 2).map(c => [a, b, c])));
+    // Somebody who does not know the rule yet gets it wrong first. The page says why, and cannot be switched off here.
+    const wrong = missed || goal?.[0] !== 'color' ? undefined : trios.find(t => kinds(t, 'color') === 2);
+    if (wrong) {
+      missed = true;
+      for (const card of wrong) await cards.nth(card.at).click();
+      await expect(page.getByTestId('lab-miss-sheet')).toContainText('Color must be:', { timeout: 5_000 });
+      await expect(page.getByTestId('lab-miss-never')).toHaveCount(0);
+      await page.waitForTimeout(900);
+      await assertAllTextVisible(page, 'A wrong pick in the demo');
+      await assertNothingScrolls(page, 'A wrong pick in the demo');
+      await page.getByTestId('lab-miss-got-it').click();
+      await expect(page.getByTestId('lab-miss-sheet')).toBeHidden({ timeout: 5_000 });
+      continue;
+    }
+    const trio = trios.find(fits);
     if (trio) {
       const wantSet = new Set(trio.map(c => c.at));
       for (const stray of seen.filter(c => c.selected && !wantSet.has(c.at))) {
@@ -87,7 +109,7 @@ const playDemo = async (page: Page) => {
     }
     await page.waitForTimeout(900);
   }
-  expect(quizzed).toBe(true);
+  expect([quizzed, missed]).toEqual([true, true]);
 };
 
 for (const size of PHONES) {
