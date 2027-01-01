@@ -10,7 +10,7 @@ Easing,type SharedValue,useAnimatedStyle,useSharedValue,withDelay,withSequence,w
 } from 'react-native-reanimated';
 import Svg,{ Circle,Defs,Line,LinearGradient,Path,Stop,Text as SvgText } from 'react-native-svg';
 import Icon from '@/components/Icon';
-import { WeaponArtIcon } from '@/components/papercraft';
+import { ItemArtIcon, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { band,sfx } from '@/audio';
 import { PAPER,PAPER_SHADOW } from '@/utils/colors';
@@ -427,8 +427,12 @@ const BattleDamageStory: React.FC<Props> = ({
                     accessibilityLabel={`${rowDisplayName}: ${Math.round(src.totalDamage)} damage, ${pct}% of total`}
                   >
                     <View style={[st.iconBadge, { borderColor: isSlotPower ? PAPER.goldDark : src.color }]}>
-                      {src.weaponId ? (
-                        <WeaponArtIcon weaponId={src.weaponId} fallbackIcon={src.icon} size={24} />
+                      {src.itemArtId ? (
+                        <ItemArtIcon itemId={src.itemArtId} fallbackIcon={src.icon} size={24} color={src.color} />
+                      ) : (src.artWeaponId ?? src.weaponId) ? (
+                        <WeaponArtIcon weaponId={(src.artWeaponId ?? src.weaponId)!} fallbackIcon={src.icon} size={24} />
+                      ) : src.passiveArtId ? (
+                        <PassiveArtIcon passiveId={src.passiveArtId} fallbackIcon={src.icon} size={24} color={src.color} />
                       ) : isSlotPower ? (
                         <Icon name="lorc/anvil-impact" size={16} color={PAPER.goldEdge} />
                       ) : (
@@ -464,6 +468,9 @@ const BattleDamageStory: React.FC<Props> = ({
                           icon={selectedSource.icon}
                           color={selectedSource.color}
                           weaponId={selectedSource.weaponId}
+                          artWeaponId={selectedSource.artWeaponId}
+                          itemArtId={selectedSource.itemArtId}
+                          passiveArtId={selectedSource.passiveArtId}
                           label={KIND_TAG[selectedSource.kind]}
                           subtitle={customCopy?.subtitle}
                           body={customCopy?.body}

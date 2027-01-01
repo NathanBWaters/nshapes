@@ -15,6 +15,7 @@ const BUDGETS = {
   papercraftCombinedTotalMaxBytes: Math.round(6.6 * MB), papercraftMaxEdge: 1400, papercraftMaxPixels: 1_000_000,
   weaponSmMaxBytes: 20 * KB, weaponSmTotalMaxBytes: 820 * KB, weaponSmMaxEdgeCeiling: 168,
   weaponHdMaxBytes: 70 * KB, weaponHdTotalMaxBytes: Math.round(3.1 * MB), weaponAspectMaxDelta: 0.03,
+  itemArtMaxBytes: 25 * KB, itemArtTotalMaxBytes: Math.round(1.2 * MB), itemArtMinEdge: 160, itemArtMaxEdgeCeiling: 168,
   minRetinaDensityRatio: 2.5, texturesTotalMaxBytes: 100 * KB, texturesMaxDim: 256,
   assetsTotalMaxBytes: Math.round(34 * MB),
 } as const;
@@ -156,11 +157,12 @@ function parseWeaponIconRegistry(src: string) {
   const readConst = (name: string) => Number(src.match(new RegExp(`export\\s+const\\s+${name}\\s*=\\s*(\\d+)`))?.[1] ?? 0);
   const readSlugs = (constName: string, folder: string) => {
     const m = src.match(new RegExp(`export\\s+const\\s+${constName}\\s*:[^=]*=\\s*\\{([\\s\\S]*?)\\};`));
-    return new Set(m ? Array.from(m[1].matchAll(new RegExp(`assets/papercraft/${folder}/([a-z0-9-]+)\\.webp`, 'g')), h => h[1]) : []);
+    return new Set(m ? Array.from(m[1].matchAll(new RegExp(`assets/papercraft/${folder}/([a-z0-9_-]+)\\.webp`, 'g')), h => h[1]) : []);
   };
   return {
     smMaxPx: readConst('WEAPON_ART_SM_MAX_PX'), hdMinPx: readConst('WEAPON_ART_HD_MIN_PX'), hdMaxPx: readConst('WEAPON_ART_HD_MAX_PX'),
     smSlugs: readSlugs('NB3_WEAPON_ICONS', 'weapons'), hdSlugs: readSlugs('NB3_WEAPON_ICONS_HD', 'weapons-hd'),
+    itemSlugs: readSlugs('NB3_ITEM_ICONS', 'items'),
   };
 }
 
@@ -288,13 +290,14 @@ function main(): void {
   const papercraft = scanWebpDir('assets/papercraft', errors, { maxBytes: BUDGETS.papercraftFileMaxBytes, maxEdge: BUDGETS.papercraftMaxEdge, maxPixels: BUDGETS.papercraftMaxPixels });
 
   let papercraftStdBytes = 0, papercraftHdBytes = 0, minPassiveMajorPx = Infinity;
-  const weaponSmAssets = new Map<string, ScannedWebp>(), weaponHdAssets = new Map<string, ScannedWebp>();
+  const weaponSmAssets = new Map<string, ScannedWebp>(), weaponHdAssets = new Map<string, ScannedWebp>(), itemAssets = new Map<string, ScannedWebp>();
   for (const item of papercraft.items) {
     const slug = path.basename(item.file, '.webp');
     if (item.relPath.startsWith('assets/papercraft/weapons-hd/')) { papercraftHdBytes += item.bytes; weaponHdAssets.set(slug, item); }
     else {
       papercraftStdBytes += item.bytes;
       if (item.relPath.startsWith('assets/papercraft/weapons/')) weaponSmAssets.set(slug, item);
+      else if (item.relPath.startsWith('assets/papercraft/items/')) itemAssets.set(slug, item);
       else if (item.relPath.startsWith('assets/papercraft/passives/')) minPassiveMajorPx = Math.min(minPassiveMajorPx, Math.max(item.dims.w, item.dims.h));
     }
   }
@@ -335,6 +338,19 @@ function main(): void {
   for (const slug of weaponSmAssets.keys()) if (!artIds.has(slug)) errors.push(`Orphan sm weapon asset assets/papercraft/weapons/${slug}.webp is not in NB3_WEAPON_ICONS.`);
   for (const slug of weaponHdAssets.keys()) if (!artIds.has(slug)) errors.push(`Orphan hd weapon asset assets/papercraft/weapons-hd/${slug}.webp is not in NB3_WEAPON_ICONS.`);
   if (weaponSmTotalBytes > BUDGETS.weaponSmTotalMaxBytes) errors.push(`assets/papercraft/weapons/ total size is ${fmtKb(weaponSmTotalBytes)} (budget <= ${fmtKb(BUDGETS.weaponSmTotalMaxBytes)}).`);
+
+  let itemArtTotalBytes = 0;
+  for (const id of wm.itemSlugs) {
+    const it = itemAssets.get(id);
+    if (!it) { errors.push(`Item art "${id}" is missing assets/papercraft/items/${id}.webp.`); continue; }
+    itemArtTotalBytes += it.bytes;
+    const major = Math.max(it.dims.w, it.dims.h);
+    if (it.bytes > BUDGETS.itemArtMaxBytes) errors.push(`${it.relPath} is ${fmtKb(it.bytes)} (item art budget <= ${fmtKb(BUDGETS.itemArtMaxBytes)}).`);
+    if (major < BUDGETS.itemArtMinEdge) errors.push(`${it.relPath} is ${it.dims.w}x${it.dims.h} (major edge ${major}px < ${BUDGETS.itemArtMinEdge}px).`);
+    if (major > BUDGETS.itemArtMaxEdgeCeiling) errors.push(`${it.relPath} is ${it.dims.w}x${it.dims.h} (major edge ${major}px > ${BUDGETS.itemArtMaxEdgeCeiling}px).`);
+  }
+  for (const slug of itemAssets.keys()) if (!wm.itemSlugs.has(slug)) errors.push(`Orphan item art asset assets/papercraft/items/${slug}.webp is not in NB3_ITEM_ICONS.`);
+  if (itemArtTotalBytes > BUDGETS.itemArtTotalMaxBytes) errors.push(`assets/papercraft/items/ total size is ${fmtKb(itemArtTotalBytes)} (budget <= ${fmtKb(BUDGETS.itemArtTotalMaxBytes)}).`);
 
   const cs = auditArtIconCallsites(errors, wm.smMaxPx);
   const reqWpnPx = Math.floor(cs.maxWeaponSize * BUDGETS.minRetinaDensityRatio);

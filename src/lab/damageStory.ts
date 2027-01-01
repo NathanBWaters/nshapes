@@ -19,6 +19,7 @@ import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import { getLabFighterPassive, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
 import { creditsOf, dealtBy, seatRef } from './credit';
 import { LAB_VOICE_MAP } from './engine';
+import { resolveLabItemArt } from './itemArt';
 import { LAB_RELIC_BULLETS, labBulletsText, labHeroBullets, labWeaponBullets } from './itemBullets';
 import type { LabBullets, LabFightState, LabFloorDamageEntry, LabMatchRecord, LabRunState } from './types';
 import { whoIs } from './story';
@@ -28,6 +29,9 @@ interface SourceMeta {
   name: string;
   kind: DamageSourceKind;
   weaponId?: string;
+  artWeaponId?: string;
+  itemArtId?: string;
+  passiveArtId?: string;
   icon: IconName;
   accent?: string;
 }
@@ -56,23 +60,35 @@ const resolveLabSourceMeta = (sourceRef: string, run: LabRunState): SourceMeta =
     const slot = run.weaponSlots?.find(s => s.id === wid && s.unionName);
     const displayName = slot?.unionName
       ?? (w ? (branch === 'B' ? w.evolutionB.name : branch === 'A' ? w.evolutionA.name : w.name) : wid);
+    const fallbackIcon = w?.icon ?? 'lorc/crossed-swords';
+    const art = slot?.unionId
+      ? resolveLabItemArt('union', slot.unionId, fallbackIcon)
+      : resolveLabItemArt('weapon', wid, fallbackIcon);
     return {
       id: `lab_weapon:${wid}`,
       name: displayName,
       kind: 'weapon',
       weaponId: LAB_VOICE_MAP[wid] ?? wid,
-      icon: w?.icon ?? 'lorc/crossed-swords',
+      ...(art.kind === 'weapon' ? { artWeaponId: art.id } : null),
+      ...(art.kind === 'item' ? { itemArtId: art.id } : null),
+      ...(art.kind === 'passive' ? { passiveArtId: art.id } : null),
+      icon: art.kind === 'icon' ? art.name : fallbackIcon,
       accent: w?.accent,
     };
   }
   if (sourceRef.startsWith('relic:')) {
     const rid = sourceRef.slice(6);
     const r = LAB_RELIC_MAP.get(rid);
+    const fallbackIcon = r?.icon ?? 'lorc/gems';
+    const art = resolveLabItemArt('relic', rid, fallbackIcon, r?.artId);
     return {
       id: `lab_relic:${rid}`,
       name: r?.name ?? rid,
       kind: 'passive',
-      icon: r?.icon ?? 'lorc/gems',
+      ...(art.kind === 'weapon' ? { artWeaponId: art.id } : null),
+      ...(art.kind === 'item' ? { itemArtId: art.id } : null),
+      ...(art.kind === 'passive' ? { passiveArtId: art.id } : null),
+      icon: art.kind === 'icon' ? art.name : fallbackIcon,
       accent: r?.accent,
     };
   }
@@ -198,6 +214,9 @@ export const buildLabFloorDamageStory = (
       name: meta.name,
       kind: meta.kind,
       weaponId: meta.weaponId,
+      ...(meta.artWeaponId ? { artWeaponId: meta.artWeaponId } : null),
+      ...(meta.itemArtId ? { itemArtId: meta.itemArtId } : null),
+      ...(meta.passiveArtId ? { passiveArtId: meta.passiveArtId } : null),
       icon: meta.icon,
       color: STORY_PALETTE[idx % STORY_PALETTE.length],
       totalDamage: agg.total,
@@ -340,6 +359,9 @@ export const buildLabClimbDamageStory = (
       name: meta.name,
       kind: meta.kind,
       weaponId: meta.weaponId,
+      ...(meta.artWeaponId ? { artWeaponId: meta.artWeaponId } : null),
+      ...(meta.itemArtId ? { itemArtId: meta.itemArtId } : null),
+      ...(meta.passiveArtId ? { passiveArtId: meta.passiveArtId } : null),
       icon: meta.icon,
       color: STORY_PALETTE[idx % STORY_PALETTE.length],
       totalDamage: agg.total,

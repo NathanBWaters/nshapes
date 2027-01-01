@@ -12,13 +12,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon from '@/components/Icon';
 import { FighterAvatar } from '@/components/fighters';
-import { CraftIcon, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
+import { CraftIcon, ItemArtIcon, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import type { CharacterName } from '@/types';
 import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { COMBO, EASE, MS, SPRING } from '@/utils/motion';
 import { LAB_RELIC_MAP } from './catalog';
-import { LAB_VOICE_MAP } from './engine';
+import { resolveLabItemArt } from './itemArt';
 import type { ComboSeat, ComboState, Seat } from './combo';
 import { growthLook } from './growth';
 import type { LabGain } from './types';
@@ -29,9 +29,15 @@ const PRICE = '#B42318';
 const ItemArt: React.FC<{ seat: ComboSeat; size: number }> = memo(function ItemArt({ seat, size }) {
   const [kind, id = ''] = seat.ref.split(':');
   if (kind === 'fighter') return <FighterAvatar character={id as CharacterName} size={Math.round(size * 1.12)} mood="idle" lightweight />;
-  if (kind === 'weapon') return <WeaponArtIcon weaponId={LAB_VOICE_MAP[id] ?? id} fallbackIcon={seat.icon} size={size} color={seat.accent} />;
-  const artId = kind === 'relic' ? LAB_RELIC_MAP.get(id)?.artId : undefined;
-  return artId ? <PassiveArtIcon passiveId={artId} fallbackIcon={seat.icon} size={size} color={seat.accent} /> : <Icon name={seat.icon} size={Math.round(size * 0.9)} color={seat.accent} noShadow />;
+  if (kind === 'weapon' || kind === 'relic' || kind === 'craft' || kind === 'dare' || kind === 'union') {
+    const signatureArtId = kind === 'relic' ? LAB_RELIC_MAP.get(id)?.artId : undefined;
+    const resolved = resolveLabItemArt(kind, id, seat.icon, signatureArtId);
+    if (resolved.kind === 'weapon') return <WeaponArtIcon weaponId={resolved.id} fallbackIcon={seat.icon} size={size} color={seat.accent} />;
+    if (resolved.kind === 'item') return <ItemArtIcon itemId={resolved.id} fallbackIcon={seat.icon} size={size} color={seat.accent} />;
+    if (resolved.kind === 'passive') return <PassiveArtIcon passiveId={resolved.id} fallbackIcon={seat.icon} size={size} color={seat.accent} />;
+    return <Icon name={resolved.name} size={Math.round(size * 0.9)} color={seat.accent} noShadow />;
+  }
+  return <Icon name={seat.icon} size={Math.round(size * 0.9)} color={seat.accent} noShadow />;
 });
 
 const SeatView: React.FC<{ seat: ComboSeat; at: Seat; now: boolean; say: string; bad: boolean; halfW: number; reduced: boolean }> = memo(function SeatView({ seat, at, now, say, bad, halfW, reduced }) {

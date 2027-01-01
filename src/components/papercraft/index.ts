@@ -15,9 +15,9 @@ export { NineSlicePlate, type NineSliceInsets, type NineSlicePlateProps } from '
 export { NB3_ASSETS, NB3_METRICS, NB3_SLICES } from './nb3Assets';
 export { NB3_ENV_ASSETS, NB3_STAGE_BACKDROPS } from './nb3EnvAssets';
 export {
-  NB3_PASSIVE_ICONS, NB3_WEAPON_ICONS, NB3_WEAPON_ICONS_HD, PassiveArtIcon, WEAPON_ART_SM_MAX_PX, WeaponArtIcon,
-  getDisplayPixelRatio, resolveWeaponArtSource, selectWeaponArtTier, type PassiveArtIconProps,
-  type WeaponArtIconProps, type WeaponArtTier,
+  ItemArtIcon, NB3_ITEM_ICONS, NB3_PASSIVE_ICONS, NB3_WEAPON_ICONS, NB3_WEAPON_ICONS_HD, PassiveArtIcon,
+  WEAPON_ART_SM_MAX_PX, WeaponArtIcon, getDisplayPixelRatio, resolveWeaponArtSource, selectWeaponArtTier,
+  type ItemArtIconProps, type PassiveArtIconProps, type WeaponArtIconProps, type WeaponArtTier,
 } from './nb3IconAssets';
 export { NB3_BATTLE_UI_ASSETS, NB3_BATTLE_UI_SLICES } from './nb3BattleUiAssets';
 export { NB3_HUB_ASSETS, NB3_HUB_SLICES } from './nb3HubAssets';

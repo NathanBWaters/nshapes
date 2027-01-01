@@ -16,7 +16,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequen
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
-import { CraftIcon, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon, type CraftIconName } from '@/components/papercraft';
+import { CraftIcon, ItemArtIcon, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon, type CraftIconName } from '@/components/papercraft';
 import { HpBar } from '@/components/battle/HpBar';
 import { StageAtmosphereOverlay } from '@/components/battle/StageAtmosphereOverlay';
 import StageBackdrop from '@/components/battle/StageBackdrop';
@@ -46,7 +46,6 @@ import {
 import { GLEAM_WARMUP_COINS } from './gleam';
 import { labAbilityShortName, labFoeAlso, labFoeSays } from './foeSays';
 import {
-  LAB_VOICE_MAP,
   computeLabLiveStats,
   findValidLabSets,
   formatLabStatValue,
@@ -55,6 +54,7 @@ import {
   type LabFightRuntimeState,
   type LabRunRuntimeState,
 } from './engine';
+import { resolveLabItemArt, type LabArtRef } from './itemArt';
 import { LAB_WORD_MEANINGS, labBulletsText, labHeroBullets, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets } from './LabBullets';
 import { LabChestCarried } from './LabChestFlight';
@@ -83,6 +83,7 @@ export interface LabInspect {
   body: string | Bullets;
   accent: string;
   icon: IconName;
+  art?: LabArtRef;
   artId?: string;
   passiveArtId?: string;
   /** A weapon or item: the "?" beside its words opens its page. */
@@ -403,10 +404,10 @@ const BigBrainPipChip: React.FC<{ pip: BigBrainHudPip; onPress: () => void }> = 
 
 /** One piece of gear on the shelf. It hops on its beat of the chain; what it did is told around the big number. */
 const GearChip: React.FC<{
-  testID: string; icon: IconName; artId?: string; passiveArtId?: string; accent: string; label: string; count?: number; evolved?: boolean; isUnion?: boolean;
+  testID: string; icon: IconName; art?: LabArtRef; accent: string; label: string; count?: number; evolved?: boolean; isUnion?: boolean;
   /** Its turn in the chain, and which step that is: twice in a row is two hops. */
   now: boolean; nth: number; selected: boolean; reduced: boolean; onPress: () => void;
-}> = memo(function GearChip({ testID, icon, artId, passiveArtId, accent, label, count = 1, evolved = false, isUnion = false, now, nth, selected, reduced, onPress }) {
+}> = memo(function GearChip({ testID, icon, art, accent, label, count = 1, evolved = false, isUnion = false, now, nth, selected, reduced, onPress }) {
   const textScale = useTextScale();
   const scale = useSharedValue(1);
   useEffect(() => {
@@ -422,7 +423,13 @@ const GearChip: React.FC<{
         style={[s.gear, evolved && s.gearEvolved, isUnion && s.gearUnion, now ? { borderColor: accent, borderBottomColor: accent } : null, selected && s.gearSelected]}
         accessibilityRole="button" accessibilityState={{ selected }}
         accessibilityLabel={`${label}${isUnion ? ', fused union' : evolved ? ', evolved' : ''}${count > 1 ? `, ${count} of them` : ''}. What it does`}>
-        {artId ? <WeaponArtIcon weaponId={artId} fallbackIcon={icon} size={30} color={accent} /> : passiveArtId ? <PassiveArtIcon passiveId={passiveArtId} fallbackIcon={icon} size={30} color={accent} /> : <Icon name={icon} size={24} color={accent} noShadow />}
+        {art?.kind === 'weapon'
+          ? <WeaponArtIcon weaponId={art.id} fallbackIcon={icon} size={30} color={accent} />
+          : art?.kind === 'item'
+            ? <ItemArtIcon itemId={art.id} fallbackIcon={icon} size={30} color={accent} />
+            : art?.kind === 'passive'
+              ? <PassiveArtIcon passiveId={art.id} fallbackIcon={icon} size={30} color={accent} />
+              : <Icon name={art?.kind === 'icon' ? art.name : icon} size={24} color={accent} noShadow />}
       </TactilePressable>
       {count > 1 && <View pointerEvents="none" style={s.gearCount}><Text style={[s.gearCountText, { fontSize: scaleText(11, textScale) }]}>{count}</Text></View>}
       {isUnion ? (
@@ -864,7 +871,6 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             const isUnion = Boolean(slot.unionId || slot.unionPartnerId);
             const branch = slot.evolvedBranch ?? getLabWeaponEvoBranch(run, slot.id) ?? undefined;
             const evolved = Boolean(isUnion || branch || run.evolvedWeapons.includes(slot.id));
-            const artId = isUnion ? undefined : (LAB_VOICE_MAP[slot.id] ?? slot.id);
             const union = isUnion ? composeAnyWeaponUnion(slot.id, slot.unionPartnerId ?? slot.id) : null;
             const unionInfo = union ? labUnionItemInfo(union) : null;
             const title = isUnion
@@ -873,6 +879,9 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                 ? (branch === 'B' ? w.evolutionB.name : w.evolutionA.name)
                 : w.name;
             const icon = isUnion ? (unionInfo?.icon ?? w.icon) : (evolved && branch === 'B' && w.evolutionB.icon ? w.evolutionB.icon : w.icon);
+            const art = isUnion
+              ? resolveLabItemArt('union', union?.id ?? slot.unionId ?? slot.id, icon)
+              : resolveLabItemArt('weapon', slot.id, icon);
             const accent = isUnion ? (unionInfo?.accent ?? w.accent) : w.accent;
             const body: string | Bullets = isUnion
               ? (unionInfo?.bullets ?? union?.desc ?? w.summary)
@@ -885,7 +894,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                 <GearChip
                   testID={tid}
                   icon={icon}
-                  artId={artId}
+                  art={art}
                   accent={accent}
                   label={title}
                   evolved={evolved}
@@ -901,7 +910,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                     body,
                     accent,
                     icon,
-                    artId,
+                    art,
                     about: explainSlot(run, slot),
                   })}
                 />
@@ -911,11 +920,12 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           {relics.map(id => {
             const r = LAB_RELIC_MAP.get(id);
             if (!r) return null;
+            const art = resolveLabItemArt('relic', id, r.icon, r.artId);
             return (
               <View key={id} ref={anchors.ref(`passive:${id}`)} collapsable={false}>
-                <GearChip testID={`lab-belt-relic-${id}`} icon={r.icon} passiveArtId={r.artId} accent={r.accent} label={r.name} count={run.relics.filter(x => x === id).length}
+                <GearChip testID={`lab-belt-relic-${id}`} icon={r.icon} art={art} accent={r.accent} label={r.name} count={run.relics.filter(x => x === id).length}
                   now={step?.sourceRef === `relic:${id}`} nth={chainIdx} selected={inspect?.key === id} reduced={reduced}
-                  onPress={() => show({ key: id, title: r.name, kind: 'Item', body: LAB_RELIC_BULLETS[id] ?? r.summary, accent: r.accent, icon: r.icon, passiveArtId: r.artId, about: explainRelic(id) })} />
+                  onPress={() => show({ key: id, title: r.name, kind: 'Item', body: LAB_RELIC_BULLETS[id] ?? r.summary, accent: r.accent, icon: r.icon, art, about: explainRelic(id) })} />
               </View>
             );
           })}
@@ -1055,7 +1065,19 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               </View>
             ) : <>
             <View style={[s.inspectArt, { borderColor: `${liveInspect.accent}66` }]}>
-              {liveInspect.artId ? <WeaponArtIcon weaponId={liveInspect.artId} fallbackIcon={liveInspect.icon} size={44} color={liveInspect.accent} /> : liveInspect.passiveArtId ? <PassiveArtIcon passiveId={liveInspect.passiveArtId} fallbackIcon={liveInspect.icon} size={38} color={liveInspect.accent} /> : <Icon name={liveInspect.icon} size={34} color={liveInspect.accent} noShadow />}
+              {liveInspect.art?.kind === 'weapon'
+                ? <WeaponArtIcon weaponId={liveInspect.art.id} fallbackIcon={liveInspect.icon} size={44} color={liveInspect.accent} />
+                : liveInspect.art?.kind === 'item'
+                  ? <ItemArtIcon itemId={liveInspect.art.id} fallbackIcon={liveInspect.icon} size={40} color={liveInspect.accent} />
+                  : liveInspect.art?.kind === 'passive'
+                    ? <PassiveArtIcon passiveId={liveInspect.art.id} fallbackIcon={liveInspect.icon} size={38} color={liveInspect.accent} />
+                    : liveInspect.art?.kind === 'icon'
+                      ? <Icon name={liveInspect.art.name} size={34} color={liveInspect.accent} noShadow />
+                      : liveInspect.artId
+                        ? <WeaponArtIcon weaponId={liveInspect.artId} fallbackIcon={liveInspect.icon} size={44} color={liveInspect.accent} />
+                        : liveInspect.passiveArtId
+                          ? <PassiveArtIcon passiveId={liveInspect.passiveArtId} fallbackIcon={liveInspect.icon} size={38} color={liveInspect.accent} />
+                          : <Icon name={liveInspect.icon} size={34} color={liveInspect.accent} noShadow />}
             </View>
             <View style={s.inspectCol}>
               <Text style={[s.inspectTitle, { fontSize: scaleText(17, textScale) }]}>{liveInspect.title}</Text>

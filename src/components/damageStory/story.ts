@@ -8,6 +8,9 @@ export interface DamageSourceMeta {
   name: string;
   kind: DamageSourceKind;
   weaponId?: string;
+  artWeaponId?: string;
+  itemArtId?: string;
+  passiveArtId?: string;
   icon: IconName;
 }
 

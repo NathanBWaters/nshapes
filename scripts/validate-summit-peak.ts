@@ -37,6 +37,7 @@ import {
 import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { getShopCraftCost, POP_OFF_CARD_STAMP_COST, type ShopCraftAction } from '../src/lab/deckEngine';
 import { LAB_VOICE_MAP } from '../src/lab/engine';
+import { resolveLabItemArt } from '../src/lab/itemArt';
 import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeSays } from '../src/lab/foeSays';
 import { fitsLabHero } from '../src/lab/heroRules';
 import { LAB_ARCHETYPE_MANIFEST } from '../src/lab/balance/archetypeManifest';
@@ -58,12 +59,35 @@ import type { LabAttrId, LabBullets, LabGlossaryTermId, LabWordId } from '../src
 const REPO_ROOT = path.resolve(__dirname, '..');
 const errors: string[] = [];
 
-// 1. Parse ICON_REGISTRY keys directly from src/components/Icon.tsx
+// 1. Parse ICON_REGISTRY keys & asset bindings directly from src/components/Icon.tsx
 const iconSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/Icon.tsx'), 'utf8');
 const validIcons = new Set<string>();
-for (const m of iconSrc.matchAll(/'([a-z0-9-]+\/[a-z0-9-]+)'\s*:/g)) {
-  validIcons.add(m[1]);
+const iconAssetBindings = new Map<string, string>();
+for (const [, sym, relPath] of iconSrc.matchAll(/const\s+(\w+)\s*=\s*require\(['"]([^'"]+)['"]\)/g)) {
+  iconAssetBindings.set(sym, relPath.replace(/^(\.\.\/)+/, ''));
 }
+const iconRegBody = iconSrc.match(/const ICON_REGISTRY\s*=\s*\{([\s\S]*?)\}\s*as\s*const/)?.[1] ?? '';
+const iconToFile = new Map<string, string>();
+for (const [, key, sym] of iconRegBody.matchAll(/'([a-z0-9-]+\/[a-z0-9-]+)'\s*:\s*(\w+)/g)) {
+  validIcons.add(key);
+  const f = iconAssetBindings.get(sym);
+  if (f) iconToFile.set(key, f);
+}
+
+// Parse NB3 weapon, item, and passive registries for zero-reuse art auditing
+const nb3IconSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/papercraft/nb3IconAssets.ts'), 'utf8');
+const parseNb3Map = (constName: string): Map<string, string> => {
+  const m = nb3IconSrc.match(new RegExp(`export\\s+const\\s+${constName}[^=]*=\\s*\\{([\\s\\S]*?)\\};`));
+  const out = new Map<string, string>();
+  if (!m) return out;
+  for (const [, k, relPath] of m[1].matchAll(/['"]?([a-z0-9_-]+)['"]?\s*:\s*require\(['"]([^'"]+)['"]\)/g)) {
+    out.set(k, relPath.replace(/^(\.\.\/)+/, ''));
+  }
+  return out;
+};
+const nb3WeaponFiles = parseNb3Map('NB3_WEAPON_ICONS');
+const nb3ItemFiles = parseNb3Map('NB3_ITEM_ICONS');
+const nb3PassiveFiles = parseNb3Map('NB3_PASSIVE_ICONS');
 
 // Parse valid alien slugs from src/components/enemies/alienEnemyAssets.ts
 const alienAssetsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/components/enemies/alienEnemyAssets.ts'), 'utf8');
@@ -468,6 +492,7 @@ if (!contractsTestSrc) {
 const forbiddenPureImport = /(?:from\s+['"]|require\(\s*['"])(react-native|react-native-mmkv|react-native-reanimated|@react-native-async-storage|expo-)/;
 for (const rel of [
   'src/lab/engine.ts',
+  'src/lab/itemArt.ts',
   'src/lab/deckEngine.ts',
   'src/lab/enemyEngine.ts',
   'src/lab/bigBrainEngine.ts',
@@ -705,6 +730,41 @@ for (const rel of ['src/lab/LabItemCard.tsx', 'src/lab/LabShopView.tsx', 'src/la
     if (src.includes(bannedBadge)) {
       errors.push(`Forbidden item-card eyebrow badge "${bannedBadge}" found in ${rel}`);
     }
+  }
+}
+
+// 6d. Zero Art Reuse Guardrail across all Weapons (36), Relics (124), Crafts (19), Dares (6) & Iconic Unions (30)
+const artOwnersByFile = new Map<string, string[]>();
+const recordItemArt = (label: string, kind: 'weapon' | 'relic' | 'craft' | 'dare' | 'union', id: string, icon: string, signatureArtId?: string) => {
+  const ref = resolveLabItemArt(kind, id, icon as Parameters<typeof resolveLabItemArt>[2], signatureArtId);
+  let resolvedFile: string | undefined;
+  if (ref.kind === 'weapon') resolvedFile = nb3WeaponFiles.get(ref.id);
+  else if (ref.kind === 'item') resolvedFile = nb3ItemFiles.get(ref.id);
+  else if (ref.kind === 'passive') resolvedFile = nb3PassiveFiles.get(ref.id);
+  else resolvedFile = iconToFile.get(ref.name);
+
+  if (!resolvedFile) {
+    errors.push(`Item art missing: ${label} resolved to ${JSON.stringify(ref)} which is not registered in nb3IconAssets.ts / Icon.tsx`);
+    return;
+  }
+  if (!fs.existsSync(path.join(REPO_ROOT, resolvedFile))) {
+    errors.push(`Item art file missing on disk: ${label} -> ${resolvedFile}`);
+    return;
+  }
+  const owners = artOwnersByFile.get(resolvedFile) ?? [];
+  owners.push(label);
+  artOwnersByFile.set(resolvedFile, owners);
+};
+
+for (const w of LAB_WEAPONS) recordItemArt(`weapon:${w.id}`, 'weapon', w.id, w.icon);
+for (const r of LAB_RELICS) recordItemArt(`relic:${r.id}`, 'relic', r.id, r.icon, r.artId);
+for (const c of LAB_SHOP_CRAFTS) recordItemArt(`craft:${c.id}`, 'craft', c.id, c.icon);
+for (const d of LAB_CRIMSON_DARES) recordItemArt(`dare:${d.id}`, 'dare', d.id, d.icon);
+for (const u of LAB_WEAPON_UNIONS) recordItemArt(`union:${u.id}`, 'union', u.id, u.icon);
+
+for (const [file, owners] of artOwnersByFile.entries()) {
+  if (owners.length > 1) {
+    errors.push(`Duplicate item art (${owners.length}x) for ${file}: ${owners.join(', ')}`);
   }
 }
 

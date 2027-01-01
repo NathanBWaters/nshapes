@@ -11,14 +11,15 @@ import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
-import { CraftIcon, type CraftIconName, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
+import { CraftIcon, type CraftIconName, ItemArtIcon, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/components/ui';
 import type { AttributeName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
-import { getLabWeaponEvoBranch, LAB_VOICE_MAP } from './engine';
+import { getLabWeaponEvoBranch } from './engine';
+import { resolveLabItemArt } from './itemArt';
 import { LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets, LabWhen } from './LabBullets';
 import { composeAnyWeaponUnion, type LabComposedUnion } from './unions';
@@ -122,12 +123,16 @@ export const LabItemArt: React.FC<{ item: LabItemInfo; size?: number; evolved?: 
   const rarity = LAB_RARITY_MAP[item.rarity];
   // About 72% of the tile, in fixed steps so CI can check that the picture is sharp at each one.
   const art = size >= 54 ? 38 : size >= 50 ? 36 : size >= 44 ? 32 : size >= 38 ? 28 : size >= 34 ? 24 : 15;
+  const resolved = resolveLabItemArt(item.kind, item.id, item.icon, item.artId);
   return (
     <View style={[s.art, { width: size, height: size, borderRadius: Math.round(size * 0.26), backgroundColor: rarity.iconBg }]}>
-      {item.kind === 'weapon'
-        ? <WeaponArtIcon weaponId={LAB_VOICE_MAP[item.id] ?? item.id} fallbackIcon={item.icon} size={art} color={item.accent} />
-        : item.artId ? <PassiveArtIcon passiveId={item.artId} fallbackIcon={item.icon} size={art} color={item.accent} />
-        : <Icon name={item.icon} size={Math.round(art * 0.92)} color={item.accent} noShadow />}
+      {resolved.kind === 'weapon'
+        ? <WeaponArtIcon weaponId={resolved.id} fallbackIcon={item.icon} size={art} color={item.accent} />
+        : resolved.kind === 'item'
+          ? <ItemArtIcon itemId={resolved.id} fallbackIcon={item.icon} size={art} color={item.accent} />
+          : resolved.kind === 'passive'
+            ? <PassiveArtIcon passiveId={resolved.id} fallbackIcon={item.icon} size={art} color={item.accent} />
+            : <Icon name={resolved.name} size={Math.round(art * 0.92)} color={item.accent} noShadow />}
       {(evolved || item.rarity === 4) && (
         <View style={s.artStar}><CraftIcon name={evolved ? 'sparkles' : 'star'} size={Math.max(15, Math.round(size * 0.34))} /></View>
       )}
@@ -154,9 +159,12 @@ const DENSITY = {
 export const LabItemPicture: React.FC<{ item: LabItemInfo; size: 84 | 56 | 48 | 44 | 38 }> = memo(function LabItemPicture({ item, size }) {
   const painted = 38;
   const px = size === 84 ? 84 : size === 56 ? 56 : size === 48 ? 48 : size === 44 ? 44 : 38;
-  if (item.kind === 'weapon') return <WeaponArtIcon weaponId={LAB_VOICE_MAP[item.id] ?? item.id} fallbackIcon={item.icon} size={px} color={item.accent} />;
-  if (item.artId) return <PassiveArtIcon passiveId={item.artId} fallbackIcon={item.icon} size={painted} color={item.accent} />;
-  return <Icon name={item.icon} size={size === 84 ? 64 : size === 56 ? 50 : size === 48 ? 44 : size === 44 ? 40 : 36} color={item.accent} noShadow />;
+  const iconPx = size === 84 ? 64 : size === 56 ? 50 : size === 48 ? 44 : size === 44 ? 40 : 36;
+  const resolved = resolveLabItemArt(item.kind, item.id, item.icon, item.artId);
+  if (resolved.kind === 'weapon') return <WeaponArtIcon weaponId={resolved.id} fallbackIcon={item.icon} size={px} color={item.accent} />;
+  if (resolved.kind === 'item') return <ItemArtIcon itemId={resolved.id} fallbackIcon={item.icon} size={iconPx} color={item.accent} />;
+  if (resolved.kind === 'passive') return <PassiveArtIcon passiveId={resolved.id} fallbackIcon={item.icon} size={painted} color={item.accent} />;
+  return <Icon name={resolved.name} size={iconPx} color={item.accent} noShadow />;
 });
 
 /** The thing itself, big, on the colored paper of its rarity, with its price under it. */

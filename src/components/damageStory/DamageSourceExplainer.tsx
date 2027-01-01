@@ -5,7 +5,7 @@
 import React from 'react';
 import { StyleSheet,Text,View } from 'react-native';
 import Icon,{ type IconName } from '@/components/Icon';
-import { WeaponArtIcon } from '@/components/papercraft';
+import { ItemArtIcon, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { COLORS,PAPER,PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT,DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText,useTextScale } from '@/utils/textSizeStorage';
@@ -16,19 +16,29 @@ export interface DamageSourceExplainerProps {
   sourceId: string; name: string; icon: IconName; color: string;
   /** Drawn instead of the plain icon when the source is a weapon. */
   weaponId?: string;
+  artWeaponId?: string;
+  itemArtId?: string;
+  passiveArtId?: string;
   label: string; badge?: string; subtitle?: string; body?: React.ReactNode;
   result: { text: string; share: number }; scopeLabel: string;
 }
 
 const DamageSourceExplainer: React.FC<DamageSourceExplainerProps> = ({
-  sourceId, name, icon, color, weaponId, label, badge, subtitle, body, result, scopeLabel,
+  sourceId, name, icon, color, weaponId, artWeaponId, itemArtId, passiveArtId, label, badge, subtitle, body, result, scopeLabel,
 }) => {
   const textScale = useTextScale();
+  const displayWeaponId = artWeaponId ?? weaponId;
   return (
     <CreamPanel borderColor={PAPER.kraftRim} style={st.cardOuter} contentStyle={st.card} testID={`damage-source-explainer-${sourceId}`}>
       <View style={st.head}>
         <View style={[st.medallion, { backgroundColor: /^#[0-9a-fA-F]{6}$/.test(color) ? `${color}1F` : COLORS.paperBeige, borderColor: color }]}>
-          {weaponId ? <WeaponArtIcon weaponId={weaponId} fallbackIcon={icon} size={30} /> : <Icon name={icon} size={24} color={color} />}
+          {itemArtId
+            ? <ItemArtIcon itemId={itemArtId} fallbackIcon={icon} size={30} color={color} />
+            : displayWeaponId
+              ? <WeaponArtIcon weaponId={displayWeaponId} fallbackIcon={icon} size={30} />
+              : passiveArtId
+                ? <PassiveArtIcon passiveId={passiveArtId} fallbackIcon={icon} size={30} color={color} />
+                : <Icon name={icon} size={24} color={color} />}
         </View>
         <View style={st.titleBlock}>
           <View style={st.nameRow}>
