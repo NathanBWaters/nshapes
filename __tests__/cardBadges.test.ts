@@ -19,6 +19,7 @@ import {
   matTabLayout,
 } from '@/components/cardBadges';
 import Card, { StaticCardFace, type VisualCard } from '@/components/Card';
+import { STAMP_MARK } from '@/components/cardMarks';
 import GameBoard from '@/components/GameBoard';
 import { CardCellProvider } from '@/components/cardCell';
 import { CARD_MOTION } from '@/components/CardMotion';
@@ -238,7 +239,7 @@ describe('Card 375px Visual Budget: Materials, Corner Anchors & Border Rule', ()
 
     for (const stamp of ['oil', 'powder', 'prism', 'mirror', 'time_crystal'] as const) {
       const sv = render(React.createElement(Card, { card: mkCard(`st-${stamp}`, { stamps: [stamp] }), onClick: jest.fn() }));
-      expect(sv.getByTestId('card-stamp-badge')).toBeTruthy();
+      expect(sv.getByTestId(`card-mark-${STAMP_MARK[stamp]}`)).toBeTruthy();
       sv.unmount();
     }
 

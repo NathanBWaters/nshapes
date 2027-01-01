@@ -20,7 +20,6 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import GameBoard from '@/components/GameBoard';
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { PaperTextureLayer } from '@/components/papercraft';
 import BattleDamageStory from '@/components/damageStory/BattleDamageStory';
@@ -131,15 +130,13 @@ import {
   type LabFightRecorder,
   type LabReplayStartOpts,
 } from './replay';
-import { HERO_CAIRN_SLOT } from './heroRules';
+import { LabBoard } from './LabBoard';
 import { LabBuildDrawer, type LabDrawerTab } from './LabBuildDrawer';
 import { LabChestFlight } from './LabChestFlight';
 import { LabPlaceArt } from './LabPlace';
 import { buildLabStepVfxBundle, type LabImpactStampSpec } from './labDopamine';
 import {
   computeAdaptiveChainSchedule,
-  LabBoardOverlay,
-  LabHiddenChestUnderlay,
   shouldPlayChainStepAudio,
 } from './LabChainOverlay';
 import { LabEvoModal } from './LabEvoModal';
@@ -3469,44 +3466,21 @@ export const LabMode: React.FC<LabModeProps> = ({
               ) : demo?.quiz ? (
                 <LabSetQuiz quiz={demo.quiz} bomb over={demo.turning} onAnswer={isSet => setDemo(d => (d ? answerDemoQuiz(d, isSet) : d))} onNext={() => setDemo(d => (d ? nextDemoQuestion(d) : d))} />
               ) : <>
-              <LabHiddenChestUnderlay
-                boardLength={fight.board.length}
-                columns={LAB_GRID_COLS}
-                hiddenChestSlot={fight.hiddenChestSlot}
-              />
-              <GameBoard
-                cards={fight.board}
-                columns={LAB_GRID_COLS}
-                activeAttributes={fight.activeAttributes}
+              <LabBoard
+                run={run}
+                fight={fight}
+                step={stepOnCards}
+                stepDurationMs={chainPlaying ? activeStepStrideMs : undefined}
                 isPlayerTurn={fight.status === 'playing' && !fight.caged && !spotlightFrozen && !demoTurning}
                 onMatch={handleMatch}
                 onMatchStart={settleChainImmediately}
                 onInvalidSelection={handleInvalidSelection}
                 onSelectionChange={livePick.picked}
-                connections={fight.connections}
                 hintCardIds={manualHintIds}
                 keepMissed={isDemo || learning}
                 slotRef={slotRef}
                 onSlotLayout={anchors.measure}
-                slotPower={fight.slotPower}
-                slotStamps={fight.boardSlotStamps}
-                cairnSlot={fight.cairnSlot ?? (run.fighter === 'Cairn Turtle' ? (run.cairnSlot ?? HERO_CAIRN_SLOT) : null)}
-                oiledSlots={fight.oiledSlots}
                 bombCountdowns={bombCountdowns}
-                gleamSlot={(() => {
-                  const idx = fight.board.findIndex(c => Boolean(c.isGleam || c.isGleamCard));
-                  return idx >= 0 ? idx : null;
-                })()}
-                mirrorSeamActive={run.fighter === 'Monkey' || Boolean(run.mirrorBoard)}
-              />
-              <LabBoardOverlay
-                boardLength={fight.board.length}
-                slotPower={fight.slotPower}
-                columns={LAB_GRID_COLS}
-                activeStep={stepOnCards}
-                hiddenChestSlot={fight.hiddenChestSlot}
-                hideSlotPowerBadges
-                stepDurationMs={chainPlaying ? activeStepStrideMs : undefined}
               />
               </>}
               {coop.isCoop && (

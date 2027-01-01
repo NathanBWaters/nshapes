@@ -7,6 +7,7 @@ import { isCardUnmatchable, isValidLabSetWithWilds } from '@/lab/deckEngine';
 import Card, { isCardSticky, type VisualCard } from './Card';
 import { COMPACT_CARD_H, matTabLayout } from './cardBadges';
 import { CardCellProvider } from './cardCell';
+import { CARD_MARKS, type MarkLook, SPOT_MARK_ORDER, SPOT_MARKS, SPOT_STAMPS, STAMP_MARK, type SpotMarkId } from './cardMarks';
 import CardMotion, { CARD_MOTION } from './CardMotion';
 import { BoardLinkTethers } from './BoardLinkTethers';
 import Icon, { type IconName } from './Icon';
@@ -65,6 +66,16 @@ export interface GameBoardProps {
   bombCountdowns?: Readonly<Record<number, number>>;
   /** Optional Gleam Warm-Up glowing bonus slot index (steady calm cue, never strobing). */
   gleamSlot?: number | null;
+  /** The middle spot, for somebody whose item is about it. */
+  hotSlot?: number | null;
+  /** The spots of the last Set, for an item that wants the same spot again. */
+  againSlots?: readonly number[];
+  /** The spots used so far, for a bingo card. */
+  usedSlots?: readonly number[];
+  /** Point out the strongest spot, for an item that is about it. */
+  showBestSpot?: boolean;
+  /** How many Sets a Bonsai has to be left alone. */
+  treeSets?: number;
   /** Calm Left ↔ Right mirror seam underlay behind the board for Monkey (`mirrorBoard`). */
   mirrorSeamActive?: boolean;
   /**
@@ -87,22 +98,11 @@ const GRID_PAD_TOP = 7;
 const GRID_PAD_BOTTOM = 9;
 const GRID_GAP = 9;
 
-interface MatStampMeta {
-  icon: IconName;
-  label: string;
-  bg: string;
-  border: string;
-  ink: string;
-}
-
-const MAT_STAMP_META: Readonly<Record<Exclude<BoardMatStamp, 'none'>, MatStampMeta>> = {
-  cairn: { icon: 'delapouite/keystone-crown', label: 'Cairn', bg: '#EFE5CF', border: '#92400E', ink: '#78350F' },
-  echo_well: { icon: 'lorc/echo-ripples', label: 'Echo', bg: '#EDE9FE', border: '#6D28D9', ink: '#4C1D95' },
-  oil: { icon: 'delapouite/swamp', label: 'Oil', bg: '#FEF3C7', border: '#92400E', ink: '#78350F' },
-  powder: { icon: 'lorc/powder', label: 'Powder', bg: '#FFEDD5', border: '#C2410C', ink: '#9A3412' },
-  prism: { icon: 'delapouite/prism', label: 'Prism', bg: '#E0F2FE', border: '#0369A1', ink: '#075985' },
-  mirror: { icon: 'lorc/mirror-mirror', label: 'Mirror', bg: '#EEF2FF', border: '#4338CA', ink: '#312E81' },
-  time_crystal: { icon: 'lorc/hourglass', label: 'Time', bg: '#ECFEFF', border: '#0E7490', ink: '#155E75' },
+/** How a spot with this stamp looks. A stamp that lies on a card has the picture of the card's own badge. */
+const matLook = (stamp: Exclude<BoardMatStamp, 'none'>): MarkLook & { label: string } => {
+  if (stamp === 'cairn' || stamp === 'echo_well') return SPOT_STAMPS[stamp];
+  const mark = CARD_MARKS[STAMP_MARK[stamp]];
+  return { ...mark, label: mark.name };
 };
 
 const isExtendedTrio = (trio: readonly VisualCard[]): boolean =>
@@ -129,28 +129,39 @@ const BoardSlotMatTab: React.FC<{
   power: number;
   stamp: BoardMatStamp;
   isCairn: boolean;
+  isHot: boolean;
+  isAgain: boolean;
+  isBest: boolean;
+  isUsed: boolean;
   compact: boolean;
   textScale: number;
-}> = memo(function BoardSlotMatTab({ slotIndex, power, stamp, isCairn, compact, textScale }) {
+}> = memo(function BoardSlotMatTab({ slotIndex, power, stamp, isCairn, isHot, isAgain, isBest, isUsed, compact, textScale }) {
   const effectiveStamp: BoardMatStamp = isCairn && stamp === 'none' ? 'cairn' : stamp;
   const roundedPower = Math.round(power);
-  if (roundedPower <= 0 && effectiveStamp === 'none') return null;
+  const on: Readonly<Record<SpotMarkId, boolean>> = { hot: isHot, again: isAgain, best: isBest, used: isUsed };
+  const marks = SPOT_MARK_ORDER.filter(id => on[id]);
+  if (roundedPower <= 0 && effectiveStamp === 'none' && marks.length === 0) return null;
 
   const geom = matTabLayout({ compact, textScale });
-  const meta = effectiveStamp !== 'none' ? MAT_STAMP_META[effectiveStamp] : null;
-  const bg = meta ? meta.bg : roundedPower >= 15 ? '#EDE9FE' : '#F6EEDB';
-  const border = meta ? meta.border : roundedPower >= 15 ? '#6D28D9' : '#A6885E';
-  const ink = meta ? meta.ink : roundedPower >= 15 ? '#4C1D95' : PAPER.ink;
-  const icon: IconName = meta ? meta.icon : 'lorc/anvil';
+  const meta = effectiveStamp !== 'none' ? matLook(effectiveStamp) : null;
+  const lead = marks[0] ? SPOT_MARKS[marks[0]] : null;
+  const strong = { bg: '#EDE9FE', border: '#6D28D9', ink: '#4C1D95' }, weak = { bg: '#F6EEDB', border: '#A6885E', ink: PAPER.ink };
+  const { bg, border, ink } = meta ?? lead ?? (roundedPower >= 15 ? strong : weak);
+  const icon: IconName | null = meta ? meta.icon : roundedPower > 0 ? 'lorc/anvil' : null;
   const iconSize = compact ? 9 : 10;
+  // The anvil of a hot spot is the anvil of its number: once is enough.
+  const pictures = marks.filter(id => id !== 'used' && !(id === 'hot' && icon === 'lorc/anvil'));
 
   let textLabel = '';
   if (meta && roundedPower > 0) {
     textLabel = effectiveStamp === 'cairn' ? `+${roundedPower}` : compact ? `${meta.label} +${roundedPower}` : `${meta.label} · +${roundedPower}`;
   } else if (meta) {
     textLabel = meta.label;
+  } else if (roundedPower > 0) {
+    // Its number comes first: on a low card with more to show, the color alone says that it is hot.
+    textLabel = isHot && !(compact && marks.length > 1) ? `${SPOT_MARKS.hot.label} +${roundedPower}` : `+${roundedPower}`;
   } else {
-    textLabel = `+${roundedPower}`;
+    textLabel = lead?.label ?? '';
   }
 
   return (
@@ -167,23 +178,33 @@ const BoardSlotMatTab: React.FC<{
         },
       ]}
     >
+      {isUsed && <View testID={`board-slot-used-${slotIndex}`} style={styles.usedDot} />}
+      {pictures.map(id => (
+        <View key={id} testID={`board-slot-${id}-${slotIndex}`}>
+          <Icon name={SPOT_MARKS[id].icon} size={iconSize + 1} color={SPOT_MARKS[id].ink} noShadow />
+        </View>
+      ))}
       {isCairn && effectiveStamp !== 'cairn' && (
         <View testID={`board-slot-cairn-${slotIndex}`}>
           <Icon name="delapouite/keystone-crown" size={iconSize} color="#78350F" noShadow />
         </View>
       )}
-      <View testID={isCairn && effectiveStamp === 'cairn' ? `board-slot-cairn-${slotIndex}` : undefined}>
-        <Icon name={icon} size={iconSize} color={ink} noShadow />
-      </View>
-      <Text
-        style={[
-          styles.matTabText,
-          { color: ink, fontSize: scaleText(compact ? 9.5 : 10.5, textScale) },
-        ]}
-        numberOfLines={1}
-      >
-        {textLabel}
-      </Text>
+      {icon && (
+        <View testID={isCairn && effectiveStamp === 'cairn' ? `board-slot-cairn-${slotIndex}` : undefined}>
+          <Icon name={icon} size={iconSize} color={ink} noShadow />
+        </View>
+      )}
+      {textLabel !== '' && (
+        <Text
+          style={[
+            styles.matTabText,
+            { color: ink, fontSize: scaleText(compact ? 9.5 : 10.5, textScale) },
+          ]}
+          numberOfLines={1}
+        >
+          {textLabel}
+        </Text>
+      )}
     </View>
   );
 });
@@ -266,6 +287,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   cards, columns: cols, activeAttributes, isPlayerTurn = true, onMatch, onMatchStart, onInvalidSelection, onSelectionChange,
   connections = NO_LINKS, hintCardIds = NO_HINTS, picked, keepMissed = false, slotRef, onSlotLayout,
   slotPower, slotStamps, cairnSlot = null, oiledSlots, bombCountdowns, gleamSlot = null, mirrorSeamActive = false,
+  hotSlot = null, againSlots, usedSlots, showBestSpot = false, treeSets,
   selectableSlots, selectedSlotIndex = null, onSelectSlot,
 }) => {
   recordComponentRender('GameBoard');
@@ -506,7 +528,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
     };
   }, [connections, cards, selectedCards, isSlotPickerMode, selectedSlotIndex]);
 
-  const hasAnyMatTab = Boolean(slotPower || slotStamps || cairnSlot !== null || (oiledSlots && oiledSlots.length > 0));
+  const bestPower = showBestSpot ? Math.max(0, ...(slotPower ?? []).slice(0, cards.length)) : 0;
+  const hasAnyMatTab = Boolean(slotPower || slotStamps || cairnSlot !== null || hotSlot !== null || againSlots?.length || usedSlots?.length || (oiledSlots && oiledSlots.length > 0));
 
   return (
     <CardCellProvider w={cellW} h={cellH}>
@@ -538,7 +561,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
                 const boardIndex = rowIndex * cols + colIndex;
                 const slotPwr = slotPower?.[boardIndex] ?? 0;
                 const isSlotOiled = Boolean(oiledSlotSet?.has(boardIndex));
-                const rawStamp: BoardMatStamp = slotStamps?.[boardIndex] ?? (isSlotOiled ? 'oil' : 'none');
+                // Oil that lies on the card has its badge there. Only a spot that is oily under a clean card says so itself.
+                const rawStamp: BoardMatStamp = slotStamps?.[boardIndex] ?? (isSlotOiled && !card.stamps?.includes('oil') ? 'oil' : 'none');
                 const isCairn = cairnSlot === boardIndex;
                 const isSlotSelectable = Boolean(selectableSlotSet?.has(boardIndex));
                 const isSlotSelected = isSlotPickerMode
@@ -560,6 +584,10 @@ const GameBoard: React.FC<GameBoardProps> = ({
                         power={slotPwr}
                         stamp={rawStamp}
                         isCairn={isCairn}
+                        isHot={hotSlot === boardIndex}
+                        isAgain={Boolean(againSlots?.includes(boardIndex))}
+                        isBest={bestPower > 0 && slotPwr >= bestPower}
+                        isUsed={Boolean(usedSlots?.includes(boardIndex))}
                         compact={isCompactBoard}
                         textScale={textScale}
                       />
@@ -578,6 +606,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                       bombCountdownSec={bombSec}
                       isOiled={isSlotOiled && rawStamp !== 'oil'}
                       isGleam={gleamSlot === boardIndex || Boolean(card.isGleamCard)}
+                      treeSets={treeSets}
                       isSlotPickerMode={isSlotPickerMode}
                       isSlotSelectable={isSlotSelectable}
                       onClick={stableHandleCardClick}
@@ -611,6 +640,7 @@ interface BoardSlotContentProps {
   bombCountdownSec?: number;
   isOiled: boolean;
   isGleam: boolean;
+  treeSets?: number;
   isSlotPickerMode: boolean;
   isSlotSelectable: boolean;
   onClick: (card: CardType) => void;
@@ -619,7 +649,7 @@ interface BoardSlotContentProps {
 
 const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlotContent({
   boardIndex, card, isSelected, isHint, isMissed, isConnected, dealDelayMs, isPlayerTurn, keepMissed,
-  spaciousSingle, bombCountdownSec, isOiled, isGleam, isSlotPickerMode, isSlotSelectable, onClick, onSelectSlot,
+  spaciousSingle, bombCountdownSec, isOiled, isGleam, treeSets, isSlotPickerMode, isSlotSelectable, onClick, onSelectSlot,
 }) {
   const handlePress = useCallback((c: CardType) => {
     if (isSlotPickerMode) onSelectSlot(boardIndex);
@@ -642,6 +672,7 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
         bombCountdownSec={bombCountdownSec}
         isOiled={isOiled}
         isGleam={isGleam}
+        treeSets={treeSets}
       />
     </CardMotion>
   );
@@ -674,6 +705,8 @@ const styles = StyleSheet.create({
     zIndex: 6,
     ...PAPER_SHADOW.sm,
   },
+  /** What a bingo pen leaves. */
+  usedDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#DC2626' },
   matTabText: {
     flexShrink: 1,
     fontFamily: MONO_FONT,

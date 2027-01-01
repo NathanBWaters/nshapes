@@ -21,9 +21,18 @@ It opens one page, `LabItemExplain.tsx`, read from top to bottom:
 **Nobody draws the demos.** The real engine plays quiet Sets with the item (and with a partner when it needs one: a Fire
 item needs a Fire) and the clearest one is kept, so a demo cannot show something the game does not do. Looking for the
 clearest takes patience, so it is done once: `npm run scenes:write` (20 seconds) writes the way to each scene into
-`itemScenes.json`, and the phone plays that one again when somebody asks. The board on the page is the real `GameBoard`
-(`picked` makes it a picture) under the real `LabBoardOverlay` (`marksStay` keeps the cards of a beat marked while its
-line is read). 27 items have words only: they work in the Shop, with Luck, on hearts or over a whole climb.
+`itemScenes.json`, and the phone plays that one again when somebody asks. The board on the page is the fight's own
+(`LabBoard.tsx`; `picked` makes it a picture, `stepStays` keeps the cards of a beat marked while its line is read). 27 items have words only: they work in the Shop, with Luck, on hearts or over a whole climb.
+
+**The mark comes first** (v0.1.529). Nathan looked at Mirror Splitter and asked how anybody knows which cards have a
+Mirror. Nobody could: it was never drawn, not in a fight either. So now:
+
+* What an item puts on a card or waits for on the board has one picture (`cardMarks.ts`), and the page begins with it, in
+  words: "This is a Mirror." The Set it then makes has that card in it: "a Set with a Mirror!" (`sceneLook`, `markWanted`).
+* The demo shows what the fight shows, by being the same component, and nothing that is not the item's doing: no shiny
+  card, nothing of the foe's, no trait that does not count (100 of 254 demos showed a Shading that was not in play).
+* The board takes the room that the text leaves, so its words are seen without scrolling, and its rows stay high enough
+  for the badges to be read. Only the page of a fuse, which explains two weapons, scrolls on a small phone.
 
 **Left out on purpose.** Numbers in the sentences: they are on the card, on the same page, and a number in two places
 goes wrong. A list of all items for players: nobody asked for one, and the "?" is where the question comes up.

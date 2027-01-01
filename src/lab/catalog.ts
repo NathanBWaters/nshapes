@@ -624,7 +624,7 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
   makeWeapon({
     id: 'oil-canister',
     name: 'Oil Canister',
-    icon: 'delapouite/barrel',
+    icon: 'trioevo/oil-spill',
     accent: '#B91C1C',
     rarity: 1,
     price: 14,
@@ -1556,7 +1556,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
   {
     id: 'prism-chrysalis',
     name: 'Prism Chrysalis',
-    icon: 'lorc/flowers',
+    icon: 'lorc/floating-crystal',
     accent: '#7C3AED',
     rarity: 2,
     price: 26,
@@ -2758,7 +2758,7 @@ const CRAFTS: readonly Omit<LabShopCraftDef, 'summary'>[] = [
   {
     id: 'craft-sticky-7',
     name: 'Sticky Sap ×7',
-    icon: 'lorc/flowers',
+    icon: 'trioevo/honey-drop',
     accent: '#B45309',
     rarity: 2,
     price: 25,
@@ -2791,7 +2791,7 @@ const CRAFTS: readonly Omit<LabShopCraftDef, 'summary'>[] = [
   {
     id: 'craft-oil-3',
     name: 'Oil Slick ×3',
-    icon: 'delapouite/swamp',
+    icon: 'trioevo/oil-spill',
     accent: '#92400E',
     rarity: 2,
     price: 25,
@@ -2803,7 +2803,7 @@ const CRAFTS: readonly Omit<LabShopCraftDef, 'summary'>[] = [
   {
     id: 'craft-powder-3',
     name: 'Powder Seal ×3',
-    icon: 'lorc/bright-explosion',
+    icon: 'lorc/time-bomb',
     accent: '#C2410C',
     rarity: 2,
     price: 25,
@@ -2826,8 +2826,8 @@ const CRAFTS: readonly Omit<LabShopCraftDef, 'summary'>[] = [
   },
   {
     id: 'craft-mirror-3',
-    name: 'Mirror Stamp ×3',
-    icon: 'lorc/mirror-mirror',
+    name: 'Copy Stamp ×3',
+    icon: 'lorc/body-swapping',
     accent: '#4338CA',
     rarity: 3,
     price: 25,

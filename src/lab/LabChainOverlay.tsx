@@ -611,6 +611,7 @@ const HiddenChestHaloCell: React.FC<{ slotIdx: number; reduced: boolean }> = mem
     <View style={st.chestUnderCell} pointerEvents="none" testID={`lab-hidden-chest-glow-${slotIdx}`}>
       <Animated.View style={[st.chestOuterAura, outerStyle]} />
       <Animated.View style={[st.chestInnerAura, innerStyle]} />
+      <View style={st.chestPeekRim} testID={`lab-hidden-chest-rim-${slotIdx}`} />
     </View>
   );
 });
@@ -730,7 +731,6 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
                 )}
                 {hasHiddenChest && (
                   <>
-                    <View style={st.chestPeekRim} testID={`lab-hidden-chest-rim-${idx}`} />
                     <View style={st.chestCornerPip} testID={`lab-hidden-chest-pip-${idx}`}>
                       <Icon name="lorc/locked-chest" size={11} color="#78350F" noShadow />
                     </View>
@@ -810,9 +810,14 @@ const st = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#F59E0B',
   },
+  // Around the card and behind it, so it does not run through the tab over the spot.
   chestPeekRim: {
-    ...StyleSheet.absoluteFillObject,
-    borderRadius: 12,
+    position: 'absolute',
+    top: -2,
+    bottom: -2,
+    left: -2,
+    right: -2,
+    borderRadius: 14,
     borderWidth: 2.2,
     borderColor: '#D97706',
     backgroundColor: 'rgba(254, 243, 199, 0.08)',

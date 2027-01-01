@@ -71,6 +71,10 @@ const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; 
     const t = setTimeout(() => setFound({ ref, scene: itemScene(ref) }), MS.panel);
     return () => clearTimeout(t);
   }, [ref, shown]);
+  /** What stands above and below the demo: it takes what is left, so its words are seen without scrolling. A fuse of two
+   *  weapons says too much for that on a small phone, and then the board may as well be big. */
+  const [above, setAbove] = useState(0);
+  const [dock, setDock] = useState(0);
   const words = useMemo(() => (kept ? labWordsIn([kept.item.bullets]) : []), [kept]);
   if (!kept || !modal.rendered) return null;
 
@@ -79,7 +83,8 @@ const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; 
   const short = room < 640, side = width > 700 && width > room;
   const pageW = Math.min(side ? 860 : 430, width - 20);
   const inner = (side ? (pageW - 16) / 2 : pageW) - 28;
-  const maxDemoH = side ? room - 190 : Math.min(330, room * (short ? 0.33 : 0.4));
+  const left = room - above - dock - 20 - 14 - 12 - Math.round(scaleText(DEMO_SAYS, textScale));
+  const maxDemoH = side ? room - 190 : Math.min(330, room * 0.4, left < room * 0.27 ? room * 0.38 : left);
   const how = itemHow(item.kind, item.id, branch);
   const halves = halvesOf(kept);
   const scene = found?.ref === ref ? found.scene : undefined;
@@ -96,7 +101,7 @@ const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; 
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} testID="lab-item-explain-away" />
         <Animated.View style={[s.page, PAPER_SHADOW.lg, { width: pageW, maxHeight: room - 20 }, modal.panelStyle]}>
           <ScrollView style={s.scroll} contentContainerStyle={[s.content, side && s.contentSide]} showsVerticalScrollIndicator={false} bounces={false} testID="lab-item-explain-scroll">
-            <View style={[s.part, side && s.half]}>
+            <View style={[s.part, side && s.half]} onLayout={e => setAbove(Math.round(e.nativeEvent.layout.height))}>
               <LabItemCard item={item} layout="row" density={short ? 'tight' : 'compact'} evolved={Boolean(branch) || item.kind === 'union'} testID="lab-item-explain-card" />
               {how ? <Text testID="lab-item-explain-how" style={[s.how, read]}>{how}</Text> : null}
               {halves.map(h => <Text key={h.name} style={[s.how, read]}><Text style={s.strong}>{h.name}: </Text>{h.how}</Text>)}
@@ -107,7 +112,7 @@ const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; 
               {!side && words.length > 0 && <Words words={words} title={title} />}
             </View>
           </ScrollView>
-          <View style={s.dock}>
+          <View style={s.dock} onLayout={e => setDock(Math.round(e.nativeEvent.layout.height))}>
             {clockRuns && <Text style={[s.clock, { fontSize: scaleText(13.5, textScale) }]}>The clock is still running!</Text>}
             <StitchedButton testID="lab-item-explain-got-it" variant="gold" size={short ? 'md' : 'lg'} fullWidth label="Got it!" onPress={onClose} />
           </View>
@@ -116,6 +121,9 @@ const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; 
     </MotionModal>
   );
 };
+
+/** The two lines under the board, with the air around them (`LabItemDemo`). */
+const DEMO_SAYS = 78;
 
 const Words: React.FC<{ words: ReturnType<typeof labWordsIn>; title: { fontSize: number } }> = ({ words, title }) => (
   <View style={s.words}>

@@ -23,6 +23,7 @@ import {
   type CardBadgeLayout,
 } from './cardBadges';
 import { useCardCell } from './cardCell';
+import { CARD_MARKS, pictureMarksOf, type PictureMarkId } from './cardMarks';
 import { CardstockRim } from './CardstockSurface';
 import Icon, { type IconName } from './Icon';
 import { PaperTextureLayer } from './papercraft';
@@ -65,36 +66,6 @@ const stickyHitsOf = (card: VisualCard): number => Math.max(card.stickyCharges ?
 const retriggerCountOf = (card: VisualCard): number => {
   const raw = Math.max(card.retriggerCount ?? 0, card.stamps?.includes('retrigger') ? 1 : 0);
   return Math.min(2, Math.max(0, Math.round(raw)));
-};
-
-type PopOffCardStamp = Exclude<CardStamp, 'sticky' | 'retrigger'>;
-const POP_OFF_STAMP_ORDER: readonly PopOffCardStamp[] = ['oil', 'powder', 'prism', 'mirror', 'time_crystal'];
-
-interface StampVisualMeta {
-  icon: IconName;
-  summary: string;
-  bg: string;
-  border: string;
-  ink: string;
-}
-
-const POP_OFF_STAMP_META: Readonly<Record<PopOffCardStamp, StampVisualMeta>> = {
-  oil: { icon: 'delapouite/swamp', summary: 'Oil Slick', bg: '#FEF3C7', border: '#92400E', ink: '#78350F' },
-  powder: { icon: 'lorc/bright-explosion', summary: 'Powder Seal', bg: '#FFEDD5', border: '#C2410C', ink: '#9A3412' },
-  prism: { icon: 'delapouite/prism', summary: 'Prism Splitter', bg: '#E0F2FE', border: '#0369A1', ink: '#075985' },
-  mirror: { icon: 'lorc/mirror-mirror', summary: 'Mirror Stamp', bg: '#EEF2FF', border: '#4338CA', ink: '#312E81' },
-  time_crystal: { icon: 'lorc/hourglass', summary: 'Time Crystal', bg: '#ECFEFF', border: '#0E7490', ink: '#155E75' },
-};
-
-const getPopOffStamps = (card: VisualCard, isOiled?: boolean): PopOffCardStamp[] => {
-  const out: PopOffCardStamp[] = [];
-  if (isOiled) out.push('oil');
-  if (card.stamps) {
-    for (const st of POP_OFF_STAMP_ORDER) {
-      if (card.stamps.includes(st) && !out.includes(st)) out.push(st);
-    }
-  }
-  return out;
 };
 
 /** What makes a card a target. One chip shows them all: the first that applies gives the icon, the count goes beside it. */
@@ -309,20 +280,6 @@ const WildNumberCardFan: React.FC = memo(function WildNumberCardFan() {
         />
       </Svg>
     </View>
-  );
-});
-
-const HoneyDropGlyph: React.FC<{ size?: number }> = memo(function HoneyDropGlyph({ size = 10 }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 12 12">
-      <Path
-        d="M6 1.2 C6 1.2 10 5.4 10 8.1 C10 10.1 8.2 11.4 6 11.4 C3.8 11.4 2 10.1 2 8.1 C2 5.4 6 1.2 6 1.2 Z"
-        fill="#D97706"
-        stroke="#78350F"
-        strokeWidth="1.1"
-      />
-      <Circle cx="4.7" cy="7.6" r="1.1" fill="#FEF3C7" />
-    </Svg>
   );
 });
 
@@ -665,6 +622,7 @@ interface PrioritizedChip { key: string; priority: number; summary: string; widt
 
 const buildOrchardChip = (
   card: VisualCard,
+  treeSets: number,
   chipH: ViewStyle,
   scaled11: number,
   textScale: number,
@@ -703,11 +661,11 @@ const buildOrchardChip = (
     };
   }
   if (card.orchardKind === 'bonsai') {
-    const label = `${Math.min(3, stacks)}/3`;
+    const label = `${Math.min(treeSets, stacks)}/${treeSets}`;
     return {
       key: 'orchard-bonsai',
       priority: 17,
-      summary: `Bonsai ${label}`,
+      summary: `Tree ${label}`,
       width: badgeWidth(label, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
       node: (
         <View key="orchard-bonsai" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
@@ -767,22 +725,23 @@ const buildOrchardChip = (
   return null;
 };
 
+/** The picture of what lies on the card: Oil, a Mine, a Mirror, a Prism, a Copy mark, a Clock. */
 const buildStampChip = (
-  stamp: PopOffCardStamp,
+  mark: PictureMarkId,
   chipH: ViewStyle,
   textScale: number,
   withTestIds: boolean,
 ): PrioritizedChip => {
-  const meta = POP_OFF_STAMP_META[stamp];
+  const meta = CARD_MARKS[mark];
   return {
-    key: `stamp-${stamp}`,
-    priority: 20,
-    summary: meta.summary,
+    key: `stamp-${mark}`,
+    priority: BADGE_PRIORITY.stamp,
+    summary: meta.name,
     width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
     node: (
-      <View key={`stamp-${stamp}`} testID={withTestIds ? 'card-stamp-badge' : undefined} pointerEvents="none"
+      <View key={`stamp-${mark}`} testID={withTestIds ? `card-mark-${mark}` : undefined} pointerEvents="none"
         style={[styles.stateIndicator, chipH, { backgroundColor: meta.bg, borderColor: meta.border, borderBottomColor: meta.border }]}>
-        <Icon name={meta.icon} size={CARD_HAZARD_ICON_SIZE - 1} color={meta.ink} noShadow />
+        <Icon name={meta.icon} size={CARD_HAZARD_ICON_SIZE} color={meta.ink} noShadow />
       </View>
     ),
   };
@@ -839,7 +798,7 @@ const buildTopRightCandidates = (
     out.push({
       key: 'retrigger',
       priority: BADGE_PRIORITY.retrigger,
-      summary: `Retrigger ${label}`,
+      summary: `Replay ${label}`,
       width: badgeWidth(label, { textScale, pad: 5 }),
       node: (
         <View key="retrigger" testID={withTestIds ? 'card-retrigger-badge' : undefined} pointerEvents="none"
@@ -928,13 +887,15 @@ export interface CardProps {
   bombCountdownSec?: number | null;
   /** Optional flag indicating this card sits on an oiled board slot. */
   isOiled?: boolean;
+  /** How many Sets the Bonsai has to be left alone: an evolved one grows faster. */
+  treeSets?: number;
   /** Optional calm steady Gleam Warm-Up highlight cue (never pulses/strobes). */
   isGleam?: boolean;
 }
 
 const Card: React.FC<CardProps> = ({
   card, onClick, disabled = false, isConnected = false, hideSelectionCheck = false,
-  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, isOiled = false, isGleam = false,
+  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, isOiled = false, treeSets = 3, isGleam = false,
 }) => {
   recordComponentRender('Card', 360);
   const { shape, color, number, shading } = card;
@@ -974,9 +935,10 @@ const Card: React.FC<CardProps> = ({
   const effectiveBombSec = bombCountdownSec !== undefined ? bombCountdownSec : (card.bombCountdownSec ?? null);
   const markFlavor = markFlavorOf(card);
   const totalMarkCount = markCountOf(card);
-  const isSticky = !hasLockedCover && isCardSticky(card);
+  // On its last Set a Sticky card still is one: that is the Set which clears it, and items wait for that.
+  const isSticky = !hasLockedCover && (isCardSticky(card) || card.stickyCharges === 1);
   const stickyHits = stickyHitsOf(card);
-  const popOffStamps = hasLockedCover ? [] : getPopOffStamps(card, isOiled);
+  const pictureMarks = hasLockedCover ? [] : pictureMarksOf(card, isOiled);
 
   const finePointer = isFinePointerWeb();
   const [isHovered, setIsHovered] = useState(false);
@@ -1043,7 +1005,7 @@ const Card: React.FC<CardProps> = ({
     (card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || isSticky ||
     Boolean(card.twinOf) || Boolean(card.goldenEgg) || Boolean(card.orchardKind) ||
     Boolean(card.isCursedChest) || Boolean(card.isBombedChest) || Boolean(card.isGoldenBall) ||
-    Boolean(card.phantomWildOverlay) || popOffStamps.length > 0 || selected,
+    Boolean(card.phantomWildOverlay) || pictureMarks.length > 0 || selected,
   );
   const badges = cardBadgeLayout({
     cellW: cell?.w, cellH: cell?.h, textScale,
@@ -1090,8 +1052,8 @@ const Card: React.FC<CardProps> = ({
   const spilloverTopRight = placedTopRight ? topRightCandidates.slice(1) : topRightCandidates;
 
   // Build Orchard & Pop-Off Stamp candidates (on non-compact cards, primary anchors Bottom-Right if width allows)
-  const orchardChip = buildOrchardChip(card, chipH, scaled11, textScale, true);
-  const stampChips = popOffStamps.map(st => buildStampChip(st, chipH, textScale, true));
+  const orchardChip = buildOrchardChip(card, treeSets, chipH, scaled11, textScale, true);
+  const stampChips = pictureMarks.map(mark => buildStampChip(mark, chipH, textScale, true));
   const primaryBottomRightAnchor = orchardChip ?? stampChips[0] ?? null;
 
   // Build Bottom-Left prioritized tray chips
@@ -1153,7 +1115,7 @@ const Card: React.FC<CardProps> = ({
         width: badgeWidth(`${stickyHits}`, { textScale, icon: 11, pad: 5 }),
         node: (
           <View key="sticky" testID="card-sticky-badge" pointerEvents="none" style={[styles.stateIndicator, styles.stickyChip, chipH]}>
-            <View testID="card-sticky-drop"><HoneyDropGlyph size={10} /></View>
+            <View testID="card-sticky-drop"><Icon name={CARD_MARKS.sticky.icon} size={12} noShadow /></View>
             <Text style={[styles.stickyChipLabel, { fontSize: scaled11 }]}>{`${stickyHits}`}</Text>
           </View>
         ),
@@ -1360,12 +1322,16 @@ const Card: React.FC<CardProps> = ({
             card.isBrainCard && 'Brain card',
             card.isGleam && `shiny card, plus ${GLEAM_WARMUP_COINS} coins`,
             (card.goldenEgg || card.orchardKind === 'golden_egg') && 'fragile golden egg, avoid matching',
-            card.orchardKind === 'bonsai' && `bonsai sapling ${card.orchardStacks ?? 0} of 3`,
+            card.orchardKind === 'bonsai' && `bonsai sapling ${Math.min(treeSets, card.orchardStacks ?? 0)} of ${treeSets}`,
             card.isGoldenBall && 'golden ball',
             isGleamActive && 'gleam bonus card, plus 10 coins',
-            popOffStamps.length > 0 && popOffStamps.map(s => POP_OFF_STAMP_META[s].summary).join(', '),
+            pictureMarks.length > 0 && pictureMarks.map(mark => CARD_MARKS[mark].name).join(', '),
+            card.twinOf && 'twin',
+            card.orchardKind === 'greedy_chest' && `chest with ${Math.round(card.chest ?? 0)} damage`,
+            card.orchardKind === 'piggy_nest' && 'piggy nest',
+            card.orchardKind === 'chrysalis' && `chrysalis ${card.orchardStacks ?? 0} of 3`,
             markFlavor && (totalMarkCount > 1 ? `marked, ${totalMarkCount} marks` : 'marked'),
-            isSticky && `sticky ${stickyHits} hits`,
+            isSticky && `sticky, stays for ${stickyHits} ${stickyHits === 1 ? 'Set' : 'Sets'}`,
             isConnected && 'linked card',
             card.bounty && `bounty ${card.bounty}`,
           ].filter(Boolean).join(', ');
@@ -1448,7 +1414,7 @@ const Card: React.FC<CardProps> = ({
       {selected && !hideSelectionCheck && (
         <>
           <View testID="card-selected-ring" pointerEvents="none" style={[styles.selectedInnerRing, !isHolo && styles.selectedPaperWash]} />
-          <View testID="card-selected-check" pointerEvents="none" style={[styles.selectedCheckPip, styles.selectedCheckPipCircle]}>
+          <View testID="card-selected-check" pointerEvents="none" style={[styles.selectedCheckPip, badges.compact ? styles.selectedCheckPipCorner : styles.selectedCheckPipFoot, styles.selectedCheckPipCircle]}>
             <Text style={[styles.selectedCheckText, { fontSize: scaled11 }]} numberOfLines={1}>✓</Text>
           </View>
         </>
@@ -1635,15 +1601,15 @@ const SOLID_BORDER = (c: string) => ({ borderColor: c, borderTopColor: c, border
 const styles = StyleSheet.create({
   pressRoot: { flex: 1, minWidth: 0, minHeight: 0 },
   patternLayer: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 3, overflow: 'hidden', zIndex: 1 },
-  bottomRightRow: { position: 'absolute', right: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 12 },
-  topRightRow: { position: 'absolute', right: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 11 },
+  bottomRightRow: { position: 'absolute', right: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 16 },
+  topRightRow: { position: 'absolute', right: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 16 },
   powerBadge: {
     borderRadius: 9, backgroundColor: '#F6EEDB', borderWidth: 1.25, borderBottomWidth: 2,
     borderColor: '#C4A57B', borderBottomColor: '#A6885E', paddingHorizontal: 5.5, ...CENTER, ...PAPER_SHADOW.sm,
   },
   powerBadgeText: { fontSize: 11, fontWeight: '900', color: PAPER.ink, ...TABULAR },
   topLeftInRail: { position: 'relative', top: 0, left: 0 },
-  topLeftRow: { position: 'absolute', left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 11 },
+  topLeftRow: { position: 'absolute', left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 16 },
   coinBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FFD54A', borderWidth: 1, borderColor: '#92400E' },
   coinBadgeText: { fontSize: 11, fontWeight: '900', color: '#451A03' },
   goldFoilBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FCD34D', borderWidth: 1.15, borderColor: '#92400E' },
@@ -1673,7 +1639,11 @@ const styles = StyleSheet.create({
   selected: { ...SOLID_BORDER(COLORS.deepOnyx), ...PAPER_SHADOW.lg },
   selectedInnerRing: { ...StyleSheet.absoluteFillObject, borderRadius: RADIUS.module - 2.5, borderWidth: 3, borderColor: COLORS.actionYellow, zIndex: 15 },
   selectedPaperWash: { backgroundColor: 'rgba(252, 232, 138, 0.44)' },
-  selectedCheckPip: { position: 'absolute', bottom: -10, alignSelf: 'center', borderRadius: 9, backgroundColor: COLORS.deepOnyx, borderWidth: 1, borderColor: COLORS.actionYellow, ...CENTER, zIndex: 16 },
+  // Over the badges, as the badges are over the wash: what lies on a card has to be read while it is picked.
+  selectedCheckPip: { position: 'absolute', borderRadius: 9, backgroundColor: COLORS.deepOnyx, borderWidth: 1, borderColor: COLORS.actionYellow, ...CENTER, zIndex: 17 },
+  selectedCheckPipFoot: { bottom: -10, alignSelf: 'center' },
+  // A short card has all its badges along the bottom.
+  selectedCheckPipCorner: { top: -7, right: -6 },
   selectedCheckPipCircle: { minWidth: 18, minHeight: 18, paddingHorizontal: 2 },
   selectedCheckText: { flexShrink: 1, fontSize: 11, lineHeight: 13, fontWeight: '900', color: COLORS.actionYellow },
   hint: { backgroundColor: '#FBE588', borderTopColor: '#DFBF58', borderLeftColor: '#D4B24A', borderRightColor: '#D4B24A', borderBottomColor: '#C8A444', ...PAPER_SHADOW.md },
@@ -1695,7 +1665,7 @@ const styles = StyleSheet.create({
   frozenLockPillText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#F0F9FF', ...TABULAR },
   crystalLockPill: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: '#5B21B6', borderWidth: 1, borderColor: '#DDD6FE' },
   crystalLockPillText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#F5F3FF', ...TABULAR },
-  stateIndicatorContainer: { position: 'absolute', bottom: RAIL_EDGE, left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: BADGE_GAP, zIndex: 12 },
+  stateIndicatorContainer: { position: 'absolute', bottom: RAIL_EDGE, left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', flexWrap: 'nowrap', gap: BADGE_GAP, zIndex: 16 },
   stateIndicator: {
     minWidth: 18, minHeight: 19, borderRadius: 9.5, flexDirection: 'row', gap: 2, paddingHorizontal: 3.5,
     backgroundColor: 'rgba(250, 245, 232, 0.96)', ...CENTER, borderWidth: 1.15, borderBottomWidth: 1.8,
@@ -1785,7 +1755,7 @@ const areCardsShallowEqual = (a: VisualCard, b: VisualCard): boolean => {
 const areCardPropsEqual = (p: CardProps, n: CardProps): boolean =>
   p.disabled === n.disabled && p.isConnected === n.isConnected && p.hideSelectionCheck === n.hideSelectionCheck &&
   p.spaciousSingle === n.spaciousSingle && p.selected === n.selected && p.isHint === n.isHint &&
-  p.bombCountdownSec === n.bombCountdownSec && p.isOiled === n.isOiled && p.onClick === n.onClick &&
+  p.bombCountdownSec === n.bombCountdownSec && p.isOiled === n.isOiled && p.isGleam === n.isGleam && p.treeSets === n.treeSets && p.onClick === n.onClick &&
   areWildMasksEqual(p.wildMask, n.wildMask) &&
   areCardsShallowEqual(p.card, n.card);
 

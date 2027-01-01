@@ -90,7 +90,7 @@ const RELICS: Readonly<Record<string, string>> = {
   'flawless-crystal': 'Every right Set makes the next one hit a little harder, as long as you make no mistake. One wrong pick, and it starts again.',
   'glass-lance': 'A Crit is a lucky hit that deals much more. Your first one on each floor also fires a Laser over a row. It costs you a heart.',
   'heart-siphon': 'A Crit is a lucky hit that deals much more. After a few of them you get a heart back.',
-  'bingo-card': 'Every spot you use gets a mark. Use all the spots of one line and the whole line is cleared. Each time, you hit harder for the whole climb.',
+  'bingo-card': 'Every spot you use gets a red dot. Use all the spots of one line and the whole line is cleared. Each time, you hit harder for the whole climb.',
   'piggy-nest': 'A Nest sits on one card. Leave it alone: it pays coins after every Set, and more each time. Use its card in a Set for one big payout.',
   'prism-chrysalis': 'New cards with a cocoon come into your deck. Leave one on the board until it is grown. Then use it in a Set, and that Set hits 3 times as hard.',
   'amber-hammer': 'A Sticky card stays on the board after its first Set. When its last Set clears it, the foe takes a big hit.',

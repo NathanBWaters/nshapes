@@ -60,6 +60,8 @@ const ART_ICONS_UI_CROWN = require('../../assets/papercraft/icons/ui-crown.webp'
 const ART_ICONS_UI_CRYSTAL_SHINE = require('../../assets/papercraft/icons/ui-crystal-shine.webp') as ImageSourcePropType;
 const ART_ICONS_UI_CRYSTAL_WAND = require('../../assets/papercraft/icons/ui-crystal-wand.webp') as ImageSourcePropType;
 const ART_ICONS_UI_EXPLOSION = require('../../assets/papercraft/icons/ui-explosion.webp') as ImageSourcePropType;
+const ART_ICONS_UI_HONEY_DROP = require('../../assets/papercraft/icons/ui-honey-drop.webp') as ImageSourcePropType;
+const ART_ICONS_UI_OIL_SPILL = require('../../assets/papercraft/icons/ui-oil-spill.webp') as ImageSourcePropType;
 const ART_ICONS_UI_FEATHER = require('../../assets/papercraft/icons/ui-feather.webp') as ImageSourcePropType;
 const ART_ICONS_UI_FEDORA_MASK = require('../../assets/papercraft/icons/ui-fedora-mask.webp') as ImageSourcePropType;
 const ART_ICONS_UI_FIREBALL = require('../../assets/papercraft/icons/ui-fireball.webp') as ImageSourcePropType;
@@ -316,6 +318,8 @@ const ICON_REGISTRY = {
   'delapouite/sound-on': ART_ICONS_UI_SOUND_ON,
   'lorc/third-eye': ART_ICONS_UI_THIRD_EYE,
   'discord-symbol': DiscordSymbol,
+  'trioevo/honey-drop': ART_ICONS_UI_HONEY_DROP,
+  'trioevo/oil-spill': ART_ICONS_UI_OIL_SPILL,
   'lorc/sword-clash': ART_ICONS_UI_SWORD_CLASH,
   'lorc/checked-shield': ART_ICONS_UI_SHIELD_CHECK,
   'lorc/cross-mark': ART_ICONS_UI_CROSS_MARK,

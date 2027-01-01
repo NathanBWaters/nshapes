@@ -8,7 +8,6 @@
 import React, { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import GameBoard from '@/components/GameBoard';
 import type { VisualCard } from '@/components/Card';
 import Icon, { type IconName } from '@/components/Icon';
 import { MotionModal } from '@/components/MotionModal';
@@ -26,7 +25,7 @@ import { getLabFighterPassive } from './catalog';
 import { deckCardToBoardCard, ECHO_WELL_STAMP_COST, INNER_SANCTUARY_SLOTS, MAX_BOARD_SLOTS, MIN_BOARD_SLOTS, projectCardToActiveTraits } from './deckEngine';
 import { labEnemyFor } from './difficulty';
 import { LAB_GRID_COLS, LAB_SLOT_FORGE_COST, LAB_SPOT_UPGRADE, relicCount } from './engine';
-import { HERO_CAIRN_SLOT } from './heroRules';
+import { LabBoard } from './LabBoard';
 import type { BoardSlotStamp, LabRunState } from './types';
 
 export type LabBoardForgeStamp = BoardSlotStamp | 'power';
@@ -177,8 +176,6 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
     return list;
   }, [run.slotPower, run.boardSlotStamps, clampedSize]);
 
-  const cairnSlot = run.fighter === 'Cairn Turtle' ? (run.cairnSlot ?? HERO_CAIRN_SLOT) : null;
-  const mirrorSeamActive = Boolean(run.mirrorBoard || run.fighter === 'Monkey');
   const rows = Math.max(2, Math.ceil(clampedSize / LAB_GRID_COLS));
   const padTop = Math.max(16, insets.top + 14);
   const padBottom = Math.max(16, insets.bottom + 14);
@@ -250,14 +247,9 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
             </View>
 
             <View style={[s.boardFrame, { height: boardHeight }]} testID="lab-board-forge-grid">
-              <GameBoard
-                cards={previewCards}
-                columns={LAB_GRID_COLS}
-                activeAttributes={[...nextEnemy.startTraits]}
-                slotPower={run.slotPower}
-                slotStamps={run.boardSlotStamps}
-                cairnSlot={cairnSlot}
-                mirrorSeamActive={mirrorSeamActive}
+              <LabBoard
+                run={run}
+                fight={{ board: previewCards, activeAttributes: [...nextEnemy.startTraits], slotPower: run.slotPower, boardSlotStamps: run.boardSlotStamps }}
                 selectableSlots={selectableSlots}
                 onSelectSlot={slotIndex => {
                   sfx('confirm');

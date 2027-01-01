@@ -7,21 +7,28 @@
  * kept (`itemScenes.json`): the engine plays it again when somebody asks.
  */
 import type { AttributeName, Card } from '@/types';
+import { CARD_MARK_IDS, CARD_MARKS, type CardMarkId, LINK_LOOK, type MarkLook, POWER_LOOK, SPOT_MARKS, SPOT_STAMPS, type SpotMarkId } from '@/components/cardMarks';
+import { boardViewOf } from './boardView';
 import { LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP, LAB_WEAPON_UNIONS } from './catalog';
+import { projectCardToActiveTraits } from './deckEngine';
 import { createNeutralLabRun, findValidLabSets, resolveLabMatch, startLabFloor } from './engine';
-import { LAB_RELIC_BULLETS } from './itemBullets';
+import { LAB_CRAFT_BULLETS, LAB_RELIC_BULLETS, LAB_UNION_BULLETS, LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_B_BULLETS, LAB_WEAPON_EVO_BULLETS } from './itemBullets';
 import recipes from './itemScenes.json';
 import { missOf } from './missSheet';
 import { tellChain } from './story';
-import type { ChainStep, LabCard, LabDeckCard, LabFightState, LabRunState, LabWordId } from './types';
+import type { ChainStep, LabBullets, LabCard, LabDeckCard, LabFightState, LabRunState, LabWordId } from './types';
 
 export interface ItemScene {
+  ref: SceneRef;
   /** The board as it stands, and the three cards somebody is about to pick. */
   before: LabFightState;
+  /** Who plays it: what you own decides which spots of the board are pointed out. */
+  run: LabRunState;
   pick: readonly Card[];
   /** The Set's own hit first, then what the item did. */
   beats: readonly ChainStep[];
   after: LabFightState;
+  afterRun: LabRunState;
   /** Weapons that stand beside the item because it needs what they make. */
   helpers: readonly string[];
 }
@@ -65,6 +72,21 @@ const CRAFTED: Readonly<Record<string, { card?: Partial<LabDeckCard>; refs: read
   'craft-echo-well': { refs: ['card:replay'], well: true },
   'craft-links-2': { refs: ['card:links'], links: 2 },
   'craft-mark-6': { card: { marked: true } as Partial<LabDeckCard>, refs: ['card:mark'] },
+};
+
+/** What the item's own card says. */
+const bulletsOf = (ref: SceneRef): LabBullets | undefined => {
+  const [kind, id, branch] = ref.split(':');
+  return (kind === 'weapon' ? (branch === 'A' ? LAB_WEAPON_EVO_BULLETS : branch === 'B' ? LAB_WEAPON_EVO_B_BULLETS : LAB_WEAPON_BULLETS)
+    : kind === 'union' ? LAB_UNION_BULLETS : kind === 'craft' ? LAB_CRAFT_BULLETS : LAB_RELIC_BULLETS)[id];
+};
+const NAMED: readonly (readonly [RegExp, CardMarkId])[] = [
+  [/Holo/, 'holo'], [/Marked/, 'target'], [/Sticky/, 'sticky'], [/Glass/, 'glass'], [/Wild/, 'wild'], [/Piñata/, 'pinata'], [/Chest/, 'chest'], [/tree/, 'tree'],
+];
+/** "Match a Holo card": then there is one in the Set that is shown. */
+export const markWanted = (ref: SceneRef): CardMarkId | null => {
+  const when = bulletsOf(ref)?.when ?? '';
+  return /^(Match|Clear|Break|For each Marked|A Glass)/.test(when) ? NAMED.find(([word]) => word.test(when))?.[1] ?? null : null;
 };
 
 interface Asked { refs: readonly string[]; setups: Setup[]; in?: (c: Card) => boolean }
@@ -114,10 +136,18 @@ const open = (setup: Setup, seed: number, allTraits: boolean): { run: LabRunStat
   };
   const started = startLabFloor(run);
   const traits = allTraits ? started.fight.activeAttributes : [...TWO_TRAITS];
-  return { run: started.run, fight: calm({ ...started.fight, activeAttributes: traits, baseAttributes: traits }) };
+  // A trait that does not count is not seen either, as in a fight.
+  const board = started.fight.board.map(c => projectCardToActiveTraits(c, traits));
+  return { run: started.run, fight: calm({ ...started.fight, board, activeAttributes: traits, baseAttributes: traits }) };
+};
+/** What the foe does to a card, and the shiny card of a floor's start. They would be taken for the item's doing. */
+const unfoed = (c: LabCard): LabCard => {
+  if (!c.isGleam && !c.isGleamCard && !c.isCrystalLocked && !c.frozen && !c.isTrapBomb && !c.isTrapSpike && !c.isBrainCard) return c;
+  const { isGleam, isGleamCard, isCrystalLocked, crystalHitsLeft, frozen, isTrapBomb, isTrapSpike, isBrainCard, locked, ...rest } = c;
+  return rest;
 };
 /** No foe that fights back, no chest, no clock: only the cards and the item. */
-const calm = (f: LabFightState): LabFightState => ({ ...f, foeHp: QUIET_FOE, foeMaxHp: QUIET_FOE, timeLeftMs: 60_000, hiddenChestSlot: null });
+const calm = (f: LabFightState): LabFightState => ({ ...f, board: f.board.map(unfoed), foeHp: QUIET_FOE, foeMaxHp: QUIET_FOE, timeLeftMs: 60_000, hiddenChestSlot: null });
 
 const MAX_BEATS = 5;
 const isMine = (s: ChainStep, refs: readonly string[]): boolean => refs.includes(s.sourceRef);
@@ -159,10 +189,11 @@ const showsOne = (ref: SceneRef, pick: readonly Card[], board: readonly Card[]):
 const play = (ref: SceneRef, asked: Asked, [traits, setupAt, seed]: readonly [0 | 1, number, number], look: (score: number, scene: () => ItemScene, recipe: SceneRecipe) => boolean, only?: readonly [number, number]): void => {
   const setup = asked.setups[setupAt];
   if (!setup) return;
+  const wants = markWanted(ref);
   let { run, fight } = open(setup, seed * 97, traits === 1);
   for (let n = 0; n <= (only?.[0] ?? SETS - 1); n++) {
-    const sets: Card[][] = findValidLabSets(fight.board, fight.activeAttributes, { limit: TRIES });
     const now = calm({ ...fight, elapsedMs: fight.elapsedMs + (seed % 2 ? 4200 : 6500) });
+    const sets: Card[][] = findValidLabSets(now.board, now.activeAttributes, { limit: TRIES });
     let next: ReturnType<typeof resolveLabMatch> | null = null;
     for (let i = 0; i < sets.length; i++) {
       const pick = sets[i];
@@ -176,10 +207,11 @@ const play = (ref: SceneRef, asked: Asked, [traits, setupAt, seed]: readonly [0 
       // Two cards of this kind in one Set say nothing that one does not. A wild card has to be needed.
       const score = asked.in ? (pick.filter(asked.in).length === 1 && (ref !== 'craft:craft-wild-2' || missOf(pick, now.activeAttributes)) ? GOOD_ENOUGH : 0)
         : weigh(told, asked.refs, new Set(pick.map(c => now.board.findIndex(b => b.id === c.id)))) + (seesLink(now, pick) ? 4 : 0);
-      if (score <= 0 || (setup.deck && ref.startsWith('craft:') && !showsOne(ref, pick, now.board))) continue;
+      if (score <= 0 || (wants && !now.board.some(c => CARD_MARKS[wants].on(c) && pick.some(p => p.id === c.id))) || (setup.deck && ref.startsWith('craft:') && !showsOne(ref, pick, now.board))) continue;
+      const playing = run;
       const scene = (): ItemScene => {
         const core = told.find(s => s.sourceRef === 'board' && s.damageDelta > 0);
-        return { before: now, pick, beats: [...(core && !isMine(core, asked.refs) ? [core] : []), ...once(told.filter(s => isMine(s, asked.refs) && isGift(s))).slice(0, MAX_BEATS)], after: calm(res.fight), helpers: setup.slots ? [] : setup.weapons.filter(w => !ref.startsWith(`weapon:${w}`)) };
+        return { ref, before: now, run: playing, pick, beats: [...(core && !isMine(core, asked.refs) ? [core] : []), ...once(told.filter(s => isMine(s, asked.refs) && isGift(s))).slice(0, MAX_BEATS)], after: calm(res.fight), afterRun: res.run, helpers: setup.slots ? [] : setup.weapons.filter(w => !ref.startsWith(`weapon:${w}`)) };
       };
       if (look(score, scene, [traits, setupAt, seed, n, i])) return;
     }
@@ -220,6 +252,48 @@ export const sceneFrom = (ref: SceneRef, [traits, setup, seed, n, i]: SceneRecip
 const RECIPES = recipes as unknown as Readonly<Record<SceneRef, SceneRecipe>>;
 /** The item at work, or null for one that does nothing on a board (the Shop, Luck, a second life). */
 export const itemScene = (ref: SceneRef): ItemScene | null => (RECIPES[ref] ? sceneFrom(ref, RECIPES[ref]) ?? searchItemScene(ref)?.scene ?? null : null);
+
+/** What lies on these cards. A Chest holds coins too, and that is not what you look for. */
+const marksOn = (cards: readonly LabCard[]): CardMarkId[] => {
+  const ids = CARD_MARK_IDS.filter(id => cards.some(CARD_MARKS[id].on));
+  return ids.length > 1 ? ids.filter(id => id !== 'coins') : ids;
+};
+/** Things that grow while you leave them alone. */
+const GROWS: ReadonlySet<CardMarkId> = new Set(['chest', 'egg', 'tree', 'nest', 'chrysalis']);
+const both = (ids: readonly CardMarkId[]): string => ids.map(id => CARD_MARKS[id].one).join(' and ');
+
+export interface SceneLook {
+  /** Drawn in front of the first words, as on the board. */
+  looks: readonly MarkLook[];
+  /** What is on the cards of the Set. */
+  inSet: readonly CardMarkId[];
+  /** While the board lies there. */
+  first: string;
+  /** While the three cards are picked. */
+  picks: string;
+}
+/** What there is to see before the Set is made: the mark on a card, the spot or the line that the item is about. */
+export const sceneLook = ({ ref, before, run, pick }: Pick<ItemScene, 'ref' | 'before' | 'run' | 'pick'>): SceneLook => {
+  const view = boardViewOf(run, before);
+  const words = bulletsOf(ref)?.words ?? [];
+  const isPicked = (c: LabCard | undefined): boolean => Boolean(c && pick.some(p => p.id === c.id));
+  const inSet = marksOn(before.board.filter(isPicked)).slice(0, 2);
+  const left = marksOn(before.board.filter(c => !isPicked(c))).filter(id => id !== 'coins' && !inSet.includes(id));
+  const grows = left.filter(id => GROWS.has(id)).slice(0, 1);
+  const set = 'You pick 3 cards: a Set';
+  const picks = inSet.length ? `${set} with ${both(inSet)}!` : grows.length ? `You pick 3 cards and leave ${both(grows)}.` : `${set}!`;
+  const spot: SpotMarkId | null = view.usedSlots?.length ? 'used' : view.againSlots?.length ? 'again' : view.hotSlot != null ? 'hot' : view.showBestSpot ? 'best' : null;
+  if (spot) return { looks: [SPOT_MARKS[spot]], inSet, first: `${SPOT_MARKS[spot].says}.`, picks };
+  const marks = inSet.length ? inSet : grows.length ? grows : left.slice(0, 2);
+  if (marks.length) return { looks: marks.map(id => CARD_MARKS[id]), inSet, first: `This is ${both(marks)}.`, picks };
+  if (before.boardSlotStamps?.includes('echo_well')) return { looks: [SPOT_STAMPS.echo_well], inSet, first: 'This spot counts your Set again.', picks };
+  if (words.includes('links') && before.connections.length) {
+    const tied = before.connections.some(l => isPicked(before.board[l.positionA]) || isPicked(before.board[l.positionB]));
+    return { looks: [LINK_LOOK], inSet, first: 'This line is a Link. It ties 2 cards.', picks: tied ? `${set} with a Link!` : picks };
+  }
+  if (words.includes('slot_power') && before.board.some((c, i) => isPicked(c) && Math.round(before.slotPower[i] ?? 0) > 0)) return { looks: [POWER_LOOK], inSet, first: 'This spot has extra damage.', picks };
+  return { looks: [], inSet, first: 'Here is a board.', picks };
+};
 
 const plain = (n: number): string => Math.round(n).toLocaleString('en-US');
 const EASED: Readonly<Record<string, string>> = { shape: 'Shape', color: 'Color', number: 'Count', shading: 'Shading' };

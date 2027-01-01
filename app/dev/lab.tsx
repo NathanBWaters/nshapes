@@ -12,6 +12,7 @@
  *     `view=victory` pays its prizes for real, into this browser's own progress
  *   - `?view=fight&floor=8&hp=1` -> the foe has that much HP left, so the next Set is the slow-motion finisher
  *   - `?view=fight&floor=6&against=boss_draconis` -> any foe, by its ability or its slug (also `view=shop`)
+ *   - `?view=fight&item=weapon:mirror-splitter` -> the fight that an item's page shows, before its Set is made
  *   - `?view=fight&floor=6&seed=39&foe=2000` -> the foe's full health, to see the Set's number at any heat
  *   - `?view=fight&crowd=18` -> every badge on every card of an 18-card board (`&counts=false`: one shape each)
  *   - `?view=fight&states=true` -> Master Plan v3 card showcase: Glass, Steel, Gold, Sticky, all 4 Single-Trait Wilds,
@@ -73,7 +74,7 @@ const V3_STATE_CARDS: readonly Omit<LabCard, 'id' | 'selected'>[] = [
   { shape: 'squiggle', color: 'green', number: 2, shading: 'striped', holo: true, retriggerCount: 1, stamps: ['prism'] },
   { shape: 'oval', color: 'red', number: 1, shading: 'solid', isWild: true, holo: false },
   { shape: 'diamond', color: 'green', number: 1, shading: 'solid', goldenEgg: true, orchardKind: 'golden_egg', orchardStacks: 3, stamps: ['mirror'] },
-  { shape: 'oval', color: 'purple', number: 2, shading: 'open', isGleam: true },
+  { shape: 'oval', color: 'purple', number: 2, shading: 'open', isGleam: true, isMirrorSplitter: true },
   { shape: 'diamond', color: 'red', number: 2, shading: 'striped', stickyCharges: 2, health: 2, stamps: ['sticky', 'oil'] },
   { shape: 'squiggle', color: 'purple', number: 1, shading: 'solid', wildMask: { number: true }, retriggerCount: 2, stamps: ['retrigger'] },
   { shape: 'oval', color: 'green', number: 1, shading: 'solid', wildMask: { shading: true }, stamps: ['powder'] },
@@ -165,6 +166,7 @@ export default function DevLabStudio() {
     crowd?: string;
     counts?: string;
     states?: string;
+    item?: string;
     hp?: string;
     targethp?: string;
     foe?: string;
@@ -205,6 +207,7 @@ export default function DevLabStudio() {
   const crowd = Number(firstParam(params.crowd)) || undefined;
   const crowdCounts = firstParam(params.counts) !== 'false';
   const states = firstParam(params.states) === 'true';
+  const item = firstParam(params.item);
   const foeHp = Number(firstParam(params.hp)) || undefined;
   const targetHp = Number(firstParam(params.targethp)) || undefined;
   const foeMax = Number(firstParam(params.foe)) || undefined;
@@ -222,6 +225,7 @@ export default function DevLabStudio() {
     crowd ?? '',
     crowdCounts ? '1' : '0',
     states ? '1' : '0',
+    item ?? '',
     foeHp ?? '',
     targetHp ?? '',
     foeMax ?? '',
@@ -255,6 +259,7 @@ export default function DevLabStudio() {
       crowd,
       crowdCounts,
       states,
+      item,
       difficulty,
       unlock,
       lesson,
@@ -290,7 +295,7 @@ export default function DevLabStudio() {
       }
     }
     setDevBootEntry({ key: bootKey, boot: finalBoot });
-  }, [bootKey, bootView, devLearn, initialFighter, devSeed, floor, crowd, crowdCounts, states, foeHp, targetHp, foeMax, difficulty, unlock, crew, lesson, against]);
+  }, [bootKey, bootView, devLearn, initialFighter, devSeed, floor, crowd, crowdCounts, states, item, foeHp, targetHp, foeMax, difficulty, unlock, crew, lesson, against]);
 
   const activeBoot =
     debugOverride && debugOverride.key === bootKey

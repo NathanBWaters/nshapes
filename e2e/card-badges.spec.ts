@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 const SCREENS = [[360, 640], [390, 844], [820, 1180], [1280, 800]] as const;
 const BADGES = [
   'card-coin-badge', 'card-holo-badge', 'card-power-badge', 'card-marked-badge', 'card-sticky-badge', 'card-golden-egg-badge',
-  'card-state-overflow', 'lab-slot-badge', 'lab-hidden-chest-pip',
+  'card-state-overflow', 'card-mark-', 'board-slot-mat-tab', 'lab-hidden-chest-pip',
 ].map(id => `[data-testid^="${id}"]`).join(',');
 
 for (const [width, height] of SCREENS) {

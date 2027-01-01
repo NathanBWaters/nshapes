@@ -3,6 +3,7 @@
  * motion captures. A simple bot plays every floor and shops with the real engine, so the items,
  * damage graphs and receipts on screen are ones the game really produced.
  */
+import { itemScene, type SceneRef } from '@/lab/itemScene';
 import { allSets } from '@/utils/setMath';
 import {
   advanceAfterLabFloorWin, buyLabShopOffer, continueLabEndless, createLabRunForFighter, LAB_FINAL_FLOOR, resolveLabMatch, startLabFloor,
@@ -23,7 +24,7 @@ const crowdBoard = (fight: LabFightState, size: number, counts: boolean): LabFig
     return {
       ...base, id: `crowd-${i}`, isWild: false,
       number: (counts ? (i % 3) + 1 : 1) as 1 | 2 | 3,
-      holo: true, bonusMoney: 4 + i, bonusPoints: 6 + i * 7, health: 2, marked: true, ...(i % 4 === 0 ? { bounty: 35 } : {}),
+      holo: true, bonusMoney: 4 + i, bonusPoints: 6 + i * 7, health: 2, marked: true, ...(i % 4 === 0 ? { bounty: 35 } : i % 4 === 1 ? { isMirrorSplitter: true, marked: false, holo: false, bonusMoney: 0 } : {}),
     };
   });
   return {
@@ -66,7 +67,10 @@ const buyWhatFits = (run: LabRunState): LabRunState =>
   (run.shop?.offers ?? []).reduce((acc, _, i) => buyLabShopOffer(acc, i), run);
 
 /** `floor` is the floor you are on (fight, defeat) or about to climb to (win, foe, shop, evo). */
-export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; states?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none'; lesson?: string; against?: string }): LabBootState => {
+export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; seed: number; floor?: number; crowd?: number; crowdCounts?: boolean; states?: boolean; difficulty?: LabDifficultyId; unlock?: 'all' | 'none'; lesson?: string; against?: string; item?: string }): LabBootState => {
+  // The fight that an item's page shows, at the moment its Set is made.
+  const scene = view === 'fight' && opts.item ? itemScene(opts.item as SceneRef) : null;
+  if (scene) return { run: scene.run, fight: { ...scene.before, status: 'playing' } };
   if (view === 'demo') {
     let at = startDemo(opts.seed);
     for (let i = DEMO_LESSONS.findIndex(l => l.id === opts.lesson); i > 0; i--) at = turnDemoPage(at.demo, at.run, at.fight);
@@ -108,7 +112,13 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
     };
   }
   const fightNow: LabFightState = { ...live.fight, status: 'playing' };
-  return { run: { ...live.run, pendingTreasure: null }, fight: opts.states ? statesBoard(fightNow) : opts.crowd ? crowdBoard(fightNow, opts.crowd, opts.crowdCounts ?? true) : fightNow };
+  // Every item that is about a spot, and every spot used: the tabs over the cards are as full as they can get.
+  if (opts.crowd) {
+    const spots = Array.from({ length: opts.crowd }, (_, i) => i);
+    const run: LabRunState = { ...live.run, pendingTreasure: null, relics: [...new Set([...live.run.relics, 'hot-spot', 'bingo-card', 'living-mountain'])], weapons: [...live.run.weapons, 'mirror-shard'] };
+    return { run, fight: { ...crowdBoard(fightNow, opts.crowd, opts.crowdCounts ?? true), lastMatchedSlots: spots, bingoStampedSlots: spots } };
+  }
+  return { run: { ...live.run, pendingTreasure: null }, fight: opts.states ? statesBoard(fightNow) : fightNow };
 };
 
 /** A team for the end of a climb: you, and friends whose climbs a bot played with other heroes. */

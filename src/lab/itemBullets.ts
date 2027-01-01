@@ -476,7 +476,7 @@ export const LAB_WORD_MEANINGS: Readonly<Record<LabAttrId, string>> = {
 export const LAB_EXTRA_WORDS: Readonly<Record<LabGlossaryTermId, LabGlossaryTermMeta>> = {
   sticky: {
     label: 'Sticky',
-    icon: 'delapouite/sticky-boot',
+    icon: 'trioevo/honey-drop',
     color: '#B45309',
     bg: '#FEF3C7',
     meaning: 'Stays on the board for 2 Sets instead of leaving after 1. The last hit clears it',
@@ -539,7 +539,7 @@ export const LAB_EXTRA_WORDS: Readonly<Record<LabGlossaryTermId, LabGlossaryTerm
   },
   oil: {
     label: 'Oil',
-    icon: 'delapouite/barrel',
+    icon: 'trioevo/oil-spill',
     color: '#92400E',
     bg: '#FEF3C7',
     meaning: 'Match or burn an Oil card to set its whole row on Fire',
@@ -553,7 +553,7 @@ export const LAB_EXTRA_WORDS: Readonly<Record<LabGlossaryTermId, LabGlossaryTerm
   },
   copy_mark: {
     label: 'Copy mark',
-    icon: 'lorc/mirror-mirror',
+    icon: 'lorc/body-swapping',
     color: '#4338CA',
     bg: '#E0E7FF',
     meaning: 'Matching it permanently turns another card in your Set into an exact copy',
