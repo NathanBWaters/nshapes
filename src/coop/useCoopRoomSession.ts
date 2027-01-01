@@ -8,8 +8,6 @@ import type { WardrobeLoadout } from '@/rig/types';
 import { hasCustomWardrobeStyle, WardrobeStorage } from '@/rig/wardrobeStore';
 import { migrateCharacterName } from '@/utils/fighterMigration';
 import { toFriendlyError } from '@/utils/friendlyError';
-import { storage } from '@/utils/storage';
-import { safeStorageSetWithRescue } from '@/utils/storageQuota';
 import { getCrazyGamesUsername } from '@/platform/crazygames';
 import type { CoopClientLike, CoopConnectionState, CoopDamageComparison, CoopInboundEvent, CoopPlayerDamageSeries } from './types';
 import { CoopClient, type CoopClientOptions, type CoopConnectionStatus } from './client';
@@ -21,97 +19,8 @@ import {
 export const COOP_MAX_INBOUND_EVENTS = 60;
 export const COOP_GIFT_CHARGE_MAX = 3;
 export const COOP_NOTICE_DURATION_MS = 4000;
-export const COOP_RESUMABLE_SESSION_TTL_MS = 6 * 60 * 60 * 1000;
 
-export interface StoredCoopSessionBase {
-  roomCode: string; playerId: string; sessionToken?: string | null;
-  fighter: CharacterName; savedAt?: number; exitedAt?: number;
-}
 export interface SharedTimerSync { remainingMs: number; receivedAtMs: number; seq: number }
-
-const getSessionStorage = (): Storage | null => {
-  try { return typeof window !== 'undefined' && window.sessionStorage ? window.sessionStorage : null; } catch { return null; }
-};
-
-export function createCoopSessionStorage<TSession extends StoredCoopSessionBase>(opts: {
-  sessionKeyPrefix: string; persistentKeyPrefix: string; ttlMs?: number;
-  parseExtra?: (parsed: Partial<TSession>) => Partial<TSession>; requirePersistentTimestampOnWeb?: boolean;
-}) {
-  const ttlMs = opts.ttlMs ?? COOP_RESUMABLE_SESSION_TTL_MS;
-  const parse = (code: string, raw: string | null | undefined): TSession | null => {
-    if (!raw) return null;
-    try {
-      const p = JSON.parse(raw) as Partial<TSession>;
-      if (!p || typeof p.playerId !== 'string' || typeof p.fighter !== 'string') return null;
-      return {
-        ...(opts.parseExtra ? opts.parseExtra(p) : {}),
-        roomCode: code, playerId: p.playerId, sessionToken: p.sessionToken ?? null,
-        fighter: migrateCharacterName(p.fighter),
-        ...(typeof p.exitedAt === 'number' ? { exitedAt: p.exitedAt } : {}),
-        ...(typeof p.savedAt === 'number' ? { savedAt: p.savedAt } : {}),
-      } as TSession;
-    } catch { return null; }
-  };
-
-  const load = (code: string): TSession | null => {
-    const ss = getSessionStorage();
-    if (ss) {
-      try { const s = parse(code, ss.getItem(`${opts.sessionKeyPrefix}${code}`)); if (s) return s; } catch { /* ignore */ }
-    }
-    try {
-      const persistent = parse(code, storage.getString(`${opts.persistentKeyPrefix}${code}`));
-      if (!persistent) return null;
-      const ts = persistent.exitedAt ?? persistent.savedAt;
-      if (typeof ts === 'number' && Date.now() - ts > ttlMs) { storage.remove(`${opts.persistentKeyPrefix}${code}`); return null; }
-      if (!opts.requirePersistentTimestampOnWeb || !ss || typeof ts === 'number') return persistent;
-    } catch { /* ignore */ }
-    return null;
-  };
-
-  const save = (session: TSession, saveOpts?: { persistent?: boolean }): void => {
-    const payload = JSON.stringify(session);
-    const ss = getSessionStorage();
-    if (ss) { try { ss.setItem(`${opts.sessionKeyPrefix}${session.roomCode}`, payload); } catch { /* ignore */ } }
-    if (saveOpts?.persistent === true || (saveOpts?.persistent !== false && !ss)) {
-      safeStorageSetWithRescue(storage, `${opts.persistentKeyPrefix}${session.roomCode}`, payload, { aggressive: false });
-    }
-  };
-
-  const clearPersistent = (code?: string | null): void => {
-    if (code) { try { storage.remove(`${opts.persistentKeyPrefix}${code}`); } catch { /* ignore */ } }
-  };
-
-  const clear = (code?: string | null): void => {
-    if (!code) return;
-    const ss = getSessionStorage();
-    if (ss) { try { ss.removeItem(`${opts.sessionKeyPrefix}${code}`); } catch { /* ignore */ } }
-    clearPersistent(code);
-  };
-
-  const sweepExpired = (nowMs = Date.now()): number => {
-    let removed = 0;
-    try {
-      const getAllKeys = (storage as { getAllKeys?: () => string[] }).getAllKeys;
-      if (typeof getAllKeys !== 'function') return 0;
-      const keys = getAllKeys();
-      for (const key of keys) {
-        if (!key.startsWith(opts.persistentKeyPrefix)) continue;
-        const code = key.slice(opts.persistentKeyPrefix.length);
-        const raw = storage.getString(key);
-        const parsed = parse(code, raw);
-        const ts = parsed?.exitedAt ?? parsed?.savedAt;
-        const expired = !parsed || (typeof ts === 'number' ? nowMs - ts > ttlMs : Boolean(opts.requirePersistentTimestampOnWeb));
-        if (expired) {
-          storage.remove(key);
-          removed += 1;
-        }
-      }
-    } catch { /* ignore */ }
-    return removed;
-  };
-
-  return { load, save, clear, clearPersistent, sweepExpired };
-}
 
 export const getLocalWardrobeSafe = (fighter: CharacterName): WardrobeLoadout | undefined => {
   try { const loadout = WardrobeStorage.get(fighter); return hasCustomWardrobeStyle(loadout) ? loadout : undefined; } catch { return undefined; }
@@ -146,14 +55,15 @@ export function toCoopEmoteKind(raw: string): CoopEmoteKind {
   return 'cheer';
 }
 
+/** Two Pandas are "Panda" and "Panda 2". */
 export function disambiguateCoopPlayerNames(players: readonly CoopPlayerInfo[]): Map<string, string> {
   const counts = new Map<string, number>();
-  for (const p of players) { const base = p.name.trim() || 'Player'; counts.set(base, (counts.get(base) ?? 0) + 1); }
   const out = new Map<string, string>();
-  players.forEach((p, idx) => {
-    const base = p.name.trim() || 'Player';
-    out.set(p.playerId, (counts.get(base) ?? 0) > 1 ? `${base} (P${idx + 1})` : p.name);
-  });
+  for (const p of players) {
+    const base = p.name.trim() || 'Friend', nth = (counts.get(base) ?? 0) + 1;
+    counts.set(base, nth);
+    out.set(p.playerId, nth > 1 ? `${base} ${nth}` : base);
+  }
   return out;
 }
 
@@ -243,7 +153,7 @@ export function useCoopRoomSessionCore() {
       if (found) return names?.get(found.playerId) ?? found.name;
     }
     const firstAlly = snap?.players.find(p => p.playerId !== localPid);
-    return firstAlly ? (names?.get(firstAlly.playerId) ?? firstAlly.name) : 'Ally';
+    return firstAlly ? (names?.get(firstAlly.playerId) ?? firstAlly.name) : 'Your friend';
   }, []);
 
   const patchPlayer = (playerId: string, patch: Partial<CoopPlayerInfo>) =>

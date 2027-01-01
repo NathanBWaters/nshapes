@@ -6,7 +6,7 @@ import React from 'react';
 import { fireEvent,render } from '@testing-library/react-native';
 import * as screenTransition from '@/components/ScreenTransition';
 import { fxClock,setBulletTime } from '@/fx/clock';
-import CoopCageOverlay from '@/coop/components/CoopCageOverlay';
+import { CoopCageOverlay } from '@/coop/components/CoopCageOverlay';
 
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgTags());
 jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconTestIdText());
@@ -33,7 +33,7 @@ describe('Fight FX & Combat HUD 12-Principles Guardrails', () => {
       contentStyle: { opacity: 0.5, transform: [{ translateY: 2 }] },
     });
     const onCheer = jest.fn();
-    const cage = render(<CoopCageOverlay visible={false} allyName="Mochi" onCheer={onCheer} />);
+    const cage = render(<CoopCageOverlay visible={false} friends="Mochi" many={false} onCheer={onCheer} />);
     expect(cage.getByTestId('coop-cage-overlay').props.pointerEvents).toBe('none');
     fireEvent.press(cage.getByTestId('coop-cage-cheer-btn'));
     expect(onCheer).not.toHaveBeenCalled();

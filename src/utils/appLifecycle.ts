@@ -21,6 +21,7 @@ let externallyPaused = false;
 let isAppActive = rawActive && !externallyPaused;
 const listeners = new Set<Listener>();
 const foregroundListeners = new Set<Listener>();
+const onlineListeners = new Set<Listener>();
 let initialized = false;
 
 const recomputeActive = () => {
@@ -51,6 +52,16 @@ const setActive = (next: boolean) => {
   recomputeActive();
 };
 
+const setOnline = (online: boolean) => {
+  onlineListeners.forEach(fn => {
+    try {
+      fn(online);
+    } catch {
+      /* listener errors shouldn't break the broadcast */
+    }
+  });
+};
+
 const installListeners = () => {
   if (initialized) return;
   initialized = true;
@@ -71,6 +82,8 @@ const installListeners = () => {
       const visible = typeof document !== 'undefined' ? document.visibilityState !== 'hidden' : true;
       setActive(visible);
     });
+    window.addEventListener('online', () => setOnline(true));
+    window.addEventListener('offline', () => setOnline(false));
   }
 
   if (Platform.OS !== 'web' && AppState && typeof AppState.addEventListener === 'function') {
@@ -124,6 +137,18 @@ export const subscribeForegroundActive = (listener: Listener): (() => void) => {
     foregroundListeners.delete(listener);
   };
 };
+
+/** The browser found or lost a network (web only). It is a hint: check the line, do not trust it. */
+export const subscribeOnline = (listener: Listener): (() => void) => {
+  installListeners();
+  onlineListeners.add(listener);
+  return () => {
+    onlineListeners.delete(listener);
+  };
+};
+
+/** Test helper: the network comes or goes. */
+export const __setOnlineForTests = (online: boolean): void => setOnline(online);
 
 /** Test helper to drive foreground/background transitions deterministically. */
 export const __setAppActiveForTests = (active: boolean): void => {

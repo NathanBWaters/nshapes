@@ -44,7 +44,8 @@ export interface LabEndScreenProps {
   defeatedSquadCount?: number;
   /** Optional explicit PostHog fight ID for the Copy Game ID pill (defaults to latest staged fight or runId). */
   fightId?: string | null;
-  coop: { on: boolean; host: boolean };
+  /** With friends: who decides what comes next. */
+  coop: { on: boolean; host: boolean; leader?: string };
   /** Everyone who climbed, you first. */
   crew: readonly CrewClimber[];
   /** The "was it fun" question. */
@@ -155,8 +156,10 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
     : canRetry
     ? { id: 'lab-retry-floor', label: `Retry Floor ${run.floor}`, sub: `${retries} ${retries === 1 ? 'try' : 'tries'} left`, go: onRetry }
     : won && (!coop.on || coop.host) ? { id: 'lab-continue-endless', label: 'Keep climbing', sub: 'Endless floors', go: onEndless }
-    : coop.on && coop.host ? { id: 'lab-coop-rematch', label: 'Party lobby', sub: 'Climb again together', go: onRematch }
-    : { id: 'lab-play-again', label: coop.on ? 'Leave the party' : 'New climb', sub: 'Pick a hero', go: onNewClimb };
+    : coop.on && coop.host ? { id: 'lab-coop-rematch', label: 'Back to your team', sub: 'Climb again together', go: onRematch }
+    : { id: 'lab-play-again', label: 'New climb', sub: 'Pick a hero', go: onNewClimb };
+  /** A friend who does not lead waits for the one who does; leaving is never the big button. */
+  const waits = coop.on && !coop.host && !prize;
 
   const plate = (
     <GoldPlayPlate
@@ -222,7 +225,6 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
           {!won && !coop.on && Boolean(rewardedAdNotice) && (
             <Text testID="lab-rewarded-ad-notice" style={[s.note, { fontSize: scaleText(13, textScale) }]}>{rewardedAdNotice}</Text>
           )}
-          {coop.on && !coop.host && <Text style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>{won ? 'Your host can keep climbing or go back to the lobby' : retries > 0 ? 'Your host can try this floor again' : 'Your host can start a new climb'}</Text>}
           {ask}
           {numbersOpen && won && <LabNextLook progress={progress} hero={run.fighter} />}
           {numbersOpen && children}
@@ -252,8 +254,8 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
         above={!prize ? (
           <View style={s.more}>
             <StitchedButton testID="lab-end-numbers" variant="cream" size="sm" label={numbersOpen ? 'Hide numbers' : 'Numbers'} onPress={() => { sfx('click'); setNumbersOpen(open => !open); }} />
-            {!showRewardedRetry && coop.on && coop.host && primary.id !== 'lab-coop-rematch' && <StitchedButton testID="lab-coop-rematch" variant="cream" size="sm" label="Party lobby" disabled={adBusy} onPress={onRematch} />}
-            {!showRewardedRetry && primary.id !== 'lab-play-again' && <StitchedButton testID="lab-play-again" variant="cream" size="sm" label={coop.on ? 'Leave the party' : 'New climb'} disabled={adBusy} onPress={onNewClimb} />}
+            {!showRewardedRetry && coop.on && coop.host && primary.id !== 'lab-coop-rematch' && <StitchedButton testID="lab-coop-rematch" variant="cream" size="sm" label="Back to your team" disabled={adBusy} onPress={onRematch} />}
+            {!showRewardedRetry && (waits || primary.id !== 'lab-play-again') && <StitchedButton testID="lab-play-again" variant="cream" size="sm" label={coop.on ? 'Leave' : 'New climb'} disabled={adBusy} onPress={onNewClimb} />}
           </View>
         ) : undefined}>
         {showRewardedRetry && onRewardedRetry ? (
@@ -291,7 +293,7 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
             </StitchedButton>
           </View>
         ) : (
-          <View style={s.plate}>{canRetry ? <SpotlightTarget id="lab:retry-floor">{plate}</SpotlightTarget> : plate}</View>
+          <View style={s.plate}>{waits ? <Text testID="lab-coop-waits" style={[s.waits, { fontSize: scaleText(narrow ? 16 : 18, textScale) }]}>{`${coop.leader ?? 'Your friend'} ${won ? 'decides if you climb on' : retries > 0 ? 'can try this floor again' : 'can start a new climb'}.`}</Text> : canRetry ? <SpotlightTarget id="lab:retry-floor">{plate}</SpotlightTarget> : plate}</View>
         )}
       </ModeDock>
       <LabGroupPhoto visible={photoOpen} stories={stories} won={won} topInset={topInset} bottomInset={bottomInset} onClose={() => setPhotoOpen(false)}
@@ -314,6 +316,7 @@ const s = StyleSheet.create({
   fact: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 9, paddingHorizontal: 4, borderRadius: 16, backgroundColor: '#F6EBD2' },
   factValue: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   factLabel: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
+  waits: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center', paddingVertical: 14 },
   note: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744', textAlign: 'center' },
   more: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   plate: { flex: 1, minWidth: 0, maxWidth: 420 },

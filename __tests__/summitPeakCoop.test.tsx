@@ -166,7 +166,7 @@ describe('Summit Peak Co-Op — Client, Hook & Full Edge-Case Suite', () => {
       clients[0].emitSnapshot(makeLabSnap({ code: 'PEAK', mode: 'summit' }));
     });
     expect(result.current.roomCode).toBeNull();
-    expect(result.current.errorMessage).toContain('Starfall Summit');
+    expect(result.current.errorMessage).toBe('That code is from an older game. Ask your friend for a new one.');
 
     // 3. Joining a valid 'lab' room, double-tapping startClimb sends ONLY ONE START_CLIMB
     act(() => {
@@ -265,11 +265,10 @@ describe('Summit Peak Co-Op — Client, Hook & Full Edge-Case Suite', () => {
       act(() => {
         guestClient.emitSnapshot(makeLabSnap({ code: 'PEAK', phase: 'lobby', floor: 1, fight: null, seq: 15 }));
       });
-      expect(screen.getByTestId('lab-setup-screen')).toBeTruthy();
-      expect(screen.getByTestId('coop-lobby')).toBeTruthy();
+      expect(screen.getByTestId('coop-team')).toBeTruthy();
 
       // Leave cleanly
-      fireEvent.press(screen.getByTestId('coop-leave-btn'));
+      fireEvent.press(screen.getByTestId('coop-leave'));
     } finally {
       clientSpy.mockRestore();
     }

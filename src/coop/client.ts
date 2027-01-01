@@ -1,8 +1,11 @@
 /**
- * Cross-Platform Co-Op WebSocket Client (Web, Hermes, Jest).
- * Uses `appLifecycle` + `perfWatchdog` so backgrounded apps keep zero active intervals.
+ * The line between this phone and the friends' room (web, Hermes, Jest).
+ *
+ * Phones change networks, sleep and go through tunnels, so a line is never trusted for long: it is pinged, checked the
+ * moment the app or the network comes back, and opened again for as long as the app is open (`docs/plans/2027-01-01-friendly-coop-design.md`).
+ * Goes through `appLifecycle` + `perfWatchdog`, so an app in the background keeps no timer running.
  */
-import { getIsAppActive, subscribeAppActive } from '@/utils/appLifecycle';
+import { getIsAppActive, subscribeAppActive, subscribeOnline } from '@/utils/appLifecycle';
 import { toFriendlyError } from '@/utils/friendlyError';
 import { registerInterval } from '@/utils/perfWatchdog';
 import { buildCoopHttpUrl, buildCoopWsUrl, resolveCoopServerConfig, type CoopServerConfig } from './config';
@@ -52,6 +55,10 @@ export interface CoopClientOptions {
   maxReconnectAttempts?: number;
   baseReconnectDelayMs?: number;
   maxReconnectDelayMs?: number;
+  /** How long a line may take to open. */
+  connectTimeoutMs?: number;
+  /** How long a line has to answer when there is a reason to doubt it. */
+  probeTimeoutMs?: number;
   WebSocketImpl?: CoopWebSocketCtor;
   fetchImpl?: typeof fetch;
 }
@@ -61,6 +68,13 @@ export interface CoopCreateRoomResult extends CoopCreateRoomResponse {
 }
 
 const WS_OPEN = 1;
+/** A room you never got into: after this many tries, say so. A room you were in is never given up. */
+const FIRST_JOIN_TRIES = 4;
+/** Nothing heard for this long: the next thing you do checks the line too. */
+const SILENCE_MS = 4_000;
+const CREATE_TRIES = 3;
+const CREATE_TIMEOUT_MS = 8_000;
+const CREATE_RETRY_MS = 500;
 const safeNonNeg = (v: unknown, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback;
 const safePos = (v: unknown, fallback: number): number =>
@@ -91,29 +105,58 @@ function defaultFetch(): typeof fetch {
   return fetch;
 }
 
+/** One try at making a room. Anything a second try could fix is thrown with `again`. */
+async function requestRoom(config: CoopServerConfig, fetchFn: typeof fetch, mode: CoopRoomMode | undefined, timeoutMs: number): Promise<CoopCreateRoomResult> {
+  const again = (err: unknown) => Object.assign(err instanceof Error ? err : new Error(String(err)), { again: true });
+  const stop = typeof AbortController === 'undefined' ? null : new AbortController();
+  const timer = stop ? setTimeout(() => stop.abort(), timeoutMs) : null;
+  try {
+    let res: Response;
+    try {
+      res = await fetchFn(buildCoopHttpUrl(config, '/room'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        ...(mode ? { body: JSON.stringify({ mode }) } : {}),
+        ...(stop ? { signal: stop.signal } : {}),
+      });
+    } catch (err) { throw again(err); }
+    if (!res.ok) {
+      let serverErr: string | undefined;
+      try {
+        const body = (await res.json()) as { error?: unknown };
+        if (typeof body?.error === 'string' && body.error.trim()) serverErr = body.error.trim();
+      } catch { /* ignore */ }
+      const err = new Error(toFriendlyError(serverErr ?? `HTTP ${res.status}`, CANT_CREATE));
+      throw res.status >= 500 ? again(err) : err;
+    }
+    const parsed = parseCreateRoomResponse(await res.json());
+    if (!parsed) throw new Error(CANT_CREATE);
+    return { ...parsed, serverUrl: config.httpBaseUrl };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+const NO_CONNECTION = 'No connection. Check your internet and try again.';
+const CANT_JOIN = 'We could not join that team. Ask your friend for a new code.';
+const CANT_CREATE = 'That did not work. Please try again.';
+
 export async function createCoopRoom(options?: {
   serverUrl?: string;
   mode?: CoopRoomMode;
   fetchImpl?: typeof fetch;
+  retryDelayMs?: number;
 }): Promise<CoopCreateRoomResult> {
   const config = resolveCoopServerConfig({ explicitServerUrl: options?.serverUrl });
   const fetchFn = options?.fetchImpl ?? defaultFetch();
-  const res = await fetchFn(buildCoopHttpUrl(config, '/room'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    ...(options?.mode ? { body: JSON.stringify({ mode: options.mode }) } : {}),
-  });
-  if (!res.ok) {
-    let serverErr: string | undefined;
+  for (let attempt = 1; ; attempt++) {
     try {
-      const body = (await res.json()) as { error?: unknown };
-      if (typeof body?.error === 'string' && body.error.trim()) serverErr = body.error.trim();
-    } catch { /* ignore */ }
-    throw new Error(toFriendlyError(serverErr ?? `HTTP ${res.status}`, 'Couldn’t create a co-op room right now. Please try again.'));
+      return await requestRoom(config, fetchFn, options?.mode, CREATE_TIMEOUT_MS);
+    } catch (err) {
+      if (attempt >= CREATE_TRIES || !(err as { again?: boolean }).again) throw err;
+      await new Promise<void>(resolve => { setTimeout(resolve, (options?.retryDelayMs ?? CREATE_RETRY_MS) * attempt); });
+    }
   }
-  const parsed = parseCreateRoomResponse(await res.json());
-  if (!parsed) throw new Error('Couldn’t create a co-op room right now. Please try again.');
-  return { ...parsed, serverUrl: config.httpBaseUrl };
 }
 
 export class CoopClient {
@@ -125,6 +168,8 @@ export class CoopClient {
   private readonly maxReconnectAttempts: number;
   private readonly baseReconnectDelayMs: number;
   private readonly maxReconnectDelayMs: number;
+  private readonly connectTimeoutMs: number;
+  private readonly probeTimeoutMs: number;
 
   private playerId: string;
   private playerName: string;
@@ -148,9 +193,12 @@ export class CoopClient {
   private pendingReconnectOnResume = false;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private pongTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private awaitingPong = false;
+  private lastHeardAt = 0;
   private unregisterHeartbeat: (() => void) | null = null;
   private unsubLifecycle: (() => void) | null = null;
+  private unsubOnline: (() => void) | null = null;
 
   private readonly snapshotListeners = new Set<(snapshot: CoopRoomSnapshot) => void>();
   private readonly messageListeners = new Set<(msg: CoopServerMessage) => void>();
@@ -161,16 +209,19 @@ export class CoopClient {
     this.config = resolveCoopServerConfig({ explicitServerUrl: options.serverUrl });
     this.wsCtor = options.WebSocketImpl ?? defaultWebSocketCtor();
     this.fetchFn = options.fetchImpl ?? defaultFetch();
-    this.heartbeatMs = Math.max(1000, options.heartbeatMs ?? 20_000);
-    this.pongTimeoutMs = Math.max(500, Math.min(this.heartbeatMs - 250, options.pongTimeoutMs ?? Math.min(10_000, Math.floor(this.heartbeatMs * 0.5))));
-    this.maxReconnectAttempts = options.maxReconnectAttempts ?? 8;
-    this.baseReconnectDelayMs = options.baseReconnectDelayMs ?? 600;
-    this.maxReconnectDelayMs = options.maxReconnectDelayMs ?? 10_000;
+    this.heartbeatMs = Math.max(1000, options.heartbeatMs ?? 10_000);
+    this.pongTimeoutMs = Math.max(500, Math.min(this.heartbeatMs - 250, options.pongTimeoutMs ?? Math.min(4_000, Math.floor(this.heartbeatMs * 0.5))));
+    this.maxReconnectAttempts = options.maxReconnectAttempts ?? Infinity;
+    this.baseReconnectDelayMs = options.baseReconnectDelayMs ?? 400;
+    this.maxReconnectDelayMs = options.maxReconnectDelayMs ?? 5_000;
+    this.connectTimeoutMs = options.connectTimeoutMs ?? 8_000;
+    this.probeTimeoutMs = Math.min(this.pongTimeoutMs, options.probeTimeoutMs ?? 3_000);
     this.playerId = options.playerId?.trim() || generatePlayerId();
     this.playerName = options.name?.trim() || 'Climber';
     this.fighter = options.fighter;
     this.roomMode = options.mode;
     this.unsubLifecycle = subscribeAppActive(active => this.handleAppActiveChange(active));
+    this.unsubOnline = subscribeOnline(online => this.handleOnlineChange(online));
   }
 
   getServerConfig(): CoopServerConfig { return this.config; }
@@ -206,12 +257,12 @@ export class CoopClient {
   }
 
   async createRoom(opts?: { mode?: CoopRoomMode }): Promise<CoopCreateRoomResult> {
-    if (this.disposed) throw new Error('That co-op session has closed. Please try again.');
+    if (this.disposed) throw new Error(CANT_CREATE);
     return createCoopRoom({ serverUrl: this.config.httpBaseUrl, mode: opts?.mode ?? this.roomMode, fetchImpl: this.fetchFn });
   }
 
   async createAndJoin(opts?: { name?: string; fighter?: CoopFighterName; mode?: CoopRoomMode }): Promise<CoopCreateRoomResult> {
-    if (this.disposed) throw new Error('That co-op session has closed. Please try again.');
+    if (this.disposed) throw new Error(CANT_CREATE);
     const mode = opts?.mode ?? this.roomMode;
     const created = await this.createRoom({ mode });
     this.connect(created.code, { ...opts, mode, joinOnly: false });
@@ -229,8 +280,8 @@ export class CoopClient {
       this.pendingReconnectOnResume = false;
       this.clearReconnectTimer();
       this.teardownSocket(1000, 'invalid_room_code');
-      this.setStatus('error', 'Enter a 4-character room code (no 0, 1, I, or O).');
-      this.emitError('ROOM_NOT_FOUND', 'Room codes are 4 characters and never use 0, 1, I, or O.');
+      this.setStatus('error', 'A code has 4 letters or numbers.');
+      this.emitError('ROOM_NOT_FOUND', 'A code has 4 letters or numbers.');
       return;
     }
 
@@ -259,6 +310,7 @@ export class CoopClient {
     if (this.disposed || !this.roomCode) return;
     if (this.ws && this.ws.readyState === WS_OPEN) {
       this.requestSnapshot();
+      this.ping(this.probeTimeoutMs);
       return;
     }
     this.intentionalClose = false;
@@ -283,6 +335,8 @@ export class CoopClient {
     this.disconnect();
     this.unsubLifecycle?.();
     this.unsubLifecycle = null;
+    this.unsubOnline?.();
+    this.unsubOnline = null;
     this.snapshotListeners.clear();
     this.messageListeners.clear();
     this.statusListeners.clear();
@@ -291,7 +345,10 @@ export class CoopClient {
 
   send(msg: CoopClientMessage): boolean {
     if (!this.ws || this.ws.readyState !== WS_OPEN) return false;
-    try { this.ws.send(JSON.stringify(msg)); return true; } catch { return false; }
+    try { this.ws.send(JSON.stringify(msg)); } catch { return false; }
+    // A line can be dead and still say that it is open: you act after a silence, so it is asked.
+    if (Date.now() - this.lastHeardAt > SILENCE_MS) this.ping(this.probeTimeoutMs);
+    return true;
   }
 
   updateLobby(patch: Omit<Extract<CoopClientMessage, { type: 'UPDATE_LOBBY' }>, 'type'>): boolean {
@@ -362,17 +419,20 @@ export class CoopClient {
     try {
       socket = new this.wsCtor(url);
     } catch (err) {
-      const message = toFriendlyError(err, 'Couldn’t connect to the co-op room. Check your connection and try again.');
-      this.setStatus('error', message);
-      this.emitError('INTERNAL_ERROR', message);
+      this.emitError('INTERNAL_ERROR', toFriendlyError(err, 'No connection. Check your internet.'));
       this.scheduleReconnect();
       return;
     }
 
     this.ws = socket;
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = null;
+      if (this.ws === socket && socket.readyState !== WS_OPEN) this.lineIsDead('connect_timeout');
+    }, this.connectTimeoutMs);
     socket.onopen = () => {
       if (this.ws !== socket || this.disposed) return;
-      this.reconnectAttempts = 0;
+      this.clearConnectTimer();
+      this.lastHeardAt = Date.now();
       this.setStatus('connected');
       if (getIsAppActive()) this.startHeartbeat();
       this.send({
@@ -387,6 +447,7 @@ export class CoopClient {
 
     socket.onmessage = ev => {
       if (this.ws !== socket || this.disposed) return;
+      this.lastHeardAt = Date.now();
       this.clearPongWatchdog();
       if (ev.data === 'pong') return;
       const msg = parseServerMessage(ev.data);
@@ -398,6 +459,7 @@ export class CoopClient {
     socket.onclose = ev => {
       if (this.ws !== socket) return;
       this.ws = null;
+      this.clearConnectTimer();
       this.stopHeartbeat();
       if (this.disposed || this.intentionalClose) { this.setStatus('disconnected'); return; }
       if (ev?.code === 4004 || ev?.reason === 'KICKED_BY_HOST') {
@@ -406,9 +468,9 @@ export class CoopClient {
         this.clearReconnectTimer();
         if (!this.receivedKickError) {
           this.receivedKickError = true;
-          this.emitError('KICKED_BY_HOST', 'You were removed from the party by the host.');
+          this.emitError('KICKED_BY_HOST', 'You were taken off the team.');
         }
-        this.setStatus('disconnected', 'Removed from the party by the host.');
+        this.setStatus('disconnected', 'You were taken off the team.');
         return;
       }
       if (ev?.code === 4005 || ev?.reason === 'ROOM_NOT_FOUND') {
@@ -416,8 +478,8 @@ export class CoopClient {
         this.pendingReconnectOnResume = false;
         this.clearReconnectTimer();
         const friendlyReason = this.roomCode
-          ? `Room ${this.roomCode} not found. Double-check the 4-character code or create a new room.`
-          : 'That co-op room was not found. Double-check the code or create a new room.';
+          ? `There is no team with the code ${this.roomCode}. Ask your friend for a new one.`
+          : 'There is no team with that code. Ask your friend for a new one.';
         if (!this.receivedRoomNotFoundError) {
           this.receivedRoomNotFoundError = true;
           this.emitError('ROOM_NOT_FOUND', friendlyReason);
@@ -429,6 +491,7 @@ export class CoopClient {
         this.intentionalClose = true;
         this.pendingReconnectOnResume = false;
         this.clearReconnectTimer();
+        this.emitError('OPEN_ELSEWHERE', 'You are playing this climb in another window.');
         this.setStatus('disconnected');
         return;
       }
@@ -439,20 +502,20 @@ export class CoopClient {
         const friendlyReason = this.receivedTerminalServerError
           ? this.receivedTerminalServerError
           : ev.reason === 'ROOM_FULL'
-            ? 'This co-op room is already full.'
+            ? 'This team is full. 8 friends can play together.'
             : ev.reason === 'CLIMB_IN_PROGRESS'
-              ? 'This climb is already in progress. Rejoin from your original climber session.'
+              ? 'Your friends have already started. Join them for the next climb!'
               : ev.code === 4007 || ev.reason === 'WRONG_MODE'
-                ? 'That room belongs to a different game mode. Open that mode or create a new room.'
+                ? 'That code is from an older game. Ask your friend for a new one.'
                 : ev.code === 4006 || ev.reason === 'UNAUTHORIZED_RECONNECT'
-                  ? 'Could not verify your co-op session token. Please rejoin from your original session.'
-                  : toFriendlyError(ev.reason, 'Couldn’t join this party room.');
+                  ? 'Your friends have already started. Join them for the next climb!'
+                  : toFriendlyError(ev.reason, CANT_JOIN);
         this.setStatus('error', friendlyReason);
         return;
       }
       if (!getIsAppActive()) {
         this.pendingReconnectOnResume = true;
-        this.setStatus('reconnecting', 'Paused while app is in background');
+        this.setStatus('reconnecting');
         return;
       }
       this.scheduleReconnect();
@@ -463,6 +526,7 @@ export class CoopClient {
     if (msg.type === 'SNAPSHOT') {
       this.playerId = msg.yourPlayerId;
       this.sessionToken = msg.sessionToken;
+      this.reconnectAttempts = 0;
       if (msg.snapshot.mode) this.roomMode = msg.snapshot.mode;
       const local = msg.snapshot.players.find(p => p.playerId === msg.yourPlayerId);
       if (local) { this.fighter = local.fighter; this.playerName = local.name; }
@@ -735,6 +799,8 @@ export class CoopClient {
     if (this.ws && this.ws.readyState === WS_OPEN) {
       this.startHeartbeat();
       this.requestSnapshot();
+      // A phone that slept often has a line that only looks open.
+      this.ping(this.probeTimeoutMs);
       return;
     }
     if (!this.intentionalClose && this.roomCode && this.pendingReconnectOnResume) {
@@ -744,34 +810,46 @@ export class CoopClient {
     }
   }
 
+  private handleOnlineChange(online: boolean): void {
+    if (this.disposed || this.intentionalClose || !this.roomCode || !getIsAppActive()) return;
+    if (this.ws && this.ws.readyState === WS_OPEN) { this.ping(this.probeTimeoutMs); return; }
+    if (!online) return;
+    this.clearReconnectTimer();
+    this.reconnectAttempts = 0;
+    this.openSocket(true);
+  }
+
+  /** Ask the line whether it is alive. No answer in time: open a new one. */
+  private ping(timeoutMs: number): void {
+    const socket = this.ws;
+    if (this.disposed || this.awaitingPong || !socket || socket.readyState !== WS_OPEN) return;
+    this.awaitingPong = true;
+    this.clearPongTimerOnly();
+    this.pongTimeoutTimer = setTimeout(() => {
+      this.pongTimeoutTimer = null;
+      if (this.disposed || this.intentionalClose || !this.awaitingPong || this.ws !== socket) return;
+      this.lineIsDead('heartbeat_timeout');
+    }, timeoutMs);
+    try { socket.send('ping'); } catch { this.lineIsDead('heartbeat_send_failed'); }
+  }
+
+  private lineIsDead(reason: string): void {
+    this.teardownSocket(4008, reason);
+    if (!getIsAppActive()) {
+      this.pendingReconnectOnResume = true;
+      this.setStatus('reconnecting');
+      return;
+    }
+    this.scheduleReconnect();
+  }
+
   private startHeartbeat(): void {
     this.stopHeartbeat();
     if (this.disposed || !getIsAppActive() || !this.ws || this.ws.readyState !== WS_OPEN) return;
     this.unregisterHeartbeat = registerInterval('CoopClient.heartbeat');
     this.heartbeatTimer = setInterval(() => {
       if (!getIsAppActive() || !this.ws || this.ws.readyState !== WS_OPEN) { this.stopHeartbeat(); return; }
-      const activeSocket = this.ws;
-      this.awaitingPong = true;
-      this.clearPongTimerOnly();
-      this.pongTimeoutTimer = setTimeout(() => {
-        this.pongTimeoutTimer = null;
-        if (this.disposed || this.intentionalClose || !this.awaitingPong || this.ws !== activeSocket) return;
-        this.awaitingPong = false;
-        this.teardownSocket(4008, 'heartbeat_timeout');
-        if (!getIsAppActive()) {
-          this.pendingReconnectOnResume = true;
-          this.setStatus('reconnecting', 'Paused while app is in background');
-          return;
-        }
-        this.scheduleReconnect();
-      }, this.pongTimeoutMs);
-      try {
-        activeSocket.send('ping');
-      } catch {
-        this.stopHeartbeat();
-        this.teardownSocket(4008, 'heartbeat_send_failed');
-        this.scheduleReconnect();
-      }
+      this.ping(this.pongTimeoutMs);
     }, this.heartbeatMs);
   }
 
@@ -792,14 +870,17 @@ export class CoopClient {
 
   private scheduleReconnect(): void {
     if (this.disposed || this.intentionalClose || !this.roomCode) return;
-    if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      this.setStatus('error', 'Lost connection to the party — please try rejoining.');
-      this.emitError('INTERNAL_ERROR', 'Lost connection to the co-op room. Check your internet and try rejoining.');
+    const tries = this.snapshot ? this.maxReconnectAttempts : Math.min(FIRST_JOIN_TRIES, this.maxReconnectAttempts);
+    if (this.reconnectAttempts >= tries) {
+      this.setStatus('error', NO_CONNECTION);
+      this.emitError('INTERNAL_ERROR', NO_CONNECTION);
       return;
     }
     this.reconnectAttempts += 1;
-    const delay = Math.min(this.maxReconnectDelayMs, Math.round(this.baseReconnectDelayMs * Math.pow(1.8, this.reconnectAttempts - 1)));
-    this.setStatus('reconnecting', `Reconnecting (attempt ${this.reconnectAttempts})...`);
+    // Up to a fifth sooner or later, so that eight phones do not all knock at the same moment.
+    const wait = Math.min(this.maxReconnectDelayMs, this.baseReconnectDelayMs * Math.pow(1.8, Math.min(12, this.reconnectAttempts - 1)));
+    const delay = Math.round(wait * (0.8 + Math.random() * 0.4));
+    this.setStatus('reconnecting');
     this.clearReconnectTimer();
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
@@ -813,7 +894,12 @@ export class CoopClient {
     if (this.reconnectTimer !== null) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
   }
 
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) { clearTimeout(this.connectTimer); this.connectTimer = null; }
+  }
+
   private teardownSocket(code: number, reason: string): void {
+    this.clearConnectTimer();
     this.stopHeartbeat();
     const socket = this.ws;
     this.ws = null;

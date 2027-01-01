@@ -78,7 +78,7 @@ Launch the uploaded build inside **[https://crazygames.com/preview](https://craz
 - [ ] **Ads & Basic Launch Resilience (`adsDisabled` / AdBlock):** Verify defeated runs never freeze when ads return `adsDisabled` or `adblock`, and confirm the optional `"Watch Ad: +1 Retry"` button hides cleanly when ads are unavailable (zero dead buttons).
 - [ ] **Viewport & Legibility (`800×450`, `1280×720`, Mobile Portrait):** Test `800×450` (minimum desktop iframe — confirm all critical text is `≥ 11px` and unclipped), `1280×720`, and portrait mobile (`390×844`).
 - [ ] **Browser UX Guards:** Confirm `Space` / `Arrow` keys and mouse wheel never scroll the outer CrazyGames page, right-click `contextmenu` is suppressed, text cannot be accidentally highlighted (`user-select: none`), and zero `trioevo.com` / Discord / App Store links appear inside the game.
-- [ ] **Co-Op & Invite Links:** Create a Co-Op room, copy the CrazyGames invite link, and verify joining from a second tab loads directly into the lobby with CrazyGames username support.
+- [ ] **Co-Op & Invite Links:** Tap Play together, send the CrazyGames invite link, and verify that opening it in a second tab joins the team right away with CrazyGames username support.
 
 ---
 

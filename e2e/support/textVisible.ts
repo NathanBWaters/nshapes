@@ -49,7 +49,6 @@ export async function assertAllTextVisible(page: Page, contextLabel: string): Pr
       if (parent.closest('svg')) continue;
       if (isHidden(parent)) continue;
       // The invite link is one long address, shortened with … on purpose: the button copies all of it.
-      if (parent.closest('[data-testid="coop-invite-url"]')) continue;
 
       const range = document.createRange();
       range.selectNodeContents(node);

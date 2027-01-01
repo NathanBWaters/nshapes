@@ -6,8 +6,8 @@
  *  - 19 Live Run Attributes with Progressive Disclosure (incl. 2×/3× Crits & Vitality/Overheal!)
  *  - Shared fight UI: `StageBackdrop`, `StageAtmosphereOverlay`, `HpBar`,
  *    `WeaponArtIcon`, `KillCamOverlay`, `DefeatFreezeOverlay`, `BattleDamageStory`, `DopamineCanvas`
- *  - Full 2–8P Co-Op Multiplayer via `useCoopLab` (`CoopLobby`, `CoopBanner`,
- *    `CoopAllyHud`, `CoopCageOverlay`, `CoopDamageComparisonCard`, `CoopAllyVolleyOverlay`)
+ *  - Up to 8 friends via `useCoopLab`: the team (`LabTeamScreen`), everybody in the fight's stage (`CoopTeamRow`),
+ *    who is who (`CoopTeamPage`), out of hearts (`CoopCageOverlay`), the wait after the Shop (`LabTeamWait`)
  *  - Single wide PostHog `fight_ended` event (`mode: 'lab'`) + `RoundFunPrompt` enjoyment ratings
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -23,12 +23,13 @@ import Animated, {
 import RoundFunPrompt from '@/components/RoundFunPrompt';
 import { PaperTextureLayer } from '@/components/papercraft';
 import BattleDamageStory from '@/components/damageStory/BattleDamageStory';
-import CoopAllyHud from '@/coop/components/CoopAllyHud';
-import CoopCageOverlay from '@/coop/components/CoopCageOverlay';
+import { CoopTeamPage } from '@/coop/components/CoopTeamPage';
+import { CoopTeamRow } from '@/coop/components/CoopTeamRow';
+import { CoopCageOverlay } from '@/coop/components/CoopCageOverlay';
 import DefeatFreezeOverlay, { type FatalSourceInfo } from '@/fx/DefeatFreezeOverlay';
 import { AnchorsProvider, useAnchors } from '@/fx/anchors';
 import { fxMs, setBulletTime } from '@/fx/clock';
-import { buildCoopAllyStagePayload } from '@/fx/coopAllyVolley';
+import { ALLY_VOLLEY_MAX_FLIGHT_MS, buildCoopAllyStagePayload } from '@/fx/coopAllyVolley';
 import { CoopAllyVolleyOverlay } from '@/fx/CoopAllyVolleyOverlay';
 import { DopamineCanvas } from '@/fx/dopamineMax/DopamineCanvas';
 import type { DopamineBurstPayload } from '@/fx/dopamineMax/types';
@@ -48,8 +49,6 @@ import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { CoopDamageComparisonCard } from '@/coop/components/CoopDamageComparisonCard';
-import CoopBanner from '@/coop/components/CoopBanner';
-import CoopLobby from '@/coop/components/CoopLobby';
 import { SpotlightStorage, useSpotlightOptional, useSpotlightTarget, type TargetRect } from '@/spotlight';
 import { measureViewWindowRect } from '@/spotlight/SpotlightContext';
 import {
@@ -159,10 +158,12 @@ import { useItemExplain } from './LabItemExplain';
 import { LabMissSheet } from './LabMissSheet';
 import { missOf, MissSheetStorage, type LabMiss } from './missSheet';
 import { quizQuestion } from './setLesson';
-import { LabDifficultyPicker } from './LabDifficultyPicker';
 import { foeHasSomethingToSay, LabFoeIntro } from './LabFoeIntro';
 import { LabWinScreen } from './LabWinScreen';
 import { LabDifficultyScreen } from './LabDifficultyScreen';
+import { LabAsk, type LabQuestion } from './LabAsk';
+import { LabTeamScreen, nameFriends } from './LabTeamScreen';
+import { LabTeamNews, LabTeamWait } from './LabTeamWait';
 import { LabSetupScreen } from './LabSetupScreen';
 import { LabShopView } from './LabShopView';
 import { LabTreasureChestModal } from './LabTreasureChestModal';
@@ -391,6 +392,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     sfx('click');
     setLesson({ fresh, all: traits, floor, go });
   }, [teaches]);
+  /** Lessons a guest closed without reading them. */
+  const skippedLessonRef = useRef<SetTrait[]>([]);
   const launchedFightIdRef = useRef<string | null>(null);
   const devBootState = useMemo((): { run: LabRunState; fight: LabFightState | null; demo?: DemoState } | null => {
     if (devBoot) return devBoot;
@@ -448,6 +451,9 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [welcome, setWelcome] = useState(false);
   const [fastMode, setFastMode] = useState(false);
   const [coopToast, setCoopToast] = useState<string | null>(null);
+  /** Who is on the team, and the question before you leave it. */
+  const [teamOpen, setTeamOpen] = useState(false);
+  const [leaveAsk, setLeaveAsk] = useState<LabQuestion | null>(null);
   const [manualEvoOpen, setManualEvoOpen] = useState(false);
   const [dismissedFreeEvoFloor, setDismissedFreeEvoFloor] = useState<number | null>(null);
   const [adBusy, setAdBusy] = useState(false);
@@ -616,6 +622,8 @@ export const LabMode: React.FC<LabModeProps> = ({
   );
 
   const chainTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const friendLandsRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => { friendLandsRef.current.forEach(clearTimeout); }, []);
   const settleActionRef = useRef<(() => void) | null>(null);
   const enteredFightKeyRef = useRef<string | null>(null);
   const runRef = useRef<LabRunState | null>(null);
@@ -652,9 +660,18 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
   }, []);
 
+  /** With friends: what your own Set still has to land. The bar shows the health you all share, and this on top. */
+  const toLandRef = useRef(0);
   const clearChainTimers = useCallback(() => {
     chainTimersRef.current.forEach(clearTimeout);
     chainTimersRef.current = [];
+    toLandRef.current = 0;
+  }, []);
+  const showSharedHp = useCallback(() => {
+    const shared = fightRef.current;
+    if (shared?.status !== 'playing') return;
+    setDisplayHp(Math.min(shared.foeMaxHp, Math.max(1, shared.foeHp + toLandRef.current)));
+    if (toLandRef.current === 0) { setDisplaySquadIdx(shared.squadIndex ?? 0); setKoVisualIdx(null); }
   }, []);
 
   /** The demo is over (won, or skipped): on to picking who climbs. */
@@ -905,7 +922,27 @@ export const LabMode: React.FC<LabModeProps> = ({
     [clearChainTimers, clearKillCamTimer, startFightRecorder, startFloorRecorder]
   );
 
+  /** Whatever was going on is over: everybody is back on the team page. */
+  const backToTeam = () => {
+    launchedFightIdRef.current = null;
+    if (!runRef.current) return;
+    clearChainTimers();
+    clearKillCamTimer();
+    setBulletTime(false);
+    setDefeatFreeze(null);
+    killCamRef.current = null;
+    setKillCam(null);
+    setDrawerTab(null);
+    setFoeScreen(null);
+    setLesson(null);
+    setTeamOpen(false);
+    setLeaveAsk(null);
+    setRun(null);
+    setFight(null);
+    setSetupMode('coop');
+  };
   const coop = useCoopLab({
+    onTeamLost: () => { setLesson(null); backToTeam(); },
     fighter: selectedFighter,
     initialCoopCode,
     coopServer: initialCoopServer,
@@ -915,19 +952,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       const authFighter = localPlayer?.fighter ?? selectedFighterRef.current;
 
       if (snap.phase === 'lobby') {
-        launchedFightIdRef.current = null;
-        if (runRef.current) {
-          clearChainTimers();
-          clearKillCamTimer();
-          setBulletTime(false);
-          setDefeatFreeze(null);
-          killCamRef.current = null;
-          setKillCam(null);
-          setDrawerTab(null);
-          setRun(null);
-          setFight(null);
-          setSetupMode('coop');
-        }
+        backToTeam();
         return;
       }
 
@@ -1075,7 +1100,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       coopRef.current?.reportHearts(nextRun.hearts, nextRun.maxHearts, 0);
       coopRef.current?.saveLocalRun(nextRun);
     },
-    onBossHpSync: (hp, maxHp) => {
+    onBossHpSync: (hp, maxHp, from, amount) => {
       const curRun = runRef.current;
       const curFight = fightRef.current;
       if (!curRun || !curFight || curFight.status !== 'playing') return;
@@ -1084,9 +1109,17 @@ export const LabMode: React.FC<LabModeProps> = ({
       fightRef.current = synced.fight;
       setRun(synced.run);
       setFight(synced.fight);
-      setDisplayHp(synced.fight.foeHp);
-      setDisplaySquadIdx(synced.fight.squadIndex ?? 0);
-      setKoVisualIdx(null);
+      const friends = amount > 0 && from !== '' && from !== coopRef.current?.localPlayer?.playerId;
+      if (friends) {
+        // A friend's Set flies across the stage first. Then the bar goes down and the foe feels it, as with your own.
+        friendLandsRef.current.push(setTimeout(() => {
+          if (fightRef.current?.status !== 'playing') return;
+          showSharedHp();
+          setHitNonce(n => n + 1);
+          setLastHitDmg(amount);
+        }, Platform.OS === 'web' && !reducedMotion ? ALLY_VOLLEY_MAX_FLIGHT_MS : 0));
+        if (friendLandsRef.current.length > 24) friendLandsRef.current.shift();
+      } else showSharedHp();
       if (synced.traitShifted && synced.fight.traitShiftBanner) {
         setTraitShiftNotice(synced.fight.traitShiftBanner);
       }
@@ -1142,7 +1175,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         triggerLabDefeatFreeze(
           isTimeout
             ? { anchor: 'clock', tag: "TIME'S UP!", icon: 'lorc/stopwatch' }
-            : { anchor: 'hearts', tag: 'PARTY CAGED!', icon: 'lorc/broken-heart' },
+            : { anchor: 'hearts', tag: 'OUT OF HEARTS!', icon: 'lorc/broken-heart' },
           lostRun,
           lostFight,
           isTimeout ? 'timeout' : 'hearts',
@@ -1159,7 +1192,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       setRun(applied.run);
       setFight(applied.fight);
       sfx('confirm');
-      showTransientCoopToast(`${fromName}: ${applied.label}`);
+      const got = applied.run.hearts > curRun.hearts ? 'a heart' : gift === 'wild_card' ? 'a card of every color' : gift === 'heal' ? 'a shield' : 'help';
+      showTransientCoopToast(`${fromName} gave you ${got}!`);
     },
   });
   /** The page about one of your weapons or items. Alone, the clock waits for it. */
@@ -1788,7 +1822,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (blast > 0) {
         const clampedBlast = isCoop ? clampCoopBossPhaseDamage(curFight, blast) : blast;
         if (isCoop && clampedBlast > 0) coopRef.current?.reportMatchDamage({ amount: clampedBlast, combo: 0, isRainbow: false, dominantSourceRef: 'relic:phoenix-feather' });
-        setDisplayHp(tick.fight.foeHp);
+        setDisplayHp(tick.fight.foeHp + toLandRef.current);
         setDisplaySquadIdx(tick.fight.squadIndex ?? 0);
       }
 
@@ -2088,6 +2122,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       try { band.cue('blast'); } catch { sfx('levelup'); }
       settleActionRef.current = () => {
         clearChainTimers();
+        if (isCoopMatch) { showSharedHp(); return; }
         setDisplayHp(syncedFight.foeHp);
         setDisplaySquadIdx(nextSquadIdx);
         setKoVisualIdx(null);
@@ -2106,7 +2141,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       setChainIdx(steps.length - 1);
       setChainPlaying(false);
       setActiveStepStrideMs(undefined);
-      setDisplayHp(syncedFight.foeHp);
+      if (isCoopMatch) showSharedHp();
+      else setDisplayHp(syncedFight.foeHp);
       setRunningDamage(res.totalDamage);
       showFinalTotal();
       chestGoes();
@@ -2155,6 +2191,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     let cumDmg = 0;
     let cumLanded = 0;
     let cumCoins = 0;
+    const allLands = steps.reduce((sum, step) => sum + landsOf(step), 0);
+    if (isCoopMatch) toLandRef.current = allLands;
 
     steps.forEach((step, idx) => {
       const dmgAtStep = (cumDmg += step.damageDelta);
@@ -2171,7 +2209,8 @@ export const LabMode: React.FC<LabModeProps> = ({
         if (idx === steps.length - 1) showFinalTotal();
         else showTotal(idx, dmgAtStep, coinsAtStep, false);
         if (step === chestStep) chestGoes();
-        setDisplayHp(Math.max(isCoopMatch ? 1 : (played || midSquadKo) ? syncedFight.foeHp : 0, hpBefore - landedAtStep));
+        if (isCoopMatch) { toLandRef.current = Math.max(0, allLands - landedAtStep); showSharedHp(); }
+        else setDisplayHp(Math.max((played || midSquadKo) ? syncedFight.foeHp : 0, hpBefore - landedAtStep));
         if (shouldPlayChainStepAudio(idx, steps.length, stepStride, step)) {
           playCascadeStepAudio(step, idx, steps.length, {
             streak: syncedFight.streak,
@@ -2202,7 +2241,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       }, schedule.delaysMs[idx]);
       chainTimersRef.current.push(t);
     });
-  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, persistSoloClimbNow, winWordsAtMs, sayFoeEvents, sendChest, settleChainImmediately, triggerBoardShake, triggerLabDefeatFreeze, triggerLabKillCam]);
+  }, [run, fight, fastMode, reducedMotion, anchors, clearChainTimers, emitStepDopamine, persistSoloClimbNow, winWordsAtMs, sayFoeEvents, sendChest, settleChainImmediately, showSharedHp, triggerBoardShake, triggerLabDefeatFreeze, triggerLabKillCam]);
 
   const handleInvalidSelection = useCallback((trio: Card[]) => {
     if (!run || !fight || fight.status !== 'playing' || fight.caged || defeatFreezeRef.current) return;
@@ -2587,7 +2626,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     [coop.isCoop, coop.allyVolleys, anchors]
   );
 
-  const coopAlliesHudData: CoopAllyStatus[] = useMemo(
+  const friendsInFight: CoopAllyStatus[] = useMemo(
     () =>
       coop.allyPlayers.map(a => ({
         playerId: a.playerId,
@@ -2604,6 +2643,15 @@ export const LabMode: React.FC<LabModeProps> = ({
       })),
     [coop.allyPlayers]
   );
+
+  const friendHits = useMemo(() => coop.allyVolleys.map(v => ({ id: v.id, playerId: v.allyPlayerId, amount: Math.round(v.amount) })), [coop.allyVolleys]);
+  /** A gift goes to the friend who needs it most: a heart for whoever has lost one, else a card of every color. */
+  const gift = useMemo(() => {
+    if (!coop.canSendGift) return null;
+    const open = coop.allyPlayers.filter(a => a.connected && !a.caged).sort((a, b) => a.hearts - b.hearts);
+    const hurt = open.find(a => a.hearts < a.maxHearts);
+    return hurt ? { kind: 'heal' as const, to: hurt } : open[0] ? { kind: 'wild_card' as const, to: open[0] } : null;
+  }, [coop.canSendGift, coop.allyPlayers]);
 
   const liveStats = useMemo(() => (run ? computeLabLiveStats(run, fight) : null), [run, fight]);
   const lastChain = fight?.lastChain;
@@ -2873,10 +2921,11 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (run.freeEvoTokens > 0) setDismissedFreeEvoFloor(run.floor);
       return true;
     }
-    if (coop.isCoop) coop.leaveRoom();
-    handleExitToMenu();
+    askToLeaveRef.current();
     return true;
-  }, drawerTab === null && !miss && !itemExplain.isOpen);
+  }, drawerTab === null && !miss && !itemExplain.isOpen && !teamOpen && !leaveAsk);
+
+  const askToLeaveRef = useRef<() => void>(() => {});
 
   const missSheet = (
     <LabMissSheet
@@ -2906,6 +2955,32 @@ export const LabMode: React.FC<LabModeProps> = ({
     if (coop.isCoop) coop.leaveRoom();
     handleExitToMenu();
   };
+  /** One tap on the arrow never takes you away from your friends in the middle of a climb. */
+  const askToLeave = () => {
+    if (!coop.isCoop || !coop.allyPlayers.length || !run || run.phase === 'victory' || run.phase === 'defeat') { leaveToMenu(); return; }
+    sfx('click');
+    setLeaveAsk({ title: 'Leave your friends?', line: 'They climb on. You can come back for a while.', stay: 'Keep playing', go: 'Leave', onGo: leaveToMenu });
+  };
+  const askToRemove = coop.isHost
+    ? (f: { playerId: string; name: string }) => setLeaveAsk({ title: `Take ${f.name} off the team?`, stay: `Keep ${f.name}`, go: 'Take off', onGo: () => coop.kickPlayer(f.playerId) })
+    : undefined;
+  const offline = coop.isCoop && coop.connectionState === 'reconnecting' ? 'Connecting again. Your Sets still count!' : null;
+  const friendNews = coopToast ?? coop.bannerToast;
+  const overTeam = coop.isCoop && (
+    <>
+      <LabTeamNews text={offline ? 'Connecting again...' : friendNews} offline={Boolean(offline)} topInset={insets.top} />
+      <CoopTeamPage open={teamOpen} onClose={() => { sfx('click'); setTeamOpen(false); }} me={coop.localPlayer} friends={coop.allyPlayers} code={coop.roomCode}
+        onRemove={askToRemove} />
+      <LabAsk question={leaveAsk} onClose={() => setLeaveAsk(null)} testID="coop-ask" />
+    </>
+  );
+
+  const pickFighter = (f: CharacterName) => {
+    sfx('click');
+    try { band.fighterCall(f, 'signature'); } catch { /* audio optional */ }
+    setSelectedFighter(f);
+  };
+  askToLeaveRef.current = askToLeave;
 
   // ── A trait you have not met, before the fight that has it ──
   if (lesson && !inFight) {
@@ -2917,7 +2992,12 @@ export const LabMode: React.FC<LabModeProps> = ({
           floor={run ? lesson.floor : undefined}
           hero={run?.fighter ?? selectedFighter}
           onDone={() => { markTaught(lesson.fresh); setLesson(null); lesson.go(); }}
-          onBack={() => { sfx('click'); setLesson(null); }}
+          onBack={() => {
+            sfx('click');
+            setLesson(null);
+            // In a team nobody gets stuck on a lesson they do not want: closed is done, until the next app start.
+            if (setupMode === 'coop' && !coop.isHost && !run) { skippedLessonRef.current = [...skippedLessonRef.current, ...lesson.fresh]; lesson.go(); }
+          }}
           topInset={insets.top}
           bottomInset={insets.bottom}
         />
@@ -2946,68 +3026,56 @@ export const LabMode: React.FC<LabModeProps> = ({
     );
   }
 
-  // ── 1. Summit Peak 1:1 Character Select + Solo / 2–8P Co-Op Lobby ──────────
+  // ── With friends: bring them in, and set off together ──
+  if ((!run || run.phase === 'setup') && setupMode === 'coop') {
+    return (
+      <View style={placeStyle}>
+        <PaperTextureLayer tone="cream" opacity={0.42} />
+        <LabTeamScreen
+          coop={coop}
+          fighter={selectedFighter}
+          onPick={f => { pickFighter(f); if (coop.isCoop) coop.selectFighter(f); }}
+          progress={progress}
+          difficulty={coop.isCoop ? labDifficultyFromWire(coop.snapshot) : difficulty}
+          onDifficulty={id => { sfx('click'); setDifficulty(id); coop.chooseDifficulty(id); }}
+          initialCode={initialCoopCode}
+          server={initialCoopServer}
+          instant={instantMultiplayer}
+          learns={teaches() && traitsToTeach(partyTraits).some(t => !skippedLessonRef.current.includes(t))}
+          onIn={() => withLesson(partyTraits, 1, () => coop.setReady(true), skippedLessonRef.current)}
+          onStart={() => withLesson(partyTraits, 1, () => coop.startClimb())}
+          onExit={() => {
+            if (coop.isCoop) coop.leaveRoom();
+            if (party || initialCoopCode) { handleExitToMenu(); return; }
+            sfx('click');
+            // A hero borrowed for the team stays with the team.
+            if (!progress.heroes.includes(selectedFighter)) setSelectedFighter(progress.heroes[0]);
+            setSetupMode('solo');
+          }}
+          topInset={insets.top}
+          bottomInset={insets.bottom}
+        />
+      </View>
+    );
+  }
+
+  // ── Pick a hero for a climb of your own ──
   if (!run || run.phase === 'setup') {
     return (
       <View style={placeStyle}>
         <PaperTextureLayer tone="cream" opacity={0.42} />
         <LabSetupScreen
           fighter={selectedFighter}
-          mode={setupMode}
           topInset={insets.top}
           bottomInset={insets.bottom}
-          onPick={f => {
-            sfx('click');
-            try { band.fighterCall(f, 'signature'); } catch { /* audio optional */ }
-            setSelectedFighter(f);
-            if (coop.isCoop) coop.selectFighter(f);
-          }}
-          onMode={m => {
-            sfx('click');
-            if (m === 'solo' && coop.isCoop) coop.leaveRoom();
-            // A hero borrowed for the party stays with the party.
-            if (m === 'solo' && !progress.heroes.includes(selectedFighter)) setSelectedFighter(progress.heroes[0]);
-            setSetupMode(m);
-          }}
+          onPick={pickFighter}
+          onFriends={() => { sfx('click'); setSetupMode('coop'); }}
           progress={progress}
           welcome={welcome}
           waiting={waiting ? `floor ${waiting.run.floor} as ${waiting.run.fighter}` : null}
           onResume={resumeWaiting}
           onStart={() => { sfx('confirm'); setPickingDifficulty(true); }}
           onExit={leaveToMenu}
-          renderCoop={renderPicker => (
-          <CoopLobby
-              title="Summit Peak Party"
-              subtitle="Fight the same foe together, each on your own board."
-              partySettings={
-                <LabDifficultyPicker
-                  value={labDifficultyFromWire(coop.snapshot)}
-                  onPick={coop.isHost ? id => { sfx('click'); setDifficulty(id); coop.chooseDifficulty(id); } : undefined}
-                />
-              }
-              startButtonLabel="Start"
-              roomCode={coop.roomCode}
-              connectionState={coop.connectionState}
-              errorMessage={coop.errorMessage}
-              isHost={coop.isHost}
-              localPlayer={coop.localPlayer}
-              allyPlayer={coop.allyPlayer}
-              allyPlayers={coop.allyPlayers}
-              selectedFighter={selectedFighter}
-              initialCoopCode={initialCoopCode}
-              coopServer={initialCoopServer}
-              instantMultiplayer={instantMultiplayer}
-              canStartClimb={coop.canStartClimb}
-              startingClimb={coop.startingClimb}
-              onCreateRoom={() => { void coop.createRoom(); }}
-              onJoinRoom={coop.joinRoom}
-              onLeaveRoom={coop.leaveRoom}
-              onKickPlayer={coop.kickPlayer}
-              onToggleReady={() => (coop.localPlayer?.ready ? coop.toggleReady() : withLesson(partyTraits, 1, coop.toggleReady))}
-              onStartClimb={() => withLesson(partyTraits, 1, () => coop.startClimb())}
-              fighterPicker={renderPicker()}
-            />
-          )}
         />
       </View>
     );
@@ -3021,7 +3089,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         <LabWinScreen
           run={run}
           onNext={() => { sfx('confirm'); setWinOpen(false); }}
-          onExit={leaveToMenu}
+          onExit={askToLeave}
           topInset={insets.top}
           bottomInset={insets.bottom}
         >
@@ -3030,6 +3098,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           )}
           {!newcomer && <RoundFunPrompt compact slim title="Was that floor fun?" rating={funRating} tags={funTags} onChange={handleRateFight} testIDPrefix="lab-fun" />}
         </LabWinScreen>
+        {overTeam}
       </View>
     );
   }
@@ -3045,6 +3114,27 @@ export const LabMode: React.FC<LabModeProps> = ({
     );
   }
 
+  // ── You are done and your friends are not ──
+  if (run.phase === 'shop' && coop.isCoop && coop.localReadyInShop) {
+    return (
+      <View style={placeStyle}>
+        <PaperTextureLayer tone="cream" opacity={0.42} />
+        <LabTeamWait
+          me={coop.localPlayer}
+          friends={coop.allyPlayers}
+          floor={run.floor}
+          onGoWithout={coop.canForceAdvanceShop ? () => { sfx('confirm'); coop.setShopReady(true, true); } : undefined}
+          onKeepShopping={() => { sfx('click'); coop.setShopReady(false); }}
+          onTeam={() => { sfx('click'); setTeamOpen(true); }}
+          onExit={askToLeave}
+          topInset={insets.top}
+          bottomInset={insets.bottom}
+        />
+        {overTeam}
+      </View>
+    );
+  }
+
   // ── Who comes next: between the Shop's button and the fight, or a look from the Shop ──
   if (run.phase === 'shop' && foeScreen) {
     const goBack = () => { sfx('click'); setFoeScreen(null); };
@@ -3054,7 +3144,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           run={run}
           coop={coop.isCoop}
           peek={foeScreen === 'peek'}
-          goLabel={coop.isCoop ? 'I am ready!' : undefined}
           onGo={() => {
             metFoeRef.current = `${run.runId}:${run.floor}`;
             if (foeScreen === 'peek') { goBack(); return; }
@@ -3102,11 +3191,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       );
     }
 
-    const shopReadyLabel = coop.isCoop
-      ? coop.localReadyInShop
-        ? `WAITING FOR PARTY (${coop.readyCountInShop}/${coop.partySize})…`
-        : `READY FOR FLOOR ${run.floor} (${coop.readyCountInShop}/${coop.partySize})`
-      : undefined;
+    const done = coop.allyPlayers.filter(a => a.phaseReady && a.connected);
+    const friendsWait = coop.isCoop && done.length ? `${nameFriends(done)} ${done.length === 1 ? 'is' : 'are'} ready` : null;
 
     const handleShopFuseWeapons = (uidA: string, uidB: string) => {
       const prev = runRef.current;
@@ -3188,31 +3274,8 @@ export const LabMode: React.FC<LabModeProps> = ({
           }}
           onOpenBuild={() => handleOpenDrawer('build')}
           onNextFloor={handleStartNextFloor}
-          onExit={() => {
-            if (coop.isCoop) coop.leaveRoom();
-            handleExitToMenu();
-          }}
-          isCoop={coop.isCoop}
-          coopBanner={
-            coop.isCoop && coop.roomCode ? (
-              <CoopBanner
-                roomCode={coop.roomCode}
-                connectionState={coop.connectionState}
-                ally={coop.allyPlayer}
-                allies={coop.allyPlayers}
-                phaseReadyByPlayer={coop.snapshot?.phaseReady}
-                notice={coopToast ?? coop.bannerToast}
-                errorMessage={coop.errorMessage}
-                canContinueWithoutOffline={coop.canForceAdvanceShop}
-                onContinueWithoutOffline={() => coop.setShopReady(true, true)}
-                isHost={coop.isHost}
-                onLeaveRoom={() => { coop.leaveRoom(); handleExitToMenu(); }}
-                onKickPlayer={coop.kickPlayer}
-              />
-            ) : undefined
-          }
-          coopNextFloorLabel={shopReadyLabel}
-          coopNextFloorActive={coop.localReadyInShop}
+          onExit={askToLeave}
+          friendsWait={friendsWait}
           topInset={insets.top}
           bottomInset={insets.bottom}
         />
@@ -3228,6 +3291,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           onFuseWeapons={getSummitOnboardingStage(progress, run.difficulty) >= 2 ? handleShopFuseWeapons : undefined}
           onClose={() => setDrawerTab(null)}
         />
+        {overTeam}
       </View>
     );
   }
@@ -3243,7 +3307,7 @@ export const LabMode: React.FC<LabModeProps> = ({
           fightEnemy={fight?.enemy ?? null}
           defeatedSquadCount={fight?.squadIndex ?? 0}
           fightId={lastFightId ?? getLastLabFightId()}
-          coop={{ on: coop.isCoop, host: coop.isHost }}
+          coop={{ on: coop.isCoop, host: coop.isHost, leader: coop.allyPlayers.find(a => a.role === 'host')?.name }}
           crew={endCrew}
           topInset={insets.top}
           bottomInset={insets.bottom}
@@ -3295,7 +3359,7 @@ export const LabMode: React.FC<LabModeProps> = ({
             />
           )}
           {coop.isCoop && coop.climbComparison && (
-            <CoopDamageComparisonCard comparison={coop.climbComparison} title="Party damage" testID="lab-end-coop-damage" />
+            <CoopDamageComparisonCard comparison={coop.climbComparison} title="Who did how much" testID="lab-end-coop-damage" />
           )}
         </LabEndScreen>
         {missSheet}
@@ -3354,7 +3418,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       onSkip={settleChainImmediately}
       onOpenBuild={() => handleOpenDrawer('build')}
       onOpenDamage={() => handleOpenDrawer('breakdown')}
-      onExit={leaveToMenu}
+      onExit={askToLeave}
       demo={demo ? <LabDemoCoach demo={demo} /> : undefined}
       demoTraits={demo?.quiz ? quizQuestion(demo.quiz)?.traits : undefined}
       onSkipDemo={skipDemo}
@@ -3373,49 +3437,17 @@ export const LabMode: React.FC<LabModeProps> = ({
       live={fight.status === 'playing' && appActive}
       reduced={Boolean(reducedMotion)}
       topInset={isWide ? 4 : insets.top}
-      short={isShortPhone || coop.isCoop}
+      short={isShortPhone}
       wide={isWide}
       slim={isWide && viewW < 760}
       coop={coop.isCoop}
-      coopBanner={coop.isCoop && coop.roomCode ? (
-        <CoopBanner
-          roomCode={coop.roomCode}
-          connectionState={coop.connectionState}
-          ally={coop.allyPlayer}
-          allies={coop.allyPlayers}
-          notice={coopToast ?? coop.bannerToast}
-          errorMessage={coop.errorMessage}
-          isHost={coop.isHost}
-          onLeaveRoom={leaveToMenu}
-          onKickPlayer={coop.kickPlayer}
-        />
-      ) : null}
-      coopAllies={coop.isCoop && coop.allyPlayer ? (
-        <CoopAllyHud
-          allyFighter={coop.allyPlayer.fighter}
-          allyName={coop.allyPlayer.name}
-          allyHearts={coop.allyPlayer.hearts}
-          allyMaxHearts={coop.allyPlayer.maxHearts}
-          allyCaged={Boolean(coop.allyPlayer.caged)}
-          allyConnected={coop.allyPlayer.connected}
-          allyCombo={coop.allyPlayer.combo}
-          allyWardrobe={toWireWardrobe(coop.allyPlayer.wardrobe)}
-          allies={coopAlliesHudData}
-          heroSize={40}
-          biomeId={resolveStageBiomeId(fight.enemy.biome)}
-          compact
-          ended={fight.status !== 'playing'}
-          giftCharge={coop.giftCharge}
-          giftChargeMax={coop.giftChargeMax}
-          onSendGift={(gift, targetId) => {
-            if (coop.sendCombatGift(gift, targetId)) {
-              sfx('confirm');
-              showTransientCoopToast('Sent combat gift to ally!');
-            }
-          }}
-          giftsDisabled={Boolean(fight.caged)}
-        />
-      ) : null}
+      news={friendNews}
+      offline={offline}
+      team={coop.isCoop && coop.allyPlayers.length ? room => (
+        <CoopTeamRow friends={friendsInFight} hits={friendHits} room={room} size={isShortPhone ? 44 : friendsInFight.length > 2 ? 54 : 66} onOpen={() => { sfx('click'); setTeamOpen(true); }}
+          giftFor={gift?.to.name} onGift={() => { if (gift && coop.sendCombatGift(gift.kind, gift.to.playerId)) sfx('confirm'); }}
+          live={fight.status === 'playing' && appActive} reduced={Boolean(reducedMotion)} />
+      ) : undefined}
     />
   );
 
@@ -3486,7 +3518,8 @@ export const LabMode: React.FC<LabModeProps> = ({
               {coop.isCoop && (
                 <CoopCageOverlay
                   visible={Boolean(fight.caged)}
-                  allyName={coop.allyPlayers.length > 1 ? 'your allies' : (coop.allyPlayer?.name ?? 'your ally')}
+                  friends={coop.allyPlayers.length > 1 ? 'Your friends' : (coop.allyPlayer?.name ?? 'Your friend')}
+                  many={coop.allyPlayers.length > 1}
                   onCheer={chatDisabled ? undefined : (msg => coop.sendEmote('cheer', msg))}
                 />
               )}
@@ -3583,6 +3616,13 @@ export const LabMode: React.FC<LabModeProps> = ({
         />
         {missSheet}
         {itemExplain.page}
+        {coop.isCoop && (
+          <>
+            <CoopTeamPage open={teamOpen} onClose={() => { sfx('click'); setTeamOpen(false); }} me={coop.localPlayer} friends={coop.allyPlayers} code={coop.roomCode}
+              damage={coop.snapshot?.fight?.damageByPlayer} onRemove={askToRemove} clockRuns />
+            <LabAsk question={leaveAsk} onClose={() => setLeaveAsk(null)} testID="coop-ask" />
+          </>
+        )}
 
         {/* "My Summit Build" + Consolidated Weapon Damage Graph & Match Breakdown Receipt Drawer */}
         <LabBuildDrawer

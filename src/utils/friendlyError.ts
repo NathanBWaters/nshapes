@@ -7,10 +7,10 @@ const DEFAULT_FALLBACK = 'Something hiccuped — please try again in a moment.';
 
 /** Machine error code overrides (when passed inside `{ code, message }`). */
 const CODE_OVERRIDES: Readonly<Record<string, string>> = {
-  KICKED_BY_HOST: 'You were removed from the party by the host.',
-  ROOM_FULL: 'This party room is already full.',
-  ROOM_NOT_FOUND: 'That party room could not be found — double-check the 4-letter code.',
-  GRACE_EXPIRED: 'Your party session timed out — rejoin with the room code.',
+  KICKED_BY_HOST: 'You were taken off the team.',
+  ROOM_FULL: 'This team is full. 8 friends can play together.',
+  ROOM_NOT_FOUND: 'There is no team with this code. Ask your friend for a new one.',
+  GRACE_EXPIRED: 'You were away for too long. Type the code to come back.',
 };
 
 interface FriendlyRule {
@@ -19,17 +19,17 @@ interface FriendlyRule {
 }
 
 const FRIENDLY_RULES: readonly FriendlyRule[] = [
-  { test: /\bKICKED_BY_HOST\b|removed from the party by the host/i, message: 'You were removed from the party by the host.' },
-  { test: /\bmalformed\b|unsupported message payload|invalid payload|invalid json|unexpected token|unexpected end of json|could not be parsed|json\.parse/i, message: 'Your game got slightly out of sync — try again or reconnect.' },
+  { test: /\bKICKED_BY_HOST\b|removed from the party by the host|taken off the team/i, message: 'You were taken off the team.' },
+  { test: /\bmalformed\b|unsupported message payload|invalid payload|invalid json|unexpected token|unexpected end of json|could not be parsed|json\.parse/i, message: 'That did not work. Please try again.' },
   { test: /\bchecksum\b|invalid base64|expected (?:TRIOEVO1|TRIOEVO1)|backup code.*(empty|format|version|payload|invalid|corrupt|parsed)/i, message: 'That backup code looks incomplete — try copying the whole code again.' },
   { test: /failed to fetch|networkerror|load failed|fetch failed|network request failed|network unavailable|network fetch unavailable|econnrefused|enotfound|err_network|err_internet|offline|unreachable/i, message: "Couldn't reach the server. Check your internet and try again." },
   { test: /\babort(ed)?\b|\btimeout\b|timed out|etimedout/i, message: 'That took too long to respond — check your connection and try again.' },
-  { test: /unrecognized websocket session|session token|bearer token|unauthorized|\bhttp\s*401\b|\(401\)/i, message: 'Your session expired — please reconnect and try again.' },
+  { test: /unrecognized websocket session|session token|bearer token|unauthorized|\bhttp\s*401\b|\(401\)/i, message: 'You were away for too long. Please try again.' },
   { test: /too many requests|rate limit|\bhttp\s*429\b|\(429\)/i, message: 'Whoa, slow down! Please wait a moment and try again.' },
   { test: /internal server error|service unavailable|bad gateway|gateway timeout|\bhttp\s*5\d\d\b|\(5\d\d\)|allocate unique room code/i, message: 'The game server is taking a quick breather — try again in a moment.' },
-  { test: /room state has expired|room not found|climb_in_progress/i, message: 'This party room is no longer open — start a new room or double-check the code.' },
-  { test: /invalid (4-character |co-op )?room code/i, message: 'Please enter a valid 4-letter room code.' },
-  { test: /unable to reconnect|connection lost|failed to open websocket|global websocket is unavailable|websocket|econnreset|room rejected connection/i, message: 'Lost connection to the party — tap Reconnect to jump back in.' },
+  { test: /room state has expired|room(?: \w+)? not found|climb_in_progress/i, message: 'There is no team with this code. Ask your friend for a new one.' },
+  { test: /invalid (4-character |co-op )?room code/i, message: 'A code has 4 letters or numbers.' },
+  { test: /unable to reconnect|connection lost|failed to open websocket|global websocket is unavailable|websocket|econnreset|room rejected connection/i, message: 'No connection. Check your internet and try again.' },
   { test: /global fetch is unavailable/i, message: "Couldn't connect from this device — please try again." },
   { test: /quotaexceeded|storage.*full|disk.*full/i, message: 'Your device storage looks full — free up a little space to save progress.' },
   { test: /invalid create-room response|missing replaybundle|recordingjson|savesnapshotjson|job payload|valid .* job id|status response was/i, message: "The server sent back something unexpected — please try again." },

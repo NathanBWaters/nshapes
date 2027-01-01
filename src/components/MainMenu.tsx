@@ -35,6 +35,7 @@ import { prefetchBiomeBackdrop } from '@/components/battle/StageBackdrop';
 import { scheduleIdlePrefetch } from '@/utils/imagePreload';
 import { CHARACTERS } from '@/utils/gameDefinitions';
 import { labEnemyFor } from '@/lab/difficulty';
+import { findCoopComeback } from '@/coop/seats';
 import { isNewPlayer, loadSummitProgress, subscribeSummitProgressChange } from '@/lab/progress';
 import { loadLabRun, subscribeLabRunChange } from '@/lab/runSave';
 import { SpotlightStorage, useSpotlightOptional } from '@/spotlight';
@@ -272,16 +273,16 @@ const MainMenu: React.FC<MainMenuProps> = ({
   /** What the one big button does, refreshed whenever saved climb or progress updates. */
   const home = useMemo(() => {
     void storageRev;
-    const saved = loadLabRun(), progress = loadSummitProgress();
+    const saved = loadLabRun(), progress = loadSummitProgress(), comeback = findCoopComeback() !== null;
     if (saved) {
       const { run, fight } = saved;
       const slug = run.floor === 6 ? run.selectedBossSlug : run.floorEnemySlugs?.[run.floor];
       const foe = fight?.enemy ?? labEnemyFor(run.floor, run.difficulty, { seed: run.seed, slug, traitPlan: run.floorTraitPlan });
-      return { kind: 'resume' as const, title: 'Resume', line: `Floor ${run.floor} · ${run.fighter}`, hero: run.fighter, foe };
+      return { kind: 'resume' as const, title: 'Resume', line: `Floor ${run.floor} · ${run.fighter}`, hero: run.fighter, foe, comeback };
     }
     const foe = labEnemyFor(1);
-    if (isNewPlayer()) return { kind: 'new' as const, title: 'Start', line: 'Learn it in 2 minutes', hero: 'Orange Tabby', foe };
-    return { kind: 'start' as const, title: 'Start', line: 'Pick a hero and climb Summit Peak', hero: progress.lastHero ?? 'Orange Tabby', foe };
+    if (isNewPlayer()) return { kind: 'new' as const, title: 'Start', line: 'Learn it in 2 minutes', hero: 'Orange Tabby', foe, comeback };
+    return { kind: 'start' as const, title: 'Start', line: 'Pick a hero and climb Summit Peak', hero: progress.lastHero ?? 'Orange Tabby', foe, comeback };
   }, [storageRev]);
   const initialMascotIdx = Math.max(0, CHARACTERS.findIndex(c => c.name === home.hero));
 
@@ -594,11 +595,15 @@ const MainMenu: React.FC<MainMenuProps> = ({
             </View>
           </Animated.View>
 
-          {home.kind !== 'new' && (home.kind === 'resume' || !offlineMode) && (
+          {home.comeback && !offlineMode ? (
+            <Animated.View style={shelfStyle}>
+              <ModeCard testID="menu-party" title="Back to your friends" subtitle="Climb on with them" onPress={onParty} textScale={textScale} />
+            </Animated.View>
+          ) : home.kind !== 'new' && (home.kind === 'resume' || !offlineMode) && (
             <Animated.View style={shelfStyle}>
               {home.kind === 'resume'
                 ? <ModeCard testID="menu-new-climb" title="New climb" subtitle={offlineMode ? 'Pick a hero and climb Summit Peak' : 'Pick a hero, alone or with friends'} onPress={onStart} textScale={textScale} />
-                : <ModeCard testID="menu-party" title="Climb with friends" subtitle="2 to 8 players, one summit" onPress={onParty} textScale={textScale} />}
+                : <ModeCard testID="menu-party" title="Climb with friends" subtitle="You all fight the same foe" onPress={onParty} textScale={textScale} />}
             </Animated.View>
           )}
         </View>

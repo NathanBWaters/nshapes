@@ -89,16 +89,11 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-hero-loadout')).toBeTruthy();
     expect([screen.queryByTestId('lab-difficulty-screen'), screen.queryByTestId('lab-fight-screen')]).toEqual([null, null]);
 
-    // Switching to 2–8P Co-Op renders the shared SpireCoopLobby tailored for Summit Peak
-    fireEvent.press(screen.getByTestId('lab-mode-coop'));
-    const coopText = collectText(screen.toJSON());
-    expect(coopText).toContain('Summit Peak Party');
-    expect(coopText).not.toContain('Ascension');
-    expect(coopText).not.toMatch(BANNED_TRADEMARK);
-
-    // Switching back to Solo restores the Start Climb CTA
-    fireEvent.press(screen.getByTestId('lab-mode-solo'));
-    expect(screen.getByTestId('lab-start-run')).toBeTruthy();
+    // One button leads to climbing with friends
+    fireEvent.press(screen.getByTestId('lab-with-friends'));
+    expect(screen.getByTestId('coop-entry')).toBeTruthy();
+    expect(collectText(screen.toJSON())).toContain('Climb with friends');
+    expect(collectText(screen.toJSON())).not.toMatch(BANNED_TRADEMARK);
   });
 
   it.each(LAB_DIFFICULTIES.map(d => d.id))('asks how hard on a screen of its own, and starts the climb that was tapped (%s)', difficulty => {
@@ -171,10 +166,15 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     return advanceAfterLabFloorWin(started.run, { ...started.fight, status: 'won', foeHp: 0 });
   };
 
+  it('says on the button that a friend is done shopping, once there is nothing better to say there', () => {
+    const run = { ...wonShop('Axolotl', 9001), coins: 0 };
+    expect(collectText(render(shopView(run, { onboardingStage: 3, friendsWait: 'Ana is ready' })).toJSON())).toContain('Ana is ready');
+  });
+
   it('the Shop is three cards, a Roll, Build and Fight: a tap buys, Lock is a button of its own', () => {
     const run = { ...wonShop('Axolotl', 9001, { hearts: 2, freeEvoTokens: 1 }), coins: 120 };
     const on = { onNextFloor: jest.fn(), onBuyOffer: jest.fn(), onToggleLock: jest.fn(), onOpenEvoModal: jest.fn(), onSeeFoe: jest.fn() };
-    const screen = render(shopView(run, { ...on, onboardingStage: 3, isCoop: true, coopNextFloorLabel: 'READY FOR FLOOR 2 (1/2)', coopNextFloorActive: false }));
+    const screen = render(shopView(run, { ...on, onboardingStage: 3 }));
     const text = collectText(screen.toJSON());
 
     expect([0, 1, 2, 3].map(i => Boolean(screen.queryByTestId(`lab-shop-offer-${i}`)))).toEqual([true, true, true, false]);
@@ -184,7 +184,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
       expect([id, screen.queryByTestId(id)]).toEqual([id, null]);
     }
     expect(text).not.toMatch(/COMMON|LEGENDARY|Kept|Fits your|High Risk/);
-    expect(text).toContain('READY FOR FLOOR 2 (1/2)');
+    expect(text).toContain('You can buy more!');
     expect(text).not.toMatch(BANNED_TRADEMARK);
 
     fireEvent.press(screen.getByTestId('lab-shop-offer-0'));

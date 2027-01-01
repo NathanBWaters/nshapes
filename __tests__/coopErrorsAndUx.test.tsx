@@ -71,10 +71,10 @@ describe('Deliverable 4: toFriendlyError global error sanitizer', () => {
   });
 
   it('passes through already-friendly messages and uses fallback for empty inputs', () => {
-    expect(toFriendlyError('You were removed from the party by the host.')).toBe('You were removed from the party by the host.');
+    expect(toFriendlyError('Your friend is on the way.')).toBe('Your friend is on the way.');
     expect(toFriendlyError('', 'Custom fallback.')).toBe('Custom fallback.');
     expect(toFriendlyError(null, 'Custom fallback.')).toBe('Custom fallback.');
-    expect(toFriendlyError({ code: 'KICKED_BY_HOST', message: 'Kicked' })).toBe('You were removed from the party by the host.');
+    expect(toFriendlyError({ code: 'KICKED_BY_HOST', message: 'Kicked' })).toBe('You were taken off the team.');
   });
 });
 
@@ -112,7 +112,7 @@ describe('Deliverable 3: CoopClient & Hook KICK_PLAYER + KICKED_BY_HOST handling
     ws.onmessage?.({ data: JSON.stringify({ type: 'ERROR', code: 'KICKED_BY_HOST', message: 'You were removed from the party by the host.' }) });
     ws.onclose?.({ code: 4004, reason: 'KICKED_BY_HOST', wasClean: true });
 
-    expect(errors).toEqual([{ code: 'KICKED_BY_HOST', message: 'You were removed from the party by the host.' }]);
+    expect(errors).toEqual([{ code: 'KICKED_BY_HOST', message: 'You were taken off the team.' }]);
     expect(statuses).not.toContain('reconnecting');
 
     // Advancing timers must NOT spawn any reconnect socket!

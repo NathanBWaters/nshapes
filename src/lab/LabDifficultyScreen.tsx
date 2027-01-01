@@ -21,15 +21,16 @@ export const LabDifficultyScreen: React.FC<{
   firstTime: boolean;
   onPick: (id: LabDifficultyId) => void;
   onBack: () => void;
+  backLabel?: string;
   topInset: number;
   bottomInset: number;
-}> = ({ fighter, suggested, firstTime, onPick, onBack, topInset, bottomInset }) => {
+}> = ({ fighter, suggested, firstTime, onPick, onBack, backLabel = 'Back to the heroes', topInset, bottomInset }) => {
   const height = useWindowDimensions().height - topInset - bottomInset;
   const textScale = useTextScale();
   const short = height < 700;
   return (
     <View style={s.root} testID="lab-difficulty-screen">
-      <LabPlace place="camp" topInset={topInset} onBack={onBack} backLabel="Back to the heroes" backTestID="lab-difficulty-back">
+      <LabPlace place="camp" topInset={topInset} onBack={onBack} backLabel={backLabel} backTestID="lab-difficulty-back">
         <View style={s.stage}>
           <FighterAvatar character={fighter} size={short ? 84 : 128} mood="idle" paperCutout showStandeeBase />
           <LabSign text="How hard?" size={short ? 19 : 23} />

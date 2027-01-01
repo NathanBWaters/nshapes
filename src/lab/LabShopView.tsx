@@ -235,14 +235,12 @@ export interface LabShopViewProps {
   /** How well this player knows the Shop: `1` sees no Lock and no Fuse. */
   onboardingStage?: 1 | 2 | 3;
   /** Optional Co-Op multiplayer Shop integrations (omitted in Solo runs). */
-  isCoop?: boolean;
   /** A player's first Shop: the cards, Roll and the way out. */
   first?: boolean;
   /** A look at the next foe before you buy. */
   onSeeFoe?: () => void;
-  coopBanner?: React.ReactNode;
-  coopNextFloorLabel?: string;
-  coopNextFloorActive?: boolean;
+  /** With friends: who is done shopping already. */
+  friendsWait?: string | null;
   /** Safe-area space under the pinned dock. */
   topInset?: number;
   bottomInset?: number;
@@ -261,12 +259,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onBuyAndFuse,
   onBuyWithHeart,
   onboardingStage,
-  isCoop,
   first = false,
   onSeeFoe,
-  coopBanner,
-  coopNextFloorLabel,
-  coopNextFloorActive,
+  friendsWait = null,
   topInset = 0,
   bottomInset = 0,
 }) => {
@@ -794,7 +789,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       <View style={st.shelves}>
       <StallWall />
       <ScrollView style={st.scroll} {...fit} bounces={false} contentContainerStyle={[st.content, compact && st.contentCompact, tiny && st.contentTiny, grand && st.contentGrand, across && st.contentAcross]} showsVerticalScrollIndicator={false}>
-        {coopBanner}
         <SpotlightTarget id={first ? 'lab:shop-offers' : null} style={[st.offers, compact && st.offersCompact, tiny && st.offersTiny, across && st.offersAcross]}>
           {shop.offers.map(offerCard)}
         </SpotlightTarget>
@@ -865,10 +859,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           <GoldPlayPlate
             testID="lab-shop-next-floor"
             narrow={slimDock}
-            label={coopNextFloorLabel ?? `Fight Floor ${run.floor}`}
-            labelLines={coopNextFloorLabel ? 2 : 1}
-            sub={!coopNextFloorLabel && couldBuyMore ? 'You can buy more!' : undefined}
-            selected={isCoop ? Boolean(coopNextFloorActive) : undefined}
+            label={`Fight Floor ${run.floor}`}
+            sub={couldBuyMore ? 'You can buy more!' : friendsWait ?? undefined}
             leading={<CraftIcon name="swords" size={slimDock ? 28 : 38} />}
             onPress={() => { stopAutoBuy(); onNextFloor(); }}
           />

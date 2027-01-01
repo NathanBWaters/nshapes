@@ -1,7 +1,7 @@
 /**
  * Summit Peak — 2–8P Co-Op Session Controller Hook (`useCoopLab`).
  *
- * Composes TrioEvo's shared `useCoopRoomSessionCore`, `createCoopSessionStorage`,
+ * Composes TrioEvo's shared `useCoopRoomSessionCore`, the saved seats (`coop/seats.ts`),
  * `buildCoopFightComparison`, `disambiguateCoopPlayerNames`, and `coopAllyVolley`
  * helpers with zero duplicated socket, storage, or comparison logic.
  */
@@ -19,6 +19,7 @@ import {
   COOP_PLAYER_PALETTE,
   isCoopEmoteKind,
   scaleCoopPartyTimeDelta,
+  type CoopClientMessage,
   type CoopEmoteKind,
   type CoopFightSnapshot,
   type CoopPhase,
@@ -31,7 +32,6 @@ import {
 import {
   buildCoopFightComparison,
   COOP_GIFT_CHARGE_MAX,
-  createCoopSessionStorage,
   disambiguateCoopPlayerNames,
   getLocalWardrobeSafe,
   loadDefaultCoopClient,
@@ -40,7 +40,6 @@ import {
   toCoopEmoteKind,
   useCoopRoomSessionCore,
   type SharedTimerSync,
-  type StoredCoopSessionBase,
 } from '@/coop/useCoopRoomSession';
 import {
   getCrazyGamesUsername,
@@ -60,8 +59,11 @@ import {
   type CoopPlayerDamageSeries,
   type CoopPlayerView,
 } from '@/coop/types';
+import { CoopHitLedger } from '@/coop/hitLedger';
+import { saveMyName, useMyName } from '@/coop/myName';
 import { migrateCharacterName } from '@/utils/fighterMigration';
-import { toFriendlyError } from '@/utils/friendlyError';
+import { sayCoopError } from '@/coop/sayError';
+import { findCoopComeback, labSeats, type CoopComeback } from '@/coop/seats';
 import { storage } from '@/utils/storage';
 import {
   COOP_RUN_SNAPSHOT_PREFIX,
@@ -201,21 +203,20 @@ export const computeCoopRequiredTraits = (fighters: readonly CharacterName[]): L
 };
 
 const EMOTE_DISPLAY_TTL_MS = 3500;
+/** A phone that changes from Wi-Fi to mobile data is back in a second or two. That is not news. */
+const COOP_AWAY_AFTER_MS = 2500;
+/** A floor that should have begun by now: whoever leads says it again. */
+const FLOOR_STUCK_MS = 1500;
+const FLOOR_STUCK_AGAIN_MS = 3000;
 
 const LAB_EMOTE_LABELS: Readonly<Record<CoopEmoteKind, string>> = {
-  cheer: 'Cheers you on!',
-  nice: 'Nice match!',
-  parry: 'Counter ready!',
-  help: 'Needs backup!',
-  gift: 'Sent a gift!',
-  ready: 'Ready to climb!',
+  cheer: 'Go, go, go!',
+  nice: 'Nice Set!',
+  parry: 'Watch this!',
+  help: 'Help me!',
+  gift: 'A gift for you!',
+  ready: 'I am ready!',
 };
-
-const sessionStore = createCoopSessionStorage<StoredCoopSessionBase>({
-  sessionKeyPrefix: 'trioevo_peak_coop_v1_',
-  persistentKeyPrefix: 'peak_coop_resumable_v1_',
-  requirePersistentTimestampOnWeb: true,
-});
 
 const RUN_SNAPSHOT_KEY_PREFIX = COOP_RUN_SNAPSHOT_PREFIX;
 const RUN_SNAPSHOT_TTL_MS = COOP_SNAPSHOT_TTL_MS;
@@ -336,7 +337,7 @@ export interface UseCoopLabOptions {
   onFightStarted?: (fight: CoopFightSnapshot, snap: CoopRoomSnapshot) => void;
   onFightEnded?: (outcome: 'victory' | 'defeat', nextPhase: CoopPhase, snap: CoopRoomSnapshot) => void;
   onGiftReceived?: (gift: CoopCombatGiftKind, fromName: string) => void;
-  onKickedByHost?: (message: string) => void;
+  onTeamLost?: (message: string) => void;
 }
 
 export interface StartLabFloorFightPayload {
@@ -387,7 +388,12 @@ export interface UseCoopLabResult {
   createRoom: () => Promise<void>;
   joinRoom: (code: string) => void;
   leaveRoom: () => void;
-  toggleReady: () => void;
+  /** Said by the app, never by a button: being here is being ready. */
+  setReady: (ready: boolean) => void;
+  /** What is wrong with the name, or null. */
+  setName: (name: string) => string | null;
+  /** The climb you fell out of not long ago. */
+  comeback: CoopComeback | null;
   selectFighter: (fighter: CharacterName) => void;
   kickPlayer: (playerId: string) => void;
   /** The host's choice for the whole party: 0, 1 or 2 (`difficulty.ts`). */
@@ -413,6 +419,17 @@ export interface UseCoopLabResult {
   loadLocalRun: (code?: string | null) => LabRunState | null;
   clearError: () => void;
 }
+
+interface CoopWishes {
+  /** Hero, name, ready, how hard: the last word on each since the team stands together. */
+  lobby: Omit<Extract<CoopClientMessage, { type: 'UPDATE_LOBBY' }>, 'type'>;
+  shopReady: boolean | null;
+  /** Seconds won or lost that could not be sent. */
+  secs: number;
+}
+
+/** Hearts belong to a moment: what was true in a fight is not said again in the Shop after it. */
+const momentOf = (snap: CoopRoomSnapshot | null): string => (snap ? `${snap.phase}:${snap.floor}:${snap.fight?.fightId ?? ''}` : '');
 
 interface ClimbFloorLedgerEntry {
   fightId: string;
@@ -574,7 +591,7 @@ const isEffectivePartyLeader = (
 
 export const useCoopLab = ({
   fighter,
-  playerName,
+  playerName: givenName,
   initialCoopCode,
   coopServer,
   clientFactory = loadDefaultCoopClient,
@@ -583,9 +600,11 @@ export const useCoopLab = ({
   onFightStarted,
   onFightEnded,
   onGiftReceived,
-  onKickedByHost,
+  onTeamLost,
 }: UseCoopLabOptions): UseCoopLabResult => {
   const core = useCoopRoomSessionCore();
+  const myName = useMyName();
+  const playerName = givenName?.trim() || myName;
   const socialProfile = useSocialProfile();
   const {
     clientRef,
@@ -637,23 +656,29 @@ export const useCoopLab = ({
   onFightEndedRef.current = onFightEnded;
   const onGiftReceivedRef = useRef(onGiftReceived);
   onGiftReceivedRef.current = onGiftReceived;
-  const onKickedByHostRef = useRef(onKickedByHost);
-  onKickedByHostRef.current = onKickedByHost;
+  const onTeamLostRef = useRef(onTeamLost);
+  onTeamLostRef.current = onTeamLost;
 
   const [climbComparison, setClimbComparison] = useState<CoopDamageComparison | null>(null);
   const [allyVolleys, setAllyVolleys] = useState<CoopAllyVolley[]>([]);
   const [recentEmote, setRecentEmote] = useState<LabCoopEmoteNotice | null>(null);
   const [startingClimb, setStartingClimb] = useState(false);
+  const [comeback, setComeback] = useState(findCoopComeback);
 
-  // Optimistic local damage reconciliation (prevents boss HP rubber-banding on in-flight hits)
-  const localReportedDmgRef = useRef(0);
-  const ackedLocalDmgRef = useRef(0);
-  const unackedLocalDmgRef = useRef(0);
+  // Hits on their way: they come off the foe's bar at once, and are sent again if the line drops (`hitLedger.ts`).
+  const hitsRef = useRef(new CoopHitLedger());
+  /** What was wished for last, in case the line drops before the server hears it. Said again after a reconnect. */
+  const wishRef = useRef<CoopWishes>({ lobby: {}, shopReady: null, secs: 0 });
+  /** The line is new: the next word from the server says what it missed. */
+  const rejoinedRef = useRef(false);
+  const lastBuildRef = useRef<CoopPlayerBuildState | null>(null);
+  const awayRef = useRef<Set<string>>(new Set());
+  const awayTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const lastAckedSnapshotSeqRef = useRef(-1);
   const sharedTimerSyncRef = useRef(sharedTimerSync);
   sharedTimerSyncRef.current = sharedTimerSync;
   const lastSyncedTimerStampRef = useRef<string | null>(null);
-  const lastReportedHeartsRef = useRef<{ hearts: number; maxHearts: number; combo?: number } | null>(null);
+  const lastReportedHeartsRef = useRef<{ hearts: number; maxHearts: number; combo?: number; at: string } | null>(null);
   const lastSyncedBuildHashRef = useRef<string | null>(null);
   const lastStartedFightKeyRef = useRef<string | null>(null);
   const lastNotifiedPhaseKeyRef = useRef<string | null>(null);
@@ -661,6 +686,7 @@ export const useCoopLab = ({
   const lastNotifiedFightEndKeyRef = useRef<string | null>(null);
   const autoJoinedCodeRef = useRef<string | null>(null);
   const startingClimbRef = useRef(false);
+  const startClimbRef = useRef<() => void>(() => {});
   const startingClimbTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clientStatusRef = useRef(clientStatus);
   clientStatusRef.current = clientStatus;
@@ -671,13 +697,16 @@ export const useCoopLab = ({
   const emoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    sessionStore.sweepExpired();
+    labSeats.sweepExpired();
     sweepExpiredCoopLabSnapshots();
   }, []);
 
   const clearTransientTimers = useCallback(() => {
     volleyTimersRef.current.forEach(t => clearTimeout(t));
     volleyTimersRef.current.clear();
+    awayTimersRef.current.forEach(t => clearTimeout(t));
+    awayTimersRef.current.clear();
+    awayRef.current.clear();
     if (emoteTimerRef.current !== null) {
       clearTimeout(emoteTimerRef.current);
       emoteTimerRef.current = null;
@@ -704,9 +733,10 @@ export const useCoopLab = ({
     clientStatusRef.current = 'idle';
     startingClimbRef.current = false;
     setStartingClimb(false);
-    localReportedDmgRef.current = 0;
-    ackedLocalDmgRef.current = 0;
-    unackedLocalDmgRef.current = 0;
+    hitsRef.current.start();
+    wishRef.current = { lobby: {}, shopReady: null, secs: 0 };
+    rejoinedRef.current = false;
+    lastBuildRef.current = null;
     lastAckedSnapshotSeqRef.current = -1;
     lastSyncedTimerStampRef.current = null;
     lastReportedHeartsRef.current = null;
@@ -766,6 +796,8 @@ export const useCoopLab = ({
     const key = `${nextSnap.phase}:${nextSnap.floor}`;
     if (lastNotifiedPhaseKeyRef.current === key) return;
     lastNotifiedPhaseKeyRef.current = key;
+    wishRef.current.shopReady = null;
+    if (nextSnap.phase !== 'lobby') wishRef.current.lobby = {};
     onServerPhaseChangeRef.current?.(nextSnap);
   }, []);
 
@@ -775,9 +807,8 @@ export const useCoopLab = ({
       lastNotifiedFightStartIdRef.current = fight.fightId;
       const localPid = clientRef.current?.getPlayerId() ?? '';
       const baselineAcked = localPid ? (fight.damageByPlayer[localPid] ?? 0) : 0;
-      localReportedDmgRef.current = baselineAcked;
-      ackedLocalDmgRef.current = baselineAcked;
-      unackedLocalDmgRef.current = 0;
+      hitsRef.current.start(baselineAcked);
+      wishRef.current.secs = 0;
       lastAckedSnapshotSeqRef.current = snap.seq;
       lastReportedHeartsRef.current = null;
       setGiftCharge(0);
@@ -793,15 +824,59 @@ export const useCoopLab = ({
       const endKey = `${fight.fightId}:${outcome}`;
       if (lastNotifiedFightEndKeyRef.current === endKey) return;
       lastNotifiedFightEndKeyRef.current = endKey;
-      localReportedDmgRef.current = 0;
-      ackedLocalDmgRef.current = 0;
-      unackedLocalDmgRef.current = 0;
+      hitsRef.current.start();
       lastAckedSnapshotSeqRef.current = -1;
       lastStartedFightKeyRef.current = null;
       onFightEndedRef.current?.(outcome, nextPhase, snap);
     },
     [],
   );
+
+  /** After a lost connection: whatever the room did not hear is said again, once. */
+  const sayAgain = useCallback((snap: CoopRoomSnapshot) => {
+    const client = clientRef.current;
+    if (!client) return;
+    const me = snap.players.find(p => p.playerId === client.getPlayerId());
+    const wish = wishRef.current;
+    if (snap.phase === 'lobby') {
+      const differs = Object.entries(wish.lobby).filter(([key, value]) =>
+        key === 'ascension' || key === 'themePacks' || key === 'wardrobe' || (me as Record<string, unknown> | undefined)?.[key] !== value);
+      if (differs.length > 0) client.updateLobby(Object.fromEntries(differs));
+      if (startingClimbRef.current) { clearStartingClimbLock(); startClimbRef.current(); }
+      return;
+    }
+    if (snap.fight?.outcome === 'active') {
+      for (const hit of hitsRef.current.unsent) client.dealDamage(hit);
+      if (wish.secs !== 0) { client.sendTimeDelta?.(wish.secs); wish.secs = 0; }
+    }
+    const hearts = lastReportedHeartsRef.current;
+    if (hearts && hearts.at === momentOf(snap) && me && (me.hearts !== hearts.hearts || me.maxHearts !== hearts.maxHearts)) {
+      client.updateHearts(hearts.hearts, { maxHearts: hearts.maxHearts, ...(hearts.combo !== undefined ? { combo: hearts.combo } : {}) });
+    }
+    if (snap.phase === 'shop' && wish.shopReady !== null && Boolean(snap.phaseReady[client.getPlayerId()]) !== wish.shopReady) {
+      client.setPhaseReady(wish.shopReady, { nextPhase: 'fight' });
+    }
+    if (lastBuildRef.current && lastSyncedBuildHashRef.current === null) {
+      if (client.syncPlayerState?.(lastBuildRef.current) !== false) lastSyncedBuildHashRef.current = JSON.stringify(lastBuildRef.current);
+    }
+  }, [clearStartingClimbLock, clientRef]);
+
+  /** Who is gone for longer than a hiccup. Only they get a line, and only they get one when they come back. */
+  const tellPresence = useCallback((playerId: string, event: string) => {
+    const waiting = awayTimersRef.current.get(playerId);
+    if (waiting) { clearTimeout(waiting); awayTimersRef.current.delete(playerId); }
+    if (snapshotRef.current?.phase === 'lobby') return;
+    if (event === 'disconnected') {
+      awayTimersRef.current.set(playerId, setTimeout(() => {
+        awayTimersRef.current.delete(playerId);
+        if (snapshotRef.current?.players.find(p => p.playerId === playerId)?.connected !== false) return;
+        awayRef.current.add(playerId);
+        showNotice(`${resolveActorName(playerId)} lost the connection`);
+      }, COOP_AWAY_AFTER_MS));
+    } else if (awayRef.current.delete(playerId)) {
+      showNotice(`${resolveActorName(playerId)} is back!`);
+    }
+  }, [resolveActorName, showNotice, snapshotRef]);
 
   const handleServerMessage = useCallback(
     (msg: CoopServerMessage) => {
@@ -815,31 +890,30 @@ export const useCoopLab = ({
           const activeFight = msg.snapshot.fight;
           if (activeFight?.outcome === 'active') {
             const serverAcked = localPid ? (activeFight.damageByPlayer[localPid] ?? 0) : 0;
-            ackedLocalDmgRef.current = Math.max(ackedLocalDmgRef.current, serverAcked);
+            hitsRef.current.settle(serverAcked);
+            // Somebody who is out cannot hit: whatever was still on its way will never be counted.
+            if (msg.snapshot.players.find(p => p.playerId === localPid)?.caged) hitsRef.current.start(serverAcked);
             lastAckedSnapshotSeqRef.current = Math.max(lastAckedSnapshotSeqRef.current, msg.snapshot.seq);
-            unackedLocalDmgRef.current =
-              activeFight.bossHp === 0
-                ? 0
-                : Math.max(0, localReportedDmgRef.current - ackedLocalDmgRef.current);
             const reconciledHp =
               activeFight.bossHp === 0
                 ? 0
-                : Math.max(1, activeFight.bossHp - unackedLocalDmgRef.current);
+                : Math.max(1, activeFight.bossHp - hitsRef.current.pending);
             onBossHpSyncRef.current?.(reconciledHp, activeFight.bossMaxHp, '', 0);
+          }
+          if (rejoinedRef.current) {
+            rejoinedRef.current = false;
+            sayAgain(msg.snapshot);
           }
           return;
         }
         case 'BOSS_DAMAGED': {
           const hitAmt = Math.max(0, Math.round(msg.amount));
-          if (msg.bossHp === 0) {
-            unackedLocalDmgRef.current = 0;
-          } else if (msg.fromPlayerId === localPid && lastAckedSnapshotSeqRef.current < msg.seq) {
-            ackedLocalDmgRef.current += hitAmt;
+          if (msg.bossHp > 0 && msg.fromPlayerId === localPid && lastAckedSnapshotSeqRef.current < msg.seq) {
+            hitsRef.current.arrived(hitAmt);
             lastAckedSnapshotSeqRef.current = msg.seq;
-            unackedLocalDmgRef.current = Math.max(0, localReportedDmgRef.current - ackedLocalDmgRef.current);
           }
           const reconciledHp =
-            msg.bossHp === 0 ? 0 : Math.max(1, msg.bossHp - unackedLocalDmgRef.current);
+            msg.bossHp === 0 ? 0 : Math.max(1, msg.bossHp - hitsRef.current.pending);
           onBossHpSyncRef.current?.(
             reconciledHp,
             msg.bossMaxHp,
@@ -887,10 +961,10 @@ export const useCoopLab = ({
             onGiftReceivedRef.current?.(msg.kind, fromName);
             showNotice(
               msg.kind === 'heal'
-                ? `${fromName} sent +1 ♥ Heal!`
+                ? `${fromName} gave you a heart!`
                 : msg.kind === 'wild_card'
-                  ? `${fromName} sent a Holo Wild-Color Card!`
-                  : `${fromName} sent +1 Shield & +6s!`,
+                  ? `${fromName} gave you a card of every color!`
+                  : `${fromName} gave you a shield and 6 seconds!`,
             );
           }
           return;
@@ -910,13 +984,12 @@ export const useCoopLab = ({
           return;
         }
         case 'PLAYER_CAGED': {
-          const actor = msg.playerId === localPid ? 'You were' : `${resolveActorName(msg.playerId)} was`;
-          showNotice(`${actor} caged — clear the floor to revive!`);
+          // Your own is said by the page over the board.
+          if (msg.playerId !== localPid) showNotice(`${resolveActorName(msg.playerId)} is out of hearts!`);
           return;
         }
         case 'PLAYER_REVIVED': {
-          const who = msg.playerId === localPid ? 'You revived' : `${resolveActorName(msg.playerId)} revived`;
-          showNotice(`${who} with ${msg.hearts} ♥!`);
+          showNotice(msg.playerId === localPid ? 'You are back!' : `${resolveActorName(msg.playerId)} is back!`);
           return;
         }
         default:
@@ -928,11 +1001,7 @@ export const useCoopLab = ({
       switch (msg.type) {
         case 'PLAYER_PRESENCE':
           setSnapshot(prev => (prev ? { ...prev, players: msg.players } : prev));
-          if (msg.player.playerId !== localPid) {
-            if (msg.event === 'joined') showNotice(`${msg.player.name} joined the Peak party!`);
-            else if (msg.event === 'disconnected') showNotice(`${msg.player.name} disconnected.`);
-            else if (msg.event === 'reconnected') showNotice(`${msg.player.name} reconnected!`);
-          }
+          if (msg.player.playerId !== localPid) tellPresence(msg.player.playerId, msg.event);
           break;
         case 'PHASE_READY_UPDATED':
           setSnapshot(prev =>
@@ -1025,12 +1094,14 @@ export const useCoopLab = ({
       pushRecentEmote,
       recordFinishedFloorComparison,
       resolveActorName,
+      sayAgain,
       setLastFightBreakdowns,
       setLastFightComparison,
       setSnapshot,
       showNotice,
       snapshotRef,
       spawnAllyVolley,
+      tellPresence,
     ],
   );
 
@@ -1038,15 +1109,12 @@ export const useCoopLab = ({
     (nextSnap: CoopRoomSnapshot) => {
       // Guard against joining a Starfall Summit / Adventure room or talking to an outdated server without 'lab' mode.
       if (nextSnap.mode && nextSnap.mode !== 'lab') {
-        const modeLabel = nextSnap.mode === 'adventure' ? 'Adventure Mode' : 'Starfall Summit';
-        sessionStore.clear(nextSnap.code);
+        labSeats.clear(nextSnap.code);
         clearLabRunSnapshot(nextSnap.code);
         disposeClient();
         resetCoreState();
         resetLabTelemetry();
-        setErrorMessage(
-          `Room ${nextSnap.code} is a ${modeLabel} party — open ${modeLabel} to join it, or create a fresh Summit Peak room.`,
-        );
+        setErrorMessage('That code is from an older game. Ask your friend for a new one.');
         return;
       }
 
@@ -1084,12 +1152,8 @@ export const useCoopLab = ({
 
         notifyFightStartedOnce(nextSnap.fight, nextSnap);
         const serverAcked = localPid ? (nextSnap.fight.damageByPlayer[localPid] ?? 0) : 0;
-        ackedLocalDmgRef.current = Math.max(ackedLocalDmgRef.current, serverAcked);
+        hitsRef.current.settle(serverAcked);
         lastAckedSnapshotSeqRef.current = Math.max(lastAckedSnapshotSeqRef.current, nextSnap.seq);
-        unackedLocalDmgRef.current =
-          nextSnap.fight.bossHp === 0
-            ? 0
-            : Math.max(0, localReportedDmgRef.current - ackedLocalDmgRef.current);
       } else if (nextSnap.fight && localPid) {
         lastSyncedTimerStampRef.current = null;
         recordFinishedFloorComparison(nextSnap.fight, nextSnap.players, localPid, nextSnap.floor);
@@ -1104,10 +1168,10 @@ export const useCoopLab = ({
       const isActiveClimbPhase =
         nextSnap.phase !== 'lobby' && nextSnap.phase !== 'victory' && nextSnap.phase !== 'defeat';
       if (nextSnap.phase === 'victory' || nextSnap.phase === 'defeat') {
-        sessionStore.clearPersistent(nextSnap.code);
+        labSeats.clearPersistent(nextSnap.code);
       }
       if (local) {
-        sessionStore.save(
+        labSeats.save(
           {
             roomCode: nextSnap.code,
             playerId: local.playerId,
@@ -1138,18 +1202,19 @@ export const useCoopLab = ({
     ],
   );
 
-  const handleKickedByHost = useCallback(
-    (rawMessage?: string) => {
-      const friendly = toFriendlyError(rawMessage, 'You were removed from the party by the host.');
+  /** There is no way back into this team: what was on screen goes, and the team page says why. */
+  const loseTeam = useCallback(
+    (rawMessage?: string, keepSeat = false) => {
+      const friendly = sayCoopError(rawMessage, 'You were taken off the team.');
       const code = snapshotRef.current?.code ?? clientRef.current?.getRoomCode() ?? null;
-      sessionStore.clear(code);
-      clearLabRunSnapshot(code);
+      if (!keepSeat) { labSeats.clear(code); clearLabRunSnapshot(code); }
       disposeClient();
       resetCoreState();
       resetLabTelemetry();
       setNotice(null);
       setErrorMessage(friendly);
-      onKickedByHostRef.current?.(friendly);
+      setComeback(findCoopComeback());
+      onTeamLostRef.current?.(friendly);
     },
     [clientRef, disposeClient, resetCoreState, resetLabTelemetry, setErrorMessage, setNotice, snapshotRef],
   );
@@ -1178,42 +1243,49 @@ export const useCoopLab = ({
           setCreating(false);
           setErrorMessage(null);
           lastSyncedBuildHashRef.current = null;
+          rejoinedRef.current = snapshotRef.current !== null;
         } else if (status === 'error' && detail) {
           setCreating(false);
-          setErrorMessage(toFriendlyError(detail));
+          // With a team already on screen the client only gives up when the team itself is gone.
+          if (snapshotRef.current) { loseTeam('Your team has stopped climbing.'); return; }
+          setErrorMessage(sayCoopError(detail));
         }
       });
       client.onError(err => {
         setCreating(false);
         clearStartingClimbLock();
         if (err?.code === 'KICKED_BY_HOST') {
-          handleKickedByHost(err.message);
+          loseTeam(err.message);
           return;
         }
+        if (err?.code === 'OPEN_ELSEWHERE') { loseTeam(err.message, true); return; }
+        if (snapshotRef.current && err?.code === 'ROOM_NOT_FOUND') { loseTeam('Your team has stopped climbing.'); return; }
         if (
           !snapshotRef.current &&
           (err?.code === 'ROOM_NOT_FOUND' || err?.code === 'ROOM_FULL' || err?.code === 'INVALID_PHASE')
         ) {
           const failedCode = clientRef.current?.getRoomCode() ?? null;
+          const gone = err.code === 'ROOM_NOT_FOUND' && failedCode !== null && labSeats.load(failedCode) !== null;
           if (failedCode && err.code === 'ROOM_NOT_FOUND') {
-            sessionStore.clear(failedCode);
+            labSeats.clear(failedCode);
             clearLabRunSnapshot(failedCode);
           }
           disposeClient();
           clientStatusRef.current = 'idle';
           setClientStatus('idle');
           setRoomCode(null);
-          setErrorMessage(
-            toFriendlyError(
+          setComeback(findCoopComeback());
+          setErrorMessage(gone ? 'Your team has stopped climbing.' :
+            sayCoopError(
               err?.message,
               err.code === 'ROOM_NOT_FOUND'
-                ? 'That co-op room was not found. Double-check the code or create a new room.'
-                : 'Couldn’t join that co-op room. Please try another code or create a new room.',
+                ? 'There is no team with this code. Ask your friend for a new one.'
+                : 'That did not work. Ask your friend for a new code.',
             ),
           );
           return;
         }
-        setErrorMessage(toFriendlyError(err?.message, 'Couldn’t reach the co-op room. Please try again.'));
+        setErrorMessage(sayCoopError(err?.message, 'No connection. Check your internet and try again.'));
       });
       clientRef.current = client;
       return client;
@@ -1223,7 +1295,7 @@ export const useCoopLab = ({
       clientRef,
       coopServer,
       disposeClient,
-      handleKickedByHost,
+      loseTeam,
       handleServerMessage,
       handleSnapshot,
       setClientStatus,
@@ -1250,7 +1322,7 @@ export const useCoopLab = ({
         setCreating(false);
         setClientStatus('error');
         setRoomCode(null);
-        setErrorMessage('The Co-Op server does not support Summit Peak rooms yet — please refresh or try again shortly.');
+        setErrorMessage('That did not work. Try again in a minute.');
         return;
       }
       setRoomCode(res.code);
@@ -1259,7 +1331,7 @@ export const useCoopLab = ({
       setCreating(false);
       setClientStatus('error');
       setErrorMessage(
-        toFriendlyError(err, 'Couldn’t create a Summit Peak Co-Op room right now. Please try again.'),
+        sayCoopError(err, 'That did not work. Check your internet and try again.'),
       );
     }
   }, [disposeClient, ensureClient, setClientStatus, setCreating, setErrorMessage, setRoomCode]);
@@ -1268,7 +1340,7 @@ export const useCoopLab = ({
     (rawCode: string) => {
       const normalized = readRoomCode(rawCode);
       if (!normalized) {
-        setErrorMessage('Enter a valid 4-character room code (no 0, 1, I, or O).');
+        setErrorMessage('A code has 4 letters or numbers.');
         return;
       }
       // Prevent duplicate concurrent WS opens (e.g. LabMode + CoopLobby auto-join effects firing on the same mount).
@@ -1281,7 +1353,7 @@ export const useCoopLab = ({
         return;
       }
       setErrorMessage(null);
-      const saved = sessionStore.load(normalized);
+      const saved = labSeats.load(normalized);
       const client = ensureClient(saved?.playerId);
       clientStatusRef.current = 'connecting';
       const useFighter = saved?.fighter ?? fighterRef.current;
@@ -1318,10 +1390,10 @@ export const useCoopLab = ({
     if (isMidClimbExit && code) {
       const client = clientRef.current;
       const localSnap = snapshotRef.current?.players.find(p => p.playerId === client?.getPlayerId());
-      const stored = sessionStore.load(code);
+      const stored = labSeats.load(code);
       const pid = client?.getPlayerId() ?? stored?.playerId;
       if (pid) {
-        sessionStore.save(
+        labSeats.save(
           {
             roomCode: code,
             playerId: pid,
@@ -1333,7 +1405,7 @@ export const useCoopLab = ({
         );
       }
     } else {
-      sessionStore.clear(code);
+      labSeats.clear(code);
       clearLabRunSnapshot(code);
       try {
         clientRef.current?.leaveLobby?.();
@@ -1347,6 +1419,7 @@ export const useCoopLab = ({
     resetCoreState();
     resetLabTelemetry();
     setNotice(null);
+    setComeback(findCoopComeback());
     notifyCrazyGamesLeftRoom();
   }, [clientRef, disposeClient, resetCoreState, resetLabTelemetry, roomCode, setNotice, snapshotRef]);
 
@@ -1370,10 +1443,22 @@ export const useCoopLab = ({
     }
   }, [snapshotRef]);
 
-  const toggleReady = useCallback(() => {
-    const c = clientRef.current;
-    if (c) c.updateLobby({ ready: !(c.getLocalPlayer()?.ready ?? false) });
+  const tellLobby = useCallback((patch: CoopWishes['lobby']) => {
+    wishRef.current.lobby = { ...wishRef.current.lobby, ...patch };
+    clientRef.current?.updateLobby(patch);
   }, [clientRef]);
+
+  const setReady = useCallback((ready: boolean) => {
+    if (clientRef.current && Boolean(clientRef.current.getLocalPlayer()?.ready) !== ready) tellLobby({ ready });
+  }, [clientRef, tellLobby]);
+
+  const setName = useCallback((name: string): string | null => {
+    const wrong = saveMyName(name);
+    if (wrong) return wrong;
+    playerNameRef.current = resolveDefaultCoopDisplayName(name, socialProfile, fighterRef.current);
+    tellLobby({ name: playerNameRef.current });
+    return null;
+  }, [socialProfile, tellLobby]);
 
   const selectFighter = useCallback(
     (nextFighter: CharacterName) => {
@@ -1385,13 +1470,13 @@ export const useCoopLab = ({
       );
       const nextName = hasCustomProfileName ? playerNameRef.current : nextFighter;
       playerNameRef.current = nextName;
-      clientRef.current?.updateLobby({
+      tellLobby({
         fighter: nextFighter,
         name: nextName,
         ...(wireWardrobe && Object.keys(wireWardrobe).length > 0 ? { wardrobe: wireWardrobe } : {}),
       });
     },
-    [clientRef, playerName, socialProfile?.displayName, socialProfile?.hasCustomName],
+    [playerName, socialProfile?.displayName, socialProfile?.hasCustomName, tellLobby],
   );
 
   const kickPlayer = useCallback(
@@ -1402,7 +1487,7 @@ export const useCoopLab = ({
     [clientRef],
   );
 
-  const chooseDifficulty = useCallback((id: LabDifficultyId) => { clientRef.current?.updateLobby(labDifficultyToWire(id)); }, [clientRef]);
+  const chooseDifficulty = useCallback((id: LabDifficultyId) => { tellLobby(labDifficultyToWire(id)); }, [tellLobby]);
 
   const startClimb = useCallback(
     (seed?: number) => {
@@ -1424,6 +1509,8 @@ export const useCoopLab = ({
     },
     [clientRef, snapshotRef],
   );
+
+  startClimbRef.current = startClimb;
 
   const startFloorFight = useCallback(
     ({ floor, foeName, foeMaxHp, timerSec, fightId }: StartLabFloorFightPayload) => {
@@ -1449,9 +1536,7 @@ export const useCoopLab = ({
       const safeTimerSec = Math.max(10, Math.round(timerSec));
       const resolvedFightId = fightId ?? `peak-${snap?.code ?? roomCode ?? 'coop'}-f${safeFloor}-${Date.now()}`;
 
-      localReportedDmgRef.current = 0;
-      ackedLocalDmgRef.current = 0;
-      unackedLocalDmgRef.current = 0;
+      hitsRef.current.start();
       lastAckedSnapshotSeqRef.current = -1;
       lastReportedHeartsRef.current = null;
 
@@ -1473,15 +1558,16 @@ export const useCoopLab = ({
       const dmg = Math.max(0, Math.round(amount));
       if (!client || dmg <= 0) return;
 
-      localReportedDmgRef.current += dmg;
-      unackedLocalDmgRef.current = Math.max(0, localReportedDmgRef.current - ackedLocalDmgRef.current);
       const label = encodeCoopVfxLabel(resolveLabCoopVfxSource(dominantSourceRef, isRainbow));
-      client.dealDamage({
+      const hit = {
         amount: dmg,
         combo: Math.max(0, Math.round(combo)),
         ...(isRainbow ? { isRainbow: true } : {}),
         ...(label ? { label } : {}),
-      });
+      };
+      hitsRef.current.land(hit);
+      // Back on the line, but the room has not said yet what it knows: `sayAgain` sends this one with the others.
+      if (!rejoinedRef.current) client.dealDamage(hit);
       setGiftCharge(prev => Math.min(COOP_GIFT_CHARGE_MAX, prev + 1));
     },
     [clientRef, setGiftCharge],
@@ -1490,7 +1576,7 @@ export const useCoopLab = ({
   const reportTimeDelta = useCallback(
     (deltaSec: number) => {
       if (!Number.isFinite(deltaSec) || deltaSec === 0) return;
-      clientRef.current?.sendTimeDelta?.(deltaSec);
+      if (rejoinedRef.current || clientRef.current?.sendTimeDelta?.(deltaSec) === false) wishRef.current.secs += deltaSec;
     },
     [clientRef],
   );
@@ -1506,13 +1592,13 @@ export const useCoopLab = ({
       if (prev && prev.hearts === safeHearts && prev.maxHearts === safeMax && prev.combo === safeCombo) {
         return;
       }
-      lastReportedHeartsRef.current = { hearts: safeHearts, maxHearts: safeMax, combo: safeCombo };
+      lastReportedHeartsRef.current = { hearts: safeHearts, maxHearts: safeMax, combo: safeCombo, at: momentOf(snapshotRef.current ?? client.getSnapshot()) };
       client.updateHearts(safeHearts, {
         maxHearts: safeMax,
         ...(safeCombo !== undefined ? { combo: safeCombo } : {}),
       });
     },
-    [clientRef],
+    [clientRef, snapshotRef],
   );
 
   const reportTimeout = useCallback(() => {
@@ -1564,14 +1650,8 @@ export const useCoopLab = ({
       if (!sent) return false;
       setGiftCharge(0);
       const target = targetPlayerId ? allies.find(a => a.playerId === targetPlayerId) : allies[0];
-      const targetName = target ? resolveActorName(target.playerId) : 'your ally';
-      showNotice(
-        kind === 'heal'
-          ? `Sent +1 ♥ Heal to ${targetName}!`
-          : kind === 'wild_card'
-            ? `Sent Holo Wild-Color Card to ${targetName}!`
-            : `Sent +1 Shield & +6s to ${targetName}!`,
-      );
+      const targetName = target ? resolveActorName(target.playerId) : 'your friend';
+      showNotice(kind === 'heal' ? `You gave ${targetName} a heart!` : kind === 'wild_card' ? `You gave ${targetName} a card of every color!` : `You gave ${targetName} a shield and 6 seconds!`);
       return true;
     },
     [clientRef, resolveActorName, setGiftCharge, showNotice, snapshotRef],
@@ -1593,6 +1673,7 @@ export const useCoopLab = ({
     (ready: boolean, force?: boolean): boolean => {
       const client = clientRef.current;
       if (!client) return false;
+      wishRef.current.shopReady = ready;
       return (
         client.setPhaseReady(ready, {
           nextPhase: 'fight',
@@ -1649,6 +1730,7 @@ export const useCoopLab = ({
       const client = clientRef.current;
       if (!client) return;
       const build = serializeLabBuildForCoop(run);
+      lastBuildRef.current = build;
       const hash = JSON.stringify(build);
       if (hash === lastSyncedBuildHashRef.current) return;
       const synced = client.syncPlayerState?.(build);
@@ -1722,6 +1804,22 @@ export const useCoopLab = ({
       alliesRaw.every(a => a.ready && a.connected),
   );
 
+  // The one who starts a floor can lose the line at that very moment, and somebody else leads now: say it again.
+  const stuck = Boolean(isHost && connectionState === 'connected' && snapshot?.phase === 'fight' && !snapshot.fight);
+  useEffect(() => {
+    if (!stuck) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const again = () => {
+      const snap = snapshotRef.current;
+      if (!snap || snap.phase !== 'fight' || snap.fight) return;
+      lastStartedFightKeyRef.current = null;
+      onServerPhaseChangeRef.current?.(snap);
+      timer = setTimeout(again, FLOOR_STUCK_AGAIN_MS);
+    };
+    timer = setTimeout(again, FLOOR_STUCK_MS);
+    return () => clearTimeout(timer);
+  }, [stuck, snapshotRef]);
+
   const readyCountInShop = useMemo(
     () => rawPlayers.filter(p => Boolean(phaseReadyByPlayer[p.playerId])).length,
     [rawPlayers, phaseReadyByPlayer],
@@ -1780,7 +1878,9 @@ export const useCoopLab = ({
     createRoom,
     joinRoom,
     leaveRoom,
-    toggleReady,
+    setReady,
+    setName,
+    comeback,
     selectFighter,
     kickPlayer,
     chooseDifficulty,

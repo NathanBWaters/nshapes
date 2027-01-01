@@ -123,7 +123,7 @@ describe('CoopClient HTTP helpers, reconnect/snapshot flow, and lifecycle guardr
 
     ws1.simulateClose(1006, 'drop');
     expect(client.getStatus()).toBe('reconnecting');
-    jest.advanceTimersByTime(500);
+    jest.advanceTimersByTime(650);
     expect(MockWebSocket.instances).toHaveLength(2);
     const ws2 = MockWebSocket.instances[1];
     expect(ws2.url).toContain('sessionToken=session-secret-1');
@@ -204,7 +204,7 @@ describe('CoopClient HTTP helpers, reconnect/snapshot flow, and lifecycle guardr
 
     ws1.simulateClose(4006, 'UNAUTHORIZED_RECONNECT');
     expect(statuses[statuses.length - 1]).toMatchObject({ st: 'error' });
-    expect(statuses[statuses.length - 1].detail).toMatch(/session token/i);
+    expect(statuses[statuses.length - 1].detail).toMatch(/already started/i);
     jest.advanceTimersByTime(10_000);
     expect(MockWebSocket.instances).toHaveLength(1);
 

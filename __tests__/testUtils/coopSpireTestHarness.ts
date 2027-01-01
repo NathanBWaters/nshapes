@@ -221,29 +221,7 @@ export const makeCoopBreakdown = (
   crescendoBeats: [], weaponLevels: { 'twin-seed': 4 }, ...overrides,
 });
 
-export const makeCoopComparison = (overrides: Partial<CoopDamageComparison> = {}): CoopDamageComparison => ({
-  mode: 'fight', durationMs: 62_000,
-  players: [
-    { playerId: 'p1', name: 'Nathan', fighter: 'Corgi', isLocal: true, totalDamage: 640, sets: 14, color: '#F5B800' },
-    { playerId: 'p2', name: 'Partner', fighter: 'Axolotl', isLocal: false, totalDamage: 360, sets: 9, color: '#16AA98' },
-  ],
-  points: [
-    { tMs: 0, label: '0:00', byPlayer: { p1: 0, p2: 0 } },
-    { tMs: 30_000, label: '0:30', byPlayer: { p1: 280, p2: 190 } },
-    { tMs: 62_000, label: '1:02', byPlayer: { p1: 640, p2: 360 } },
-  ],
-  ...overrides,
-});
-
 export const FULL_BELT_SIX = ['blast-powder', 'mending-charm', 'flint-spark', 'understudy', 'war-drum', 'snowball'];
-
-export const coopLobbyProps = (over: Record<string, unknown> = {}) => ({
-  roomCode: 'K7NP', connectionState: 'connected' as const, isHost: true, localPlayer: null, allyPlayer: null,
-  selectedFighter: 'Orange Tabby' as CoopFighterName, canStartClimb: false,
-  onSelectFighter: noop, onCreateRoom: noop, onJoinRoom: noop, onLeaveRoom: noop, onToggleReady: noop, onStartClimb: noop,
-  title: 'Climb Together', subtitle: 'Up to 8 heroes', fighterPicker: null, startButtonLabel: 'Start Climb',
-  ...over,
-});
 
 export const makeJsonResponse = (body: unknown, status = 200): Response => ({
   ok: status >= 200 && status < 300, status,

@@ -141,8 +141,12 @@ export interface LabFightHudProps {
   /** The column beside the board is as narrow as the smallest phone. */
   slim?: boolean;
   coop?: boolean;
-  coopBanner?: React.ReactNode;
-  coopAllies?: React.ReactNode;
+  /** Your friends, next to your hero. They are told how wide their place is. */
+  team?: (room: number) => React.ReactNode;
+  /** One line for a moment: what a friend did, or what just saved you. */
+  news?: string | null;
+  /** The line to your friends is broken: said calmly, for as long as it is. */
+  offline?: string | null;
   /** The demo's coach. While it is here, everything a first fight does not need stays away. */
   demo?: React.ReactNode;
   /** The demo's quiz asks about these, whatever counts in the fight. */
@@ -435,7 +439,7 @@ const GearChip: React.FC<{
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, displaySquadIdx, koVisualIdx = null, activeFoeAbility: _activeFoeAbility = null, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
-  live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, demoTraits, onSkipDemo, learning = false, calm = false, hotSecs = 15, tip = null,
+  live, reduced, topInset, short, wide, slim = false, coop = false, team, news = null, offline = null, demo, demoTraits, onSkipDemo, learning = false, calm = false, hotSecs = 15, tip = null,
   inspect: controlledInspect, onInspectChange, onExplain,
 }) {
   const textScale = useTextScale();
@@ -465,12 +469,14 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   const relics = [...new Set(run.relics)];
   const weaponSlots = useMemo(() => normalizeWeaponSlots(run), [run]);
   const numbers = calm ? [] : attrs.filter(a => !SHOWN_IN_SCENE.has(a.id));
+  /** The place between your hero and the foe, where your friends stand. */
+  const [friendsW, setFriendsW] = useState(0);
   const heroSize = short ? 62 : wide ? 84 : 76;
   const foeSize = short ? 68 : wide ? 96 : 88;
   const narrowLine = slim || winW < 360;
   // Beside the board the panel is never wider than a small phone.
   const compactTop = slim || wide || winW < 410;
-  const tell = demo ? null : heroTell(run.fighter, fight);
+  const tell = demo ? null : heroTell(run.fighter, fight), hearts = fight.caged ? 0 : run.hearts;
 
   // Honest manual Active Trait Multiplier (×1 / ×2 / ×8, crediting baseAttributes so Clarity Lens never nerfs!)
   const traitTierCount = Math.max(fight.activeAttributes.length, fight.baseAttributes?.length ?? 0);
@@ -559,6 +565,190 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
 
   const passiveInfo: LabInspect = { key: 'fighter', title: passive.title, kind: run.fighter, body: labHeroBullets(run.fighter), accent: passive.accent, icon: passive.icon };
   const seenGearWeaponIds = new Set<string>();
+  /** With friends the line between the foe and the team says the news; alone it lies over the scene. */
+  const line: { text: string; color: string; icon: CraftIconName; testID?: string } | null = offline ? { text: offline, color: '#6B4A1E', icon: 'chain-link', testID: 'coop-offline' }
+    : shieldNotice ? { text: 'Shield blocked it!', color: '#166534', icon: 'shield' }
+    : traitNotice ? { text: traitNotice, color: '#5B21B6', icon: 'warning-tri', testID: 'lab-trait-shift-banner' }
+    : chestNotice ? { text: 'Open it when you win!', color: '#92400E', icon: 'chest', testID: 'lab-chest-notice' }
+    : news ? { text: news, color: '#1D5455', icon: team ? 'people' : 'sparkles', testID: 'lab-news' }
+    : null;
+  const sign = isMultiSquad && activeMember ? (
+    <View style={s.squadSignRow}>
+      <View style={s.squadSignNameWrap}>
+        <Text
+          style={[
+            s.squadSign,
+            {
+              fontSize: scaleText(
+                activeMember.name.length > 14
+                  ? (short ? 11.5 : 12.5)
+                  : activeMember.name.length > 11
+                    ? (short ? 12 : 13)
+                    : (short ? 13.5 : 14.5),
+                textScale
+              ),
+            },
+          ]}
+          numberOfLines={1}
+        >
+          {activeMember.name}
+        </Text>
+      </View>
+      <View
+        style={s.squadPips}
+        testID="lab-squad-progress"
+        accessible
+        accessibilityLabel={`Enemy ${shownSquadIdx + 1} of ${enemySquad.length}, ${survivingCount} left`}
+      >
+        {enemySquad.length <= 4 ? (
+          enemySquad.map((m, idx) => {
+            const dead = idx < shownSquadIdx || idx === koVisualIdx;
+            const current = idx === shownSquadIdx && idx !== koVisualIdx;
+            return (
+              <View
+                key={m.alienSlug}
+                testID={`lab-squad-pip-${idx}`}
+                style={[
+                  s.squadPip,
+                  dead
+                    ? s.squadPipDead
+                    : current
+                      ? (m.isBoss ? s.squadPipBoss : s.squadPipNow)
+                      : s.squadPipWaiting,
+                ]}
+              />
+            );
+          })
+        ) : (
+          <Text style={[s.squadPipCount, { fontSize: scaleText(10, textScale) }]}>
+            {`${survivingCount}/${enemySquad.length}`}
+          </Text>
+        )}
+      </View>
+    </View>
+  ) : (
+    <LabSign text={fight.enemy.name} size={short ? 15 : 17} />
+  );
+  const health = (
+    <View testID="lab-enemy-hp" style={team ? s.hpWide : s.hp}>
+      <HpBar
+        hp={targetDisplayHp}
+        max={targetMaxHp}
+        isBoss={isMultiSquad ? Boolean(activeMember?.isBoss) : fight.enemy.isBoss}
+        reduced={reduced}
+      />
+    </View>
+  );
+  const abilities = (
+    <>
+      {enemyBadges.length === 1 && enemyBadge && squadInspect && (
+        <TactilePressable
+          testID="lab-enemy-ability-badge"
+          onPress={() => show(squadInspect)}
+          translateY={0}
+          hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }}
+          style={[
+            s.abilityPill,
+            enemyBadge.tone === 'boss' && s.abilityBoss,
+            enemyBadge.tone === 'warn' && s.abilityWarn,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`${enemyBadge.title}: ${enemyBadge.detail}`}
+        >
+          <Icon name={enemyBadge.icon} size={12} color={enemyBadge.tone === 'calm' ? enemyBadge.accent : '#FFFDF7'} noShadow />
+          <Text
+            style={[
+              s.abilityText,
+              enemyBadge.tone !== 'calm' && s.abilityTextLight,
+              { fontSize: scaleText(11, textScale) },
+            ]}
+            numberOfLines={1}
+          >
+            {enemyBadge.label}
+          </Text>
+        </TactilePressable>
+      )}
+      {enemyBadges.length > 1 && squadInspect && (
+        <View style={s.abilityRow} testID="lab-enemy-ability-badge">
+          {enemyBadges.slice(0, enemyBadges.length >= 4 ? 2 : 3).map((b, idx) => (
+            <TactilePressable
+              key={b.abilityId}
+              testID={`lab-enemy-ability-pill-${idx}`}
+              onPress={() => show(squadInspect)}
+              translateY={0}
+              hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+              style={[
+                s.abilityPill,
+                s.abilityPillCompact,
+                b.tone === 'boss' && s.abilityBoss,
+                b.tone === 'warn' && s.abilityWarn,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`${b.memberName} (${b.title}): ${b.detail}`}
+            >
+              <Icon name={b.icon} size={11} color={b.tone === 'calm' ? b.accent : '#FFFDF7'} noShadow />
+              <Text
+                style={[
+                  s.abilityText,
+                  b.tone !== 'calm' && s.abilityTextLight,
+                  { fontSize: scaleText(10.5, textScale) },
+                ]}
+                numberOfLines={1}
+              >
+                {b.compactLabel}
+              </Text>
+            </TactilePressable>
+          ))}
+          {enemyBadges.length >= 4 && (
+            <TactilePressable
+              testID="lab-enemy-ability-pill-more"
+              onPress={() => show(squadInspect)}
+              translateY={0}
+              hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+              style={[s.abilityPill, s.abilityPillCompact, s.abilityMore]}
+              accessibilityRole="button"
+              accessibilityLabel={`Show all ${enemyBadges.length} enemy challenges`}
+            >
+              <Text style={[s.abilityText, s.abilityTextLight, { fontSize: scaleText(10.5, textScale) }]}>
+                {`+${enemyBadges.length - 2}`}
+              </Text>
+            </TactilePressable>
+          )}
+        </View>
+      )}
+    </>
+  );
+  const traits = (
+    <View style={s.word} testID="lab-active-traits">
+      {line && !team ? null
+        : demo ? <LabTraitChips traits={demoTraits ?? fight.activeAttributes} />
+        : (
+          <TactilePressable testID="lab-rule-btn" translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} style={s.ruleBtn}
+            onPress={() => { livePick.forget(); show({ key: 'rule', title: SET_RULE, kind: '', body: '', accent: '#A16207', icon: 'lorc/light-bulb', rule: true }); }}
+            accessibilityRole="button" accessibilityState={{ selected: inspect?.rule === true }} accessibilityLabel={`What is a Set? Manual sets deal ×${traitMult} damage`}>
+            <LabTraitChips traits={fight.activeAttributes} />
+            {!calm && <View
+              testID="lab-trait-mult-pill"
+              style={[
+                s.multPill,
+                traitMult >= 8 ? s.multPill4t : traitMult >= 2 ? s.multPill3t : s.multPill2t,
+              ]}
+            >
+              <Text
+                style={[
+                  s.multText,
+                  traitMult >= 8 ? s.multText4t : traitMult >= 2 ? s.multText3t : s.multText2t,
+                  { fontSize: scaleText(11.5, textScale) },
+                ]}
+              >
+                ×{traitMult}
+              </Text>
+            </View>}
+            <View style={s.ruleMark}><Text style={[s.ruleMarkText, { fontSize: scaleText(11.5, textScale) }]}>?</Text></View>
+          </TactilePressable>
+        )}
+    </View>
+  );
 
   return (
     <View style={[s.root, wide && s.rootWide]}>
@@ -595,7 +785,12 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
           )}
         </LabTopRow>
 
-        {coopBanner}
+        {team && (
+          <View style={s.together}>
+            <View style={s.togetherFoe}>{sign}{health}</View>
+            <View style={s.togetherLine}>{line ? <Notice key={line.text} {...line} reduced={reduced} /> : <>{abilities}{traits}</>}</View>
+          </View>
+        )}
 
         <View style={[s.stage, { minHeight: foeSize + 8 }]}>
           <View style={s.heroSide}>
@@ -603,6 +798,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <TactilePressable testID="lab-fighter-stage-btn" onPress={() => show(passiveInfo)} accessibilityRole="button" accessibilityLabel={`${run.fighter}. What they do`}>
                 <FighterAvatar character={run.fighter} size={heroSize} mood={fighterFiring || playing ? 'victory' : 'idle'} lightweight paperCutout showStandeeBase />
               </TactilePressable>
+              {team && calm && <View pointerEvents="none" style={s.tell}><View style={s.you}><Text style={[s.youText, { fontSize: scaleText(11.5, textScale) }]}>You</Text></View></View>}
               {!demo && !calm && (
                 <View pointerEvents="none" style={s.tell}>
                   <LabHeroTell run={run} fight={fight} stats={stats} tell={tell} reduced={reduced} />
@@ -612,180 +808,13 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                 {chest && <LabChestCarried size={heroSize * 0.5} reduced={reduced} />}
               </View>
             </View>
-            {coopAllies}
           </View>
 
-          <View style={s.middle}>
-            {isMultiSquad && activeMember ? (
-              <View style={s.squadSignRow}>
-                <View style={s.squadSignNameWrap}>
-                  <Text
-                    style={[
-                      s.squadSign,
-                      {
-                        fontSize: scaleText(
-                          activeMember.name.length > 14
-                            ? (short ? 11.5 : 12.5)
-                            : activeMember.name.length > 11
-                              ? (short ? 12 : 13)
-                              : (short ? 13.5 : 14.5),
-                          textScale
-                        ),
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {activeMember.name}
-                  </Text>
-                </View>
-                <View
-                  style={s.squadPips}
-                  testID="lab-squad-progress"
-                  accessible
-                  accessibilityLabel={`Enemy ${shownSquadIdx + 1} of ${enemySquad.length}, ${survivingCount} left`}
-                >
-                  {enemySquad.length <= 4 ? (
-                    enemySquad.map((m, idx) => {
-                      const dead = idx < shownSquadIdx || idx === koVisualIdx;
-                      const current = idx === shownSquadIdx && idx !== koVisualIdx;
-                      return (
-                        <View
-                          key={m.alienSlug}
-                          testID={`lab-squad-pip-${idx}`}
-                          style={[
-                            s.squadPip,
-                            dead
-                              ? s.squadPipDead
-                              : current
-                                ? (m.isBoss ? s.squadPipBoss : s.squadPipNow)
-                                : s.squadPipWaiting,
-                          ]}
-                        />
-                      );
-                    })
-                  ) : (
-                    <Text style={[s.squadPipCount, { fontSize: scaleText(10, textScale) }]}>
-                      {`${survivingCount}/${enemySquad.length}`}
-                    </Text>
-                  )}
-                </View>
-              </View>
-            ) : (
-              <LabSign text={fight.enemy.name} size={short ? 15 : 17} />
-            )}
-            <View testID="lab-enemy-hp" style={s.hp}>
-              <HpBar
-                hp={targetDisplayHp}
-                max={targetMaxHp}
-                isBoss={isMultiSquad ? Boolean(activeMember?.isBoss) : fight.enemy.isBoss}
-                reduced={reduced}
-              />
-            </View>
-            {enemyBadges.length === 1 && enemyBadge && squadInspect && (
-              <TactilePressable
-                testID="lab-enemy-ability-badge"
-                onPress={() => show(squadInspect)}
-                translateY={0}
-                hitSlop={{ top: 4, bottom: 4, left: 6, right: 6 }}
-                style={[
-                  s.abilityPill,
-                  enemyBadge.tone === 'boss' && s.abilityBoss,
-                  enemyBadge.tone === 'warn' && s.abilityWarn,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={`${enemyBadge.title}: ${enemyBadge.detail}`}
-              >
-                <Icon name={enemyBadge.icon} size={12} color={enemyBadge.tone === 'calm' ? enemyBadge.accent : '#FFFDF7'} noShadow />
-                <Text
-                  style={[
-                    s.abilityText,
-                    enemyBadge.tone !== 'calm' && s.abilityTextLight,
-                    { fontSize: scaleText(11, textScale) },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {enemyBadge.label}
-                </Text>
-              </TactilePressable>
-            )}
-            {enemyBadges.length > 1 && squadInspect && (
-              <View style={s.abilityRow} testID="lab-enemy-ability-badge">
-                {enemyBadges.slice(0, enemyBadges.length >= 4 ? 2 : 3).map((b, idx) => (
-                  <TactilePressable
-                    key={b.abilityId}
-                    testID={`lab-enemy-ability-pill-${idx}`}
-                    onPress={() => show(squadInspect)}
-                    translateY={0}
-                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-                    style={[
-                      s.abilityPill,
-                      s.abilityPillCompact,
-                      b.tone === 'boss' && s.abilityBoss,
-                      b.tone === 'warn' && s.abilityWarn,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${b.memberName} (${b.title}): ${b.detail}`}
-                  >
-                    <Icon name={b.icon} size={11} color={b.tone === 'calm' ? b.accent : '#FFFDF7'} noShadow />
-                    <Text
-                      style={[
-                        s.abilityText,
-                        b.tone !== 'calm' && s.abilityTextLight,
-                        { fontSize: scaleText(10.5, textScale) },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {b.compactLabel}
-                    </Text>
-                  </TactilePressable>
-                ))}
-                {enemyBadges.length >= 4 && (
-                  <TactilePressable
-                    testID="lab-enemy-ability-pill-more"
-                    onPress={() => show(squadInspect)}
-                    translateY={0}
-                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-                    style={[s.abilityPill, s.abilityPillCompact, s.abilityMore]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Show all ${enemyBadges.length} enemy challenges`}
-                  >
-                    <Text style={[s.abilityText, s.abilityTextLight, { fontSize: scaleText(10.5, textScale) }]}>
-                      {`+${enemyBadges.length - 2}`}
-                    </Text>
-                  </TactilePressable>
-                )}
-              </View>
-            )}
-            <View style={s.word} testID="lab-active-traits">
-              {shieldNotice || traitNotice || chestNotice ? null
-                : demo ? <LabTraitChips traits={demoTraits ?? fight.activeAttributes} />
-                : (
-                  <TactilePressable testID="lab-rule-btn" translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }} style={s.ruleBtn}
-                    onPress={() => { livePick.forget(); show({ key: 'rule', title: SET_RULE, kind: '', body: '', accent: '#A16207', icon: 'lorc/light-bulb', rule: true }); }}
-                    accessibilityRole="button" accessibilityState={{ selected: inspect?.rule === true }} accessibilityLabel={`What is a Set? Manual sets deal ×${traitMult} damage`}>
-                    <LabTraitChips traits={fight.activeAttributes} />
-                    {!calm && <View
-                      testID="lab-trait-mult-pill"
-                      style={[
-                        s.multPill,
-                        traitMult >= 8 ? s.multPill4t : traitMult >= 2 ? s.multPill3t : s.multPill2t,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          s.multText,
-                          traitMult >= 8 ? s.multText4t : traitMult >= 2 ? s.multText3t : s.multText2t,
-                          { fontSize: scaleText(11.5, textScale) },
-                        ]}
-                      >
-                        ×{traitMult}
-                      </Text>
-                    </View>}
-                    <View style={s.ruleMark}><Text style={[s.ruleMarkText, { fontSize: scaleText(11.5, textScale) }]}>?</Text></View>
-                  </TactilePressable>
-                )}
-            </View>
-          </View>
+          {team ? (
+            <View style={s.friends} onLayout={e => setFriendsW(Math.floor(e.nativeEvent.layout.width))}>{friendsW > 0 && team(friendsW)}</View>
+          ) : (
+            <View style={s.middle}>{sign}{health}{abilities}{traits}</View>
+          )}
 
           <View ref={anchors.ref('foe')} collapsable={false} style={s.foe}>
             {isMultiSquad && squadInspect ? (
@@ -816,17 +845,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             )}
           </View>
         </View>
-        {(shieldNotice || traitNotice || chestNotice) && (
-          <View pointerEvents="none" style={s.noticeOverlay}>
-            {shieldNotice ? (
-              <Notice text="Shield blocked it!" color="#166534" icon="shield" reduced={reduced} />
-            ) : traitNotice ? (
-              <Notice key={traitNotice} text={traitNotice} color="#5B21B6" icon="warning-tri" reduced={reduced} testID="lab-trait-shift-banner" />
-            ) : (
-              <Notice text="Open it when you win!" color="#92400E" icon="chest" reduced={reduced} testID="lab-chest-notice" />
-            )}
-          </View>
-        )}
+        {line && !team && <View pointerEvents="none" style={s.noticeOverlay}><Notice key={line.text} {...line} reduced={reduced} /></View>}
         <StageAtmosphereOverlay biomeId={biome.id} compact isLive={live} />
       </View>
 
@@ -834,7 +853,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
       {(!demo || run.weapons.length > 0) && <View style={[s.shelf, wide && s.shelfWide]} testID="lab-gear-rail">
         <View pointerEvents="none" style={s.shelfTexture}><PaperTextureLayer tone="kraft" opacity={0.3} /></View>
         {!demo && <View style={s.life}>
-          <View ref={anchors.ref('hearts')} collapsable={false}><LabTag icon="heart" value={run.hearts} label={`${run.hearts} hearts`} size={fight.shields > 0 ? 'slim' : 'big'} hot={run.hearts <= 1} /></View>
+          <View ref={anchors.ref('hearts')} collapsable={false}><LabTag icon="heart" value={hearts} label={`${hearts} hearts`} size={fight.shields > 0 ? 'slim' : 'big'} hot={hearts <= 1} /></View>
           {fight.shields > 0 && <LabTag icon="shield" value={fight.shields} label={`${fight.shields} shields`} testID="lab-hud-shields" size="slim" />}
         </View>}
         <View style={s.gearScrollWrap}>
@@ -1076,6 +1095,8 @@ const s = StyleSheet.create({
   heroWrap: { alignItems: 'center' },
   chest: { position: 'absolute', bottom: 0, zIndex: 3 },
   tell: { marginTop: -6, zIndex: 4 },
+  you: { alignSelf: 'center', height: 17, justifyContent: 'center', paddingHorizontal: 7, borderRadius: 9, backgroundColor: 'rgba(255, 250, 238, 0.96)' },
+  youText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   heroSide: { flexDirection: 'row', alignItems: 'flex-end' },
   middle: { flex: 1, minWidth: 0, alignSelf: 'center', alignItems: 'center', gap: 3 },
   squadSignRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, maxWidth: '100%' },
@@ -1110,6 +1131,12 @@ const s = StyleSheet.create({
   squadPipDead: { backgroundColor: 'transparent', borderColor: '#C4B5A0', opacity: 0.45 },
   squadPipCount: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
   hp: { alignSelf: 'stretch' },
+  hpWide: { flex: 1, minWidth: 0 },
+  // With friends: one foe over the whole width, and under it the team on its left and the foe on its right.
+  together: { gap: 3, zIndex: 3, paddingTop: 2 },
+  togetherFoe: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  togetherLine: { height: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  friends: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-end' },
   abilityRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1141,7 +1168,7 @@ const s = StyleSheet.create({
   abilityWarn: { backgroundColor: '#991B1B', borderColor: '#7F1D1D' },
   abilityText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1, fontVariant: ['tabular-nums'] },
   abilityTextLight: { color: '#FFFDF7' },
-  word: { height: 32, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  word: { height: 32, flexShrink: 0, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   foe: { marginRight: -2 },
   ruleBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
   multPill: { height: 22, paddingHorizontal: 7, borderRadius: 11, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },

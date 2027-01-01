@@ -8,6 +8,7 @@ import { useScreenTransition, type ScreenDirection } from './ScreenTransition';
 import { giveWonLooks } from '@/lab/progress';
 import type { CharacterName } from '@/types';
 import { COLORS } from '@/utils/colors';
+import { findCoopComeback } from '@/coop/seats';
 import { LazyLabMode, LazySettingsSheet, LazyStyleStoreModal } from '@/utils/lazyRegistry';
 import { LazyModalBoundary, LazyScreenBoundary, prefetchOnIdle } from '@/utils/lazySplit';
 import { MS } from '@/utils/motion';
@@ -114,7 +115,7 @@ const Game: React.FC<GameProps> = ({
         ) : (
           <>
             <MainMenu key={`menu-${resets}`} paused={options === 'open'}
-              onDemo={() => open('demo')} onStart={() => open('pick')} onResume={() => open('resume')} onParty={() => open('party')}
+              onDemo={() => open('demo')} onStart={() => open('pick')} onResume={() => open('resume')} onParty={() => go({ way: 'party', coopCode: findCoopComeback()?.code, coopServer: initialCoopServer }, 1)}
               onSelectOptions={() => setOptions('open')} />
             {options !== 'never' && (
               <LazyModalBoundary>

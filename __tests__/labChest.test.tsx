@@ -4,7 +4,6 @@
  */
 import React from 'react';
 import { act, fireEvent, render } from '@testing-library/react-native';
-import CoopLobby from '@/coop/components/CoopLobby';
 import KillCamOverlay from '@/fx/KillCamOverlay';
 import { LAB_RELIC_MAP } from '@/lab/catalog';
 import {
@@ -15,7 +14,6 @@ import { LabMode } from '@/lab/LabMode';
 import { loadLabRun, saveLabRun } from '@/lab/runSave';
 import type { LabFightState, LabRunState } from '@/lab/types';
 import { makeStubAnchors } from './testUtils/audioFxTestHarness';
-import { coopLobbyProps } from './testUtils/coopSpireTestHarness';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
@@ -134,12 +132,5 @@ describe('YOU WIN!', () => {
     const s = render(overlay({ reduced: true, heartsLeft: 1 }));
     act(() => { jest.advanceTimersByTime(50); });
     expect(s.getByTestId('lab-you-win-line').props.children).toBe('With 1 heart left!');
-  });
-});
-
-describe('joining a party', () => {
-  it('shows no made-up code in the empty box', () => {
-    const s = render(wrap(<CoopLobby {...coopLobbyProps({ roomCode: null })} />));
-    expect(s.getByTestId('coop-join-input').props.placeholder).toMatch(/^[-–\s]*$/);
   });
 });
