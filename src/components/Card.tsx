@@ -1362,8 +1362,9 @@ const Card: React.FC<CardProps> = ({
   const pressableCard = (
     <Pressable
       testID={CARD_TEST_ID(card)}
+      accessibilityRole="button"
       accessibilityLabel={a11yLabel}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       style={[
         styles.card,
         surfaceWashStyle,
@@ -1538,8 +1539,18 @@ export const StaticCardFace: React.FC<{
                   ? styles.wildWashBg
                   : undefined;
 
+  const staticA11yLabel = isWildFace
+    ? 'Wild card'
+    : `${number} ${shading} ${cardColorLabel(color, colorblind)} ${formatShapeName(shape).toLowerCase()}${number > 1 ? 's' : ''}`;
+
   return (
-    <View pointerEvents="none" testID={CARD_TEST_ID(card)} style={[styles.card, surfaceWashStyle, disabled && styles.disabled]}>
+    <View
+      pointerEvents="none"
+      accessible
+      accessibilityLabel={staticA11yLabel}
+      testID={CARD_TEST_ID(card)}
+      style={[styles.card, surfaceWashStyle, disabled && styles.disabled]}
+    >
       <CardSurfaceLayers
         material={material}
         holo={isHolo}

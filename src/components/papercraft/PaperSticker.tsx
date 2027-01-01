@@ -76,20 +76,11 @@ export const PaperSticker: React.FC<PaperStickerProps> = memo(function PaperStic
     }
   }
 
-  const nativeRimStyle: ViewStyle | undefined = isActive && Platform.OS !== 'web'
-    ? {
-        borderWidth: Math.max(1.25, Math.min(2.5, Number((borderPx * 0.75).toFixed(2)))),
-        borderColor,
-        borderRadius: 14,
-      }
-    : undefined;
-
   return (
     <View
       pointerEvents="box-none" testID={testID}
       style={[
         baseStyle,
-        nativeRimStyle,
         isActive && Platform.OS !== 'web' && showShadow ? styles.nativeShadow : undefined,
         style,
       ]}

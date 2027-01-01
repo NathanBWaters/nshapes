@@ -4,7 +4,7 @@
  * hard it is and a friend's code each have a page of their own, one tap away.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { sfx } from '@/audio';
 import { EnemyAvatar } from '@/components/enemies';
@@ -324,7 +324,7 @@ const YouPage: React.FC<{ coop: UseCoopLabResult; fighter: CharacterName; onPick
     onDone();
   };
   return (
-    <View style={s.root} testID="coop-you">
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.root} testID="coop-you">
       <LabPlace place="camp" topInset={topInset} onBack={done} backLabel="Back to your team" backTestID="coop-you-back">
         <View style={s.stage}><HeroLands key={fighter} size={size}><FighterAvatar character={fighter} size={size} mood="victory" paperCutout showStandeeBase /></HeroLands></View>
       </LabPlace>
@@ -340,7 +340,7 @@ const YouPage: React.FC<{ coop: UseCoopLabResult; fighter: CharacterName; onPick
       <ModeDock bottomInset={bottomInset} narrow={width < 380} centered>
         <View style={s.plate}><GoldPlayPlate testID="coop-you-done" label="That's me!" narrow={width < 380} onPress={() => { sfx('confirm'); done(); }} /></View>
       </ModeDock>
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 

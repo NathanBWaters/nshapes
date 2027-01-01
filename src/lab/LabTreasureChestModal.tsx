@@ -16,6 +16,7 @@
  */
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -770,6 +771,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
         </View>
       </ScrollView>
       {explainPage}
+      <StatusBar style="light" />
     </Animated.View>
   );
 };

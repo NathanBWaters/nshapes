@@ -1,15 +1,67 @@
-# Exclude heavy source/dev/test/web-export artifacts from EAS mobile cloud build archives
+# EAS Build replaces .gitignore with .easignore when this file is present —
+# include every secret, build artifact, dependency folder, and non-app directory here
+# so mobile cloud uploads stay lean (~40 MB) and never upload credentials or local tooling.
+
+# Dependencies & caches
+node_modules/
+/.pnp
+.pnp.*
+.yarn/*
+.expo/
+.wrangler/
+
+# Secrets & signing material (NEVER upload)
+.env*
+google-service-account.json
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
+# Generated native & web build outputs
+ios/
+android/
 dist/
 dist-crazygames/
 dist-crazygames-submission/
-store-assets/
 web-build/
-docs/
+build/
+.metro-health-check*
+*.tsbuildinfo
+
+# Non-mobile workspace directories (unused by Metro/Expo mobile bundle)
+workers/
+scripts/
+__tests__/
 e2e/
+docs/
+public/
+store-assets/
+remotion/
+specs/
+nshapes_audio/
+motion-out/
+e2e-screenshots/
 playwright-report/
 test-results/
-motion-out/
 coverage/
+.agents/
+.claude/
+.github/
+.playwright-mcp/
+
+# Repo docs, patches & OS/editor clutter
+AGENTS.md
+Claude.md
+README.md
+style_guide.md
+*.patch
+*.log
+logs/
 .DS_Store
 **/.DS_Store
-*.log
+.idea/
+.vscode/
+__pycache__/

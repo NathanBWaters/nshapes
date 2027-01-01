@@ -5,10 +5,10 @@
  */
 import React, { memo, useEffect } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { Circle, G, Path, Polygon, Rect, Svg } from 'react-native-svg';
+import { Circle, G, Path, Polygon, Rect, Svg, Text as SvgText } from 'react-native-svg';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { INK } from '@/components/ui';
-import { cardColorHex, cardColorLabel, useColorblind } from '@/utils/cardColors';
+import { cardColorCode, cardColorHex, cardColorLabel, useColorblind } from '@/utils/cardColors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { MS, SCALE, SPRING, STAGGER, reducedStaggerDelay, stayDelay, stayTiming, EASE } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
@@ -32,7 +32,23 @@ export const TraitMark: React.FC<{ trait: SetTrait; value: string | null; size: 
   return (
     <View style={{ opacity: faint ? 0.38 : 1 }}>
       <Svg width={size} height={size} viewBox="0 0 20 20">
-        {trait === 'color' ? <Circle cx={10} cy={10} r={8.4} fill={cardColorHex(value, undefined, colorblind)} />
+        {trait === 'color' ? (
+          <G>
+            <Circle cx={10} cy={10} r={8.4} fill={cardColorHex(value, undefined, colorblind)} />
+            {colorblind && (
+              <SvgText
+                x={10}
+                y={13.5}
+                textAnchor="middle"
+                fontSize={10}
+                fontWeight="900"
+                fill="#FFFFFF"
+              >
+                {cardColorCode(value, true)}
+              </SvgText>
+            )}
+          </G>
+        )
           : trait === 'shading' ? (
             <G>
               <Rect x={2.2} y={2.2} width={15.6} height={15.6} rx={4} fill={value === 'solid' ? INK : 'none'} stroke={INK} strokeWidth={2.2} />

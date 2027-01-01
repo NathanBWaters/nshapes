@@ -8,9 +8,10 @@ import Animated,{ useAnimatedStyle,useSharedValue,withDelay,withSequence,withTim
 import Icon,{ type IconName } from '@/components/Icon';
 import { KEY_PRIORITY,useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { COLORS,PAPER,PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
-import { FinisherSlowMoEaseMsStorage,resolveDefeatBulletTimeMs,useFinisherSlowMoHoldMs } from '@/utils/fxSettingsStorage';
+import { FinisherSlowMoEaseMsStorage,ScreenFlashStorage,resolveDefeatBulletTimeMs,useFinisherSlowMoHoldMs } from '@/utils/fxSettingsStorage';
 import { ACCESSIBLE,EASE,MS,OVERLAP,exitMs,stayDelay,staySequence,stayTiming,viewportShakeScale } from '@/utils/motion';
 import { formatRemainingTimeLeft } from '@/utils/timeFormat';
 import type { Anchors } from './anchors';
@@ -47,9 +48,13 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
   active, fatal, anchors, stageSize, enabled, reduced = false, timeLeft, durationMs: durationOverrideMs, bulletTime = false, onComplete,
 }) => {
   const sysReduced = useReducedMotion();
+  const insets = usePWASafeAreaInsets();
+  const flashEnabled = ScreenFlashStorage.get();
   const configuredWinHoldMs = useFinisherSlowMoHoldMs();
   const isQuiet = !enabled || reduced || sysReduced;
   const isTarantinoLoss = bulletTime && !isQuiet;
+  const topLetterboxH = Math.max(DEFEAT_LETTERBOX_H, insets.top + 8);
+  const botLetterboxH = Math.max(DEFEAT_LETTERBOX_H, insets.bottom + 14);
   const durationMs = isQuiet
     ? DEFEAT_FREEZE_REDUCED_MS
     : (durationOverrideMs ?? (bulletTime ? resolveDefeatBulletTimeMs(configuredWinHoldMs) : DEFEAT_FREEZE_MS));
@@ -224,13 +229,15 @@ const DefeatFreezeOverlay: React.FC<Props> = ({
 
       {isTarantinoLoss && (
         <>
-          <Animated.View testID="defeat-freeze-letterbox-top" style={[st.letterbox, st.letterboxTop, topBarStyle]} />
-          <Animated.View testID="defeat-freeze-letterbox-bottom" style={[st.letterbox, st.letterboxBottom, botBarStyle]} />
-          <Animated.View testID="defeat-freeze-slash" pointerEvents="none" style={[st.slashWrap, { width: slashLen, left: cx - slashLen / 2, top: cy - 4 }, slashStyle]}>
-            <View style={[st.slashOuter, { width: slashLen }]}>
-              <View style={[st.slashCore, { width: slashCoreLen }]} />
-            </View>
-          </Animated.View>
+          <Animated.View testID="defeat-freeze-letterbox-top" style={[st.letterbox, st.letterboxTop, { height: topLetterboxH }, topBarStyle]} />
+          <Animated.View testID="defeat-freeze-letterbox-bottom" style={[st.letterbox, st.letterboxBottom, { height: botLetterboxH }, botBarStyle]} />
+          {flashEnabled && (
+            <Animated.View testID="defeat-freeze-slash" pointerEvents="none" style={[st.slashWrap, { width: slashLen, left: cx - slashLen / 2, top: cy - 4 }, slashStyle]}>
+              <View style={[st.slashOuter, { width: slashLen }]}>
+                <View style={[st.slashCore, { width: slashCoreLen }]} />
+              </View>
+            </Animated.View>
+          )}
         </>
       )}
 

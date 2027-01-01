@@ -1242,7 +1242,7 @@ const s = StyleSheet.create({
   speed: { height: 30, minWidth: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#FFFAEE', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#B79A6E' },
   speedOn: { backgroundColor: '#0F766E', borderColor: '#134E4A' },
   speedText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  inspectWrap: { position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 40, flexDirection: 'row' },
+  inspectWrap: { position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 40, flexDirection: 'row', maxWidth: 560, alignSelf: 'center' },
   inspectTab: { paddingVertical: 10 },
   inspectWrapWide: { position: 'relative', left: 0, right: 0, top: 0 },
   inspect: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: '#FFFAEE', borderWidth: 2.5, borderBottomWidth: 5 },

@@ -250,44 +250,37 @@
     </section>
 
     <section class="card report-card" id="report-section">
-      <h2>Report a Player Name</h2>
+      <h2>Report a Safety or Co-Op Issue</h2>
       <p>
-        Seen an offensive player name in a co-op party? Send us a report below, and we will look at it.
+        Co-Op rooms use hero names and preset reaction emotes only (no custom usernames or free-text chat).
+        If you ever spot a safety issue or unexpected behavior in a party, let us know below and we will review it promptly.
       </p>
       <form id="ugc-report-form" novalidate>
         <div class="report-grid">
           <div class="field">
             <label for="report-reason">Report Reason</label>
             <select id="report-reason" name="reason">
-              <option value="leaderboard_name">Inappropriate Display Name</option>
+              <option value="other">Co-Op Safety / Conduct Issue</option>
+              <option value="leaderboard_name">Inappropriate Name</option>
               <option value="harassment">Harassment / Abuse</option>
-              <option value="other">Other Safety Issue</option>
             </select>
           </div>
           <div class="field">
-            <label for="report-player-id">Player ID</label>
-            <input id="report-player-id" name="targetPlayerId" type="text" maxlength="64" placeholder="e.g. p_abc123..." required />
+            <label for="report-player-id">Room Code or Player ID</label>
+            <input id="report-player-id" name="targetPlayerId" type="text" maxlength="64" placeholder="e.g. ABCD or TRIO-..." required />
           </div>
           <div class="field">
-            <label for="report-display-name">Display Name (optional)</label>
-            <input id="report-display-name" name="targetDisplayName" type="text" maxlength="40" placeholder="The name you saw" />
-          </div>
-          <div class="field" hidden>
-            <label for="report-replay-id">Replay ID (optional)</label>
-            <input id="report-replay-id" name="replayId" type="text" maxlength="24" placeholder="e.g. R-..." />
-          </div>
-          <div class="field" hidden>
-            <label for="report-scope">Leaderboard Scope (optional)</label>
-            <input id="report-scope" name="scope" type="text" maxlength="48" placeholder="e.g. adventure:1-1" />
+            <label for="report-display-name">Hero or Name Shown (optional)</label>
+            <input id="report-display-name" name="targetDisplayName" type="text" maxlength="40" placeholder="Optional" />
           </div>
         </div>
         <div class="field" style="margin-bottom: 12px;">
           <label for="report-details">Additional Details (optional)</label>
-          <textarea id="report-details" name="details" maxlength="400" placeholder="Anything else our moderation team should know..."></textarea>
+          <textarea id="report-details" name="details" maxlength="400" placeholder="Anything else our team should know..."></textarea>
         </div>
         <div class="actions" style="margin-top: 8px;">
-          <button id="report-submit-btn" class="btn btn-report" type="submit">Submit Moderation Report</button>
-          <a id="report-email-fallback" class="btn btn-guide" href="mailto:nathan@trioevo.com?subject=TrioEvo%20Moderation%20Report">Email Report Instead</a>
+          <button id="report-submit-btn" class="btn btn-report" type="submit">Submit Safety Report</button>
+          <a id="report-email-fallback" class="btn btn-guide" href="mailto:nathan@trioevo.com?subject=TrioEvo%20Safety%20Report">Email Report Instead</a>
         </div>
         <div id="report-status" class="report-status" role="status" aria-live="polite"></div>
       </form>
@@ -361,11 +354,11 @@
 
       <h3>How do I turn on Colorblind Mode, Large Text, or Reduced Visual Effects?</h3>
       <p>
-        TrioEvo's default card palette (Tangerine Orange, Electric Blue, and Berry Pink with Circle,
+        TrioEvo's default card palette (Orange, Blue, and Purple with Circle,
         Triangle, and Bolt shapes) is engineered to be colorblind-safe out of the box. Open
         <strong>Settings</strong> to enable <strong>Colorblind Mode</strong> (adds crisp
-        <code>O</code> / <code>B</code> / <code>P</code> and card-stock corner badges with a live
-        3-card preview), switch <strong>Text Size</strong> to <strong>Large</strong>, or turn off
+        <code>O</code> / <code>B</code> / <code>P</code> color letters on every card and rule check
+        with a live 3-card preview), switch <strong>Text Size</strong> to <strong>Large</strong>, or turn off
         <strong>Fight Effects</strong>, <strong>Screen Shake</strong>, and <strong>Screen Flash</strong>.
       </p>
 
@@ -396,8 +389,8 @@
     <section class="card credits">
       <h2>Credits &amp; Licenses</h2>
       <p>
-        Game design, code, 16-bone skeletal character rigs, cosmetics, and procedural audio synthesis
-        &copy; 2026 PlayAid LLC. Select UI and ability icons are adapted from
+        Game design, code, painted paper puppet character rigs, cosmetics, and procedural audio synthesis
+        &copy; 2026&ndash;2027 PlayAid LLC. Select UI and ability icons are adapted from
         <a class="inline" href="https://game-icons.net" rel="noopener noreferrer">Game-icons.net</a>
         contributors (Lorc, Delapouite, Caro Asercion, Skoll, Carl Olsen, DarkZaitzev, Sparker)
         under the <a class="inline" href="https://creativecommons.org/licenses/by/3.0/" rel="noopener noreferrer">CC BY 3.0</a> license.
@@ -406,7 +399,7 @@
   </main>
 
   <footer>
-    <span>&copy; 2026 PlayAid LLC &middot; TrioEvo</span>
+    <span>&copy; 2026&ndash;2027 PlayAid LLC &middot; TrioEvo</span>
     <span>
       <a class="inline" href="/about">About PlayAid LLC</a> &middot;
       <a class="inline" href="/privacy">Privacy Policy</a> &middot;

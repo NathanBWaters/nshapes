@@ -7,10 +7,11 @@ Easing,useAnimatedStyle,useSharedValue,withDelay,withSequence,withTiming,type Sh
 import Svg,{ Polygon } from 'react-native-svg';
 import { band } from '@/audio';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { PAPER,PAPER_SHADOW } from '@/utils/colors';
 import { LabYouWin } from '@/lab/LabYouWin';
 import {
-FINISHER_BANNER_DELAY_OFF,useFinisherBannerDelayMs,useFinisherSlowMoEaseMs,useFinisherSlowMoHoldMs,
+FINISHER_BANNER_DELAY_OFF,ScreenFlashStorage,useFinisherBannerDelayMs,useFinisherSlowMoEaseMs,useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
 import { EASE,MS,YOU_WIN,exitMs,stayTiming,viewportShakeScale } from '@/utils/motion';
 import type { Anchors } from './anchors';
@@ -126,6 +127,8 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
   const onImpactRef = useRef(onImpact); onImpactRef.current = onImpact;
 
   const sysReduced = useReducedMotion();
+  const insets = usePWASafeAreaInsets();
+  const flashEnabled = ScreenFlashStorage.get();
   const noirOp = useSharedValue(0), barIn = useSharedValue(0), slashScale = useSharedValue(0), slashOp = useSharedValue(0);
   const slash2Scale = useSharedValue(0), slash2Op = useSharedValue(0);
   const skipHintOp = useSharedValue(0);
@@ -145,6 +148,8 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
   const bannerAtMs = Math.max(48, effectiveBannerDelayMs);
   const distScale = viewportShakeScale(stageSize.w);
   const letterboxH = stageSize.h > 0 && stageSize.h < 520 ? Math.max(24, Math.round(stageSize.h * 0.082)) : LETTERBOX_H;
+  const topLetterboxH = Math.max(letterboxH, insets.top + 8);
+  const botLetterboxH = Math.max(letterboxH, insets.bottom + 14);
   const triggerKey = `win:${blow.id}`;
 
   const clearWaitTimer = useCallback(() => { if (waitTimerRef.current !== null) { clearTimeout(waitTimerRef.current); waitTimerRef.current = null; } }, []);
@@ -219,8 +224,8 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
   useEffect(() => () => { setBulletTime(false); clearAllTimers(); cancelAllAnims(); }, [clearAllTimers, cancelAllAnims]);
 
   const noirStyle = useAnimatedStyle(() => ({ opacity: noirOp.value }));
-  const topBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: -(1 - barIn.value) * (letterboxH + 4) }] }));
-  const botBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: (1 - barIn.value) * (letterboxH + 4) }] }));
+  const topBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: -(1 - barIn.value) * (topLetterboxH + 4) }] }));
+  const botBarStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, barIn.value * 4), transform: [{ translateY: (1 - barIn.value) * (botLetterboxH + 4) }] }));
   const slashStyle = useAnimatedStyle(() => ({ opacity: slashOp.value, transform: [{ rotate: '-18deg' }, { scaleX: slashScale.value }] }));
   const slash2Style = useAnimatedStyle(() => ({ opacity: slash2Op.value, transform: [{ rotate: '16deg' }, { scaleX: slash2Scale.value }] }));
   const skipHintStyle = useAnimatedStyle(() => ({ opacity: skipHintOp.value }));
@@ -234,18 +239,18 @@ const KillCamOverlayActive: React.FC<Props & { blow: KnockoutBlow }> = ({
       {!isQuiet && (
         <>
           <Animated.View style={[st.noirWash, WEB_TARANTINO_WIN_GRADE, noirStyle]} />
-          <Animated.View style={[st.letterbox, st.letterboxTop, { height: letterboxH }, topBarStyle]} />
-          <Animated.View style={[st.letterbox, st.letterboxBottom, { height: letterboxH }, botBarStyle]} />
+          <Animated.View style={[st.letterbox, st.letterboxTop, { height: topLetterboxH }, topBarStyle]} />
+          <Animated.View style={[st.letterbox, st.letterboxBottom, { height: botLetterboxH }, botBarStyle]} />
         </>
       )}
-      {!isQuiet && <KillSlash testID="kill-cam-slash-1" origin={origin} len={slashLen} coreLen={slashCoreLen} animStyle={slashStyle} />}
-      {!isQuiet && isBoss && <KillSlash testID="kill-cam-boss-slash-2" origin={origin} len={slashLen} coreLen={slashCoreLen} boss animStyle={slash2Style} />}
+      {!isQuiet && flashEnabled && <KillSlash testID="kill-cam-slash-1" origin={origin} len={slashLen} coreLen={slashCoreLen} animStyle={slashStyle} />}
+      {!isQuiet && flashEnabled && isBoss && <KillSlash testID="kill-cam-boss-slash-2" origin={origin} len={slashLen} coreLen={slashCoreLen} boss animStyle={slash2Style} />}
       {!isQuiet && shards.map((shard, idx) => <ChromaShard key={`${activeKey}-${idx}`} originX={origin.x} originY={origin.y} shard={shard} distScale={distScale} holdMs={holdDurationMs} />)}
       {showBanner && (
         <LabYouWin line={winLine(foeName, heartsLeft, isBoss)} stage={stageSize} showMs={isQuiet ? fxMs(SLOWMO_REDUCED_TOTAL_MS) : fxMs(holdDurationMs - bannerAtMs + SLOWMO_RELEASE_MS * 0.5)} onSlam={onWinSlam} reduced={isQuiet} />
       )}
       {!isQuiet && canSkip && showSkipHint && (
-        <Animated.View testID="kill-cam-skip-hint" pointerEvents="none" style={[st.skipHint, { bottom: letterboxH + 8 }, skipHintStyle]}>
+        <Animated.View testID="kill-cam-skip-hint" pointerEvents="none" style={[st.skipHint, { bottom: botLetterboxH + 8 }, skipHintStyle]}>
           <Text style={st.skipHintText}>Tap to continue</Text>
         </Animated.View>
       )}

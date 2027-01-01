@@ -3392,7 +3392,9 @@ export const LabMode: React.FC<LabModeProps> = ({
   const boardRows = Math.max(1, Math.ceil(fight.board.length / LAB_GRID_COLS));
   const boardMaxWidth = isWide
     ? Math.min(boardRows <= 2 ? 560 : 740, Math.max(460, Math.round((viewH - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
-    : undefined;
+    : viewW >= 680
+      ? Math.min(boardRows <= 2 ? 620 : 720, viewW - 48)
+      : undefined;
 
   const boardRect = bigNumber ? anchors.rect('board') : null;
 

@@ -118,10 +118,11 @@ const HomePaperScenery: React.FC<{
 
   const cloudStyle = useAnimatedStyle(() => ({ transform: [{ translateX: cloudDrift.value * 5.5 }] }));
 
-  const stageW = Math.min(Math.max(winW, 320), 520);
+  const isNativeTablet = Platform.OS !== 'web' && winW > 520;
+  const stageW = isNativeTablet ? winW : Math.min(Math.max(winW, 320), 520);
   const stageH = Math.round(stageW / NB3_METRICS.homeBgAspect);
-  const isWideDesktop = winW > 540;
-  const topOffset = isShort ? -26 : isWideDesktop ? -34 : winW < 365 ? -10 : Math.max(14, insetsTop + 16);
+  const isWideDesktop = Platform.OS === 'web' && winW > 540;
+  const topOffset = isShort ? -26 : isWideDesktop ? -34 : isNativeTablet ? 0 : winW < 365 ? -10 : Math.max(14, insetsTop + 16);
   const maskGrad = isWideDesktop
     ? 'linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%)'
     : 'linear-gradient(to bottom, black 0%, black 86%, transparent 100%)';
@@ -132,11 +133,11 @@ const HomePaperScenery: React.FC<{
   return (
     <View pointerEvents="none" style={styles.sceneryBackdrop}>
       <View style={[styles.sceneryPoster, { width: stageW, height: stageH, top: topOffset }, webFeatherMask]}>
-        <Image source={NB3_ASSETS.homeBgLayer0} resizeMode="stretch" accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
+        <Image source={NB3_ASSETS.homeBgLayer0} resizeMode={isNativeTablet ? 'cover' : 'stretch'} accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
         <Animated.View style={[StyleSheet.absoluteFillObject, cloudStyle]}>
-          <Image source={NB3_ASSETS.homeBgLayer1Clouds} resizeMode="stretch" accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
+          <Image source={NB3_ASSETS.homeBgLayer1Clouds} resizeMode={isNativeTablet ? 'cover' : 'stretch'} accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
         </Animated.View>
-        <Image source={NB3_ASSETS.homeBgLayer2Pines} resizeMode="stretch" accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
+        <Image source={NB3_ASSETS.homeBgLayer2Pines} resizeMode={isNativeTablet ? 'cover' : 'stretch'} accessibilityIgnoresInvertColors style={styles.sceneryLayerImg} />
       </View>
     </View>
   );
@@ -637,7 +638,7 @@ const MainMenu: React.FC<MainMenuProps> = ({
 
           {Platform.OS === 'web' && process.env.EXPO_PUBLIC_DISTRIBUTION !== 'crazygames' && (
             <View style={styles.footerLegalRow} testID="menu-web-legal-footer">
-              <Text style={styles.footerLegalText}>© 2026 PlayAid LLC</Text>
+              <Text style={styles.footerLegalText}>© 2026–2027 PlayAid LLC</Text>
               {getLegalPages().map(pg => (
                 <React.Fragment key={pg.id}>
                   <Text style={styles.footerDot}>·</Text>
@@ -734,7 +735,7 @@ const styles = StyleSheet.create({
   quietDiscordText: { fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '700', color: '#46526A' },
   quietGuideText: { fontFamily: BODY_FONT, fontSize: 12.5, fontWeight: '700', color: PAPER.inkMuted },
   footerDot: { fontSize: 12, fontWeight: '700', color: PAPER.inkMuted, opacity: 0.45 },
-  footerText: { fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], fontSize: 11.5, fontWeight: '600', color: PAPER.inkMuted, opacity: 0.8, letterSpacing: 0.5 },
+  footerText: { fontFamily: MONO_FONT, fontVariant: ['tabular-nums'], fontSize: 11.5, fontWeight: '600', color: PAPER.inkMuted, letterSpacing: 0.5 },
   footerLegalRow: { flexDirection: 'row', flexWrap: 'wrap', ...CENTER, maxWidth: '100%', gap: 8, marginTop: 1 },
   footerLegalText: { fontFamily: BODY_FONT, fontSize: 11, fontWeight: '600', color: PAPER.inkMuted, opacity: 0.78 },
   quietLegalLink: { minHeight: 26, ...CENTER, paddingHorizontal: 4, paddingVertical: 3 },

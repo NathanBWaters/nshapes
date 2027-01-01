@@ -115,7 +115,8 @@ npx eas-cli build --platform ios --profile preview-simulator
 - [ ] **Android Hardware Back Button:** Goes back cleanly from the climb, the Shop, the wardrobe and Settings without unexpected exits.
 - [ ] **Offline:** Turn on Airplane Mode and play the demo, a solo climb and the wardrobe. Quit in the middle of a floor and check that Resume goes back to the start of it.
 - [ ] **Online:** Turn the network back on and play one floor of co-op on two devices (4-character room code).
-- [ ] **Settings & Privacy Controls:** Verify Colorblind Mode live 3-card preview, Text Size (`Normal`/`Large`), Save Backup Code export/restore, **Gameplay Analytics** ON/OFF toggle, **Privacy Policy** & **Support & FAQ** links opening live HTTPS pages, and **Reset Game**.
+- [ ] **Settings & Privacy Controls:** Verify Colorblind Mode live 3-card preview, Text Size (`Normal`/`Large`), Move Your Game backup code export/restore, **Gameplay Analytics** ON/OFF toggle, **Privacy Policy** & **Support & FAQ** links opening live HTTPS pages, and **Reset Game**.
+- [ ] **Group Photo on iOS:** Finish a climb, tap **Take a photo**, press the camera shutter, and verify the native iOS Share Sheet opens with the captured Summit Peak photo PNG (including **Save Image**).
 - [ ] **Production Cleanliness:** Confirm zero `/dev/*` routes, debug overlays, or "Web-only" placeholders appear anywhere.
 
 ---
@@ -146,17 +147,24 @@ npm run mobile:submit:ios
 - On your first run, EAS walks you through authenticating with your Apple ID (or generating an **App Store Connect API Key** — recommended for automated CI submits; for unattended GitHub Actions `build-and-submit`, also add your numeric `ascAppId` to `eas.json` under `submit.production.ios` and upload the API key via `npx eas-cli credentials`) and uploads the latest production `.ipa` straight to TestFlight.
 - Wait ~5–15 minutes for Apple processing, then install on your physical iPhone/iPad via the **TestFlight** app for a final sanity check.
 
+### Pre-Flight Apple Organization & 2026/2027 SDK Compliance
+- **Xcode 26 / iOS 26 SDK:** `eas.json` pins `ios.image: "sdk-54"` on both `preview` and `production` profiles so EAS Build compiles with Xcode 26 and the iOS 26 SDK (mandatory for App Store Connect uploads).
+- **EU Digital Services Act (DSA) Trader Status:** Because **PlayAid LLC** is a US LLC Organization (`D-U-N-S 150143418`), complete **App Store Connect → Business → Digital Services Act (Trader Status)** before submitting if distributing in the 27 EU territories (see Section 7 of [`docs/store/app-store-connect.md`](./app-store-connect.md)).
+- **PostHog Project Setting:** TrioEvo sets `$geoip_disable: true` and `$ip: null` on every event client-side; also toggle **Discard client IP data** ON in PostHog Project Settings (`738615`) so zero IP/Coarse Location data is ever stored.
+- **Optional iOS 26 Liquid Glass Icon:** `assets/icon.png` (`1024×1024` opaque RGB) works out of the box on iOS 26 (Apple applies automatic glass treatment); to ship a custom multi-layer Liquid Glass icon later, author `assets/app.icon` in Apple's Icon Composer and set `ios.icon: "./assets/app.icon"` in `app.config.js`.
+
 ### 5.2 Complete App Store Connect & Submit for Review
 Open your **TrioEvo** app record in [App Store Connect](https://appstoreconnect.apple.com):
-1. **App Information & Version 1.0.0:** Paste Name, Subtitle, Promotional Text, Keywords, Description, What's New, Copyright, and URLs from [`docs/store/app-store-connect.md`](./app-store-connect.md).
+1. **App Information & Version 1.0.0:** Paste Name, Subtitle, Promotional Text, Keywords, Description, What's New, Copyright (`2026-2027 PlayAid LLC`), and URLs from [`docs/store/app-store-connect.md`](./app-store-connect.md).
 2. **Screenshots:** Upload all 6 opaque RGB screenshots for each required device class:
    - iPhone 6.9" Display: `store-assets/screenshots/ios-iphone-6.9/*.png`
    - iPhone 6.5" Display: `store-assets/screenshots/ios-iphone-6.5/*.png`
    - iPad Pro 13" Display *(required because `supportsTablet: true`)*: `store-assets/screenshots/ios-ipad-13/*.png`
-3. **App Privacy:** Fill out the Privacy Nutrition Label using Section 4 of [`docs/store/app-store-connect.md`](./app-store-connect.md) (4 unlinked, non-tracking data types matching `PrivacyInfo.xcprivacy` and `privacy.html`).
-4. **Age Rating:** Complete Apple's updated 5-tier questionnaire using Section 5 of [`docs/store/app-store-connect.md`](./app-store-connect.md).
-5. **Pricing & Availability:** Set to **Free** (`$0.00`).
-6. **Build & App Review Information:** Attach the processed TestFlight build (`ITSAppUsesNonExemptEncryption: false` auto-handles Export Compliance), leave **Sign-in required** unchecked, paste Reviewer Notes from Section 7 of [`docs/store/app-store-connect.md`](./app-store-connect.md), and click **Add for Review → Submit to App Review**.
+3. **App Privacy:** Fill out the Privacy Nutrition Label using Section 4 of [`docs/store/app-store-connect.md`](./app-store-connect.md) (6 unlinked, non-tracking data types matching `PrivacyInfo.xcprivacy` and `privacy.html` — zero Location).
+4. **Accessibility Nutrition Labels:** Check **Reduced Motion**, **Differentiate Without Color Alone**, and **Sufficient Contrast** for both iPhone & iPad using Section 5 of [`docs/store/app-store-connect.md`](./app-store-connect.md).
+5. **Age Rating:** Complete Apple's 5-tier questionnaire (including **Shared Location = No** and **Dating and Relationships = No**) using Section 6 of [`docs/store/app-store-connect.md`](./app-store-connect.md).
+6. **Pricing & Availability:** Set to **Free** (`$0.00`).
+7. **Build & App Review Information:** Attach the processed TestFlight build (`ITSAppUsesNonExemptEncryption: false` auto-handles Export Compliance), leave **Sign-in required** unchecked, paste Reviewer Notes from Section 9 of [`docs/store/app-store-connect.md`](./app-store-connect.md), and click **Add for Review → Submit to App Review**.
 
 ---
 

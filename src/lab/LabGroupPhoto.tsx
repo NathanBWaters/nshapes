@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { chip } from '@/audio/chip';
@@ -21,8 +22,9 @@ import { getEmoteById } from '@/rig/emotes';
 import type { RigEmotionId } from '@/rig/types';
 import { getIsAppActive } from '@/utils/appLifecycle';
 import { DISPLAY_FONT } from '@/utils/fonts';
+import { ScreenFlashStorage } from '@/utils/fxSettingsStorage';
 import { EASE, IMPACT_FX, MS, PHASE, SCALE, SPRING, reducedFadeMs, staySequence, stayTiming } from '@/utils/motion';
-import { savePhoto, sharePhoto, takePhoto } from '@/utils/photo';
+import { savePhoto, sharePhoto, takeNativePhoto, takePhoto } from '@/utils/photo';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { CrewStory } from './crewStory';
 
@@ -78,7 +80,7 @@ export const LabGroupPhoto: React.FC<{
   const [poses, setPoses] = useState<Record<string, number>>({});
   const [plays, setPlays] = useState(1);
   const [sceneId, setSceneId] = useState<string>(SCENES[0].id);
-  const [photo, setPhoto] = useState<{ blob: Blob | null; url?: string } | null>(null);
+  const [photo, setPhoto] = useState<{ blob: Blob | null; url?: string; nativeUri?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const stage = useRef<View | null>(null);
@@ -87,13 +89,15 @@ export const LabGroupPhoto: React.FC<{
   const kick = useSharedValue(1);
   useEffect(() => { alive.current = true; return () => { alive.current = false; cancelAnimation(flash); cancelAnimation(kick); }; }, [flash, kick]);
   const url = photo?.url;
-  useEffect(() => (url ? () => URL.revokeObjectURL(url) : undefined), [url]);
+  useEffect(() => (Platform.OS === 'web' && url ? () => URL.revokeObjectURL(url) : undefined), [url]);
   const flashStyle = useAnimatedStyle(() => ({ opacity: flash.value }));
   const kickStyle = useAnimatedStyle(() => ({ transform: [{ scale: kick.value }] }));
 
   const scene = SCENES.find(x => x.id === sceneId) ?? SCENES[0];
   const team = stories.length > 1;
-  const stageW = Math.round(Math.min(width - 28, 440, (height - topInset - bottomInset - 250) * 0.8));
+  const maxStageW = width >= 768 ? 580 : 440;
+  const chromeBudget = height < 700 ? 220 : 250;
+  const stageW = Math.round(Math.min(width - 28, maxStageW, Math.max(220, (height - topInset - bottomInset - chromeBudget) * 0.8)));
   const stageH = Math.round(stageW * 1.25);
   const rows = useMemo(() => rowsOf(stories), [stories]);
   const most = Math.max(...rows.map(r => r.length), 1);
@@ -105,24 +109,37 @@ export const LabGroupPhoto: React.FC<{
     setBusy(true);
     setNote(null);
     shutterSound();
-    flash.value = staySequence(
-      stayTiming(reduced ? 0.28 : 0.85, { duration: reduced ? reducedFadeMs(MS.feedback) : IMPACT_FX.flashMs, easing: EASE.enter }),
-      stayTiming(0, { duration: MS.feedback, easing: EASE.exitSoft }),
-    );
+    if (ScreenFlashStorage.get()) {
+      flash.value = staySequence(
+        stayTiming(reduced ? 0.28 : 0.85, { duration: reduced ? reducedFadeMs(MS.feedback) : IMPACT_FX.flashMs, easing: EASE.enter }),
+        stayTiming(0, { duration: MS.feedback, easing: EASE.exitSoft }),
+      );
+    }
     if (!reduced) kick.value = withSequence(withTiming(SCALE.press, { duration: PHASE.uiGatherMs, easing: EASE.ui }), withSpring(1, SPRING.snappy));
     let blob: Blob | null = null;
-    try { blob = Platform.OS === 'web' && stage.current ? await takePhoto(stage.current as unknown as HTMLElement, PNG_W, PNG_H, scene.frame) : null; } catch { /* the frame on screen is still the photo */ }
+    let nativeUri: string | null = null;
+    try {
+      if (Platform.OS === 'web' && stage.current) {
+        blob = await takePhoto(stage.current as unknown as HTMLElement, PNG_W, PNG_H, scene.frame);
+      } else if (Platform.OS !== 'web' && stage.current) {
+        nativeUri = await takeNativePhoto(stage, PNG_W, PNG_H);
+      }
+    } catch { /* the frame on screen is still the photo */ }
     if (!alive.current) return;
-    setPhoto({ blob, url: blob ? URL.createObjectURL(blob) : undefined });
-    if (!blob) setNote('Take a screenshot to keep this one');
+    const previewUrl = blob ? URL.createObjectURL(blob) : (nativeUri ?? undefined);
+    setPhoto({ blob, url: previewUrl, nativeUri: nativeUri ?? undefined });
+    if (!blob && !nativeUri) setNote('Take a screenshot to keep this one');
     setBusy(false);
   };
 
   const words = { title: 'TrioEvo: Summit Peak', text: `${won ? `${team ? 'We' : 'I'} reached the top of Summit Peak!` : 'So close on Summit Peak!'}\n${stories.map(m => `${m.name}: ${m.title}`).join('\n')}`, fileName: `trioevo-summit-${new Date().toISOString().slice(0, 10)}.png` };
+  const canShare = Boolean(photo && (photo.blob || Platform.OS !== 'web'));
   const share = async () => {
-    if (!photo?.blob || busy) return;
+    if (!canShare || !photo || busy) return;
     setBusy(true);
-    const said = await sharePhoto(photo.blob, words).catch(() => 'That did not work. Try Save.');
+    const said = await sharePhoto(photo.blob, words, photo.nativeUri).catch(() =>
+      Platform.OS === 'web' ? 'That did not work. Try Save.' : 'Could not open Share Sheet. Try a screenshot.',
+    );
     if (alive.current) { setNote(said); setBusy(false); }
   };
   const save = () => { if (photo?.blob) { sfx('confirm'); setNote(savePhoto(photo.blob, words)); } };
@@ -131,6 +148,7 @@ export const LabGroupPhoto: React.FC<{
   if (!modal.rendered) return null;
   return (
     <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={close} accessibilityLabel="Group photo">
+      <StatusBar style="light" />
       <Animated.View style={[StyleSheet.absoluteFill, s.scrim, modal.backdropStyle]} />
       <Animated.View testID="lab-group-photo" style={[s.page, { paddingTop: topInset + 8, paddingBottom: bottomInset + 12 }, modal.panelStyle]}>
         <View style={s.top}>
@@ -178,7 +196,7 @@ export const LabGroupPhoto: React.FC<{
             <View style={s.buttons}>
               <StitchedButton testID="lab-photo-again" variant="cream" size="lg" label="Again" onPress={() => { sfx('back'); setPhoto(null); setNote(null); }} />
               {photo.blob && <StitchedButton testID="lab-photo-save" variant="cream" size="lg" label="Save" onPress={save} />}
-              {photo.blob && <StitchedButton testID="lab-photo-share" variant="gold" size="lg" label="Share" disabled={busy} onPress={() => { void share(); }} />}
+              {canShare && <StitchedButton testID="lab-photo-share" variant="gold" size="lg" label={Platform.OS === 'web' ? 'Share' : 'Share / Save'} disabled={busy} onPress={() => { void share(); }} />}
             </View>
           </View>
         ) : (

@@ -90,7 +90,7 @@ export const HpBar: React.FC<{
   const trailStyle = useAnimatedStyle(() => ({ opacity: trail.value <= 0.001 ? 0 : 1, transform: [{ scaleX: Math.max(0.0001, trail.value) }] }));
   const shownHp = Math.max(0, Math.round(hp));
   const shownMax = Math.round(max);
-  const fillBg = endless ? '#EF3B36' : pct > 0.5 ? '#EF3B36' : pct > 0.25 ? '#F9572A' : '#E11D48';
+  const fillBg = endless ? '#C81E1E' : pct > 0.5 ? '#C81E1E' : pct > 0.25 ? '#B93815' : '#BE123C';
   const segments = endless ? 0 : hpSegmentCount(safeMax, isBoss);
 
   return (
@@ -133,10 +133,10 @@ export const HpBar: React.FC<{
         />
       )}
       {endless ? (
-        <Text style={[battleHudStyles.hpText, battleHudStyles.hpEndless]}>∞</Text>
+        <Text maxFontSizeMultiplier={1.25} style={[battleHudStyles.hpText, battleHudStyles.hpEndless]}>∞</Text>
       ) : (
         <View style={battleHudStyles.hpTextPill} pointerEvents="none">
-          <Text style={battleHudStyles.hpText} numberOfLines={1}>{`${formatHpValue(shownHp)} / ${formatHpValue(shownMax)}${hpSuffix}`}</Text>
+          <Text maxFontSizeMultiplier={1.25} style={battleHudStyles.hpText} numberOfLines={1}>{`${formatHpValue(shownHp)} / ${formatHpValue(shownMax)}${hpSuffix}`}</Text>
         </View>
       )}
     </View>

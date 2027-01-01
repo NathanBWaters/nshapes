@@ -66,7 +66,7 @@ const DistributionBar: React.FC<{ title: string; segments: readonly BarSegment[]
             accessible
             accessibilityLabel={`${seg.label}: ${seg.count}`}
           >
-            <Text style={[s.barSegText, { color: seg.count > 0 ? seg.ink : '#7A6855', fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>
+            <Text style={[s.barSegText, { color: seg.count > 0 ? seg.ink : PAPER.inkMuted, fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>
               {seg.label} {seg.count}
             </Text>
           </View>

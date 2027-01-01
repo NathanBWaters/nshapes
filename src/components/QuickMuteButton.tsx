@@ -17,7 +17,7 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { triggerHaptic } from '@/utils/haptics';
 import { BTN_PRESS } from '@/utils/motion';
 
-const HIT_SLOP = { top: 6, bottom: 6, left: 6, right: 6 } as const;
+const HIT_SLOP = { top: 7, bottom: 7, left: 7, right: 7 } as const;
 
 export interface QuickMuteButtonProps {
   testID?: string;

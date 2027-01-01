@@ -8,7 +8,7 @@ import { registerAudioInspector } from '@/utils/perfWatchdog';
 import { MusicStorage, SoundStorage } from '@/utils/storage';
 import { ambience } from './ambience';
 import { band, chordConsonantLadderDegree, CUE_NAMES } from './band';
-import { chip, foldFreq, type SfxTier, type Space } from './chip';
+import { chip, foldFreq, installNativeAudioSystemHandlers, primeNativeAudioSession, type SfxTier, type Space } from './chip';
 import {
   AudioConfigStore, deepClone, FACTORY_AUDIO_CONFIG, getActiveAudioConfig,
   SONG_CATALOG, SONG_IDS, useAudioConfig, withOfflineAudioConfigSync,
@@ -255,6 +255,30 @@ export const unlockAudio = () => {
 };
 
 const installGestureUnlock = () => {
+  primeNativeAudioSession();
+  installNativeAudioSystemHandlers({
+    onInterruptionBegan: () => {
+      band.halt();
+      ambience.suspend();
+      chip.suspend();
+      unlockedLiveCtx = null;
+    },
+    onInterruptionEnded: (shouldResume) => {
+      if (!shouldResume || !getIsForegroundActive() || isPlatformOrAdMuted() || (!audioFlags.music && !audioFlags.sfx)) return;
+      const ctx = chip.liveContext;
+      if (ctx && ctx.state !== 'closed') {
+        if (ctx.state === 'running') startPendingPlayback(ctx, 1.6);
+        else resumeAndStart(ctx, 1.6);
+      } else {
+        unlockAudio();
+      }
+    },
+    onRouteChange: () => {
+      if (!getIsForegroundActive() || isPlatformOrAdMuted() || (!audioFlags.music && !audioFlags.sfx)) return;
+      const ctx = chip.liveContext;
+      if (ctx && ctx.state === 'suspended' && !chip.isIdleSuspended) resumeAndStart(ctx, 1.2);
+    },
+  });
   chip.configureIdleSuspend(
     () => !band.isPlaying && !ambience.isPlaying,
     () => setAudioSessionType('ambient'),
@@ -395,16 +419,14 @@ export const renderOffline = async (opts: {
   script?: { seconds: number; events: { at: number; mood?: FightMood; run?: (b: typeof band) => void }[] };
   sfxReel?: SfxName[]; song?: SongId; sampleRate?: number; channels?: number;
 }): Promise<AudioBuffer | null> => {
-  if (typeof window === 'undefined') return null;
-  const W = window as unknown as { OfflineAudioContext?: typeof OfflineAudioContext };
-  if (!W.OfflineAudioContext) return null;
   const sr = opts.sampleRate ?? 22050, cfg = getActiveAudioConfig(), songId: SongId = opts.song ?? cfg.soundtrack.activeSong;
   const pack = getSongPack(songId), bpmScale = cfg.soundtrack.songOverrides[songId]?.bpmScale ?? 1;
   let seconds = 0.5 + (opts.script?.seconds ?? 0) + (opts.script ? 2.5 : 0) + (opts.sfxReel?.length ?? 0) * 0.7 + 0.5;
   for (const p of opts.plan ?? []) seconds += (p.bars * 16 * 60) / (pack.meta.bpm * bpmScale) / 4;
 
-  const scheduleOffline = (): OfflineAudioContext => {
-    const ctx = new W.OfflineAudioContext!(opts.channels ?? 1, Math.ceil(seconds * sr), sr);
+  const scheduleOffline = (): OfflineAudioContext | null => {
+    const ctx = chip.createOfflineContext(opts.channels ?? 1, Math.ceil(seconds * sr), sr);
+    if (!ctx) return null;
     const restore = chip.useContext(ctx), was = { ...audioFlags };
     audioFlags.sfx = true; audioFlags.music = true;
     try {
@@ -412,15 +434,17 @@ export const renderOffline = async (opts: {
       if (opts.plan?.length) t = band.renderPassage(opts.plan, t) + 0.3;
       if (opts.script) t = band.renderScript(opts.script.seconds, opts.script.events, t) + 2.5;
       for (const name of opts.sfxReel ?? []) { withNow(t, () => sfx(name)); t += 0.7; }
-      return ctx as OfflineAudioContext;
+      return ctx;
     } finally { Object.assign(audioFlags, was); restore(); }
   };
 
   if (opts.song !== undefined && opts.song !== cfg.soundtrack.activeSong) {
     const overrideCfg = deepClone(cfg); overrideCfg.soundtrack.activeSong = opts.song;
-    return withOfflineAudioConfigSync(overrideCfg, scheduleOffline).startRendering();
+    const rendered = withOfflineAudioConfigSync(overrideCfg, scheduleOffline);
+    return rendered ? rendered.startRendering() : null;
   }
-  return scheduleOffline().startRendering();
+  const rendered = scheduleOffline();
+  return rendered ? rendered.startRendering() : null;
 };
 
 let nowOverride: number | null = null;

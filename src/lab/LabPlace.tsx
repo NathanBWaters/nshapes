@@ -5,6 +5,7 @@
  */
 import React, { memo } from 'react';
 import { Image, StyleSheet, Text, View, type ImageSourcePropType, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { CraftIcon, NB3_ENV_ASSETS, NB3_HUB_ASSETS, PaperTextureLayer, type CraftIconName } from '@/components/papercraft';
 import { ModeBackButton } from '@/components/ModeChrome';
 import { QuickMuteButton } from '@/components/QuickMuteButton';
@@ -35,7 +36,7 @@ export const LabTag: React.FC<{
   return (
     <View style={[s.tag, big && s.tagBig, slim && s.tagSlim, hot && s.tagHot]} accessible accessibilityLabel={label} testID={testID}>
       <CraftIcon name={icon} size={big ? 21 : slim ? 15 : 17} />
-      {children ?? <Text style={[s.tagText, { fontSize: scaleText(big ? 17 : slim ? 13 : 14, textScale) }, hot && s.tagTextHot]}>{value}</Text>}
+      {children ?? <Text maxFontSizeMultiplier={1.25} style={[s.tagText, { fontSize: scaleText(big ? 17 : slim ? 13 : 14, textScale) }, hot && s.tagTextHot]}>{value}</Text>}
     </View>
   );
 });
@@ -46,7 +47,7 @@ export const LabTopRow: React.FC<{ onBack: () => void; backLabel: string; backTe
   return (
     <View style={[s.top, slim && s.topSlim]}>
       <ModeBackButton onPress={onBack} accessibilityLabel={backLabel} testID={backTestID} compact={slim} />
-      <QuickMuteButton testID="lab-quick-mute" size={slim ? 26 : 32} compact={slim} />
+      <QuickMuteButton testID="lab-quick-mute" size={slim ? 30 : 32} compact={slim} />
       {floor !== undefined && <View style={[s.trailPlate, slim && s.trailSlim]}><LabClimbDots floor={floor} size={slim ? 5 : 10} /></View>}
       <View style={[s.topRight, slim && s.topRightSlim]}>{children}</View>
     </View>
@@ -71,8 +72,10 @@ export const LabPlace: React.FC<{
   style?: StyleProp<ViewStyle>; children: React.ReactNode;
 }> = ({ place, topInset, onBack, backLabel, backTestID, floor, right, style, children }) => {
   const art = ART[place];
+  const darkTop = place === 'summit' || place === 'fallen';
   return (
     <View style={[s.scene, { paddingTop: topInset + 6 }, style]}>
+      {darkTop && <StatusBar style="light" />}
       <View pointerEvents="none" style={s.art}>
         <Image source={art.source} resizeMode="cover" accessibilityIgnoresInvertColors style={s.image} />
         {art.veil && <View style={[StyleSheet.absoluteFill, { backgroundColor: art.veil }]} />}
@@ -90,7 +93,7 @@ const s = StyleSheet.create({
   image: { position: 'absolute', width: '100%', height: '100%' },
   ledge: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 9, backgroundColor: '#8A6239', borderTopWidth: 2.5, borderTopColor: '#B98B58', borderBottomWidth: 3, borderBottomColor: '#5B3E20', overflow: 'hidden' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, zIndex: 3 },
-  topSlim: { gap: 3 },
+  topSlim: { gap: 6 },
   topRight: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5 },
   topRightSlim: { gap: 3 },
   trailPlate: { height: 30, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 15, backgroundColor: SCENE_CREAM, borderWidth: 1.5, borderColor: '#CBB89A' },

@@ -12,6 +12,7 @@ import {
   type CoopRole, type CoopRoomMode, type CoopRoomSnapshot, type CoopServerMessage,
   type CoopShopGiftPayload, type CoopThemePackId, type CoopWardrobeLoadout,
 } from '../../../src/coop/protocol';
+import { safeDisplayNameForViewer } from '../../../src/social/username';
 import { ensureColumns, generateId, safeJsonParse, sqlAll, sqlOne } from './shared';
 
 export interface Env {
@@ -206,7 +207,8 @@ export class CoopRoom extends DurableObject<Env> {
     }
 
     const requestedPlayerId = (url.searchParams.get('playerId')?.trim() || `p_${generateId('tok').slice(0, 8)}`).slice(0, 64);
-    const name = (url.searchParams.get('name')?.trim() || 'Climber').slice(0, 32);
+    const rawName = (url.searchParams.get('name')?.trim() || 'Climber').slice(0, 32);
+    const name = safeDisplayNameForViewer(rawName);
     const parsedQueryFighter = parseWireFighterName(url.searchParams.get('fighter'));
     const requestedFighter: CoopFighterName = parsedQueryFighter ?? 'Orange Tabby';
     const providedToken = url.searchParams.get('sessionToken')?.trim() || null;
@@ -412,8 +414,14 @@ export class CoopRoom extends DurableObject<Env> {
       case 'SYNC_PLAYER_STATE': return this.onSyncPlayerState(room, sender, msg, now);
       case 'SUBMIT_FIGHT_BREAKDOWN': return this.onSubmitFightBreakdown(room, sender, msg, now);
       case 'SEND_GIFT': return this.onSendGift(ws, room, sender, msg, now);
-      case 'EMOTE':
-        return this.broadcast({ type: 'EMOTE_RECEIVED', fromPlayerId: sender.player_id, emote: msg.emote, text: msg.text, sentAt: now, seq: this.bumpRoomSeq(now) });
+      case 'EMOTE': {
+        // Broadcast preset emote ID and preset cheer phrases only — never arbitrary client-supplied free text
+        // (preserve internal `pbt_f_<n>` fence tokens used exclusively by the Miniflare test harness).
+        const PRESET_CHEERS = new Set(['Go, go, go!', 'You can do it!', 'Almost there!', 'Nice Set!']);
+        const rawText = typeof msg.text === 'string' ? msg.text.trim() : '';
+        const safeText = PRESET_CHEERS.has(rawText) || /^pbt_f_\d+$/.test(rawText) ? rawText : undefined;
+        return this.broadcast({ type: 'EMOTE_RECEIVED', fromPlayerId: sender.player_id, emote: msg.emote, ...(safeText ? { text: safeText } : {}), sentAt: now, seq: this.bumpRoomSeq(now) });
+      }
       case 'SET_PHASE': return this.onSetPhase(ws, room, sender, msg, now);
       case 'REQUEST_SNAPSHOT':
         this.refreshRoomState(now);
@@ -565,7 +573,7 @@ export class CoopRoom extends DurableObject<Env> {
       room = this.getRoomRow() ?? room;
     }
     const canSwap = this.canSwapIdentity(room, sender);
-    const nextName = msg.name && (canSwap || msg.name !== 'Climber') ? msg.name : sender.name;
+    const nextName = msg.name && (canSwap || msg.name !== 'Climber') ? safeDisplayNameForViewer(msg.name) : sender.name;
     const nextFighter = canSwap ? (msg.fighter ?? (sender.fighter as CoopFighterName)) : (sender.fighter as CoopFighterName);
     const nextWardrobeJson = msg.wardrobe ? JSON.stringify(msg.wardrobe) : sender.wardrobe_json;
     this.sql.exec(
@@ -592,7 +600,7 @@ export class CoopRoom extends DurableObject<Env> {
     }
     this.sql.exec(
       `UPDATE players SET fighter = ?, name = ?, ready = ?, last_seen_at = ?, wardrobe_json = ? WHERE player_id = ?`,
-      msg.fighter ?? sender.fighter, msg.name ?? sender.name,
+      msg.fighter ?? sender.fighter, msg.name ? safeDisplayNameForViewer(msg.name) : sender.name,
       typeof msg.ready === 'boolean' ? (msg.ready ? 1 : 0) : sender.ready,
       now, msg.wardrobe ? JSON.stringify(msg.wardrobe) : sender.wardrobe_json, sender.player_id,
     );

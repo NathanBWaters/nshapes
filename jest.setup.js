@@ -86,7 +86,19 @@ jest.mock(
     AudioManager: {
       setSystemOptions: jest.fn(),
       setAudioSessionActivity: jest.fn(() => Promise.resolve()),
+      observeAudioInterruptions: jest.fn(),
+      addSystemEventListener: jest.fn(() => ({ remove: jest.fn() })),
     },
+  }),
+  { virtual: true }
+);
+
+// Mock react-native-view-shot so Jest tests do not load native view capture bindings
+jest.mock(
+  'react-native-view-shot',
+  () => ({
+    __esModule: true,
+    captureRef: jest.fn(() => Promise.resolve('file:///mock-summit-photo.png')),
   }),
   { virtual: true }
 );

@@ -122,12 +122,45 @@ export async function takePhoto(element: HTMLElement, width: number, height: num
 
 export interface PhotoWords { title: string; text: string; fileName: string }
 
+/** Captures a React Native view ref into a temporary PNG `file://` URI on iOS/Android via `react-native-view-shot`. */
+export async function takeNativePhoto(
+  viewRef: unknown,
+  width: number,
+  height: number,
+): Promise<string | null> {
+  if (Platform.OS === 'web' || !viewRef) return null;
+  try {
+    const mod = require('react-native-view-shot') as {
+      captureRef?: (target: unknown, opts?: Record<string, unknown>) => Promise<string>;
+    };
+    if (typeof mod.captureRef !== 'function') return null;
+    const uri = await mod.captureRef(viewRef, {
+      format: 'png',
+      quality: 1,
+      width,
+      height,
+      result: 'tmpfile',
+    });
+    return typeof uri === 'string' && uri.length > 0 ? uri : null;
+  } catch {
+    return null;
+  }
+}
+
 export const savePhoto = (blob: Blob, words: PhotoWords): string =>
   downloadBlobWeb(blob, words.fileName, 10_000) ? 'Saved!' : 'Could not save it. Try a screenshot.';
 
 /** The phone's own share sheet when there is one, otherwise the file is saved. Says what happened. */
-export async function sharePhoto(blob: Blob, words: PhotoWords): Promise<string | null> {
-  if (Platform.OS !== 'web') { await Share.share({ title: words.title, message: words.text }); return null; }
+export async function sharePhoto(blob: Blob | null, words: PhotoWords, nativeUri?: string): Promise<string | null> {
+  if (Platform.OS !== 'web') {
+    const res = await Share.share(
+      nativeUri
+        ? { title: words.title, message: words.text, url: nativeUri }
+        : { title: words.title, message: words.text },
+    );
+    return res.action === Share.sharedAction ? 'Shared!' : null;
+  }
+  if (!blob) return 'Could not share it. Try a screenshot.';
   const file = typeof File !== 'undefined' ? new File([blob], words.fileName, { type: 'image/png' }) : undefined;
   const out = file ? await tryWebShare({ title: words.title, text: words.text, file }) : 'unavailable';
   if (out === 'shared') return 'Shared!';

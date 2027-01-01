@@ -20,7 +20,7 @@ const OUT_ROOT = path.join(ROOT, 'store-assets', 'screenshots');
 const TARGETS = [
   { id: 'ios-iphone-6.9', outW: 1320, outH: 2868, viewportW: 440, viewportH: 956, scale: 2, frameRadius: 56, isTablet: false },
   { id: 'ios-iphone-6.5', outW: 1284, outH: 2778, viewportW: 428, viewportH: 926, scale: 2, frameRadius: 54, isTablet: false },
-  { id: 'ios-ipad-13', outW: 2064, outH: 2752, viewportW: 820, viewportH: 1094, scale: 2, frameRadius: 44, isTablet: true },
+  { id: 'ios-ipad-13', outW: 2064, outH: 2752, viewportW: 1032, viewportH: 1376, scale: 2, frameRadius: 44, isTablet: true },
   { id: 'android-phone', outW: 1080, outH: 1920, viewportW: 412, viewportH: 732, scale: 2, frameRadius: 40, isTablet: false },
   { id: 'android-tablet-7', outW: 1200, outH: 1920, viewportW: 600, viewportH: 960, scale: 2, frameRadius: 38, isTablet: true },
   { id: 'android-tablet-10', outW: 1600, outH: 2560, viewportW: 768, viewportH: 1228, scale: 2, frameRadius: 40, isTablet: true },
@@ -32,21 +32,21 @@ const STORAGE = {
 };
 
 const tapIfPresent = async (loc, waitMs) => {
-  if ((await loc.count()) > 0) { await loc.first().click(); await loc.page().waitForTimeout(waitMs); }
+  if ((await loc.count()) > 0) { await loc.first().click({ noWaitAfter: true }); await loc.page().waitForTimeout(waitMs); }
 };
 
 const SCENES = [
   {
     slug: '01-spot-a-set', eyebrow: 'PATTERN-MATCHING ROGUELIKE', headline: 'Spot 3 Cards.\nStart a Chain.',
-    accent: '#FFDE00', bgTop: '#1A54A2', bgBottom: '#0B234A', url: '/dev/lab?view=fight&floor=4&seed=7&fighter=Sly%20Fox', ready: 'lab-fight-screen', waitMs: 2600,
+    accent: '#FFDE00', bgTop: '#1A54A2', bgBottom: '#0B234A', url: '/dev/lab?view=fight&floor=5&seed=7&fighter=Sly%20Fox', ready: 'lab-fight-screen', waitMs: 2600,
     setup: p => tapIfPresent(p.getByTestId('lab-hint-btn'), 700),
   },
   {
-    slug: '02-shop', eyebrow: '38 WEAPONS · 153 ITEMS', headline: 'Build Something\nRidiculous',
+    slug: '02-shop', eyebrow: '36 WEAPONS · 149 ITEMS', headline: 'Build Something\nRidiculous',
     accent: '#FF9D5C', bgTop: '#3E2763', bgBottom: '#19132E', url: '/dev/lab?view=shop&floor=4&seed=7', ready: 'lab-shop-next-floor', waitMs: 2200,
   },
   {
-    slug: '03-evolve', eyebrow: 'EVERY WEAPON EVOLVES', headline: 'Turn a Good Weapon\nInto a Great One',
+    slug: '03-evolve', eyebrow: '72 BRANCHING EVOLUTIONS', headline: 'Turn a Good Weapon\nInto a Great One',
     accent: '#FFE074', bgTop: '#0F6B66', bgBottom: '#08343E', url: '/dev/lab?view=evo&floor=4&seed=7', ready: 'lab-evo-window', waitMs: 2200,
   },
   {
@@ -55,14 +55,13 @@ const SCENES = [
   },
   {
     slug: '05-crew', eyebrow: 'SOLO OR UP TO 8 PLAYERS', headline: 'Climb Together.\nTake the Photo.',
-    accent: '#FFDE00', bgTop: '#2B357D', bgBottom: '#11183D', url: '/dev/lab?view=victory&crew=4', ready: 'lab-next-prize', waitMs: 1500,
+    accent: '#FFDE00', bgTop: '#2B357D', bgBottom: '#11183D', url: '/dev/lab?view=victory&crew=4', ready: 'lab-victory-screen', waitMs: 1500,
     // The prizes come first, one at a time.
     setup: async p => { while (await p.getByTestId('lab-next-prize').count()) await tapIfPresent(p.getByTestId('lab-next-prize'), 700); await tapIfPresent(p.getByTestId('lab-take-photo'), 1800); },
   },
   {
     slug: '06-style', eyebrow: '100% FREE · NO ADS', headline: 'Win Hats, Capes\nand Shades',
-    accent: '#FFE074', bgTop: '#1D548B', bgBottom: '#0D274A', url: '/', ready: 'menu-style-store', waitMs: 1500,
-    setup: p => tapIfPresent(p.getByTestId('menu-style-store'), 2200),
+    accent: '#FFE074', bgTop: '#1D548B', bgBottom: '#0D274A', url: '/?style=Orange%20Tabby', ready: 'style-store-hero-stage', waitMs: 2200,
   },
 ];
 
@@ -104,10 +103,19 @@ async function shootScreen(browser, baseUrl, scene, { width, height, scale }) {
     // Nothing leaves this computer but the request for the game's own font: without it every word is in the wrong letters.
     await page.route('https://**/*', r => (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(r.request().url()) ? r.continue() : r.abort()));
     await page.goto(`${baseUrl}${scene.url}`, { waitUntil: 'domcontentloaded' });
-    if (scene.ready) await page.getByTestId(scene.ready).first().waitFor({ timeout: 20_000 });
+    if (scene.ready) await page.getByTestId(scene.ready).first().waitFor({ timeout: 45_000 });
     await page.waitForTimeout(scene.waitMs);
     await page.evaluate(() => document.fonts.ready);
     if (scene.setup) await scene.setup(page);
+    // Hide web-only legal footer and dev debug drawer toggles, and wait for images (e.g. photo scene thumbnails) to decode.
+    await page.evaluate(async () => {
+      for (const el of document.querySelectorAll('[data-testid="menu-web-legal-footer"], [data-testid*="debug"]')) {
+        if (el instanceof HTMLElement) el.style.display = 'none';
+      }
+      const imgs = [...document.querySelectorAll('img')];
+      await Promise.all(imgs.map(img => (img.complete ? Promise.resolve() : img.decode().catch(() => undefined))));
+    });
+    await page.waitForTimeout(250);
     return await page.screenshot({ type: 'png' });
   } finally {
     await ctx.close();
@@ -165,7 +173,7 @@ async function main() {
   }
   const worker = async () => { for (let job = jobs.shift(); job; job = jobs.shift()) await job(); };
   try {
-    await Promise.all(Array.from({ length: 4 }, worker));
+    await Promise.all(Array.from({ length: 2 }, worker));
   } finally {
     await browser.close();
   }

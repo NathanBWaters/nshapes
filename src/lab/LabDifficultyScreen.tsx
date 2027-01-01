@@ -1,6 +1,6 @@
 /** How hard the climb will be, on a screen of its own: four rows, and a tap on one starts the climb. */
 import React from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { FighterAvatar } from '@/components/fighters';
 import { CraftIcon } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/components/ui';
@@ -36,7 +36,12 @@ export const LabDifficultyScreen: React.FC<{
           <LabSign text="How hard?" size={short ? 19 : 23} />
         </View>
       </LabPlace>
-      <View style={[s.rows, short && s.rowsShort, { paddingBottom: bottomInset + 12 }]}>
+      <ScrollView
+        style={s.rowsScroll}
+        contentContainerStyle={[s.rows, short && s.rowsShort, { paddingBottom: bottomInset + 12 }]}
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+      >
         {LAB_DIFFICULTIES.map(d => {
           const on = d.id === suggested;
           return (
@@ -51,7 +56,7 @@ export const LabDifficultyScreen: React.FC<{
             </TactilePressable>
           );
         })}
-      </View>
+      </ScrollView>
     </View>
   );
 };
@@ -59,7 +64,8 @@ export const LabDifficultyScreen: React.FC<{
 const s = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   stage: { alignItems: 'center', gap: 3, paddingBottom: 8 },
-  rows: { flex: 1, minHeight: 0, justifyContent: 'center', gap: 12, padding: 14, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  rowsScroll: { flex: 1, minHeight: 0 },
+  rows: { flexGrow: 1, justifyContent: 'center', gap: 12, padding: 14, maxWidth: 520, width: '100%', alignSelf: 'center' },
   rowsShort: { gap: 8, padding: 10 },
   row: { minHeight: 86, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 13, paddingVertical: 9, borderRadius: 18, backgroundColor: '#FFFAEE', borderWidth: 1.75, borderBottomWidth: 5, borderColor: '#CBB28B' },
   rowShort: { minHeight: 68, gap: 10, paddingHorizontal: 10, paddingVertical: 6 },

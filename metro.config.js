@@ -18,9 +18,10 @@ const blockListPatterns = Array.isArray(existingBlockList)
     ? [existingBlockList]
     : [];
 
-// Strip internal /dev/* studio routes from ALL production builds (iOS, Android, and Web).
+// Strip internal /dev/* studio routes and dev-only feedback route from ALL production builds (iOS, Android, and Web).
 if (isProductionBundle) {
   blockListPatterns.push(/[/\\]app[/\\]dev[/\\].*/);
+  blockListPatterns.push(/[/\\]app[/\\]feedback\.tsx$/);
 }
 
 config.resolver = {

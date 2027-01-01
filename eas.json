@@ -20,6 +20,9 @@
       "distribution": "internal",
       "environment": "preview",
       "channel": "preview",
+      "ios": {
+        "image": "sdk-54"
+      },
       "android": {
         "buildType": "apk"
       },
@@ -30,6 +33,7 @@
     "preview-simulator": {
       "extends": "preview",
       "ios": {
+        "image": "sdk-54",
         "simulator": true
       }
     },
@@ -38,6 +42,9 @@
       "environment": "production",
       "autoIncrement": true,
       "channel": "production",
+      "ios": {
+        "image": "sdk-54"
+      },
       "android": {
         "buildType": "app-bundle"
       },

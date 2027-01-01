@@ -70,7 +70,7 @@ describe('Battle HUD & Snowball Playtest Overhaul (Lane 3)', () => {
       ]).toEqual([4, 5, 6, 8, 10, 10]);
 
       const high = render(<HpBar hp={80} max={100} />);
-      expect(StyleSheet.flatten(high.getByTestId('run-foe-hp-fill').props.style).backgroundColor).toBe('#EF3B36');
+      expect(StyleSheet.flatten(high.getByTestId('run-foe-hp-fill').props.style).backgroundColor).toBe('#C81E1E');
       expect(high.getByTestId('run-foe-hp-segments')).toBeTruthy();
       expect(high.getByTestId('run-foe-hp-tick-1')).toBeTruthy();
       expect(high.getByTestId('run-foe-hp-tick-4')).toBeTruthy();
@@ -78,11 +78,11 @@ describe('Battle HUD & Snowball Playtest Overhaul (Lane 3)', () => {
       high.unmount();
 
       const mid = render(<HpBar hp={40} max={100} />);
-      expect(StyleSheet.flatten(mid.getByTestId('run-foe-hp-fill').props.style).backgroundColor).toBe('#F9572A');
+      expect(StyleSheet.flatten(mid.getByTestId('run-foe-hp-fill').props.style).backgroundColor).toBe('#B93815');
       mid.unmount();
 
       const low = render(<HpBar hp={20} max={100} isBoss />);
-      expect(StyleSheet.flatten(low.getByTestId('run-foe-hp-fill').props.style).backgroundColor).toBe('#E11D48');
+      expect(StyleSheet.flatten(low.getByTestId('run-foe-hp-fill').props.style).backgroundColor).toBe('#BE123C');
       expect(low.getByTestId('run-foe-hp-tick-major-5')).toBeTruthy();
       low.unmount();
 

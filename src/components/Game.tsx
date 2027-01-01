@@ -86,7 +86,10 @@ const Game: React.FC<GameProps> = ({
 
   const atMenu = climb === null;
   useEffect(() => {
-    if (atMenu) setGameplayActive(false);
+    if (atMenu) {
+      setGameplayActive(false);
+      answeredRef.current = undefined;
+    }
   }, [atMenu]);
 
   useEffect(() => {

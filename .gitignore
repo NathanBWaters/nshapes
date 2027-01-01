@@ -79,8 +79,9 @@ yarn-error.log*
 *.blend1
 __pycache__/
 
-# env files
+# env & store signing files
 .env*
+google-service-account.json
 
 # typescript
 *.tsbuildinfo

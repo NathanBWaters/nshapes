@@ -48,7 +48,6 @@ import {
   updateCrazyGamesRoom,
 } from '@/platform/crazygames';
 import { serializeLoadoutForCoop } from '@/rig/wardrobeStore';
-import { useSocialProfile } from '@/social/profile';
 import type { CoopClientOptions } from '@/coop/client';
 import {
   clampCoopPartySize,
@@ -605,7 +604,6 @@ export const useCoopLab = ({
   const core = useCoopRoomSessionCore();
   const myName = useMyName();
   const playerName = givenName?.trim() || myName;
-  const socialProfile = useSocialProfile();
   const {
     clientRef,
     snapshot,
@@ -640,7 +638,7 @@ export const useCoopLab = ({
 
   const fighterRef = useRef<CharacterName>(fighter);
   fighterRef.current = fighter;
-  const resolvedPlayerName = resolveDefaultCoopDisplayName(playerName, socialProfile, fighter);
+  const resolvedPlayerName = resolveDefaultCoopDisplayName(playerName, null, fighter);
   const playerNameRef = useRef<string>(resolvedPlayerName);
   playerNameRef.current = resolvedPlayerName;
 
@@ -972,7 +970,10 @@ export const useCoopLab = ({
         case 'EMOTE_RECEIVED': {
           if (msg.fromPlayerId === localPid || isCrazyGamesChatDisabled()) return;
           const fromName = resolveActorName(msg.fromPlayerId);
-          const text = msg.text?.trim() || LAB_EMOTE_LABELS[msg.emote] || msg.emote;
+          // Preset reaction labels & cheer phrases only — ignore arbitrary client-supplied text.
+          const rawText = msg.text?.trim() ?? '';
+          const PRESET_CHEERS = new Set(['Go, go, go!', 'You can do it!', 'Almost there!', 'Nice Set!']);
+          const text = PRESET_CHEERS.has(rawText) ? rawText : (LAB_EMOTE_LABELS[msg.emote] || msg.emote);
           pushRecentEmote({
             id: `peak-emote-${msg.seq}-${++emoteSeqRef.current}`,
             fromPlayerId: msg.fromPlayerId,
@@ -1359,7 +1360,7 @@ export const useCoopLab = ({
       const useFighter = saved?.fighter ?? fighterRef.current;
       const joinName = resolveDefaultCoopDisplayName(
         playerName,
-        { hasCustomName: socialProfile?.hasCustomName, displayName: socialProfile?.displayName },
+        null,
         useFighter,
       );
       client.connect(normalized, {
@@ -1371,7 +1372,7 @@ export const useCoopLab = ({
         joinOnly: true,
       });
     },
-    [clientRef, ensureClient, playerName, setErrorMessage, socialProfile?.displayName, socialProfile?.hasCustomName],
+    [clientRef, ensureClient, playerName, setErrorMessage],
   );
 
   useEffect(() => {
@@ -1455,10 +1456,10 @@ export const useCoopLab = ({
   const setName = useCallback((name: string): string | null => {
     const wrong = saveMyName(name);
     if (wrong) return wrong;
-    playerNameRef.current = resolveDefaultCoopDisplayName(name, socialProfile, fighterRef.current);
+    playerNameRef.current = resolveDefaultCoopDisplayName(name, null, fighterRef.current);
     tellLobby({ name: playerNameRef.current });
     return null;
-  }, [socialProfile, tellLobby]);
+  }, [tellLobby]);
 
   const selectFighter = useCallback(
     (nextFighter: CharacterName) => {
@@ -1466,7 +1467,7 @@ export const useCoopLab = ({
       const localWardrobe = getLocalWardrobeSafe(nextFighter);
       const wireWardrobe = localWardrobe ? serializeLoadoutForCoop(localWardrobe) : undefined;
       const hasCustomProfileName = Boolean(
-        playerName?.trim() || (socialProfile?.hasCustomName && socialProfile.displayName?.trim()) || getCrazyGamesUsername(),
+        playerName?.trim() || getCrazyGamesUsername(),
       );
       const nextName = hasCustomProfileName ? playerNameRef.current : nextFighter;
       playerNameRef.current = nextName;
@@ -1476,7 +1477,7 @@ export const useCoopLab = ({
         ...(wireWardrobe && Object.keys(wireWardrobe).length > 0 ? { wardrobe: wireWardrobe } : {}),
       });
     },
-    [playerName, socialProfile?.displayName, socialProfile?.hasCustomName, tellLobby],
+    [playerName, tellLobby],
   );
 
   const kickPlayer = useCallback(

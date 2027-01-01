@@ -65,10 +65,10 @@ describe('[UI-08] [UI-09] [UI-14] WCAG Contrast, Universal CVD Triad & Blueprint
 describe('[UI-11] [UI-12] [UI-14] Double-Stroke Selection, Zero Border Violations, Badge Zones & Options WCAG', () => {
   beforeEach(() => { storage.clearAll(); ColorblindStorage.set(false); });
 
-  it('uses WCAG-AA tealSurface / redSurface tokens and plain-English O/B/P & W/M/D colorblind copy in SettingsSheet', () => {
+  it('uses WCAG-AA tealSurface / redSurface tokens and plain-English O/B/P colorblind copy in SettingsSheet', () => {
     const view = render(React.createElement(SettingsSheet, { visible: true, onClose: () => {} }));
-    expect(view.getByText(/O\/B\/P color & W\/M\/D stock \(White, Mist, Dark\)/)).toBeTruthy();
-    expect(view.getByTestId('settings-colorblind-legend')).toHaveTextContent(/W = White .* M = Mist .* D = Dark/);
+    expect(view.getByText(/O \/ B \/ P color letters on every card and rule check/)).toBeTruthy();
+    expect(view.getByTestId('settings-colorblind-legend')).toHaveTextContent(/O = Orange .* B = Blue .* P = Purple/);
     let foundTeal = false;
     walkJson(view.toJSON() as JsonTreeNode, n => {
       if (n.type !== 'View') return;

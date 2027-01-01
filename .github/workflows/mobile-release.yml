@@ -46,7 +46,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -86,7 +86,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Setup EAS CLI
@@ -117,5 +117,6 @@ jobs:
       - name: Push EAS OTA Update
         if: inputs.action == 'ota-update'
         env:
+          NODE_ENV: production
           UPDATE_MESSAGE: ${{ inputs.update_message }}
         run: eas update --branch ${{ inputs.profile }} --platform ${{ inputs.platform }} --message "$UPDATE_MESSAGE" --non-interactive

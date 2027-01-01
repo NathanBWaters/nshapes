@@ -34,7 +34,7 @@ import { scaleText, TEXT_SIZE_SCALES, TextSizeStorage, useTextScale, useTextSize
 import { ColorblindStorage, MusicStorage, SoundStorage, storage } from '@/utils/storage';
 import { safeStorageRemove } from '@/utils/storageHelpers';
 import {
-  analyticsOptedOut, clearAnalyticsInspectorHistory, playerCode, setAnalyticsEnabled, startAnalytics,
+  analyticsOptedOut, clearAnalyticsInspectorHistory, playerCode, resetLocalAnalyticsState, setAnalyticsEnabled, startAnalytics,
 } from '@/analytics/posthog';
 import { useItemFeedback } from '@/feedback/FeedbackContext';
 import { useFeedbackStore } from '@/feedback/store';
@@ -46,8 +46,8 @@ import { forgetLessons } from '@/lab/progress';
 import { MissSheetStorage, useMissSheetOn } from '@/lab/missSheet';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
 import { WEB_POINTER } from '@/utils/webStyle';
-import { useSocialProfile } from '@/social/profile';
-import UsernameModal from '@/social/components/UsernameModal';
+import { SocialProfileStorage } from '@/social/profile';
+import { saveMyName } from '@/coop/myName';
 import { version as BUILD_VERSION } from '../../package.json';
 import Icon, { type IconName } from './Icon';
 import KeybindingSheet from './KeybindingSheet';
@@ -235,6 +235,12 @@ const SettingsVolumeRow: React.FC<{
   return (
     <View testID={testID} accessibilityRole="adjustable" accessibilityLabel={`${label} Volume`}
       accessibilityValue={{ min: 0, max: 1, now: ratio, text: pctText }}
+      accessibilityActions={disabled ? undefined : [{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(e) => {
+        if (disabled) return;
+        if (e.nativeEvent.actionName === 'increment') onChange(snapVol(ratio + 0.05));
+        else if (e.nativeEvent.actionName === 'decrement') onChange(snapVol(ratio - 0.05));
+      }}
       style={[styles.slimVolRow, disabled && styles.slimVolDisabled]}>
       <Text numberOfLines={1} style={[styles.slimVolLabel, { fontSize: scaleText(12.5, textScale) }]}>{label}</Text>
       <TactilePressable testID={`${testID}-dec`} accessibilityRole="button" accessibilityLabel={`Decrease ${label}`}
@@ -431,8 +437,9 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 }) => {
   const osReducedMotion = useReducedMotion();
   const insets = useContext(SafeAreaInsetsContext) ?? NO_INSETS;
-  const { height: winH } = useWindowDimensions();
-  const maxInnerSheetH = Math.max(260, Math.min(626, Math.floor((winH - insets.top - insets.bottom - 24) * 0.89) - 18));
+  const { width: winW, height: winH } = useWindowDimensions();
+  const isTablet = winW >= 768;
+  const maxInnerSheetH = Math.max(260, Math.min(isTablet ? 820 : 626, Math.floor((winH - insets.top - insets.bottom - 24) * 0.89) - 18));
   const storeConfig = getStoreConfig();
   const displayBuildVersion = storeConfig.buildVersion ?? BUILD_VERSION;
 
@@ -462,7 +469,6 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
   const [showKeybindings, setShowKeybindings] = useState(false);
   const [showAudioStudio, setShowAudioStudio] = useState(false);
-  const [showUsernameModal, setShowUsernameModal] = useState(false);
   const audioSnap = useAudioConfig();
   const spotlight = useSpotlightOptional();
   const [spotlightState, setSpotlightState] = useState(() => SpotlightStorage.get());
@@ -489,7 +495,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!visible) { setShowKeybindings(false); setShowAudioStudio(false); setShowUsernameModal(false); return; }
+    if (!visible) { setShowKeybindings(false); setShowAudioStudio(false); return; }
     setLocalEffectsOn(FightEffectsStorage.get());
     setDopamineMax(DopamineMaxStorage.get());
     setShakeEnabled(ScreenShakeStorage.get());
@@ -510,7 +516,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     return () => { unsubs.forEach(u => u?.()); };
   }, [visible]);
 
-  useKeyboardNav({ enabled: visible && !showKeybindings && !showAudioStudio && !showUsernameModal, priority: KEY_PRIORITY.MODAL, onCancel: onClose });
+  useKeyboardNav({ enabled: visible && !showKeybindings && !showAudioStudio, priority: KEY_PRIORITY.MODAL, onCancel: onClose });
 
   const effectiveEffectsOn = controlledEffectsOn !== undefined ? controlledEffectsOn : localEffectsOn;
   const withAudioUnlock = (fn: () => void) => () => { if (typeof unlockAudio === 'function') unlockAudio(); fn(); };
@@ -554,7 +560,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     eraseSummit();
     SpotlightStorage.resetAll();
     wardrobe.resetAll();
+    SocialProfileStorage.clear();
+    saveMyName('');
     clearAnalyticsInspectorHistory();
+    resetLocalAnalyticsState();
     for (const key of FEEDBACK_RESET_KEYS) safeStorageRemove(storage, key);
     setConfirmingReset(false); setResetDone(true);
     onResetGame?.();
@@ -564,21 +573,20 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
     setLinkNotice(null);
     void Promise.resolve(Linking.openURL(url)).catch(async () => {
       const copied = await copyToClipboard(url);
-      setLinkNotice(copied ? 'Could not open browser — link copied to clipboard.' : `Could not open browser. Visit: ${url}`);
+      setLinkNotice(copied ? 'Could not open link — copied to clipboard.' : `Could not open link. Visit: ${url}`);
     });
   };
 
   const code = playerCode();
-  const socialProfile = useSocialProfile();
   const { openFeedbackDeck } = useItemFeedback();
   const feedbackEntries = Object.values(useFeedbackStore().entriesByKey);
   const addressedFeedbackCount = feedbackEntries.filter(e => e.status === 'addressed' && !FX_FEEDBACK_TYPES.has(e.targetType)).length;
   const textScale = liveTextScale || TEXT_SIZE_SCALES[textSize];
 
   const { rendered, closing, backdropStyle, panelStyle, contentStyle } = useModalMotion(visible, { travelY: 32, sheet: true });
-  if (!rendered && !showKeybindings && !showAudioStudio && !showUsernameModal) return null;
+  if (!rendered && !showKeybindings && !showAudioStudio) return null;
 
-  const subOpen = showKeybindings || showAudioStudio || showUsernameModal;
+  const subOpen = showKeybindings || showAudioStudio;
   const soundtrack = audioSnap.draft.soundtrack;
 
   return (
@@ -591,7 +599,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
           }]}
           testID="settings-sheet" pointerEvents={closing ? 'none' : 'auto'}>
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.overlayBackdrop, backdropStyle]} />
-          <Animated.View style={[styles.container, panelStyle]}>
+          <Animated.View style={[styles.container, isTablet && { maxWidth: 560 }, panelStyle]}>
             <CorrugatedFrame framePadding={7} corrugatedDepth={6} innerTone="cream" stitched showStackedPages={false}
               style={styles.frameOuter} innerStyle={[styles.frameInner, { maxHeight: maxInnerSheetH }]}>
               <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.briefingSheetCream} slice={NB3_BATTLE_UI_SLICES.briefingSheetCream.slice}
@@ -615,7 +623,8 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
               </View>
 
               <Animated.View style={[{ flexShrink: 1, minHeight: 0 }, contentStyle]}>
-                <ScrollView style={styles.scrollArea} contentContainerStyle={styles.content} bounces={false}>
+                <ScrollView style={styles.scrollArea} contentContainerStyle={styles.content} bounces={false}
+                  automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
                   <Text style={[styles.groupHeading, styles.groupHeadingFirst, { fontSize: scaleText(11, textScale) }]}>AUDIO &amp; TOUCH</Text>
                   {sdkMuted && (
                     <Text testID="options-sdk-muted-note" style={[styles.settingSubtext, { fontSize: scaleText(11.5, textScale), marginBottom: 4 }]}>
@@ -708,7 +717,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
 
                   <View style={styles.colorblindBlock}>
                     <SettingRow noBorder icon="lorc/spectacles" title="Colorblind Mode" textScale={textScale}
-                      subtitle="High-contrast palette + O/B/P color & W/M/D stock (White, Mist, Dark) tags"
+                      subtitle="High-contrast palette + O / B / P color letters on every card and rule check"
                       right={<ToggleBtn testID="options-colorblind-toggle" on={colorblindOn} textScale={textScale}
                         onPress={togglePref(colorblindOn, setColorblindOn, ColorblindStorage)} />} />
                     <View style={styles.previewStrip} testID="settings-colorblind-preview">
@@ -730,7 +739,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         })}
                       </View>
                       <Text testID="settings-colorblind-legend" style={[styles.previewLegend, { fontSize: scaleText(11, textScale) }]}>
-                        Stock: W = White · M = Mist · D = Dark   |   Ink: O = Orange · B = Blue · P = Purple
+                        O = Orange · B = Blue · P = Purple
                       </Text>
                     </View>
                   </View>
@@ -805,7 +814,11 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                       <Icon name="lorc/scroll-unfurled" size={20} color={COLORS.slateCharcoal} noShadow />
                       <View style={styles.labelCol}>
                         <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>Move Your Game</Text>
-                        <Text style={[styles.settingSubtext, { fontSize: scaleText(11, textScale) }]}>Copy your heroes, items, styles and climb to another browser or device</Text>
+                        <Text style={[styles.settingSubtext, { fontSize: scaleText(11, textScale) }]}>
+                          {Platform.OS === 'web'
+                            ? 'Copy your heroes, items, styles and climb to another browser or device'
+                            : 'Copy your heroes, items, styles and climb to another device'}
+                        </Text>
                       </View>
                     </View>
                     {storageWarning && (
@@ -873,12 +886,6 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                           setAnalyticsOn(next);
                         }} />} />
                   )}
-                  <SettingRow rowTestID="options-username-row" icon="delapouite/scroll-quill" iconSize={20} title="Player Username" textScale={textScale}
-                    titleBadge={!socialProfile?.hasCustomName ? 'Default' : undefined}
-                    subtitle={socialProfile?.displayName ?? 'Not set yet'} subtitleTestID="options-username-value"
-                    right={<ToggleBtn testID="options-edit-username" on label={socialProfile?.hasCustomName ? 'EDIT' : 'SET'} textScale={textScale}
-                      a11yLabel="Edit Player Username" onPress={() => { triggerHaptic('light'); setShowUsernameModal(true); }} />} />
-
                   <View style={styles.settingRow}>
                     <View style={styles.labelCol}>
                       <Text style={[styles.settingText, { fontSize: scaleText(13.5, textScale) }]}>Player ID</Text>
@@ -955,7 +962,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                   )}
 
                   <Text style={[styles.versionCaption, { fontSize: scaleText(11, textScale) }]} testID="options-version">
-                    TrioEvo v{storeConfig.storeVersion} (build {displayBuildVersion}) · © 2026 PlayAid LLC
+                    TrioEvo v{storeConfig.storeVersion} (build {displayBuildVersion}) · © 2026–2027 PlayAid LLC
                   </Text>
                 </ScrollView>
 
@@ -972,11 +979,9 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
             </CorrugatedFrame>
           </Animated.View>
         </View>
+        <KeybindingSheet visible={showKeybindings} onClose={() => setShowKeybindings(false)} />
+        {devEnabled && <AudioStudioSheet visible={showAudioStudio} onClose={() => setShowAudioStudio(false)} />}
       </MotionModal>
-
-      <KeybindingSheet visible={showKeybindings} onClose={() => setShowKeybindings(false)} />
-      {devEnabled && <AudioStudioSheet visible={showAudioStudio} onClose={() => setShowAudioStudio(false)} />}
-      <UsernameModal visible={showUsernameModal} onClose={() => setShowUsernameModal(false)} testID="options-username-modal" />
     </>
   );
 };

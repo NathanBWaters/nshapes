@@ -80,7 +80,14 @@ if (!expo) {
   if (!Array.isArray(pm?.NSPrivacyCollectedDataTypes)) {
     fail('ios.privacyManifests.NSPrivacyCollectedDataTypes must be an array');
   } else {
-    for (const dt of ['NSPrivacyCollectedDataTypeProductInteraction', 'NSPrivacyCollectedDataTypeUserID', 'NSPrivacyCollectedDataTypeGameplayContent', 'NSPrivacyCollectedDataTypeOtherUserContent']) {
+    for (const dt of [
+      'NSPrivacyCollectedDataTypeProductInteraction',
+      'NSPrivacyCollectedDataTypeUserID',
+      'NSPrivacyCollectedDataTypeDeviceID',
+      'NSPrivacyCollectedDataTypeCrashData',
+      'NSPrivacyCollectedDataTypeGameplayContent',
+      'NSPrivacyCollectedDataTypeOtherUserContent',
+    ]) {
       const entry = pm.NSPrivacyCollectedDataTypes.find((d: Record<string, unknown>) => d?.NSPrivacyCollectedDataType === dt);
       if (!entry) { fail(`ios.privacyManifests.NSPrivacyCollectedDataTypes missing ${dt}`); continue; }
       check(entry.NSPrivacyCollectedDataTypeLinked === false, `${dt} must set NSPrivacyCollectedDataTypeLinked: false`);
@@ -126,6 +133,7 @@ if (!fs.existsSync(easPath)) {
     check(eas.build?.production?.environment === 'production', 'eas.json build.production.environment must be "production"');
     check(eas.build?.production?.env?.NODE_ENV === 'production', 'eas.json build.production.env.NODE_ENV must be "production" (strips /dev/* routes)');
     check(eas.build?.preview?.env?.NODE_ENV === 'production', 'eas.json build.preview.env.NODE_ENV must be "production" (strips /dev/* routes)');
+    check(Boolean(eas.build?.production?.ios?.image), 'eas.json build.production.ios.image must pin an Xcode 26 / SDK 54 build image (e.g. "sdk-54")');
     check(eas.build?.production?.android?.buildType === 'app-bundle', 'eas.json build.production.android.buildType must be "app-bundle" (.aab)');
     check(eas.submit?.production, 'eas.json missing submit.production');
   } catch (err) {
@@ -133,10 +141,25 @@ if (!fs.existsSync(easPath)) {
   }
 }
 
+// 3b. .easignore secret & bloat guardrail (EAS replaces .gitignore with .easignore!)
+const easIgnorePath = path.join(ROOT, '.easignore');
+if (!fs.existsSync(easIgnorePath)) {
+  fail('Missing .easignore');
+} else {
+  const easIgnore = fs.readFileSync(easIgnorePath, 'utf8');
+  for (const requiredPattern of ['.env*', 'node_modules/', 'workers/', 'google-service-account.json', '*.p8', '*.p12']) {
+    check(easIgnore.includes(requiredPattern), `.easignore must exclude ${requiredPattern} (EAS replaces .gitignore with .easignore)`);
+  }
+}
+
 // 4-7. Legal/docs files, .ogg check, monospace font check, and /dev/* stripping
 for (const reqFile of ['public/about/index.html', 'public/privacy.html', 'public/support.html', 'docs/store/app-store-connect.md', 'docs/store/google-play-console.md', 'docs/store/RELEASE_GUIDE.md', '.github/workflows/mobile-release.yml']) {
   const full = path.join(ROOT, reqFile);
   check(fs.existsSync(full) && fs.statSync(full).size >= 200, `Missing or incomplete required store file: ${reqFile}`);
+}
+for (const copyFile of ['public/privacy.html', 'public/support.html', 'docs/store/app-store-connect.md', 'docs/store/google-play-console.md']) {
+  const text = fs.readFileSync(path.join(ROOT, copyFile), 'utf8');
+  check(!/Berry Pink|orange, blue, and pink/i.test(text), `${copyFile} must use Orange, Blue, Purple (never "Pink" / "Berry Pink")`);
 }
 const oggFiles = walkFiles(path.join(ROOT, 'assets')).filter(f => f.endsWith('.ogg'));
 check(!oggFiles.length, `Found iOS-incompatible .ogg files in assets/: ${oggFiles.map(f => path.relative(ROOT, f)).join(', ')}`);

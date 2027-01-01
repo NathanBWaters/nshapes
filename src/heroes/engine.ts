@@ -214,6 +214,7 @@ export function usePuppet(input: PuppetInput): Puppet {
   const gap = useSharedValue<number[]>(new Array<number>(POSE_LEN).fill(0));
   const lean = useSharedValue<number[]>(POSTURES[emotion].slice());
   const tmp = useSharedValue<number[]>([0, 0, 0, 1, 1]);
+  const resetStarted = useSharedValue(0);
   const sim = useSharedValue<number[]>(useMemo(() => {
     const s = new Array<number>(48).fill(0);
     s[S.time] = (seed % 997) / 40; s[S.seed] = seed; s[S.blinkT] = -1; s[S.blinkNext] = 1 + (seed % 17) / 8; s[S.lookNext] = 0.8 + (seed % 11) / 6; s[S.earNext] = 2 + (seed % 7) / 2;
@@ -229,6 +230,7 @@ export function usePuppet(input: PuppetInput): Puppet {
   useGuardedFrameCallback((info) => {
     'worklet';
     const s = sim.value, out = next.value, now = pose.value, off = gap.value, l = lean.value;
+    if (resetStarted.value) { resetStarted.value = 0; s[S.started] = 0; }
     const dt = Math.min(0.05, Math.max(0.001, (info.timeSincePreviousFrame ?? 16.7) / 1000)) * timeScale;
     s[S.time] += dt * tempo;
     const t = s[S.time];
@@ -365,7 +367,7 @@ export function usePuppet(input: PuppetInput): Puppet {
   const wasRunning = useRef(running);
   useEffect(() => {
     if (!running) { pose.value = stillPose(emotion, set); tick.value += 1; }
-    else if (!wasRunning.current) sim.value[S.started] = 0;
+    else if (!wasRunning.current) resetStarted.value = 1;
     wasRunning.current = running;
   }, [running, setKey]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -104,6 +104,15 @@ const ensureLifecycleSubscribed = () => {
   });
 };
 
+export const resetLocalAnalyticsState = () => {
+  removeKey(KEYS.queue);
+  removeKey(KEYS.staged);
+  removeKey(KEYS.session);
+  removeKey(KEYS.profile);
+  removeKey(KEYS.localHistory);
+  stagedMemory = null;
+};
+
 export const setAnalyticsEnabled = (on: boolean) => {
   if (on) {
     removeKey(KEYS.optOut);
@@ -259,9 +268,12 @@ export const flush = (): Promise<void> => {
   if (batch.length === 0) return Promise.resolve();
   let drainMore = false;
   const body = JSON.stringify({ api_key: POSTHOG_PROJECT_KEY, batch });
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => controller.abort(), 15_000) : null;
   flushing = fetch(`${POSTHOG_HOST}/batch/`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body,
+    ...(controller ? { signal: controller.signal } : {}),
     ...(Platform.OS === 'web' ? { keepalive: body.length < 60_000 } : {}),
   })
     .then(res => {
@@ -273,7 +285,11 @@ export const flush = (): Promise<void> => {
       if (remaining.length > 0) drainMore = true;
     })
     .catch(() => { /* offline */ })
-    .then(() => { flushing = null; return drainMore ? flush() : undefined; });
+    .then(() => {
+      if (timeoutId) clearTimeout(timeoutId);
+      flushing = null;
+      return drainMore ? flush() : undefined;
+    });
   return flushing;
 };
 
@@ -295,6 +311,7 @@ const commitEnvelope = (
       properties: {
         $lib: 'trioevo', $app_version: APP_VERSION, app_version: APP_VERSION, balance_era: CURRENT_BALANCE_ERA_ID,
         $os: Platform.OS, platform: Platform.OS, env: __DEV__ ? 'dev' : 'prod', player_code: playerCode(), $process_person_profile: true,
+        $geoip_disable: true, $ip: null,
         $session_id: session.sessionId, session_number: session.sessionNumber, session_fight_index: session.fightIndex,
         session_elapsed_sec: Math.max(0, Math.round((nowMs - session.startedAtMs) / 1000)),
         days_since_install: Math.max(0, Math.floor((nowMs - (Date.parse(nextProfile.firstSeenAt) || nowMs)) / 86_400_000)),

@@ -1,13 +1,13 @@
 /** What the hero says in the demo, and under it one row: things to try, or the Set check while you pick. */
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Circle, Path, Polygon, Svg } from 'react-native-svg';
+import { Circle, G, Path, Polygon, Svg, Text as SvgText } from 'react-native-svg';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { INK } from '@/components/ui';
 import { CraftIcon } from '@/components/papercraft';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { Color, Shape } from '@/types';
-import { cardColorHex, useColorblind } from '@/utils/cardColors';
+import { cardColorCode, cardColorHex, useColorblind } from '@/utils/cardColors';
 import { PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { SCALE, SPRING } from '@/utils/motion';
@@ -18,12 +18,29 @@ import { livePick, useLivePick } from './livePick';
 import { checkSet, SET_RULE } from './setCheck';
 
 const Mark: React.FC<{ color: Color; shape: Shape; size: number }> = ({ color, shape, size }) => {
-  const fill = cardColorHex(color, undefined, useColorblind());
+  const colorblind = useColorblind();
+  const fill = cardColorHex(color, undefined, colorblind);
   return (
     <Svg width={size} height={size} viewBox="0 0 20 20">
-      {shape === 'oval' ? <Circle cx={10} cy={10} r={8.4} fill={fill} />
-        : shape === 'diamond' ? <Polygon points="10,1.6 18.8,18 1.2,18" fill={fill} />
-        : <Path d="M13.4 1 L3 11.4 L9 12 L6.6 19 L17 8.6 L11 8 Z" fill={fill} />}
+      <G>
+        {shape === 'oval' ? <Circle cx={10} cy={10} r={8.4} fill={fill} />
+          : shape === 'diamond' ? <Polygon points="10,1.6 18.8,18 1.2,18" fill={fill} />
+          : <Path d="M13.4 1 L3 11.4 L9 12 L6.6 19 L17 8.6 L11 8 Z" fill={fill} />}
+        {colorblind && (
+          <SvgText
+            x={10}
+            y={shape === 'diamond' ? 15.2 : 13.4}
+            textAnchor="middle"
+            fontSize={8.5}
+            fontWeight="900"
+            fill="#FFFFFF"
+            stroke="#1F160E"
+            strokeWidth={0.5}
+          >
+            {cardColorCode(color, true)}
+          </SvgText>
+        )}
+      </G>
     </Svg>
   );
 };

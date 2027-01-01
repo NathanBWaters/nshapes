@@ -157,22 +157,20 @@ const TIER_REFERENCE_CUES: Record<SfxTier, readonly CueName[]> = { S: ['perfectP
 const TIER_BOUNDS: Record<SfxTier, [number, number]> = { S: [0.75, 1.0], A: [0.6, 0.9], B: [0.42, 0.68], C: [0.28, 0.48] };
 
 const yieldToUi = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 0); });
-const getOfflineCtor = (): (typeof OfflineAudioContext) | null => {
-  const g = globalThis as unknown as { OfflineAudioContext?: typeof OfflineAudioContext; window?: { OfflineAudioContext?: typeof OfflineAudioContext } };
-  return g.OfflineAudioContext ?? g.window?.OfflineAudioContext ?? null;
-};
+const hasOfflineAudio = (): boolean => Boolean(chip.createOfflineContext(1, 128, CALIBRATION_SR));
 
 const renderProbe = async (
   probeCfg: AudioConfig, seconds: number, schedule: (b: typeof band) => void, sr = CALIBRATION_SR, channels = 1
 ): Promise<Float32Array[] | null> => {
-  const OfflineCtor = getOfflineCtor();
-  if (!OfflineCtor) return null;
+  const frames = Math.max(1024, Math.ceil((seconds + 0.35) * sr));
   const ctx = withOfflineAudioConfigSync(probeCfg, () => {
-    const offlineCtx = new OfflineCtor(channels, Math.max(1024, Math.ceil((seconds + 0.35) * sr)), sr);
+    const offlineCtx = chip.createOfflineContext(channels, frames, sr);
+    if (!offlineCtx) return null;
     const restore = chip.useContext(offlineCtx), was = { ...audioFlags };
     audioFlags.music = true; audioFlags.sfx = true;
     try { schedule(band); return offlineCtx; } finally { Object.assign(audioFlags, was); restore(); }
   });
+  if (!ctx) return null;
   const rendered = await ctx.startRendering();
   return Array.from({ length: rendered.numberOfChannels }, (_, c) => rendered.getChannelData(c));
 };
@@ -266,7 +264,7 @@ export const runAutoBalance = async (opts: AutoBalanceOptions = {}): Promise<Aut
   const profile = AUTO_BALANCE_PROFILES[profileId], base = deepClone(opts.baseConfig ?? AudioConfigStore.getDraft());
   const preservedVolumes = deepClone(base.volumes);
 
-  if (!getOfflineCtor()) {
+  if (!hasOfflineAudio()) {
     return {
       ok: false, error: 'OfflineAudioContext is unavailable in this environment (run in a browser or Web build).',
       profileId, scope, config: base, songs: [], stems: [], tiers: [], weapons: [],
@@ -510,7 +508,7 @@ export const runSfxLoudnessBalance = async (opts: SfxLoudnessBalanceOptions = {}
   const weaponMinGain = opts.bounds?.weaponMinGain ?? 0.3, weaponMaxGain = opts.bounds?.weaponMaxGain ?? 1.95;
   const cueMinGain = opts.bounds?.cueMinGain ?? 0.25, cueMaxGain = opts.bounds?.cueMaxGain ?? 1.95, cuePeakCeilingDb = opts.bounds?.cuePeakCeilingDb ?? -1.2;
 
-  if (!getOfflineCtor()) {
+  if (!hasOfflineAudio()) {
     return {
       ok: false, error: 'OfflineAudioContext is unavailable in this environment.', mode, config: base,
       songBeds: [], cues: [], weapons: [], variantAudits: [], hyperCascadeBefore: [],

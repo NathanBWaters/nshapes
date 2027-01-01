@@ -178,22 +178,90 @@ export const registerSamplerStatsHook = (fn: SamplerStatsHook | null): void => {
   samplerStatsHook = fn;
 };
 
+interface NativeAudioEventSubscription {
+  remove?: () => void;
+}
 interface NativeAudioModuleLike {
   AudioContext?: new (options?: { latencyHint?: 'balanced' | 'interactive' | 'playback' }) => AudioContext;
   OfflineAudioContext?: new (numberOfChannels: number, length: number, sampleRate: number) => OfflineAudioContext;
   AudioManager?: {
-    setSystemOptions?: (opts: { ios?: { category?: string; options?: string[]; allowHaptics?: boolean; notifyOthersOnDeactivation?: boolean } }) => void;
+    setSystemOptions?: (opts: {
+      ios?: {
+        category?: string;
+        mode?: string;
+        options?: string[];
+        allowHaptics?: boolean;
+        notifyOthersOnDeactivation?: boolean;
+      };
+    }) => void;
     setAudioSessionActivity?: (enabled: boolean) => Promise<void>;
+    observeAudioInterruptions?: (param: boolean | string | null) => void;
+    addSystemEventListener?: (
+      name: 'interruption' | 'routeChange',
+      cb: (event: Record<string, unknown>) => void
+    ) => NativeAudioEventSubscription | null;
   };
 }
 
 let nativeAudioCache: NativeAudioModuleLike | null | undefined;
 let nativeSessionConfigured = false;
+let nativeInterruptionsInstalled = false;
 const loadNativeAudioModule = (): NativeAudioModuleLike | null => {
   if (Platform.OS === 'web') return null;
   if (nativeAudioCache !== undefined) return nativeAudioCache;
   try { nativeAudioCache = require('react-native-audio-api') as NativeAudioModuleLike; } catch { nativeAudioCache = null; }
   return nativeAudioCache;
+};
+
+const IOS_AMBIENT_SESSION_OPTS = {
+  ios: {
+    category: 'ambient',
+    mode: 'default',
+    options: ['mixWithOthers'],
+    allowHaptics: false,
+    notifyOthersOnDeactivation: true,
+  },
+};
+
+/**
+ * Eagerly configure `AVAudioSession` on native iOS before the first `new AudioContext()`
+ * executes via JSI so `AVAudioEngine` boots under `ambient` + `mixWithOthers` (respecting
+ * the physical Silent switch and never interrupting podcasts/music).
+ */
+export const primeNativeAudioSession = (): void => {
+  if (Platform.OS === 'web' || nativeSessionConfigured) return;
+  const mgr = loadNativeAudioModule()?.AudioManager;
+  if (!mgr || typeof mgr.setSystemOptions !== 'function') return;
+  try {
+    nativeSessionConfigured = true;
+    mgr.setSystemOptions(IOS_AMBIENT_SESSION_OPTS);
+  } catch { /* ignore */ }
+};
+
+/**
+ * Observe native iOS/Android audio interruptions (phone calls, Siri, alarms) and route
+ * changes (AirPods disconnect) so game audio suspends and recovers cleanly.
+ */
+export const installNativeAudioSystemHandlers = (handlers: {
+  onInterruptionBegan: () => void;
+  onInterruptionEnded: (shouldResume: boolean) => void;
+  onRouteChange: () => void;
+}): void => {
+  if (Platform.OS === 'web' || nativeInterruptionsInstalled) return;
+  const mgr = loadNativeAudioModule()?.AudioManager;
+  if (!mgr) return;
+  nativeInterruptionsInstalled = true;
+  try {
+    if (typeof mgr.observeAudioInterruptions === 'function') mgr.observeAudioInterruptions(true);
+    if (typeof mgr.addSystemEventListener === 'function') {
+      mgr.addSystemEventListener('interruption', (ev) => {
+        const kind = typeof ev?.type === 'string' ? ev.type : '';
+        if (kind === 'began') handlers.onInterruptionBegan();
+        else if (kind === 'ended') handlers.onInterruptionEnded(ev?.shouldResume !== false);
+      });
+      mgr.addSystemEventListener('routeChange', () => { handlers.onRouteChange(); });
+    }
+  } catch { /* ignore */ }
 };
 
 const configureNativeSession = (active: boolean) => {
@@ -202,7 +270,7 @@ const configureNativeSession = (active: boolean) => {
   try {
     if (active && !nativeSessionConfigured && typeof mgr.setSystemOptions === 'function') {
       nativeSessionConfigured = true;
-      mgr.setSystemOptions({ ios: { category: 'ambient', options: ['mixWithOthers'], allowHaptics: true, notifyOthersOnDeactivation: true } });
+      mgr.setSystemOptions(IOS_AMBIENT_SESSION_OPTS);
     }
     if (typeof mgr.setAudioSessionActivity === 'function') void Promise.resolve(mgr.setAudioSessionActivity(active)).catch(() => undefined);
   } catch { /* ignore */ }
@@ -829,17 +897,22 @@ export class Chip {
   private watchLiveContextState(ctx: AudioContext): void {
     if (this.stateChangeWatched.has(ctx)) return;
     this.stateChangeWatched.add(ctx);
-    if (typeof ctx.addEventListener !== 'function') return;
+    const onStateChange = () => {
+      if (this.live !== ctx) return;
+      const prevState = this.lastLiveState;
+      this.lastLiveState = ctx.state as string;
+      if (ctx.state === 'running') this.markLiveRunning(ctx, prevState !== 'running');
+      else if ((ctx.state === 'suspended' && !this.idleSuspended) || (ctx.state as string) === 'interrupted') {
+        this.notifyAutoplayState(true);
+      }
+    };
     try {
-      ctx.addEventListener('statechange', () => {
-        if (this.live !== ctx) return;
-        const prevState = this.lastLiveState;
-        this.lastLiveState = ctx.state as string;
-        if (ctx.state === 'running') this.markLiveRunning(ctx, prevState !== 'running');
-        else if ((ctx.state === 'suspended' && !this.idleSuspended) || (ctx.state as string) === 'interrupted') {
-          this.notifyAutoplayState(true);
-        }
-      });
+      if (typeof ctx.addEventListener === 'function') {
+        ctx.addEventListener('statechange', onStateChange);
+      } else {
+        // react-native-audio-api's BaseAudioContext exposes `onstatechange` instead of `addEventListener`.
+        ctx.onstatechange = onStateChange;
+      }
     } catch { /* ignore */ }
   }
 
@@ -1135,6 +1208,12 @@ export class Chip {
         if (sig !== g.lastNativeLimiterSig) {
           g.lastNativeLimiterSig = sig;
           g.lastSoftClipDrive = cfg.master.softClipDrive;
+          // react-native-audio-api forbids reassigning WaveShaperNode.curve after creation;
+          // hot-rebuild the master chain cleanly on native so the new curve takes effect.
+          if (Platform.OS !== 'web') {
+            this.rebuildMasterChain();
+            return;
+          }
           try {
             g.masterShaper.curve = makeNativeLimiterCurve(
               cfg.master.limiterThreshold,
@@ -1147,6 +1226,10 @@ export class Chip {
         }
       } else if (Math.abs(g.lastSoftClipDrive - cfg.master.softClipDrive) > 0.001) {
         g.lastSoftClipDrive = cfg.master.softClipDrive;
+        if (Platform.OS !== 'web') {
+          this.rebuildMasterChain();
+          return;
+        }
         try { g.masterShaper.curve = makeSoftClipCurve(MASTER_BUS.softClipSamples, cfg.master.softClipDrive); } catch { /* ignore */ }
       }
     }
