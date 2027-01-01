@@ -26,6 +26,7 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
   { id: 'sound', title: 'Audio & Mastering Studio', route: '/dev/sound', icon: 'delapouite/sound-on', blurb: 'Audition every weapon voice, the evolution themes, phone-speaker EQ, and adaptive tracks.' },
   { id: 'fighters', title: 'Critter & Relic Studio', route: '/dev/fighters', icon: 'lorc/cat', blurb: 'Pet, poke, and stress-test all 15 heroes, the foes’ rigs, wear-and-tear states, and Weapon avatars.' },
   { id: 'rig-studio', title: 'Skeletal Rig & Fit-Matrix Studio', route: '/dev/rig-studio', icon: 'delapouite/jester-hat', blurb: 'Inspect the 6xCosmetic Fit Matrix (hats, shades, outfits, capes, props), all 23 gameplay emotions, emotes, and silhouette audits.' },
+  { id: 'items', title: 'Items', route: '/dev/items', icon: 'lorc/magnifying-glass', blurb: 'Every weapon, item and craft, with the page behind its "?".' },
   { id: 'looks', title: 'Looks', route: '/dev/looks', icon: 'delapouite/jester-hat', blurb: 'All 45 looks of Summit Peak, each worn by the hero who wins it.' },
   { id: 'link-card', title: 'Link Picture', route: '/dev/link-card', icon: 'lorc/cat', blurb: 'What a chat shows for a link to trioevo.com. `npm run store:link-card` photographs it.' },
   { id: 'living-items', title: 'Living Items Studio', route: '/dev/living-items', icon: 'lorc/jellyfish', blurb: 'All 24 painted things with a life of their own, worn by the heroes. Tap one to set it off.' },

@@ -84,6 +84,13 @@ for (const size of SCREENS) {
         await expect(page.getByTestId('lab-build-drawer')).toBeVisible({ timeout: 10_000 });
         await page.waitForTimeout(600);
         await assertAllTextVisible(page, `Build ${at}`);
+        await page.getByTestId('lab-drawer-close').click();
+        await page.getByTestId('lab-shop-why-0').click();
+        await expect(page.getByTestId('lab-item-demo')).toBeVisible({ timeout: 10_000 });
+        await page.waitForTimeout(600);
+        await assertAllTextVisible(page, `About an item ${at}`);
+        await page.getByTestId('lab-item-explain-got-it').click();
+        await expect(page.getByTestId('lab-item-explain')).toBeHidden({ timeout: 5_000 });
       }
     }
   });

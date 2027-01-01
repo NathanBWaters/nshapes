@@ -12,6 +12,7 @@ import { cardColorHex, cardColorLabel, useColorblind } from '@/utils/cardColors'
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { MS, SCALE, SPRING, STAGGER, reducedStaggerDelay, stayDelay, stayTiming, EASE } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { waysToFix } from './missSheet';
 import { inTeachingOrder, sayBroken, TRAIT_NAME, TRAIT_VALUES, type SetLine, type SetTrait } from './setCheck';
 import type { AttributeName } from '@/types';
 
@@ -162,6 +163,30 @@ export const LabSetCheck: React.FC<LabSetCheckProps> = memo(function LabSetCheck
   );
 });
 
+/** What a broken trait has to be: three the same, or three different. Said with the trait alone, in the player's own color or shape. */
+export const LabSetFix: React.FC<{ line: SetLine; why: string; reduced: boolean; narrow?: boolean; tight?: boolean; enterAfterMs?: number; testID?: string }> = memo(function LabSetFix({ line, why, reduced, narrow = false, tight = false, enterAfterMs = 0, testID }) {
+  const textScale = useTextScale();
+  const { same, different } = waysToFix(line), size = tight ? 21 : narrow ? 23 : 27;
+  const way = (values: readonly string[], text: string) => (
+    <View style={[s.way, s.good]}>
+      <View style={s.wayMarks}>{values.map((v, i) => <TraitMark key={i} trait={line.trait} value={v} size={size} />)}</View>
+      <Text style={[s.head, { fontSize: scaleText(narrow ? 13 : 14.5, textScale), color: '#155C39' }]} numberOfLines={1}>{text}</Text>
+    </View>
+  );
+  return (
+    <LineIn delayMs={reduced ? 0 : enterAfterMs} reduced={reduced} style={[s.fix, tight && s.fixTight]}>
+      <View testID={testID} style={[s.fixIn, tight && s.fixTight]} accessible accessibilityLabel={`${why} ${TRAIT_NAME[line.trait]} must be all the same, or all different`}>
+        <Text style={[s.fixSays, { fontSize: scaleText(tight ? 15 : 17, textScale) }]}>{why} {TRAIT_NAME[line.trait]} must be:</Text>
+        <View style={s.ways}>
+          {way(same, 'all the same')}
+          <Text style={[s.or, { fontSize: scaleText(15, textScale) }]}>or</Text>
+          {way(different, 'all different')}
+        </View>
+      </View>
+    </LineIn>
+  );
+});
+
 /** The rule for every trait that counts, with an example of each. Read down a column: the traits change, the rule does not. */
 export const LabRuleTable: React.FC<{ traits: readonly AttributeName[]; narrow?: boolean; big?: boolean; testID?: string }> = memo(function LabRuleTable({ traits, narrow = false, big = false, testID }) {
   const textScale = useTextScale();
@@ -212,10 +237,18 @@ const s = StyleSheet.create({
   lineTight: { minHeight: LINE_TIGHT.height, borderRadius: 10 },
   fresh: { paddingHorizontal: 9, paddingVertical: 1, borderRadius: 9, backgroundColor: '#FFE08A', borderWidth: 1.5, borderColor: '#A16207' },
   freshText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1E' },
-  name: { width: 66, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  nameNarrow: { width: 56 },
+  name: { width: 72, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  nameNarrow: { width: 62 },
   answer: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6, paddingLeft: 4 },
   answerText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900' },
+  fix: { alignSelf: 'stretch' },
+  fixIn: { gap: 8 },
+  fixTight: { gap: 5 },
+  fixSays: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center' },
+  ways: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  way: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3, paddingVertical: 7, paddingHorizontal: 4, borderRadius: 14, borderWidth: 1.75 },
+  wayMarks: { flexDirection: 'row', gap: 5 },
+  or: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   table: { gap: 5, alignSelf: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   rowName: { width: 62 },

@@ -154,14 +154,18 @@ test('a friend who has never played learns the rule before Ready, and still play
   expect([...host.errors, ...friend.errors]).toEqual([]);
 });
 
-/** Two cards of one color and one of another: never a Set. */
-const missASet = async (page: Page) => {
+/** Three cards that are not a Set, whatever this floor counts. The page that says why is read and closed, or left open. */
+const missASet = async (page: Page, leaveOpen = false) => {
   const cards = page.locator('[data-testid="lab-board-wrap"] [data-testid^="card-slot-"] [aria-label]');
-  const colors = await cards.evaluateAll(els => els.map(e => /orange|blue|purple/.exec(e.getAttribute('aria-label')!.toLowerCase())?.[0] ?? ''));
-  const two = ['orange', 'blue', 'purple'].map(c => colors.flatMap((x, i) => (x === c ? [i] : []))).find(at => at.length >= 2)!;
-  const other = colors.findIndex(c => c !== '' && c !== colors[two[0]]);
-  for (const at of [two[0], two[1], other]) await cards.nth(at).click({ timeout: 1500 }).catch(() => {});
+  const traits = (await cards.evaluateAll(els => els.map(e => e.getAttribute('aria-label') ?? '')))
+    .flatMap((label, at) => { const m = /^(\d) (orange|blue|purple) (\w+) (\w+)/.exec(label); return m ? [{ at, is: m.slice(1) }] : []; });
+  const wrong = traits.flatMap((a, i) => traits.slice(i + 1).flatMap((b, j) => traits.slice(i + j + 2).map(c => [a, b, c])))
+    .find(trio => trio[0].is.some((_, t) => new Set(trio.map(card => card.is[t])).size === 2));
+  for (const card of wrong ?? []) await cards.nth(card.at).click({ timeout: 1500 }).catch(() => {});
   await page.waitForTimeout(1100);
+  if (leaveOpen) return;
+  await page.getByTestId('lab-miss-got-it').click({ timeout: 1500 }).catch(() => {});
+  await page.waitForTimeout(350);
 };
 
 test('a party that loses a floor on Relaxed can try it again together, with every heart back', async ({ browser }) => {
@@ -190,8 +194,20 @@ test('a party that loses a floor on Relaxed can try it again together, with ever
 
   const defeated = (page: Page) => page.getByTestId('lab-defeat-screen').count();
   for (let round = 0; round < 2; round++) {
-    await Promise.all(friends.map(async page => { for (let i = 0; i < 24 && !(await defeated(page)); i++) await missASet(page); }));
+    if (round === 1) {
+      // The friend loses the last heart first, and is still reading why when the party loses and the host goes on.
+      const caged = guest.page.getByTestId('coop-cage-overlay');
+      for (let i = 0; i < 12 && !(await caged.count()); i++) { await guest.page.getByTestId('lab-miss-got-it').click({ timeout: 300 }).catch(() => {}); await guest.page.waitForTimeout(350); await missASet(guest.page, true); }
+      await expect(guest.page.getByTestId('lab-miss-sheet')).toContainText('The clock is still running!');
+      for (let i = 0; i < 12 && !(await defeated(host.page)); i++) await missASet(host.page);
+    } else await Promise.all(friends.map(async page => { for (let i = 0; i < 12 && !(await defeated(page)); i++) await missASet(page); }));
     for (const page of friends) await expect(page.getByTestId('lab-defeat-screen')).toBeVisible({ timeout: 20_000 });
+    // The miss that ended it is explained over the end screen.
+    for (const page of round === 1 ? [host.page] : friends) {
+      await page.getByTestId('lab-miss-got-it').click({ timeout: 2_000 }).catch(() => {});
+      await expect(page.getByTestId('lab-miss-sheet')).toBeHidden({ timeout: 5_000 });
+    }
+    if (round === 1) await expect(guest.page.getByTestId('lab-miss-sheet')).toBeVisible();
     await expect(guest.page.getByTestId('lab-retry-floor')).toHaveCount(0);
     await expect(guest.page.getByText('Your host can try this floor again')).toBeVisible();
     await expect(host.page.getByTestId('lab-retry-floor')).toContainText('Retry Floor 1');
@@ -202,6 +218,8 @@ test('a party that loses a floor on Relaxed can try it again together, with ever
       await expect(page.getByTestId('card-slot-0-0')).toBeVisible({ timeout: 20_000 });
     }
     await host.page.waitForTimeout(1200);
+    // What was wrong on the old board is not in the way of the new one.
+    for (const page of friends) await expect(page.getByTestId('lab-miss-sheet')).toHaveCount(0);
   }
   expect([...host.errors, ...guest.errors]).toEqual([]);
 });

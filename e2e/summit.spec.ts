@@ -344,6 +344,14 @@ for (const size of PHONES) {
     await assertNothingScrolls(page, 'The first Shop');
     const coins = run.coins, at = run.shop!.offers.findIndex(o => o.price <= coins), price = run.shop!.offers[at].price;
     await page.waitForTimeout(800);
+    // Whoever does not know a card can ask, also while the guide is open.
+    await page.getByTestId(`lab-shop-why-${at}`).click();
+    await expect(page.getByTestId('lab-item-explain-how')).toBeVisible({ timeout: 5_000 });
+    await page.waitForTimeout(900);
+    await assertAllTextVisible(page, 'What a card does');
+    await page.getByTestId('lab-item-explain-got-it').click();
+    await expect(page.getByTestId('lab-item-explain')).toBeHidden({ timeout: 5_000 });
+    expect((await stored(page, 'lab_run')).run.coins).toBe(coins);
     await page.getByTestId(`lab-shop-offer-${at}`).click();
     await expect(page.getByTestId('spotlight-dialogue')).toContainText('It works by itself!', { timeout: 10_000 });
     await page.waitForTimeout(600);
@@ -386,9 +394,26 @@ for (const size of PHONES) {
     await slots.nth(miss[1]).click();
     await expect(page.getByTestId('lab-learn-check')).toBeVisible();
     await slots.nth(miss[2]).click();
-    await expect(page.getByTestId('lab-miss-note')).toContainText('Not a Set.');
-    await page.waitForTimeout(300);
+    // The game stops: a page with the cards, the trait that broke and what it has to be. The clock waits with it.
+    await expect(page.getByTestId('lab-miss-sheet')).toBeVisible({ timeout: 5_000 });
+    await page.waitForTimeout(900);
+    await expect(page.getByTestId('lab-miss-sheet')).toContainText('Not a Set!');
     await assertAllTextVisible(page, 'Why it was not a Set');
+    await assertNothingScrolls(page, 'Why it was not a Set');
+    await page.getByTestId('lab-miss-got-it').click();
+    await expect(page.getByTestId('lab-miss-sheet')).toBeHidden({ timeout: 5_000 });
+
+    // "Don't show this again" leaves one short line, and the rule is a tap away.
+    await page.waitForTimeout(700);
+    for (const i of miss) await slots.nth(i).click();
+    await page.getByTestId('lab-miss-never').click({ timeout: 5_000 });
+    await expect(page.getByTestId('lab-miss-sheet')).toBeHidden({ timeout: 5_000 });
+    await page.waitForTimeout(700);
+    for (const i of miss) await slots.nth(i).click();
+    await expect(page.getByTestId('lab-miss-note')).toContainText('Not a Set.');
+    await page.waitForTimeout(700);
+    await expect(page.getByTestId('lab-miss-sheet')).toHaveCount(0);
+    await assertAllTextVisible(page, 'Why it was not a Set, in one line');
     await page.getByTestId('lab-rule-btn').click();
     await expect(page.getByTestId('lab-rule-card')).toBeVisible();
     await expect(page.getByTestId('lab-miss-note')).toHaveCount(0);

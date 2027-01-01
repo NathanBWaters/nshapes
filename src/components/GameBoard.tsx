@@ -47,6 +47,8 @@ export interface GameBoardProps {
   onSelectionChange?: (picked: readonly CardType[]) => void;
   connections?: BoardConnection[];
   hintCardIds?: readonly string[];
+  /** The board as a picture: these cards are shown as picked, and a tap does nothing. */
+  picked?: readonly string[];
   /** Missed cards stay in sight while somebody explains them. */
   keepMissed?: boolean;
   slotRef?: (index: number) => (node: View | null) => void;
@@ -262,7 +264,7 @@ const BoardMirrorSeam: React.FC<{
 /** The cards you play with: picking three, telling a Set from a miss, and dealing new cards in. What a Set does is the engine's job. */
 const GameBoard: React.FC<GameBoardProps> = ({
   cards, columns: cols, activeAttributes, isPlayerTurn = true, onMatch, onMatchStart, onInvalidSelection, onSelectionChange,
-  connections = NO_LINKS, hintCardIds = NO_HINTS, keepMissed = false, slotRef, onSlotLayout,
+  connections = NO_LINKS, hintCardIds = NO_HINTS, picked, keepMissed = false, slotRef, onSlotLayout,
   slotPower, slotStamps, cairnSlot = null, oiledSlots, bombCountdowns, gleamSlot = null, mirrorSeamActive = false,
   selectableSlots, selectedSlotIndex = null, onSelectSlot,
 }) => {
@@ -279,7 +281,8 @@ const GameBoard: React.FC<GameBoardProps> = ({
     [oiledSlots],
   );
 
-  const [selectedCards, selectedCardsRef, setSelectedCardsSync] = useSyncedState<VisualCard[]>([]);
+  const [tappedCards, selectedCardsRef, setSelectedCardsSync] = useSyncedState<VisualCard[]>([]);
+  const selectedCards = useMemo(() => (picked ? cards.filter(c => picked.includes(c.id)) : tappedCards), [picked, cards, tappedCards]);
   useEffect(() => { onSelectionChange?.(selectedCards); }, [onSelectionChange, selectedCards]);
   /** Cards of a Set already played, until the engine deals over them: they cannot be picked again. */
   const playedIdsRef = useRef<Set<string>>(new Set());
@@ -414,7 +417,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
 
   const handleCardClick = (clickedCard: CardType) => {
     const card = cards.find(c => c.id === clickedCard.id) ?? (clickedCard as VisualCard);
-    if (!isPlayerTurn || playedIdsRef.current.has(card.id)) return;
+    if (picked || !isPlayerTurn || playedIdsRef.current.has(card.id)) return;
     if (isCardUnmatchable(card)) return;
 
     if (pendingConfirmRef.current) {

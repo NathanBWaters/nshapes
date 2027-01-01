@@ -14,6 +14,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AttributeName } from '@/types';
 import { LabSetCheck, SetVerdictIcon } from './LabSetCheck';
 import { livePick, useLivePick } from './livePick';
+import { useMissSheetOn } from './missSheet';
 import { checkSet, sayMiss } from './setCheck';
 
 /** How long the reason for a miss stays, if nobody picks another card. */
@@ -37,7 +38,9 @@ export const LabLearnLine: React.FC<{ traits: readonly AttributeName[]; on: bool
 /** "2 orange and 1 blue. Not a Set": over the gear, next to the hearts it cost. */
 export const LabMissNote: React.FC<{ traits: readonly AttributeName[]; reduced: boolean; narrow: boolean }> = ({ traits, reduced, narrow }) => {
   const { cards, judged } = useLivePick();
-  const missed = judged && !judged.isSet && !cards.length ? judged : null;
+  // The sheet says it better, for whoever still has it (`LabMissSheet`).
+  const sheet = useMissSheetOn();
+  const missed = !sheet && judged && !judged.isSet && !cards.length ? judged : null;
   // It stays a moment longer than its reason, to leave instead of blinking out.
   const [held, setHeld] = useState(missed);
   if (missed && held !== missed) setHeld(missed);

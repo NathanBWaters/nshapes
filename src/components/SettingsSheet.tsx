@@ -43,6 +43,7 @@ import { canUndoImport, eraseSummit, exportBackup, importBackup, undoImport } fr
 import { getLastLabStorageError, subscribeLabStorageError } from '@/lab/runSave';
 import { SPOTLIGHT_CATALOG, SpotlightStorage, useSpotlightOptional } from '@/spotlight';
 import { forgetLessons } from '@/lab/progress';
+import { MissSheetStorage, useMissSheetOn } from '@/lab/missSheet';
 import { cardBgPatternMeta, cardColorCode, cardColorHex } from '@/utils/cardColors';
 import { WEB_POINTER } from '@/utils/webStyle';
 import { useSocialProfile } from '@/social/profile';
@@ -443,6 +444,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
   const [shakeEnabled, setShakeEnabled] = useState(() => ScreenShakeStorage.get());
   const [flashEnabled, setFlashEnabled] = useState(() => ScreenFlashStorage.get());
   const [colorblindOn, setColorblindOn] = useState(readColorblindPref);
+  const missSheetOn = useMissSheetOn();
   const textSize = useTextSize();
   const liveTextScale = useTextScale();
   const wardrobe = useWardrobe();
@@ -780,6 +782,10 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         if (spotlight) spotlight.setGuidesDisabled(nextDisabled);
                         else SpotlightStorage.setDisabled(nextDisabled);
                       }} />} />
+                  <SettingRow icon="lorc/cross-mark" iconSize={20} title="Explain wrong picks" textScale={textScale}
+                    subtitle="The game stops and shows why it was not a Set"
+                    right={<ToggleBtn testID="options-explain-misses-toggle" role="switch" on={missSheetOn} textScale={textScale}
+                      onPress={() => { triggerHaptic('light'); MissSheetStorage.set(!missSheetOn); }} />} />
                   <SettingRow icon="lorc/open-book" iconSize={20} title="Show the tips again" textScale={textScale}
                     subtitle={guidesResetDone ? 'Done! You will see them again.' : 'Every tip, and the short lesson before a new trait'}
                     right={<ToggleBtn testID="options-spotlight-guides-reset" on={false} label={guidesResetDone ? 'DONE' : 'RESET'} textScale={textScale}

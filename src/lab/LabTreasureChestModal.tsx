@@ -45,7 +45,9 @@ import {
   volumeScale,
 } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
+import { cardTabs, LabCardTab } from './LabCardTab';
 import { LabItemCard, LabPriceTag, labItemInfo } from './LabItemCard';
+import { useItemExplain, type ExplainedItem } from './LabItemExplain';
 import { BurstMote, type BurstMoteSpec } from './LabBurstMote';
 import { useFitDensity, type CardDensity } from './useFitDensity';
 import type { LabPendingTreasureChest, LabRarity } from './types';
@@ -105,7 +107,8 @@ const TreasureChoiceCard: React.FC<{
   compact: boolean;
   density: CardDensity;
   onClaim: () => void;
-}> = memo(function TreasureChoiceCard({ choice, index, visible, claimingState, reduced, compact, density, onClaim }) {
+  onExplain: (item: ExplainedItem) => void;
+}> = memo(function TreasureChoiceCard({ choice, index, visible, claimingState, reduced, compact, density, onClaim, onExplain }) {
   const prog = useSharedValue(visible ? 1 : 0);
   const op = useSharedValue(visible ? 1 : 0);
   const claimScale = useSharedValue(1);
@@ -174,7 +177,8 @@ const TreasureChoiceCard: React.FC<{
   const item = labItemInfo(choice.kind === 'relic' ? 'relic' : 'weapon', choice.itemId);
   if (!item) return null;
   return (
-    <Animated.View style={[compact ? st.choiceCardWrapFull : st.choiceCardWrapThird, animStyle]}>
+    <Animated.View style={[compact ? st.choiceCardWrapFull : st.choiceCardWrapThird, cardTabs.row, animStyle]}>
+      <View style={cardTabs.card}>
       <LabItemCard
         testID={`lab-treasure-choice-${index}`}
         item={{ ...item, rarity: choice.rarity }}
@@ -187,6 +191,11 @@ const TreasureChoiceCard: React.FC<{
         disabled={!visible || claimingState !== 'idle'}
         accessibilityLabel={`Take ${item.name} for free`}
       />
+      </View>
+      <View style={[cardTabs.column, density === 'tight' && cardTabs.slim]}>
+        <LabCardTab testID={`lab-treasure-why-${index}`} icon="why" word="Info" tone="why" small={density === 'tight'} disabled={!visible || claimingState !== 'idle'}
+          onPress={() => onExplain({ item: { ...item, rarity: choice.rarity } })} accessibilityLabel={`How ${item.name} works`} />
+      </View>
     </Animated.View>
   );
 });
@@ -209,6 +218,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
   const compactCards = winW < 540;
   const { density, fit } = useFitDensity(roomH < 640 ? 'tight' : roomH < 720 ? 'snug' : roomH < 830 ? 'compact' : 'roomy', `${winW}x${roomH}`);
   const edge = shortScreen ? 8 : 16;
+  const { explain, page: explainPage } = useItemExplain({ topInset, bottomInset });
   const aura = useMemo(() => chestAuraForRarity(chest.peakRarity), [chest.peakRarity]);
 
   const [isOpen, setIsOpen] = useState(Boolean(reduced || IS_TEST));
@@ -738,6 +748,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
                 compact={compactCards}
                 density={density}
                 onClaim={() => handleSelectChoice(idx)}
+                onExplain={explain}
               />
             ))}
           </View>
@@ -758,6 +769,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
           </Animated.View>
         </View>
       </ScrollView>
+      {explainPage}
     </Animated.View>
   );
 };

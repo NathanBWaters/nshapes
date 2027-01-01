@@ -56,12 +56,16 @@ import {
   labWeaponSlotInfo,
   type LabItemKind,
 } from './LabItemCard';
+import { cardTabs, LabCardTab } from './LabCardTab';
+import { explainSlot, useItemExplain, type ExplainedItem } from './LabItemExplain';
 import { canFuseWeaponSlots, normalizeWeaponSlots, type LabComposedUnion } from './unions';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabMatchRecord, LabRunState, LabWeaponSlot } from './types';
 
 export type LabDrawerTab = 'build' | 'deck' | 'breakdown';
 
 export interface LabBuildDrawerProps {
+  /** In a party's fight the clock does not wait for anybody who reads. */
+  clockRuns?: boolean;
   visible: boolean;
   initialTab: LabDrawerTab;
   run: LabRunState;
@@ -173,7 +177,8 @@ const BuildTab: React.FC<{
   when: string;
   onReorderWeapon?: (from: number, to: number) => void;
   onFuseWeapons?: (uidA: string, uidB: string) => void;
-}> = ({ run, fight, didOf, when, onReorderWeapon, onFuseWeapons }) => {
+  onExplain: (item: ExplainedItem) => void;
+}> = ({ run, fight, didOf, when, onReorderWeapon, onFuseWeapons, onExplain }) => {
   const textScale = useTextScale();
   const slots = useMemo(() => normalizeWeaponSlots(run), [run]);
   const maxWeapons = maxLabWeaponsFor(run);
@@ -241,6 +246,17 @@ const BuildTab: React.FC<{
     );
   };
 
+  const withInfo = (about: ExplainedItem | undefined, card: React.ReactNode) => (
+    <View style={cardTabs.row}>
+      <View style={cardTabs.card}>{card}</View>
+      {about && (
+        <View style={cardTabs.column}>
+          <LabCardTab testID="lab-build-why" icon="why" word="Info" tone="why" onPress={() => onExplain(about)} accessibilityLabel={`How ${about.item.name} works`} />
+        </View>
+      )}
+    </View>
+  );
+
   const readingWeapon = () => {
     if (!open?.startsWith('slot:')) return null;
     const uid = open.slice(5);
@@ -257,7 +273,7 @@ const BuildTab: React.FC<{
         : branch === 'A'
           ? 'Branch A · Engine'
           : null;
-    return (
+    return withInfo(explainSlot(run, slot),
       <LabItemCard
         item={item}
         layout="row"
@@ -300,7 +316,7 @@ const BuildTab: React.FC<{
     if (!run.relics.includes(id)) return null;
     const item = labItemInfo('relic', id, false);
     if (!item) return null;
-    return (
+    return withInfo({ item },
       <LabItemCard item={item} layout="row" testID="lab-build-reading"
         footer={
           <>
@@ -523,7 +539,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
   );
 };
 
-export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initialTab, run, fight, onReorderWeapon, onFuseWeapons, onClose }) => {
+export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initialTab, run, fight, onReorderWeapon, onFuseWeapons, onClose, clockRuns = false }) => {
   const textScale = useTextScale();
   const { width, height } = useWindowDimensions();
   const insets = usePWASafeAreaInsets();
@@ -537,6 +553,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const coins = live?.sourceCoins ?? run.lastFloorSourceCoins ?? {};
   const times = live?.sourceTriggers ?? run.lastFloorSourceTriggers ?? {};
   const close = () => { sfx('click'); onClose(); };
+  const { explain, page: explainPage } = useItemExplain({ topInset: insets.top, bottomInset: insets.bottom, clockRuns });
 
   const padTop = Math.max(16, insets.top + 14);
   const padBottom = Math.max(16, insets.bottom + 14);
@@ -581,7 +598,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
           </View>
           <ScrollView key={tab} style={s.body} contentContainerStyle={[s.content, tab === 'deck' && picked && { paddingBottom: readingH + 24 }]} showsVerticalScrollIndicator={false} testID={`lab-${tab}-tab-content`}>
             {tab === 'build'
-              ? <BuildTab run={run} fight={fight} when={live ? 'This floor' : 'Last floor'} onReorderWeapon={onReorderWeapon} onFuseWeapons={onFuseWeapons}
+              ? <BuildTab run={run} fight={fight} when={live ? 'This floor' : 'Last floor'} onReorderWeapon={onReorderWeapon} onFuseWeapons={onFuseWeapons} onExplain={explain}
                   didOf={ref => ({ damage: damage[ref] ?? 0, coins: coins[ref] ?? 0, times: times[ref] ?? 0 })} />
               : tab === 'deck'
               ? <LabDeckTab deck={run.deck ?? []} drawPile={fight && run.phase === 'fight' ? (fight as LabFightRuntimeState).deckState?.drawPile : undefined}
@@ -591,6 +608,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
           {tab === 'deck' && <LabDeckReading of={picked} maxHeight={Math.round(sheetHeight * 0.48)} onClose={() => setPicked(null)} onHeight={setReadingH} />}
         </Animated.View>
       </View>
+      {explainPage}
     </MotionModal>
   );
 };

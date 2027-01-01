@@ -18,6 +18,8 @@ import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { cardTabs, LabCardTab } from './LabCardTab';
+import { useItemExplain } from './LabItemExplain';
 import { LabItemArt, LabItemCard, labItemInfo } from './LabItemCard';
 import { LabPlace, LabSign } from './LabPlace';
 import type { LabRunState } from './types';
@@ -52,6 +54,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
   const weapons = useMemo(() => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id)), [run.weapons, run.evolvedWeapons]);
   const [picked, setPicked] = useState<string | null>(null);
   const weapon = picked && weapons.includes(picked) ? picked : weapons[0];
+  const { explain, page: explainPage } = useItemExplain({ topInset, bottomInset });
   const plain = weapon ? labItemInfo('weapon', weapon, false) : null;
   // Six in a row on every phone.
   const picture = Math.min(short ? 46 : 58, Math.floor((Math.min(winW, 560) - 24 - 5 * 8) / 6) - 6);
@@ -89,8 +92,15 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
                 {(['A', 'B'] as const).map(branch => {
                   const item = labItemInfo('weapon', weapon, true, branch);
                   return item ? (
-                    <LabItemCard key={branch} testID={`lab-evolve-${weapon}${branch === 'B' ? '-B' : ''}`} item={item} layout="row" density={short ? 'snug' : 'roomy'} evolved
-                      onPress={() => onPickBranch(weapon, branch)} accessibilityLabel={`Make ${plain.name} into ${item.name}, for free`} />
+                    <View key={branch} style={cardTabs.row}>
+                      <View style={cardTabs.card}>
+                        <LabItemCard testID={`lab-evolve-${weapon}${branch === 'B' ? '-B' : ''}`} item={item} layout="row" density={short ? 'snug' : 'roomy'} evolved
+                          onPress={() => onPickBranch(weapon, branch)} accessibilityLabel={`Make ${plain.name} into ${item.name}, for free`} />
+                      </View>
+                      <View style={cardTabs.column}>
+                        <LabCardTab testID={`lab-evo-why-${branch}`} icon="why" word="Info" tone="why" small={short} onPress={() => explain({ item, branch })} accessibilityLabel={`How ${item.name} works`} />
+                      </View>
+                    </View>
                   ) : null;
                 })}
               </Rises>
@@ -102,6 +112,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
       <ModeDock bottomInset={bottomInset} centered>
         <StitchedButton testID="lab-evo-dismiss" variant="cream" size="md" fullWidth style={st.later} onPress={onDismiss} label="Save it for later" />
       </ModeDock>
+      {explainPage}
     </View>
   );
 };

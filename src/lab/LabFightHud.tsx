@@ -62,7 +62,9 @@ import { LabEnemySquadStage } from './LabEnemySquadStage';
 import { HERO_CAIRN_SLOT, heroTell } from './heroRules';
 import { LabHeroTell } from './LabHeroTell';
 import type { AttributeName } from '@/types';
+import { cardTabs, LabCardTab } from './LabCardTab';
 import { LabSentence, LabTraitChips, labUnionItemInfo } from './LabItemCard';
+import { explainRelic, explainSlot, type ExplainedItem } from './LabItemExplain';
 import { LabLearnLine, LabMissNote } from './LabLearnLine';
 import { LabSign, LabTag, LabTopRow } from './LabPlace';
 import { LabRuleTable } from './LabSetCheck';
@@ -83,6 +85,8 @@ export interface LabInspect {
   icon: IconName;
   artId?: string;
   passiveArtId?: string;
+  /** A weapon or item: the "?" beside its words opens its page. */
+  about?: ExplainedItem;
   rule?: true;
   /** Full enemy roster breakdown for multi-foe Endless waves. */
   squadRows?: readonly {
@@ -155,6 +159,8 @@ export interface LabFightHudProps {
   /** Optional controlled inspect popover state (preserves open card across portrait <-> landscape / Split-View switches). */
   inspect?: LabInspect | null;
   onInspectChange?: (next: LabInspect | null) => void;
+  /** The page that explains one weapon or item. */
+  onExplain?: (item: ExplainedItem) => void;
 }
 
 const TEMP_BONUS: Partial<Record<LabAttrId, (s: LabLiveStats) => number>> = {
@@ -430,7 +436,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
   run, fight, stats, attrs, anchors, biomeId, displayHp, hitNonce, lastHitDmg, displaySquadIdx, koVisualIdx = null, activeFoeAbility: _activeFoeAbility = null, step, chainIdx, runningDamage,
   fast, onToggleFast, onSkip, onOpenBuild, onOpenDamage, onExit, onHint, shieldNotice, traitNotice, chest = false, chestNotice = false,
   live, reduced, topInset, short, wide, slim = false, coop = false, coopBanner, coopAllies, demo, demoTraits, onSkipDemo, learning = false, calm = false, hotSecs = 15, tip = null,
-  inspect: controlledInspect, onInspectChange,
+  inspect: controlledInspect, onInspectChange, onExplain,
 }) {
   const textScale = useTextScale();
   const { width: winW } = useWindowDimensions();
@@ -877,6 +883,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                     accent,
                     icon,
                     artId,
+                    about: explainSlot(run, slot),
                   })}
                 />
               </View>
@@ -889,7 +896,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <View key={id} ref={anchors.ref(`passive:${id}`)} collapsable={false}>
                 <GearChip testID={`lab-belt-relic-${id}`} icon={r.icon} passiveArtId={r.artId} accent={r.accent} label={r.name} count={run.relics.filter(x => x === id).length}
                   now={step?.sourceRef === `relic:${id}`} nth={chainIdx} selected={inspect?.key === id} reduced={reduced}
-                  onPress={() => show({ key: id, title: r.name, kind: 'Item', body: LAB_RELIC_BULLETS[id] ?? r.summary, accent: r.accent, icon: r.icon, passiveArtId: r.artId })} />
+                  onPress={() => show({ key: id, title: r.name, kind: 'Item', body: LAB_RELIC_BULLETS[id] ?? r.summary, accent: r.accent, icon: r.icon, passiveArtId: r.artId, about: explainRelic(id) })} />
               </View>
             );
           })}
@@ -976,7 +983,7 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
         if (!liveInspect) return null;
         return (
         <View style={[s.inspectWrap, wide && s.inspectWrapWide]} pointerEvents="box-none">
-          <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: liveInspect.accent }]} accessibilityRole="button" accessibilityLabel={`${liveInspect.title}. ${typeof liveInspect.body === 'string' ? `${liveInspect.body}.` : labBulletsText(liveInspect.body)} Tap to close`}>
+          <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: liveInspect.accent }, liveInspect.about && onExplain ? cardTabs.card : null]} accessibilityRole="button" accessibilityLabel={`${liveInspect.title}. ${typeof liveInspect.body === 'string' ? `${liveInspect.body}.` : labBulletsText(liveInspect.body)} Tap to close`}>
             {liveInspect.rule ? (
               <View style={s.inspectCol} testID="lab-rule-card">
                 <Text style={[s.inspectTitle, s.ruleTitle, { fontSize: scaleText(17, textScale) }]}>{liveInspect.title}</Text>
@@ -1038,6 +1045,11 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
             </View>
             </>}
           </TactilePressable>
+          {liveInspect.about && onExplain && (
+            <View style={[cardTabs.column, s.inspectTab]}>
+              <LabCardTab testID="lab-inspect-why" icon="why" word="Info" tone="why" onPress={() => { const about = liveInspect.about!; setInspect(null); onExplain(about); }} accessibilityLabel={`How ${liveInspect.title} works`} />
+            </View>
+          )}
         </View>
         );
       })()}
@@ -1203,7 +1215,8 @@ const s = StyleSheet.create({
   speed: { height: 30, minWidth: 36, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: '#FFFAEE', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#B79A6E' },
   speedOn: { backgroundColor: '#0F766E', borderColor: '#134E4A' },
   speedText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
-  inspectWrap: { position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 40 },
+  inspectWrap: { position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 40, flexDirection: 'row' },
+  inspectTab: { paddingVertical: 10 },
   inspectWrapWide: { position: 'relative', left: 0, right: 0, top: 0 },
   inspect: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: '#FFFAEE', borderWidth: 2.5, borderBottomWidth: 5 },
   inspectArt: { width: 62, height: 62, borderRadius: 14, borderWidth: 1.5, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },

@@ -158,6 +158,9 @@ import { LabDemoRule, LabSetLesson } from './LabSetLesson';
 import { LAB_FIRST_HERO } from './signatures';
 import { LabSetQuiz } from './LabSetQuiz';
 import { livePick } from './livePick';
+import { useItemExplain } from './LabItemExplain';
+import { LabMissSheet } from './LabMissSheet';
+import { missOf, MissSheetStorage, type LabMiss } from './missSheet';
 import { quizQuestion } from './setLesson';
 import { LabDifficultyPicker } from './LabDifficultyPicker';
 import { foeHasSomethingToSay, LabFoeIntro } from './LabFoeIntro';
@@ -510,6 +513,10 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [funRating, setFunRating] = useState<FunRating | null>(null);
   const [funTags, setFunTags] = useState<FunTag[]>([]);
   const [drawerTab, setDrawerTab] = useState<LabDrawerTab | null>(null);
+  /** A wrong pick that is being explained (`LabMissSheet`). Alone, the clock stands still from the moment it happens. */
+  const [miss, setMiss] = useState<LabMiss | null>(null);
+  /** The pick that took the last heart: it is explained over the end of the climb, after the slow motion. */
+  const fatalMissRef = useRef<LabMiss | null>(null);
   const [hudInspect, setHudInspect] = useState<LabInspect | null>(null);
 
   // Real Main-Game Clair-Obscur Slow-Mo KO Finisher (`KillCamOverlay` + `setBulletTime`!)
@@ -1158,6 +1165,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       showTransientCoopToast(`${fromName}: ${applied.label}`);
     },
   });
+  /** The page about one of your weapons or items. Alone, the clock waits for it. */
+  const itemExplain = useItemExplain({ topInset: insets.top, bottomInset: insets.bottom, clockRuns: coop.isCoop });
   const coopRef = useRef(coop);
   coopRef.current = coop;
 
@@ -1355,7 +1364,9 @@ export const LabMode: React.FC<LabModeProps> = ({
       fightRef.current = pending.nextFight;
       setRun(pending.nextRun);
       setFight(pending.nextFight);
+      if (fatalMissRef.current) setMiss(fatalMissRef.current);
     }
+    fatalMissRef.current = null;
   }, []);
 
   useEffect(() => () => {
@@ -1652,6 +1663,20 @@ export const LabMode: React.FC<LabModeProps> = ({
   // What was picked belongs to its own board.
   const pickPage = `${run?.phase ?? ''}:${fight?.floor ?? 0}:${demo?.lesson ?? ''}`;
   useEffect(() => { livePick.clear(); return () => livePick.clear(); }, [pickPage]);
+  // A party moves on without waiting for a reader: what belongs to another fight (also the same floor, tried again) is put away.
+  const missFloor = `${run?.phase === 'shop' || run?.phase === 'setup' ? 'out' : 'in'}:${run?.floor ?? 0}:${run?.stats?.retriesUsed ?? 0}:${demo?.lesson ?? ''}`;
+  const [missPage, setMissPage] = useState(missFloor);
+  if (missPage !== missFloor) {
+    setMissPage(missFloor);
+    setMiss(null);
+  }
+  // Its page stands in the fight: left open after it, it would hold the clock of the next one.
+  if (itemExplain.isOpen && (run?.phase !== 'fight' || missPage !== missFloor)) itemExplain.forget();
+  const closeMiss = useCallback(() => {
+    sfx('click');
+    livePick.forget();
+    setMiss(null);
+  }, []);
   // In a party the fight starts when the party is ready: a lesson never keeps anyone out of it.
   const inFight = run?.phase === 'fight';
   useEffect(() => { if (inFight) { setLesson(null); setFoeScreen(null); setPickingDifficulty(false); } }, [inFight]);
@@ -1687,6 +1712,8 @@ export const LabMode: React.FC<LabModeProps> = ({
       !isKillCamActive &&
       !defeatFreeze &&
       !drawerTab &&
+      !miss &&
+      !itemExplain.isOpen &&
       !lesson &&
       !spotlightFrozen
   );
@@ -1703,7 +1730,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       !defeatFreeze &&
       !demo &&
       (coop.isCoop || !waitsForFirstSet) &&
-      (coop.isCoop || (!chainPlaying && !drawerTab && !spotlightFrozen))
+      (coop.isCoop || (!chainPlaying && !drawerTab && !miss && !itemExplain.isOpen && !spotlightFrozen))
   );
   useEffect(() => {
     if (!isClockRunning) return;
@@ -2183,7 +2210,9 @@ export const LabMode: React.FC<LabModeProps> = ({
   const handleInvalidSelection = useCallback((trio: Card[]) => {
     if (!run || !fight || fight.status !== 'playing' || fight.caged || defeatFreezeRef.current) return;
     livePick.judge(trio, false);
+    const why = MissSheetStorage.get() ? missOf(trio, fight.activeAttributes) : null;
     if (demoRef.current) {
+      setMiss(why);
       // Nothing to lose here: say what the three cards were. After a second miss in a row, light three that work.
       const again = demoRef.current.tone === 'oops';
       setDemo(demoMistake(demoRef.current, trio));
@@ -2211,6 +2240,9 @@ export const LabMode: React.FC<LabModeProps> = ({
       if (scaledStolenSec < 0) coopRef.current.reportTimeDelta(scaledStolenSec);
     }
     sayFoeEvents((res.events ?? []).filter(e => e.type === 'clock_thief'));
+    // Alone the last heart ends the climb first. In a party it means waiting for a friend: time enough to read.
+    if (res.defeated) fatalMissRef.current = why;
+    else setMiss(why);
     if (res.shielded) {
       runRef.current = res.run;
       fightRef.current = res.fight;
@@ -2704,7 +2736,7 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   useEffect(() => {
     if (!triggerSpotlightTour || demoRef.current || phase !== 'fight' || fightStatus !== 'playing') return;
-    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || spotlightActive) return;
+    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || miss || itemExplain.isOpen || spotlightActive) return;
     // First the rule, then the extras.
     if (newcomer && fightMatches < 2) return;
     const seen = (id: string) => Boolean(seenSpotlightIds?.includes(id)) || SpotlightStorage.hasSeen(id);
@@ -2731,7 +2763,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
   }, [
     triggerSpotlightTour, seenSpotlightIds, phase, fightStatus, fightFloor, fightMatches,
-    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, spotlightActive,
+    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, miss, itemExplain.isOpen, spotlightActive,
     hiddenChestSlotIdx, pinataSlotIdx, markedSlotIdx, anchors, spotlightSpeaker, coop.isCoop, newcomer,
   ]);
 
@@ -2786,7 +2818,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       const t = setTimeout(() => { triggerSpotlightTour('lab_shop_lock', { speaker: runFighter }); }, 260);
       return () => clearTimeout(t);
     }
-    if (runPhase === 'defeat' && !coop.isCoop && runRetriesLeft > 0 && !seen('lab_floor_retry')) {
+    if (runPhase === 'defeat' && !miss && !coop.isCoop && runRetriesLeft > 0 && !seen('lab_floor_retry')) {
       const t = setTimeout(() => {
         triggerSpotlightTour('lab_floor_retry', { speaker: runFighter });
       }, 240);
@@ -2795,7 +2827,7 @@ export const LabMode: React.FC<LabModeProps> = ({
   }, [
     triggerSpotlightTour, seenSpotlightIds, runPhase, runFloor, runFreeEvoTokens,
     runRetriesLeft, runFighter, showEvoWindow, spotlightActive, shopCovered, coop.isCoop,
-    lessonOpen, runCoins, shopCanAutoBuy, shopTooDear, shopOnboardingStage, firstShop,
+    lessonOpen, runCoins, shopCanAutoBuy, shopTooDear, shopOnboardingStage, firstShop, miss,
   ]);
 
   // Clear open HUD inspect card on a new Set or floor change (never on portrait <-> landscape / Split-View rotation!).
@@ -2847,7 +2879,24 @@ export const LabMode: React.FC<LabModeProps> = ({
     if (coop.isCoop) coop.leaveRoom();
     handleExitToMenu();
     return true;
-  }, drawerTab === null);
+  }, drawerTab === null && !miss && !itemExplain.isOpen);
+
+  const missSheet = (
+    <LabMissSheet
+      miss={isKillCamActive || defeatFreeze ? null : miss}
+      onGotIt={closeMiss}
+      onNever={demo ? undefined : () => {
+        MissSheetStorage.set(false);
+        closeMiss();
+        showTransientCoopToast('You can turn this on again in Settings');
+      }}
+      clockRuns={coop.isCoop && run?.phase === 'fight'}
+      afterMs={run?.phase === 'fight' ? undefined : MS.hero}
+      reduced={Boolean(reducedMotion)}
+      topInset={insets.top}
+      bottomInset={insets.bottom}
+    />
+  );
 
   const containerStyle = [
     st.root,
@@ -3252,6 +3301,7 @@ export const LabMode: React.FC<LabModeProps> = ({
             <CoopDamageComparisonCard comparison={coop.climbComparison} title="Party damage" testID="lab-end-coop-damage" />
           )}
         </LabEndScreen>
+        {missSheet}
         <LabBuildDrawer
           visible={drawerTab !== null}
           initialTab={drawerTab ?? 'build'}
@@ -3316,6 +3366,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       hotSecs={hasCalmClock(run) ? CALM_CLOCK_SECS : undefined}
       inspect={hudInspect}
       onInspectChange={setHudInspect}
+      onExplain={itemExplain.explain}
       tip={waitsForFirstSet ? 'Find any Set to hurt the foe!' : newcomer && fight.floor === 1 && fight.matches === 1 ? 'Your weapons work by themselves!' : stuck && run.hints > 0 ? 'Stuck? Tap the light bulb!' : null}
       onHint={handleUseHint}
       shieldNotice={shieldNotice}
@@ -3404,6 +3455,7 @@ export const LabMode: React.FC<LabModeProps> = ({
               collapsable={false}
               onLayout={anchors.measure}
               style={[st.boardInner, boardMaxWidth ? { maxWidth: boardMaxWidth } : null, boardShakeStyle]}
+              pointerEvents={miss ? 'none' : 'auto'}
               onTouchStart={chainPlaying || bigNumber ? handleBoardTouch : undefined}
               {...(Platform.OS === 'web' && bigNumber && !chainPlaying ? { onPointerDown: handleBoardTouch } : null)}
             >
@@ -3555,6 +3607,8 @@ export const LabMode: React.FC<LabModeProps> = ({
           bulletTime
           onComplete={completeDefeatFreeze}
         />
+        {missSheet}
+        {itemExplain.page}
 
         {/* "My Summit Build" + Consolidated Weapon Damage Graph & Match Breakdown Receipt Drawer */}
         <LabBuildDrawer
@@ -3566,6 +3620,7 @@ export const LabMode: React.FC<LabModeProps> = ({
             sfx('click');
             applyRunMutation(cur => reorderLabWeapon(cur, fromIdx, toIdx));
           }}
+          clockRuns={coop.isCoop}
           onClose={() => setDrawerTab(null)}
         />
       </View>

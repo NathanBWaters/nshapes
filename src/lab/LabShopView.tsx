@@ -6,7 +6,8 @@
  *    (`LabFoeIntro`), and what you own, fusing, luck and the words are on the Build page (`LabBuildDrawer`).
  *  - A first Shop has the cards, Roll and the way out. Auto Buy joins in the second one, and Lock, Fuse and a look at
  *    the next foe once somebody knows their way around (`stage`).
- *  - Buttons that belong to one card (Lock, pay with a heart, Fuse) are paper tabs on its side.
+ *  - Buttons that belong to one card (Info, Lock, pay with a heart, Fuse) are paper tabs on its side. Info is there from the
+ *    very first Shop: whoever does not know a card can always ask (`LabItemExplain`).
  *  - It is one market stall (`LabStall`): the awning and its sign on top, a wall of planks with the cards on shelves that
  *    share all the room there is, and the counter with the way on.
  */
@@ -71,6 +72,8 @@ import { canPayHearts } from './prices';
 import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModal';
 import { nextLabFoe } from './LabFoeIntro';
 import { fusablePairs } from './LabBuildDrawer';
+import { cardTabs, LabCardTab } from './LabCardTab';
+import { useItemExplain } from './LabItemExplain';
 import { LabItemCard, labItemInfo, LabPriceTag, LabToolButton } from './LabItemCard';
 import { useFitDensity } from './useFitDensity';
 import { LabPlace, LabTag } from './LabPlace';
@@ -214,23 +217,6 @@ const ToolPulseWrap: React.FC<{
   return <Animated.View style={[style, animStyle]}>{children}</Animated.View>;
 };
 
-/** One small job that belongs to one card: a picture and a word, on a paper tab that sticks out from behind it. */
-const CardButton: React.FC<{
-  testID: string; icon: 'lock' | 'heart' | 'recycle'; word: string; tone: 'plain' | 'on' | 'heart' | 'fuse'; disabled?: boolean; onPress: () => void; accessibilityLabel: string; selected?: boolean;
-  /** On a narrow or short phone. */
-  small?: boolean;
-}> = ({ testID, icon, word, tone, disabled = false, onPress, accessibilityLabel, selected, small = false }) => {
-  const px = small ? (word.length > 5 ? 10 : 11) : 11.5;
-  const textScale = useTextScale();
-  return (
-    <TactilePressable testID={testID} translateY={BTN_PRESS.smallTranslateY} disabled={disabled} onPress={onPress}
-      style={[st.side, small && st.sideSmall, st[`side_${tone}`], disabled && st.sideOff]} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={selected === undefined ? { disabled } : { disabled, selected }}>
-      <CraftIcon name={icon} size={small ? 16 : 20} />
-      <Text style={[st.sideText, st[`sideText_${tone}`], { fontSize: scaleText(px, textScale), lineHeight: Math.round(scaleText(px, textScale) * 1.2) }]} numberOfLines={1}>{word}</Text>
-    </TactilePressable>
-  );
-};
-
 // ─── Props Interface ─────────────────────────────────────────────────────────
 
 export interface LabShopViewProps {
@@ -299,6 +285,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const [rollPulse, setRollPulse] = useState(0);
   /** Everything Auto Buy did, on a page of its own. */
   const [notesOpen, setNotesOpen] = useState(false);
+  const explain = useItemExplain({ topInset, bottomInset });
   const notesModal = useModalMotion(notesOpen);
   const latestRunRef = useRef(run);
   const autoBuyActiveRef = useRef(false);
@@ -693,21 +680,30 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       </ShopOfferMotion>
     );
 
+    const tabs = 1 + Number(canLock) + Number(heartPays) + Number(Boolean(match));
+    const smallTabs = slimDock || tight || (compact && tabs > 2);
+    /** No room for a word on each: Info and Lock share a row, as pictures. */
+    const shareRow = tabs > 3 || (tabs > 2 && smallTabs && textScale > 1);
+    const infoTab = (
+      <LabCardTab small={smallTabs} bare={shareRow} testID={`lab-shop-why-${idx}`} icon="why" word="Info" tone="why"
+        onPress={() => { stopAutoBuy(); explain.explain({ item: { ...item, rarity: offer.rarity } }); }} accessibilityLabel={`How ${item.name} works`} />
+    );
+    const lockTab = canLock && (
+      <SpotlightTarget id={idx === firstTooDear ? 'lab:shop-lock' : null} style={cardTabs.slot}>
+        <LabCardTab small={smallTabs} bare={shareRow} testID={`lab-shop-lock-${idx}`} icon="lock" word={locked ? 'Locked' : 'Lock'} tone={locked ? 'on' : 'plain'} selected={locked}
+          onPress={() => { stopAutoBuy(); onToggleLock(idx); }}
+          accessibilityLabel={locked ? `${item.name} is locked for the next Shop. Unlock it` : `Lock ${item.name} for the next Shop`} />
+      </SpotlightTarget>
+    );
+
     return (
       <View key={`slot-${idx}`} style={[st.offer, grand && st.offerGrand, across && st.offerAcross]}>
         <View style={st.offerCard}>
         <SpotlightTarget id={first && idx === boughtAt ? 'lab:shop-bought' : null} style={st.offerFill}>{card}</SpotlightTarget>
-        {(canLock || heartPays || match) && (
-          <View style={[st.sides, (slimDock || tight) && st.sidesSlim]}>
-            {canLock && (
-              <SpotlightTarget id={idx === firstTooDear ? 'lab:shop-lock' : null} style={st.sideSlot}>
-              <CardButton small={slimDock || tight} testID={`lab-shop-lock-${idx}`} icon="lock" word={locked ? 'Locked' : 'Lock'} tone={locked ? 'on' : 'plain'} selected={locked}
-                onPress={() => { stopAutoBuy(); onToggleLock(idx); }}
-                accessibilityLabel={locked ? `${item.name} is locked for the next Shop. Unlock it` : `Lock ${item.name} for the next Shop`} />
-              </SpotlightTarget>
-            )}
+          <View style={[cardTabs.column, smallTabs && cardTabs.slim, shareRow && cardTabs.wide]}>
+            {shareRow ? <View style={cardTabs.pair}>{infoTab}{lockTab}</View> : <>{infoTab}{lockTab}</>}
             {heartPays && (
-              <CardButton small={slimDock || tight} testID={`lab-shop-buy-heart-${idx}`} icon="heart" word="Pay 1" tone="heart"
+              <LabCardTab small={smallTabs} testID={`lab-shop-buy-heart-${idx}`} icon="heart" word="Pay 1" tone="heart"
                 onPress={() => {
                   stopAutoBuy();
                   if (tileStamp) {
@@ -722,7 +718,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 accessibilityLabel={`Buy ${item.name} for 1 heart`} />
             )}
             {match && (
-              <CardButton small={slimDock || tight} testID={`lab-shop-buy-fuse-${idx}`} icon="recycle" word={fuseWithHeart ? `Fuse 1♥` : `Fuse ${match.totalCost}`} tone="fuse" disabled={!match.canAfford && !fuseWithHeart}
+              <LabCardTab small={smallTabs} testID={`lab-shop-buy-fuse-${idx}`} icon="recycle" word={fuseWithHeart ? `Fuse 1♥` : `Fuse ${match.totalCost}`} tone="fuse" disabled={!match.canAfford && !fuseWithHeart}
                 onPress={() => {
                   stopAutoBuy();
                   setBoughtAt(idx);
@@ -736,7 +732,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 } />
             )}
           </View>
-        )}
         </View>
         <StallShelf thin={tight} joined={across} />
       </View>
@@ -881,6 +876,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       </ModeDock>
 
       {/* Everything Auto Buy did in this Shop, newest first. */}
+      {explain.page}
       <MotionModal visible={notesModal.rendered} interactive={!notesModal.closing} onRequestClose={() => setNotesOpen(false)} accessibilityLabel="Shop notes">
         <View style={[st.notesOver, { paddingTop: topInset + 14, paddingBottom: bottomInset + 14 }]} pointerEvents={notesModal.closing ? 'none' : 'auto'}>
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.notesDark, notesModal.backdropStyle]} />
@@ -948,23 +944,6 @@ const st = StyleSheet.create({
   offerAcross: { flex: 1, minWidth: 0, maxHeight: 200 },
   offerCard: { flexGrow: 1, flexDirection: 'row', alignItems: 'stretch' },
   offerFill: { flex: 1, minWidth: 0, zIndex: 2 },
-
-  /** Tabs stick out from behind the card. */
-  sides: { zIndex: 1, width: 50, marginLeft: -5, gap: 6, paddingVertical: 8, justifyContent: 'center' },
-  sidesSlim: { width: 45, paddingVertical: 5, gap: 4 },
-  sideSlot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 34, maxHeight: 58 },
-  sideSmall: { minHeight: 34, paddingLeft: 5, paddingRight: 0, paddingVertical: 0, borderBottomWidth: 3 },
-  side: { flexGrow: 1, flexBasis: 0, minHeight: 38, maxHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 0, paddingLeft: 5, paddingRight: 2, paddingVertical: 2, borderTopRightRadius: 13, borderBottomRightRadius: 13, borderWidth: 1.5, borderLeftWidth: 0, borderBottomWidth: 3.5 },
-  side_plain: { backgroundColor: '#EAD7B2', borderColor: '#A98654' },
-  side_on: { backgroundColor: '#C8641B', borderColor: '#7F3B0B' },
-  side_heart: { backgroundColor: '#F7DDD2', borderColor: '#C07B6B' },
-  side_fuse: { backgroundColor: '#DCCDF6', borderColor: '#7E5DBE' },
-  sideOff: { opacity: 0.45 },
-  sideText: { fontFamily: DISPLAY_FONT, fontWeight: '900' },
-  sideText_plain: { color: INK },
-  sideText_on: { color: '#FFFDF7' },
-  sideText_heart: { color: '#991B1B' },
-  sideText_fuse: { color: '#4C1D95' },
 
   buyStampOverlay: {
     ...StyleSheet.absoluteFillObject,

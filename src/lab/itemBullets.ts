@@ -605,14 +605,14 @@ export const LAB_EXTRA_WORDS: Readonly<Record<LabGlossaryTermId, LabGlossaryTerm
     icon: 'delapouite/rolling-dices',
     color: '#4A3826',
     bg: '#F5EFE2',
-    meaning: 'The dice button below that deals 4 new cards in the Shop',
+    meaning: 'Puts new cards in the Shop',
   },
   lock: {
     label: 'Lock',
     icon: 'lorc/padlock',
     color: '#8A4B0F',
     bg: '#FEF3C7',
-    meaning: 'Tap Lock below to save a Shop card for the next floor',
+    meaning: 'Keeps a card for the next Shop. Tap Lock beside the card',
   },
   evolve: {
     label: 'Evolve',
@@ -647,7 +647,7 @@ export const LAB_EXTRA_WORDS: Readonly<Record<LabGlossaryTermId, LabGlossaryTerm
     icon: 'lorc/fist',
     color: '#9A3412',
     bg: '#FFEDD5',
-    meaning: 'The gear on your belt below that fires automatically during fights',
+    meaning: 'Weapons work by themselves, every time you make a Set',
   },
   touch: {
     label: 'Touching cards',

@@ -226,8 +226,10 @@ const socketTierVisual = (power: number) => {
   };
 };
 
-const BeatCellFlash: React.FC<{ accent: string; beatKey: string; reduced: boolean; durationMs?: number }> = memo(
-  function BeatCellFlash({ accent, beatKey, reduced, durationMs }) {
+/** Where somebody reads what a beat did, its cards stay marked. */
+const MARK_STAYS = 0.8;
+const BeatCellFlash: React.FC<{ accent: string; beatKey: string; reduced: boolean; durationMs?: number; /** Keeps its color while the beat lasts. */ stays?: boolean }> = memo(
+  function BeatCellFlash({ accent, beatKey, reduced, durationMs, stays = false }) {
     const scale = useSharedValue(reduced ? 1 : 0.86);
     const opacity = useSharedValue(0);
 
@@ -239,7 +241,7 @@ const BeatCellFlash: React.FC<{ accent: string; beatKey: string; reduced: boolea
       if (reduced) {
         opacity.value = withSequence(
           withTiming(0.85, { duration: Math.min(60, enterMs), easing: EASE.ui }),
-          withTiming(0.32, { duration: Math.min(180, decayMs), easing: EASE.exitSoft })
+          withTiming(stays ? MARK_STAYS : 0.32, { duration: Math.min(180, decayMs), easing: EASE.exitSoft })
         );
         return () => { cancelAnimation(opacity); };
       }
@@ -248,10 +250,10 @@ const BeatCellFlash: React.FC<{ accent: string; beatKey: string; reduced: boolea
       scale.value = withSpring(1.04, SPRING.snappy);
       opacity.value = withSequence(
         withTiming(0.92, { duration: enterMs, easing: EASE.enter }),
-        withTiming(0.22, { duration: decayMs, easing: EASE.exitSoft })
+        withTiming(stays ? MARK_STAYS : 0.22, { duration: decayMs, easing: EASE.exitSoft })
       );
       return () => { cancelAnimation(scale); cancelAnimation(opacity); };
-    }, [beatKey, reduced, durationMs, scale, opacity]);
+    }, [beatKey, reduced, durationMs, stays, scale, opacity]);
 
     const animStyle = useAnimatedStyle(() => ({
       opacity: opacity.value,
@@ -664,6 +666,8 @@ export interface LabBoardOverlayProps {
   hideSlotPowerBadges?: boolean;
   /** Adaptive stride duration (ms) of the active step so beat flashes scale smoothly during turbo chains. */
   stepDurationMs?: number;
+  /** The cards of a beat stay marked until the next one: for the page about an item, where it is read and not played. */
+  marksStay?: boolean;
 }
 
 export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function LabBoardOverlay({
@@ -674,6 +678,7 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
   hiddenChestSlot,
   hideSlotPowerBadges = false,
   stepDurationMs,
+  marksStay = false,
 }) {
   const reduced = useReducedMotion();
   const textScale = useTextScale();
@@ -737,6 +742,7 @@ export const LabBoardOverlay: React.FC<LabBoardOverlayProps> = memo(function Lab
                     beatKey={activeStep.id}
                     reduced={reduced}
                     durationMs={stepDurationMs}
+                    stays={marksStay}
                   />
                 )}
               </View>
