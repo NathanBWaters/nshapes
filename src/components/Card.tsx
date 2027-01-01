@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useId, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, type ViewStyle } from 'react-native';
+import { Platform, View, Text, StyleSheet, Pressable, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Pattern, Polygon, Rect, Stop } from 'react-native-svg';
 import type { Card as CardType } from '@/types';
@@ -1362,7 +1362,10 @@ const Card: React.FC<CardProps> = ({
   const pressableCard = (
     <Pressable
       testID={CARD_TEST_ID(card)}
-      accessibilityRole="button"
+      // On Web, inner state-overflow chips also use accessibilityRole="button"; omit role on Web
+      // so react-native-web keeps a <div> (avoiding React 19 nested <button> hydration errors)
+      // while preserving native iOS/Android VoiceOver/TalkBack button semantics.
+      accessibilityRole={Platform.OS === 'web' ? undefined : 'button'}
       accessibilityLabel={a11yLabel}
       accessibilityState={{ selected, disabled }}
       style={[
