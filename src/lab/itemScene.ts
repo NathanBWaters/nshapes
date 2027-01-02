@@ -273,7 +273,7 @@ const parse = (ref: SceneRef): Asked | null => {
     if (!d) return null;
     const diff: LabDifficultyId = d.isTrap || d.minDifficulty !== 'standard' ? 'challenging' : 'standard';
     return {
-      refs: ['card:trap'],
+      refs: ['card:trap', 'card:chest'],
       setups: [{ weapons: [], relics: [], difficulty: diff, dare: d.id }],
     };
   }

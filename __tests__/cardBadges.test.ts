@@ -580,6 +580,42 @@ describe('Round 3 sole-chip & Greedy Chest B overflow regression + Best spot mat
     liveMarked.unmount();
   });
 
+  it('hides coin badges behind locked covers (Steel, Frozen, Crystal Lock) in normal, compact-hazard, and StaticCardFace renders', () => {
+    const lockedCases: Partial<VisualCard>[] = [
+      { bonusMoney: 4, material: 'steel' },
+      { bonusMoney: 4, frozen: 2, locked: true },
+      { bonusMoney: 20, isCrystalLocked: true, crystalHitsLeft: 3, locked: true },
+    ];
+    for (const [idx, extra] of lockedCases.entries()) {
+      for (const [w, h] of [[110, 120], [92, 64]]) {
+        const view = render(
+          React.createElement(
+            CardCellProvider,
+            { w, h },
+            React.createElement(Card, { card: mkCard(`locked-coin-${idx}-${w}`, extra), onClick: jest.fn() }),
+          ),
+        );
+        expect(view.queryByTestId('card-coin-badge')).toBeNull();
+        expect(view.queryByText(`+${extra.bonusMoney}`)).toBeNull();
+        view.unmount();
+      }
+      const staticView = render(
+        React.createElement(StaticCardFace, { card: mkCard(`static-locked-coin-${idx}`, extra), cellW: 110, cellH: 120 }),
+      );
+      expect(staticView.queryByText(`+${extra.bonusMoney}`)).toBeNull();
+      staticView.unmount();
+    }
+
+    const liveCoin = render(React.createElement(Card, { card: mkCard('live-coin', { bonusMoney: 4 }), onClick: jest.fn() }));
+    expect(liveCoin.getByTestId('card-coin-badge')).toBeTruthy();
+    expect(liveCoin.getByText('+4')).toBeTruthy();
+    liveCoin.unmount();
+
+    const staticLiveCoin = render(React.createElement(StaticCardFace, { card: mkCard('static-live-coin', { bonusMoney: 4 }), cellW: 110, cellH: 120 }));
+    expect(staticLiveCoin.getByText('+4')).toBeTruthy();
+    staticLiveCoin.unmount();
+  });
+
   it('never renders a ghost Sticky badge or sticky a11y text on Orchard cards even with legacy stamps:["sticky"] or stickyCharges', () => {
     const orchards: Partial<VisualCard>[] = [
       { orchardKind: 'greedy_chest', chest: 76, chestCoins: 7, stamps: ['sticky'] },

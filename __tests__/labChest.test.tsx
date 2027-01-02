@@ -481,6 +481,75 @@ describe('the chest, on screen', () => {
     expect(lowHeartView.queryByTestId('lab-treasure-partial-paused-2')).toBeNull();
     lowHeartView.unmount();
   });
+
+  it('labels master-anvil "Paused" under Pure Optics Rig when unevolved weapons are all Optics-paused, and keeps "All evolved" when truly evolved', () => {
+    const anvilChest: LabPendingTreasureChest = {
+      id: 'chest-r11-anvil-optics',
+      floor: 4,
+      slotIndex: 2,
+      peakRarity: 4,
+      skipCoins: 24,
+      choices: [
+        { id: 'a0', kind: 'relic', itemId: 'master-anvil', rarity: 4 },
+        { id: 'a1', kind: 'relic', itemId: 'hot-spot', rarity: 2 },
+        { id: 'a2', kind: 'weapon', itemId: 'prismatic-ray', rarity: 2 },
+      ],
+    };
+    const base = createLabRunForFighter('Corgi', 11201);
+
+    // 1. Only unevolved Blast/Fire weapon owned under Pure Optics Rig -> Paused (NOT All evolved)
+    const pausedOnlyRun: LabRunState = {
+      ...base,
+      floor: 4,
+      relics: ['pure-optics-rig'],
+      weapons: ['blast-powder'],
+      weaponSlots: [{ uid: 'w0', id: 'blast-powder', level: 1 }],
+      evolvedWeapons: [],
+      evolvedBranches: {},
+      freeEvoTokens: 0,
+    };
+    const onClaim = jest.fn();
+    const s1 = render(wrap(<LabTreasureChestModal chest={anvilChest} run={pausedOnlyRun} onClaimChoice={onClaim} onSkipForCoins={jest.fn()} />));
+    const c0 = s1.getByTestId('lab-treasure-choice-0');
+    expect(collectText(s1.getByTestId('lab-treasure-price-0'))).toBe('Paused');
+    expect(collectText(c0)).not.toContain('All evolved');
+    expect(c0.props.accessibilityLabel).toContain('paused by Pure Optics Rig');
+    expect(c0.props.accessibilityState?.disabled).toBe(true);
+    fireEvent.press(c0);
+    expect(onClaim).not.toHaveBeenCalled();
+    s1.unmount();
+
+    // 2. Mixed belt: evolved Prismatic Ray + unevolved Optics-paused Blast Powder -> still Paused
+    const mixedPausedRun: LabRunState = {
+      ...pausedOnlyRun,
+      weapons: ['blast-powder', 'prismatic-ray'],
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 1 },
+        { uid: 'w1', id: 'prismatic-ray', level: 2, evolvedBranch: 'A' },
+      ],
+      evolvedWeapons: ['prismatic-ray'],
+      evolvedBranches: { 'prismatic-ray': 'A' },
+    };
+    const s2 = render(wrap(<LabTreasureChestModal chest={anvilChest} run={mixedPausedRun} onClaimChoice={onClaim} onSkipForCoins={jest.fn()} />));
+    expect(collectText(s2.getByTestId('lab-treasure-price-0'))).toBe('Paused');
+    expect(s2.getByTestId('lab-treasure-choice-0').props.accessibilityLabel).toContain('paused by Pure Optics Rig');
+    s2.unmount();
+
+    // 3. Every owned weapon genuinely evolved (even with Pure Optics Rig) -> All evolved
+    const allEvolvedRun: LabRunState = {
+      ...mixedPausedRun,
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 1, evolvedBranch: 'A' },
+        { uid: 'w1', id: 'prismatic-ray', level: 2, evolvedBranch: 'A' },
+      ],
+      evolvedWeapons: ['blast-powder', 'prismatic-ray'],
+      evolvedBranches: { 'blast-powder': 'A', 'prismatic-ray': 'A' },
+    };
+    const s3 = render(wrap(<LabTreasureChestModal chest={anvilChest} run={allEvolvedRun} onClaimChoice={onClaim} onSkipForCoins={jest.fn()} />));
+    expect(collectText(s3.getByTestId('lab-treasure-price-0'))).toBe('All evolved');
+    expect(s3.getByTestId('lab-treasure-choice-0').props.accessibilityLabel).toContain('all weapons already evolved');
+    s3.unmount();
+  });
 });
 
 describe('YOU WIN!', () => {

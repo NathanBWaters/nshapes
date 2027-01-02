@@ -212,7 +212,10 @@ const choiceBlockReason = (
       if (run.floor !== undefined && run.floor < 3) return 'unavailable';
       if (run.weapons) {
         const evolvable = evolvableWeaponCount(run as LabRunState);
-        if (evolvable === 0) return 'all_evolved';
+        if (evolvable === 0) {
+          const evolved = run.evolvedWeapons ?? [];
+          return run.weapons.some(id => !evolved.includes(id)) ? 'paused' : 'all_evolved';
+        }
         if (evolvable <= (run.freeEvoTokens ?? 0)) return 'evolve_first';
       }
     }

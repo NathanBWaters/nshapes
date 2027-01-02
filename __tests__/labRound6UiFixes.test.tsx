@@ -9,8 +9,10 @@
 import React from 'react';
 import { BackHandler, Platform, StyleSheet } from 'react-native';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
+import { LAB_CHEST_BADGE } from '@/lab/combo';
 import * as damageStoryMod from '@/lab/damageStory';
 import { advanceAfterLabFloorWin, createLabRunForFighter, startLabFloor } from '@/lab/engine';
+import { itemScene } from '@/lab/itemScene';
 import { getPureOpticsPartialPauseLabel } from '@/lab/weaponUpgrades';
 import { boardViewOf } from '@/lab/boardView';
 import { foeNowLabel } from '@/lab/foeNow';
@@ -1399,6 +1401,128 @@ describe('Round 10 UI, Pure Optics partial-pause offers, Evo guard & Build Drawe
       dmgDrawer.unmount();
     } finally {
       storySpy.mockRestore();
+    }
+  });
+});
+
+describe('Round 11 UI, Master Anvil Pure Optics label & Dare Chest demo scene fixes', () => {
+  const shopRunWith = (seed: number, over: Partial<LabRunState>, offers: NonNullable<LabRunState['shop']>['offers']): LabRunState => {
+    const started = startLabFloor({ ...createLabRunForFighter('Corgi', seed), floor: 3, hearts: 6, maxHearts: 6, coins: 120 });
+    const won = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+    return { ...won, pendingTreasure: null, hearts: 6, maxHearts: 6, coins: 120, ...over, shop: { ...won.shop!, offers } };
+  };
+  const renderShop = (run: LabRunState, onBuyOffer = noop) =>
+    render(
+      wrap(
+        <LabShopView
+          run={run}
+          onboardingStage={3}
+          onBuyOffer={onBuyOffer}
+          onToggleLock={noop}
+          onReroll={noop}
+          onOpenBuild={noop}
+          onNextFloor={noop}
+          onExit={noop}
+        />
+      )
+    );
+
+  it('1. LabShopView labels master-anvil "Paused" when all remaining unevolved weapons are Optics-paused, keeping "All evolved" and "Evolve first" accurate', () => {
+    const offers: NonNullable<LabRunState['shop']>['offers'] = [
+      { id: 'm0', kind: 'relic', itemId: 'master-anvil', rarity: 4, price: 45, sold: false },
+      { id: 'm1', kind: 'relic', itemId: 'hot-spot', rarity: 2, price: 20, sold: false },
+      { id: 'm2', kind: 'weapon', itemId: 'prismatic-ray', rarity: 2, price: 20, sold: false },
+    ];
+
+    // Only unevolved Optics-paused weapon owned -> Paused (paused by Pure Optics Rig)
+    const pausedOnlyRun = shopRunWith(11101, {
+      relics: ['pure-optics-rig'],
+      weapons: ['blast-powder'],
+      weaponSlots: [{ uid: 'w0', id: 'blast-powder', level: 1 }],
+      evolvedWeapons: [],
+      evolvedBranches: {},
+      freeEvoTokens: 0,
+    }, offers);
+    const onBuy = jest.fn();
+    const v1 = renderShop(pausedOnlyRun, onBuy);
+    const anvil1 = v1.getByTestId('lab-shop-offer-0');
+    expect(collectText(v1.getByTestId('lab-shop-price-0'))).toBe('Paused');
+    expect(anvil1.props.accessibilityLabel).toContain('paused by Pure Optics Rig');
+    expect(anvil1.props.accessibilityLabel).not.toContain('all weapons already evolved');
+    expect(anvil1.props.accessibilityState?.disabled).toBe(true);
+    expect(v1.queryByTestId('lab-shop-lock-0')).toBeNull();
+    fireEvent.press(anvil1);
+    expect(onBuy).not.toHaveBeenCalled();
+    v1.unmount();
+
+    // Mixed belt: non-paused weapon evolved + Optics-paused weapon still unevolved -> still Paused
+    const mixedPausedRun: LabRunState = {
+      ...pausedOnlyRun,
+      weapons: ['blast-powder', 'prismatic-ray'],
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 1 },
+        { uid: 'w1', id: 'prismatic-ray', level: 2, evolvedBranch: 'A' },
+      ],
+      evolvedWeapons: ['prismatic-ray'],
+      evolvedBranches: { 'prismatic-ray': 'A' },
+    };
+    const v2 = renderShop(mixedPausedRun, onBuy);
+    expect(collectText(v2.getByTestId('lab-shop-price-0'))).toBe('Paused');
+    expect(v2.getByTestId('lab-shop-offer-0').props.accessibilityLabel).toContain('paused by Pure Optics Rig');
+    v2.unmount();
+
+    // All owned weapons genuinely evolved -> All evolved
+    const allEvolvedRun: LabRunState = {
+      ...mixedPausedRun,
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 1, evolvedBranch: 'A' },
+        { uid: 'w1', id: 'prismatic-ray', level: 2, evolvedBranch: 'A' },
+      ],
+      evolvedWeapons: ['blast-powder', 'prismatic-ray'],
+      evolvedBranches: { 'blast-powder': 'A', 'prismatic-ray': 'A' },
+    };
+    const v3 = renderShop(allEvolvedRun, onBuy);
+    expect(collectText(v3.getByTestId('lab-shop-price-0'))).toBe('All evolved');
+    expect(v3.getByTestId('lab-shop-offer-0').props.accessibilityLabel).toContain('all weapons already evolved');
+    v3.unmount();
+
+    // Non-paused unevolved weapon already covered by a pending Free Evolution -> Evolve first
+    const evolveFirstRun: LabRunState = {
+      ...mixedPausedRun,
+      evolvedWeapons: [],
+      evolvedBranches: {},
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 1 },
+        { uid: 'w1', id: 'prismatic-ray', level: 2 },
+      ],
+      freeEvoTokens: 1,
+    };
+    const v4 = renderShop(evolveFirstRun, onBuy);
+    expect(collectText(v4.getByTestId('lab-shop-price-0'))).toBe('Evolve first');
+    expect(v4.getByTestId('lab-shop-offer-0').props.accessibilityLabel).toContain('use your free Evolution first');
+    v4.unmount();
+  });
+
+  it('2. itemScene keeps the card:chest TREASURE! beat on dare:hourglass_hoard and dare:bombed_chest demos', () => {
+    for (const ref of ['dare:hourglass_hoard', 'dare:bombed_chest'] as const) {
+      const scene = itemScene(ref);
+      expect(scene).not.toBeNull();
+      expect(scene!.beats).toHaveLength(2);
+      expect(scene!.beats[0].sourceRef).toBe('board');
+      expect(scene!.beats[1].sourceRef).toBe('card:chest');
+      expect(scene!.beats[1].badge).toBe(LAB_CHEST_BADGE);
+    }
+
+    // Lethal Trap dares keep their 2-beat card:trap sequences; non-chest Vows stay 1-beat board sequences
+    for (const ref of ['dare:guillotine_crown', 'dare:clockwork_snare'] as const) {
+      const scene = itemScene(ref);
+      expect(scene!.beats).toHaveLength(2);
+      expect(scene!.beats[1].sourceRef).toBe('card:trap');
+    }
+    for (const ref of ['dare:tight_box_vow', 'dare:glass_vow'] as const) {
+      const scene = itemScene(ref);
+      expect(scene!.beats).toHaveLength(1);
+      expect(scene!.beats[0].sourceRef).toBe('board');
     }
   });
 });

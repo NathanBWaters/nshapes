@@ -1108,7 +1108,7 @@ const Card: React.FC<CardProps> = ({
   const handleHoverIn = useCallback(() => { if (finePointer && !selected && !disabled) setIsHovered(true); }, [finePointer, selected, disabled]);
   const handleHoverOut = useCallback(() => { setIsHovered(prev => (prev ? false : prev)); }, []);
 
-  const hasCoinBadge = (card.bonusMoney ?? 0) > 0;
+  const hasCoinBadge = !hasLockedCover && (card.bonusMoney ?? 0) > 0;
   const cbColorCode = colorblind && !card.isWild && !hasLockedCover && !isFullPhantomWild
     ? (isWildColor ? 'O·B·P' : cardColorCode(color, true))
     : '';
@@ -1608,7 +1608,7 @@ export const StaticCardFace: React.FC<{
     ? (isWildColor ? 'O·B·P' : cardColorCode(color, true))
     : '';
   const cbShapeColor = isWildColor ? PAPER.ink : cardColorHex(color, undefined, true);
-  const hasCoinBadge = !bare && (card.bonusMoney ?? 0) > 0;
+  const hasCoinBadge = !bare && !hasLockedCover && (card.bonusMoney ?? 0) > 0;
   const safeId = card.id.replace(/[^a-zA-Z0-9_-]/g, '');
   const patternUid = instanceKey ? `st-${safeId}-${instanceKey}` : `st-${safeId}`;
   const isSpaciousSingle = (spaciousSingle && number === 1) || isWildNumber;

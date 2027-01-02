@@ -740,7 +740,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   /** Master's Anvil only helps while a weapon is left that no free Evolution you hold can already reach. */
   const isMasterAnvilBlocked = (o: (typeof shop.offers)[number]): boolean =>
     o.kind === 'relic' && !o.sold && o.itemId === 'master-anvil' && unevolvedWeapons.length <= (run.freeEvoTokens ?? 0);
-  const anvilWord = unevolvedWeapons.length === 0 ? 'All evolved' : 'Evolve first';
+  const anvilPausedByOptics =
+    unevolvedWeapons.length === 0 && run.weapons.some(id => !run.evolvedWeapons.includes(id));
+  const anvilWord = unevolvedWeapons.length === 0
+    ? anvilPausedByOptics
+      ? 'Paused'
+      : 'All evolved'
+    : 'Evolve first';
 
   /**
    * Somebody new buys one card a Shop and fights on with a full purse. Who has bought fewer than two a Shop is told that
@@ -943,7 +949,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   ? `${item.name}, already full`
                   : noUnevolvedAnvil
                     ? unevolvedWeapons.length === 0
-                      ? `${item.name}, all weapons already evolved`
+                      ? anvilPausedByOptics
+                        ? `${item.name}, paused by Pure Optics Rig`
+                        : `${item.name}, all weapons already evolved`
                       : `${item.name}, use your free Evolution first`
                     : isMaxedWeapon
                       ? `${item.name}, already at max level ${MAX_WEAPON_LEVEL}`
