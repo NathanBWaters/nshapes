@@ -38,11 +38,11 @@ import {
   hasMultiMarkSource,
   hasNonBlastStickyPayoff,
   isRelicBlockedByPureOptics,
-  LAB_MAX_ACTIVE_LINKS,
   LAB_UNION_GRANTED_LANES,
   labCraftHasEffect,
   labRollHearts,
   MAX_WEAPON_LEVEL,
+  maxEffectiveStartingLinks,
   maxLabWeaponsFor,
   normalizeWeaponSlots,
   PURE_OPTICS_BLOCKED_CRAFTS,
@@ -154,11 +154,11 @@ const ALWAYS_SKIP_RELIC_IDS: ReadonlySet<string> = new Set([
   'clarity-lens', // −20% damage every Match
 ]);
 
-/** Real primary Blast generators (excludes pure passive % boosters like Prism Compass). */
+/** Real primary Blast generators (excludes pure passive % boosters like Prism Compass & Blast-reactors like Confetti Keg). */
 const REAL_BLAST_SOURCES: ReadonlySet<string> = new Set([
   'blast-powder', 'proximity-mine', 'trash-compactor',
   'cramped-dynamite', 'holo-fuse', 'crit-shrapnel', 'marked-column', 'pinball-bombs', 'tar-detonator', 'sticky-shrapnel', 'overheal-cannon', 'powder-purse', 'union-avalanche-peak',
-  'union-nova-cannon', 'union-chain-crater', 'union-confetti-keg', 'chroma-supernova', 'jackpot-crown',
+  'union-nova-cannon', 'union-chain-crater', 'chroma-supernova', 'jackpot-crown',
 ]);
 
 /** Real Marks generators synced 1:1 with `engine.ts:isLabCardMarked` (`marked || magnet || chest || bounty || powder`). */
@@ -287,6 +287,10 @@ export const getAutoBuyBuildIdentity = (run: LabRunState): AutoBuyBuildIdentity 
   for (const rid of run.relics) {
     const r = LAB_RELIC_MAP.get(rid);
     if (!r) continue;
+    if (pureOpticsOwned && isRelicBlockedByPureOptics(r)) {
+      if (rid === 'crit-shrapnel') addWeight('crit', 0.85);
+      continue;
+    }
     for (const a of r.to) addWeight(a, 0.85);
     for (const a of r.from) addWeight(a, 0.6);
   }
@@ -324,6 +328,7 @@ interface AutoBuyBuildProfile {
   hasEcho: boolean;
   hasCrit: boolean;
   hasMarks: boolean;
+  hasMarkPayoff: boolean;
   hasMultiMarks: boolean;
   hasBolts: boolean;
   hasLinks: boolean;
@@ -429,6 +434,11 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
   for (const rid of run.relics) {
     const r = LAB_RELIC_MAP.get(rid);
     if (!r) continue;
+    if (pureOpticsOwned && isRelicBlockedByPureOptics(r)) {
+      // Preserve Crit Shrapnel's still-active passive +15% Crit lane under Pure Optics Rig.
+      if (rid === 'crit-shrapnel') produced.add('crit');
+      continue;
+    }
     for (const a of r.from) consumed.add(a);
     for (const a of r.to) {
       // Gilded Canvas turns 2 cards Gold (never Holo); avoid leaking phantom Holo into Auto Buy.
@@ -440,6 +450,16 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
       produced.add(a);
       bumpLane(a);
     }
+  }
+  // Preserve already-banked permanent Echo (e.g. from Smelter's Echo before Pure Optics Rig was bought).
+  if (
+    (run.attrs.bonusEchoPct ?? 0) +
+      (run.attrs.smeltersEchoPct ?? 0) +
+      (run.attrs.chainReactionEchoPct ?? 0) >
+    0
+  ) {
+    produced.add('echo');
+    bumpLane('echo');
   }
 
   const deckSum = run.deck && run.deck.length > 0 ? getDeckSummary(run.deck) : null;
@@ -518,7 +538,12 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
     primaryLanes.has('marks') ||
     seenWeaponIds.some(w => REAL_MARKS_SOURCES.has(w) && !(deadMines && w === 'proximity-mine')) ||
     run.relics.some(r => REAL_MARKS_SOURCES.has(r) && !(pureOpticsOwned && r === 'union-chain-crater')) ||
-    Boolean(run.deck?.some(c => c.marked || (!pureOpticsOwned && c.stamps?.includes('powder'))));
+    Boolean(run.deck?.some(c => c.marked || c.stamps?.includes('powder')));
+  const hasMarkPayoff =
+    hasLabWeapon(run, 'magnet') ||
+    hasLabWeapon(run, 'crossbow-sight') ||
+    ownedRelics.has('union-bounty-corral') ||
+    run.relics.some(r => MARKS_PAYOFF_RELICS.has(r) && !(pureOpticsOwned && r === 'marked-column'));
 
   return {
     primaryLanes,
@@ -539,6 +564,7 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
       ownedRelics.has('crit-echo') ||
       (run.attrs.bonusCritPct ?? 0) > 0,
     hasMarks: hasRealMarks,
+    hasMarkPayoff,
     hasMultiMarks: hasMultiMarkSource(deadMines ? withoutWeapon(run, 'proximity-mine') : run),
     hasBolts: produced.has('bolts') || primaryLanes.has('bolts') || hasLabWeapon(run, 'rally-horn') || hasLabWeapon(run, 'overvolt-coil'),
     hasLinks: produced.has('links') || primaryLanes.has('links') || (run.attrs.startingLinks ?? 0) >= 2,
@@ -814,7 +840,7 @@ export const scoreAutoBuyOffer = (
     if (c.id === 'craft-repaint-8' && (run.fighter === 'Emperor Penguin' || profile.primaryLanes.has('rainbow'))) {
       return reject('destroys_rainbow');
     }
-    if (c.startingLinksGain && (run.attrs.startingLinks ?? 0) >= LAB_MAX_ACTIVE_LINKS) {
+    if (c.startingLinksGain && (run.attrs.startingLinks ?? 0) >= maxEffectiveStartingLinks(run)) {
       return reject('links_capped');
     }
 
@@ -867,7 +893,7 @@ export const scoreAutoBuyOffer = (
         score += 38;
         break;
       case 'craft-mark-6':
-        if (!profile.hasMarks) return reject('no_marks_synergy');
+        if (!profile.hasMarkPayoff) return reject('no_marks_synergy');
         score += 34;
         break;
       case 'craft-links-2':

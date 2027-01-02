@@ -353,7 +353,11 @@ const isProtectedTargetSlot = (fight: LabFightState, slot: number): boolean => {
     card.isGleam ||
     card.isGleamCard ||
     card.isCrystalLocked ||
-    // Mirror Splitter, Wilds, and stamped / Retrigger cards: a Frost lock would hide their badge or trait.
+    // Mirror Splitter, Weapon Marks/Piñatas, Wilds, and stamped / Retrigger cards: a Frost lock or trap would hide their badge or trait.
+    // Intentionally keep generic `stickyCharges` unprotected so full-board Sticky (`field-stone:B`) never starves enemy traps.
+    card.marked ||
+    card.magnet ||
+    Boolean(card.bounty) ||
     card.isMirrorSplitter ||
     card.isWild ||
     Boolean(card.wildMask && Object.values(card.wildMask).some(Boolean)) ||

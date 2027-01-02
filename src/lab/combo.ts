@@ -45,7 +45,7 @@ export const sayStep = (step: ChainStep): string => {
 };
 
 const shortly = (step: ChainStep): string =>
-  step.coinsDelta > 0 ? `+${step.coinsDelta}¢` : step.kind !== 'boost' && step.gains?.length ? gainShort(step.gains[0]) : /[×+−][\d.,]+%?/.exec(sayStep(step))?.[0] ?? '';
+  step.coinsDelta > 0 ? `+${step.coinsDelta}¢` : step.kind !== 'boost' && step.gains?.length ? gainShort(step.gains[0]) : /[×+−-][\d.,]+%?/.exec(sayStep(step))?.[0] ?? '';
 
 const whoIsWithRun = whoIs as (
   ref: string,

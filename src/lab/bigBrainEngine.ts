@@ -22,6 +22,7 @@ import { LAB_BIG_BRAIN_CHALLENGES, LAB_CRIMSON_DARES, LAB_RELIC_MAP } from './ca
 import {
   allValidSetsWithWilds,
   applyRetriggerStamp,
+  classifyLabSetWithWilds,
   isCardUnmatchable,
   type LabDeckState,
 } from './deckEngine';
@@ -80,6 +81,8 @@ export interface BigBrainSetInfo {
   activeAttributes: readonly AttributeName[];
   /** Number of differing traits among active traits (0..4). Optional — derived from cards if omitted. */
   differingTraitCount?: number;
+  /** Optional inclusive `[min, max]` differing-trait range under the Generous Wild Law (for ambiguous `wildMask` Sets). */
+  differingTraitRange?: readonly [number, number];
   isRainbow?: boolean;
   isAllUnique?: boolean;
   isAllDiffShapes?: boolean;
@@ -317,12 +320,33 @@ const deriveSetTraits = (info: BigBrainSetInfo) => {
   const isAllDiffShading = diffTrait('shading');
 
   let differingTraitCount = info.differingTraitCount;
-  if (differingTraitCount === undefined) {
-    differingTraitCount =
-      (isRainbow ? 1 : 0) +
-      (isAllDiffShapes ? 1 : 0) +
-      (isAllDiffNumbers ? 1 : 0) +
-      (isAllDiffShading ? 1 : 0);
+  let differingTraitRange: readonly [number, number];
+  if (info.differingTraitRange) {
+    differingTraitRange = info.differingTraitRange;
+    if (differingTraitCount === undefined) differingTraitCount = info.differingTraitRange[1];
+  } else if (differingTraitCount === undefined && has3 && cards.some(c => Boolean(c.wildMask))) {
+    const wc = classifyLabSetWithWilds(cards, attrs);
+    const maxD =
+      (wc.isRainbow ? 1 : 0) +
+      (wc.isAllDiffShapes ? 1 : 0) +
+      (wc.isAllDiffNumbers ? 1 : 0) +
+      (wc.isAllDiffShading ? 1 : 0);
+    const minD =
+      (wc.isRainbow && !wc.allSameColor ? 1 : 0) +
+      (wc.isAllDiffShapes && !wc.allSameShape ? 1 : 0) +
+      (wc.isAllDiffNumbers && !wc.allSameNumber ? 1 : 0) +
+      (wc.isAllDiffShading && !wc.allSameShading ? 1 : 0);
+    differingTraitCount = maxD;
+    differingTraitRange = [minD, maxD];
+  } else {
+    if (differingTraitCount === undefined) {
+      differingTraitCount =
+        (isRainbow ? 1 : 0) +
+        (isAllDiffShapes ? 1 : 0) +
+        (isAllDiffNumbers ? 1 : 0) +
+        (isAllDiffShading ? 1 : 0);
+    }
+    differingTraitRange = [differingTraitCount, differingTraitCount];
   }
 
   const isAllUnique =
@@ -349,6 +373,7 @@ const deriveSetTraits = (info: BigBrainSetInfo) => {
 
   return {
     differingTraitCount,
+    differingTraitRange,
     isRainbow,
     isAllUnique,
     isAllDiffShapes,
@@ -470,11 +495,13 @@ export const advanceBigBrainChallenges = (
   // 1. Ascending Ladder: 1 -> 2 -> 3+ differing traits => +70% damage all climb (pauses when <3 traits active!)
   if (owned.has('ascending-ladder') && !blockedFromAdvancing && canAscend3) {
     const step = getProg('ascending_ladder');
-    const diff = traits.differingTraitCount;
+    const [minDiff, maxDiff] = traits.differingTraitRange;
+    const matchesNeeded = (target: number) =>
+      target >= 3 ? maxDiff >= 3 : minDiff <= target && target <= maxDiff;
     const hitNext =
-      (step === 0 && diff === 1) ||
-      (step === 1 && diff === 2) ||
-      (step === 2 && diff >= 3);
+      (step === 0 && matchesNeeded(1)) ||
+      (step === 1 && matchesNeeded(2)) ||
+      (step === 2 && matchesNeeded(3));
     if (hitNext) {
       const next = step + 1;
       if (next >= 3) {
@@ -484,8 +511,8 @@ export const advanceBigBrainChallenges = (
         setProg('ascending_ladder', next);
       }
     } else {
-      // Zero penalty on miss; seamlessly restart at 1 if this Set is step 0 (1 diff trait)
-      setProg('ascending_ladder', diff === 1 ? 1 : 0);
+      // Zero penalty on miss; seamlessly restart at 1 if this Set satisfies step 0 (1 diff trait)
+      setProg('ascending_ladder', matchesNeeded(1) ? 1 : 0);
     }
   }
 
@@ -1220,8 +1247,13 @@ export const resolveCrimsonDareOnMatch = (
       matchCtx.matchedCards.some(c => c.id === chestRef.cardId || Boolean(c.isBombedChest));
     if (matchedChest) {
       const liveSlot = nextFight.board.findIndex(c => c.id === chestRef.cardId);
-      const clearIdx = liveSlot >= 0 ? liveSlot : chestRef.slot;
-      if (nextFight.board[clearIdx]) {
+      const slotCard = nextFight.board[chestRef.slot];
+      const slotMatchesRef = Boolean(
+        slotCard &&
+          (slotCard.id === chestRef.cardId || matchCtx.matchedCards.some(mc => mc.id === slotCard.id))
+      );
+      const clearIdx = liveSlot >= 0 ? liveSlot : slotMatchesRef ? chestRef.slot : -1;
+      if (clearIdx >= 0 && nextFight.board[clearIdx]) {
         nextFight.board[clearIdx] = {
           ...nextFight.board[clearIdx],
           isTrapBomb: false,
@@ -1258,8 +1290,13 @@ export const resolveCrimsonDareOnMatch = (
       matchCtx.matchedCards.some(c => c.id === trap.cardId);
     if (matchedTrap) {
       const liveSlot = nextFight.board.findIndex(c => c.id === trap.cardId);
-      const clearIdx = liveSlot >= 0 ? liveSlot : trap.slot;
-      if (nextFight.board[clearIdx]) {
+      const slotCard = nextFight.board[trap.slot];
+      const slotMatchesRef = Boolean(
+        slotCard &&
+          (slotCard.id === trap.cardId || matchCtx.matchedCards.some(mc => mc.id === slotCard.id))
+      );
+      const clearIdx = liveSlot >= 0 ? liveSlot : slotMatchesRef ? trap.slot : -1;
+      if (clearIdx >= 0 && nextFight.board[clearIdx]) {
         nextFight.board[clearIdx] = { ...nextFight.board[clearIdx], isTrapBomb: false };
       }
       trap.defusesCompleted += 1;

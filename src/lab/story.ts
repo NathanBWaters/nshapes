@@ -107,34 +107,51 @@ export const storyOf = (base: number, parts: readonly StoryPart[], end: number):
 /** The damage that reaches the foe on this beat. While a hit is still being added up, that is nothing. */
 export const landsOf = (step: Pick<ChainStep, 'damageDelta' | 'lands'>): number => step.lands ?? step.damageDelta;
 
-/** Every hit that has a story, told beat by beat. All other steps stay as they are. */
+/** Every hit that has a story, told beat by beat. Repeated identical AoE-wave stories stay collapsed in the live feed while keeping `step.story` intact for `credit.ts:dealtBy`. */
 export const tellChain = (
   steps: readonly ChainStep[],
   run?: Pick<LabRunState, 'evolvedWeapons' | 'evolvedBranches' | 'weaponSlots'>
-): ChainStep[] => steps.flatMap(step => {
-  if (!step.story) return [step];
-  const { from, boosts } = step.story;
-  const { story: _story, isCrit: _crit, isSuperCrit: _super, ...plain } = step;
-  const crits = boosts.some(b => b.say.includes('CRIT'));
-  return [
-    { ...plain, ...(crits ? {} : { isCrit: step.isCrit, isSuperCrit: step.isSuperCrit }), kind: step.kind === 'crit' ? 'match' : step.kind, damageDelta: from, lands: 0 },
-    ...boosts.map((b, i): ChainStep => {
-      const who = whoIs(b.ref, run) ?? { name: step.sourceName, icon: step.icon, accent: step.accent };
-      const last = i === boosts.length - 1;
-      return {
-        id: `${step.id}-b${i}`, kind: 'boost', sourceRef: b.ref, sourceName: who.name, icon: who.icon, accent: who.accent,
-        causeText: `${who.name}: ${b.say}`, badge: b.say, say: b.say,
-        damageDelta: b.to - (i === 0 ? from : boosts[i - 1].to), coinsDelta: 0,
-        affectedSlots: step.affectedSlots, vfx: last ? step.vfx : 'ring', highlightAttr: step.highlightAttr, waveIndex: step.waveIndex,
-        sound: b.bad ? 'price' : b.say.includes('oins') ? 'coin' : b.say.includes('CRIT') ? 'crit' : 'boost',
-        ...(b.bad ? { bad: true as const } : {}),
-        ...(b.say.includes('CRIT') ? { isCrit: true, isSuperCrit: step.isSuperCrit } : {}),
-        ...(last ? { isCrit: step.isCrit, isSuperCrit: step.isSuperCrit } : {}),
-        lands: last ? step.damageDelta : 0,
-      };
-    }),
-  ];
-});
+): ChainStep[] => {
+  const toldAoE = new Set<string>();
+  return steps.flatMap(step => {
+    if (!step.story) return [step];
+    const isAoEWave =
+      step.waveIndex !== undefined &&
+      (step.kind === 'laser' || step.kind === 'ricochet' || step.kind === 'blast' || step.kind === 'fire');
+    if (isAoEWave) {
+      const sig = `${step.kind}:${step.story.boosts
+        .filter(b => b.ref !== 'fighter:Crafty Platypus' && !b.ref.startsWith('card:'))
+        .map(b => `${b.ref}:${b.say}`)
+        .join('|')}`;
+      if (toldAoE.has(sig)) {
+        const { story: _story, ...plainStep } = step;
+        return [plainStep];
+      }
+      toldAoE.add(sig);
+    }
+    const { from, boosts } = step.story;
+    const { story: _story, isCrit: _crit, isSuperCrit: _super, ...plain } = step;
+    const crits = boosts.some(b => b.say.includes('CRIT'));
+    return [
+      { ...plain, ...(crits ? {} : { isCrit: step.isCrit, isSuperCrit: step.isSuperCrit }), kind: step.kind === 'crit' ? 'match' : step.kind, damageDelta: from, lands: 0 },
+      ...boosts.map((b, i): ChainStep => {
+        const who = whoIs(b.ref, run) ?? { name: step.sourceName, icon: step.icon, accent: step.accent };
+        const last = i === boosts.length - 1;
+        return {
+          id: `${step.id}-b${i}`, kind: 'boost', sourceRef: b.ref, sourceName: who.name, icon: who.icon, accent: who.accent,
+          causeText: `${who.name}: ${b.say}`, badge: b.say, say: b.say,
+          damageDelta: b.to - (i === 0 ? from : boosts[i - 1].to), coinsDelta: 0,
+          affectedSlots: step.affectedSlots, vfx: last ? step.vfx : 'ring', highlightAttr: step.highlightAttr, waveIndex: step.waveIndex,
+          sound: b.bad ? 'price' : b.say.includes('oins') ? 'coin' : b.say.includes('CRIT') ? 'crit' : 'boost',
+          ...(b.bad ? { bad: true as const } : {}),
+          ...(b.say.includes('CRIT') ? { isCrit: true, isSuperCrit: step.isSuperCrit } : {}),
+          ...(last ? { isCrit: step.isCrit, isSuperCrit: step.isSuperCrit } : {}),
+          lands: last ? step.damageDelta : 0,
+        };
+      }),
+    ];
+  });
+};
 
 // ─── Who gave the chance ─────────────────────────────────────────────────────
 
@@ -191,8 +208,8 @@ export const giverOf = (
     if (kind === 'weapon') {
       if (!owns(id) || (branch && weaponBranchOf(run, id) !== branch)) return false;
       if (strict) {
-        if (id === 'prism-compass' && effect === 'blast' && run.attrs.bonusBlastPct <= 0) return false;
-        if (id === 'prism-compass' && effect === 'laser' && run.attrs.bonusLaserPct <= 0) return false;
+        if (id === 'prism-compass' && effect === 'blast' && (run.attrs.bonusBlastPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
+        if (id === 'prism-compass' && effect === 'laser' && (run.attrs.bonusLaserPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
         if (id === 'prism-compass' && effect === 'echo' && (run.attrs.bonusEchoPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
         if (id === 'war-drum' && branch === 'A' && effect === 'bounce' && fight.tempRicochetBonusPct <= 0) return false;
         if (id === 'war-drum' && branch === 'B' && effect === 'crit' && fight.tempCritBonusPct <= 0) return false;
@@ -214,7 +231,7 @@ export const giverOf = (
       if (id === 'smelters-echo' && effect === 'echo' && (run.attrs.smeltersEchoPct ?? 0) <= 0) return false;
       if (id === 'crit-echo' && effect === 'echo' && (fight.critEchoBonusPct ?? fight.tempEchoBonusPct) <= 0) return false;
       if (id === 'union-mirage-chorus' && effect === 'echo' && (fight.mirageChorusEchoPct ?? 0) <= 0) return false;
-      if (id === 'union-zenith-prism' && effect === 'laser' && run.attrs.bonusLaserPct <= 0) return false;
+      if (id === 'union-zenith-prism' && effect === 'laser' && (run.attrs.bonusLaserPct <= 0 || run.attrs.rainbowCount <= 0)) return false;
     }
     return run.relics.includes(id);
   };

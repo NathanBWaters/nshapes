@@ -35,7 +35,7 @@ import {
 } from '../src/lab/catalog';
 import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { getShopCraftCost, POP_OFF_CARD_STAMP_COST, type ShopCraftAction } from '../src/lab/deckEngine';
-import { LAB_VOICE_MAP, MAX_WEAPON_LEVEL } from '../src/lab/engine';
+import { LAB_VOICE_MAP, MAX_WEAPON_LEVEL, SELF_ENABLING_RELIC_IDS } from '../src/lab/engine';
 import { resolveLabItemArt } from '../src/lab/itemArt';
 import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeSays } from '../src/lab/foeSays';
 import { fitsLabHero } from '../src/lab/heroRules';
@@ -632,36 +632,28 @@ const HERO_PASSIVE_ATTRS: Readonly<Record<string, readonly LabAttrId[]>> = {
   'Chill Capybara': ['bolts'],
 };
 const SELF_ENABLING_RELICS = new Set<string>([
+  ...SELF_ENABLING_RELIC_IDS,
   'mark-spread',
-  'static-mint',
-  'hot-spot',
   'twin-mint',
   'mirror-echo',
   'pressure-cooker',
-  'speed-sparks',
   'pyro-mint',
   'laser-mint',
   'rainbow-mint',
   'holo-mint',
-  'shield-mint',
   'echo-mint',
   'bounty-mint',
   'sticky-shrapnel',
   'amber-hammer',
   'double-dip-sap',
   'candy-cannon',
-  'tar-detonator',
   'confetti-nova',
-  'flawless-crystal',
   'devils-bargain',
-  'blood-pact',
-  'tempo-engine',
   'gilded-deck',
   'prism-chrysalis',
   'piggy-nest',
   'ascending-ladder',
   'color-waltz',
-  'count-cadence',
   'shape-carousel',
   'five-star-genius',
   'chameleon-crown',
@@ -679,24 +671,7 @@ const SELF_ENABLING_RELICS = new Set<string>([
   'clarity-lens',
   'clean-floor',
   'phoenix-feather',
-  'tardigrade-shell',
   'loaded-dice',
-  'union-gilded-dragon',
-  'union-accordion-grid',
-  'union-twin-kaleidoscope',
-  'union-arc-pinball',
-  'union-avalanche-peak',
-  'union-streamer-pinata',
-  'union-sonic-boom',
-  'union-mural-master',
-  'union-scorched-alley',
-  'union-bounty-corral',
-  'union-chain-crater',
-  'union-twin-joker',
-  'union-woven-grid',
-  'union-gilded-canvas',
-  'union-crushed-bulwark',
-  'union-painted-pinata',
 ]);
 
 for (const fp of LAB_FIGHTER_PASSIVES) {
