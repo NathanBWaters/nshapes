@@ -28,7 +28,7 @@ const stamped = (stamp: CardStamp) => (c: VisualCard): boolean => Boolean(c.stam
 
 export const CARD_MARKS: Readonly<Record<CardMarkId, CardMark>> = {
   oil: { name: 'Oil', one: 'Oil', icon: 'trioevo/oil-spill', bg: '#FDE68A', border: '#92400E', ink: '#78350F', on: stamped('oil') },
-  mine: { name: 'Mine', one: 'a Mine', icon: 'lorc/time-bomb', bg: '#FED7AA', border: '#C2410C', ink: '#9A3412', on: stamped('powder') },
+  mine: { name: 'Mine', one: 'a Mine', icon: 'trioevo/proximity-mine', bg: '#FED7AA', border: '#C2410C', ink: '#9A3412', on: stamped('powder') },
   // The glass is pale, so it stands on the blue of a Laser.
   mirror: { name: 'Mirror', one: 'a Mirror', icon: 'lorc/mirror-mirror', bg: '#0369A1', border: '#BAE6FD', ink: '#FFFFFF', on: c => Boolean(c.isMirrorSplitter) },
   prism: { name: 'Prism', one: 'a Prism', icon: 'delapouite/prism', bg: '#E0F2FE', border: '#0369A1', ink: '#075985', on: stamped('prism') },

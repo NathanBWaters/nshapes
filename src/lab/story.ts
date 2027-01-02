@@ -35,7 +35,7 @@ const CARDS = {
   crit: { name: 'Crit', icon: LAB_ATTR_MAP.crit.icon, accent: '#D97706', does: 'A lucky hit that deals much more' },
   replay: { name: 'Replay', icon: 'lorc/cycle', accent: '#4F46E5', does: 'The Match counts one more time' },
   oil: { name: 'Oil card', icon: 'trioevo/oil-spill', accent: '#DC2626', does: 'An Oil card lights cards on fire' },
-  mine: { name: 'Mine card', icon: 'lorc/time-bomb', accent: '#EA580C', does: 'A Mine card blows up' },
+  mine: { name: 'Mine card', icon: 'trioevo/proximity-mine', accent: '#EA580C', does: 'A Mine card blows up' },
   prism: { name: 'Prism card', icon: 'delapouite/prism', accent: '#0284C7', does: 'A Prism card fires a Laser' },
   copy: { name: 'Copy card', icon: 'lorc/body-swapping', accent: '#0E7490', does: 'A Copy card copies itself over another card' },
   sticky: { name: 'Sticky card', icon: 'trioevo/honey-drop', accent: '#B45309', does: 'A Sticky card stays on the board for one more Match' },

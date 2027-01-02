@@ -1329,8 +1329,11 @@ const Card: React.FC<CardProps> = ({
       room -= (leadW ? leadW + BADGE_GAP : 0) + (holoW && fold.holo ? holoW + BADGE_GAP : 0);
     }
     let shownCount = fitBadges(leftChips.map(c => c.width), Math.max(0, room), MAX_VISIBLE_STATE_CHIPS);
-    // Never collapse a card's sole chip into an empty "+1" overflow pill — keep its identity visible.
-    const soleChip = shownCount === 0 && leftChips.length === 1;
+    const hasOtherBottomItems = Boolean(
+      powerW > 0 || anchorInBottomRight || (badges.compact && (hasLeadTopLeft || (isHolo && fold.holo))),
+    );
+    // Never collapse a card's sole chip into an empty "+1" overflow pill when it owns the rail or fits cleanly.
+    const soleChip = shownCount === 0 && leftChips.length === 1 && (!hasOtherBottomItems || leftChips[0].width <= room);
     // No room for both the foe's mark and the "+2" pill: the mark stays.
     const markOnly = shownCount === 0 && hasCriticalHazard && leftChips.length > 0 && leftChips[0].width <= room;
     if (soleChip || markOnly) shownCount = 1;
@@ -1339,6 +1342,7 @@ const Card: React.FC<CardProps> = ({
     const overflow = hidden.length;
     const hiddenSummary = hidden.map(c => c.summary).join(', ');
     const trayMaxW = Number.isFinite(badges.railW) ? Math.max(PILL_W, bottomRail.leftAvailableW) : undefined;
+    const showOverflowPill = overflow > 0 && fold.pill && !markOnly && !soleChip && (shownCount > 0 || PILL_W <= room);
     return (
       <View style={[styles.stateIndicatorContainer, { bottom: badges.edge, maxWidth: trayMaxW }]} pointerEvents="box-none">
         {overflowOpen && overflow > 0 && (
@@ -1351,7 +1355,7 @@ const Card: React.FC<CardProps> = ({
         {badges.compact && topLeftBadges(fold.coinIcon, !deferCoinToTray)}
         {badges.compact && fold.holo && holoBadge}
         {shown.map(c => c.node)}
-        {overflow > 0 && fold.pill && !markOnly && !soleChip && (
+        {showOverflowPill && (
           <Pressable
             testID="card-state-overflow"
             accessibilityRole="button"

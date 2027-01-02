@@ -147,6 +147,7 @@ describe('the demo', () => {
     expect(heard.length).toBeGreaterThanOrEqual(once.length * 2 - 1);
     fireEvent.press(screen.getByTestId('lab-item-demo-again'));
     expect(collectText(screen.getByTestId('lab-item-demo-says'))).toBe('Here is a board.');
+    screen.unmount();
   });
 });
 
@@ -170,6 +171,7 @@ describe('the page', () => {
       fireEvent.press(page.getByTestId('lab-item-explain-got-it'));
     });
     expect(onBuyOffer).not.toHaveBeenCalled();
+    screen.unmount();
   });
 
   it('shows the Lv 1..5 upgrade track for a weapon, and what an evolved weapon does', () => {
@@ -179,9 +181,11 @@ describe('the page', () => {
     expect(upgraded.getByTestId('lab-item-explain-levels')).toBeTruthy();
     expect(collectText(upgraded.getByTestId('lab-item-explain-levels'))).toContain('Upgrades (Lv 1–5)');
     expect(collectText(upgraded.getByTestId('lab-item-explain-levels'))).toContain('★5');
+    upgraded.unmount();
     const evolved = render(wrap(<Host about={{ item: labItemInfo('weapon', 'blast-powder', true, 'A', 4)!, branch: 'A', level: 4 }} />));
     expect(collectText(evolved.getByTestId('lab-item-explain-how'))).toBe(sanitizeSetWord(itemHow('weapon', 'blast-powder', 'A')!));
     expect(evolved.getByTestId('lab-item-explain-levels')).toBeTruthy();
+    evolved.unmount();
   });
 
   it('is there for the cards of a later Shop too, sold or not', () => {
@@ -189,6 +193,7 @@ describe('the page', () => {
     const offers = shop.offers.map((o, i) => (i === 0 ? { ...o, sold: true } : o));
     const screen = render(wrap(<LabShopView run={{ ...run, shop: { ...shop, offers } }} onBuyOffer={noop} onToggleLock={noop} onReroll={noop} onOpenBuild={noop} onNextFloor={noop} onExit={noop} />));
     offers.forEach((_, i) => expect(screen.getByTestId(`lab-shop-why-${i}`)).toBeTruthy());
+    screen.unmount();
   });
 
   it('detects special glossary terms across bullets & itemHow without "Set" leaks or false positives', () => {
@@ -483,6 +488,7 @@ describe('a wrong pick', () => {
     fireEvent.press(screen.getByTestId('lab-miss-got-it'));
     fireEvent.press(screen.getByTestId('lab-miss-never'));
     expect([onGotIt.mock.calls.length, onNever.mock.calls.length]).toEqual([1, 1]);
+    screen.unmount();
   });
 
   it('is explained to everybody until they say no, and Settings brings it back', () => {

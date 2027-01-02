@@ -12460,7 +12460,7 @@ export const resolveLabMatch = (
               kind: 'blast',
               sourceRef: 'relic:union-chain-crater',
               sourceName: 'Chain Crater',
-              icon: 'lorc/time-bomb',
+              icon: 'trioevo/proximity-mine',
               accent: '#EA580C',
               causeText: `Planted ${mineTargets.length} fresh Mine${mineTargets.length === 1 ? '' : 's'}!`,
               badge: `+${mineTargets.length} Mine${mineTargets.length === 1 ? '' : 's'}!`,

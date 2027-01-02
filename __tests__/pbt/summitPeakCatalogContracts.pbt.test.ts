@@ -1658,14 +1658,22 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
       check: w => expect(w.fight.echoesThisFight).toBeGreaterThanOrEqual(1),
     }),
   'master-anvil': id => {
-    const r0 = withSingleShopOffer(makeFreshRun('Corgi', 3029, { floor: 3, coins: 100 }), {
-      id: 'ma-0',
-      kind: 'relic',
-      itemId: id,
-      rarity: 4,
-      price: 30,
-      sold: false,
-    });
+    const r0 = withSingleShopOffer(
+      makeFreshRun('Corgi', 3029, {
+        floor: 3,
+        coins: 100,
+        weapons: ['flint-spark'],
+        weaponSlots: [{ uid: 'w0', id: 'flint-spark', level: 1 }],
+      }),
+      {
+        id: 'ma-0',
+        kind: 'relic',
+        itemId: id,
+        rarity: 4,
+        price: 30,
+        sold: false,
+      }
+    );
     const bought = buyLabShopOffer(deepFreeze(r0), 0);
     expect(bought.freeEvoTokens).toBe(r0.freeEvoTokens + 1);
   },
@@ -1928,7 +1936,7 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
     expectMatchDelta(id, {
       runOver: { attrs: { ...makeFreshRun().attrs, bonusCritPct: 100 } },
       check: (w, b) => {
-        expect(w.run.attrs.snowballDmg).toBeGreaterThan(b.run.attrs.snowballDmg);
+        expect(w.run.attrs.frostbiteShivDmg ?? 0).toBeGreaterThan(b.run.attrs.frostbiteShivDmg ?? 0);
         expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
       },
     }),

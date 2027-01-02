@@ -438,7 +438,7 @@ export const LAB_EXTRA_WORDS: Readonly<Record<LabGlossaryTermId, LabGlossaryTerm
   },
   mine: {
     label: 'Mine',
-    icon: 'lorc/time-bomb',
+    icon: 'trioevo/proximity-mine',
     color: '#C2410C',
     bg: '#FFEDD5',
     meaning: 'Match a Mine card to blow up all the cards around it',

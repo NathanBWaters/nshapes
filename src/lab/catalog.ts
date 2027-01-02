@@ -842,7 +842,7 @@ export const LAB_WEAPONS: readonly LabWeaponDef[] = [
   makeWeapon({
     id: 'proximity-mine',
     name: 'Proximity Mine',
-    icon: 'lorc/time-bomb',
+    icon: 'trioevo/proximity-mine',
     accent: '#C2410C',
     rarity: 2,
     price: 24,
@@ -2710,7 +2710,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
   {
     id: 'union-chain-crater',
     name: 'Chain Crater',
-    icon: 'lorc/time-bomb',
+    icon: 'trioevo/proximity-mine',
     accent: '#C2410C',
     rarity: 4,
     price: 56,
@@ -3104,7 +3104,7 @@ const CRAFTS: readonly Omit<LabShopCraftDef, 'summary'>[] = [
   {
     id: 'craft-powder-3',
     name: 'Powder Seal ×3',
-    icon: 'lorc/time-bomb',
+    icon: 'trioevo/proximity-mine',
     accent: '#C2410C',
     rarity: 2,
     price: 25,

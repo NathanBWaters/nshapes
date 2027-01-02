@@ -523,6 +523,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
       // The cross puts the sign of the stall back.
       fireEvent.press(view.getByTestId('lab-stall-note-close'));
       expect(view.queryByTestId('lab-stall-note')).toBeNull();
+      view.unmount();
     } finally {
       jest.useRealTimers();
     }

@@ -470,7 +470,7 @@ export const WEAPON_DOPAMINE_PROFILES: Readonly<Record<string, WeaponVfxProfile>
   'proximity-mine': vfx(
     ['#C2410C', '#FACC15', '#FFF7ED', '#1C1008'], ['shatter-blast', 'blast-crater', 'pulse'],
     ['spark-fuse', 'pebble-chip', 30, 'seismic-ripple', 190, 420, 220, 0.92, 6.5, 15.5, 640, 8.2, ['#C2410C', '#FACC15', '#FF5A1F', '#3D3530']],
-    'lorc/time-bomb', 1.3,
+    'trioevo/proximity-mine', 1.3,
     { tertiary: 'smoke', path: 'stall-drop', flipMode: 'tumble-y', flutterAmp: 18, flutterFreq: 12, restitution: 0.66, waveStaggerMs: 30, secondaryPop: true },
   ),
   'bonsai-sapling': vfx(
