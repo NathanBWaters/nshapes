@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E129",
-  "currentAppVersion": "0.1.544",
+  "currentEraId": "E130",
+  "currentAppVersion": "0.1.545",
   "eras": [
     {
       "id": "E0",
@@ -2341,17 +2341,30 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E130",
+      "minVersion": "0.1.545",
+      "date": "2027-01-02",
+      "commit": "ad144b3b",
+      "summary": "Round 11 item clarity: Pure Optics tar-detonator/master-anvil, unified opening/refill/revive/Dare/Co-Op hazard & Brain guards, credited damageStory baseline, Hermes-safe story rewrites, ensureLabBoardHasSet card.id preservation, and Monkey 2.5 / Penguin 0.90 Standard balance parity",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "4abb30e7ad7d5847",
+      "src/lab/engine.ts": "f089e16ba078bf7f",
       "src/lab/signatures.ts": "a1b8d71b79f1f78a",
       "src/lab/heroRules.ts": "800559b96d0698ec",
-      "src/lab/heroNumbers.ts": "e413e7ea1122ceab",
+      "src/lab/heroNumbers.ts": "897758e6742e6419",
       "src/lab/prices.ts": "1e311c0babcc6307",
       "src/lab/difficulty.ts": "d9ec7d28d9120acf",
-      "src/lab/deckEngine.ts": "7c1e525d7a7a126c",
+      "src/lab/deckEngine.ts": "e127a6e2d1c3b9e2",
       "src/lab/enemyEngine.ts": "4e9b9696e95431f7",
       "src/lab/balance/archetypeManifest.ts": "c4e4416073df548a"
     },

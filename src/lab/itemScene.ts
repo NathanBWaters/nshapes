@@ -1107,7 +1107,7 @@ const SPECIAL_CHECK: Readonly<Record<string, (c: CheckCtx) => number>> = {
 
   // All 6 Crimson Dares
   'dare:hourglass_hoard': ({ before, after, afterRun, pick }) => (
-    pick.some(c => Boolean((c as LabCard).isCursedChest)) && after.timeLeftMs < before.timeLeftMs && Boolean(afterRun.pendingTreasure) ? 42 : -1
+    pick.filter(c => Boolean((c as LabCard).isCursedChest)).length === 1 && after.timeLeftMs < before.timeLeftMs && Boolean(afterRun.pendingTreasure) ? 42 : -1
   ),
   'dare:tight_box_vow': ({ before }) => (before.board.length === 6 ? 40 : -1),
   'dare:glass_vow': ({ run, steps }) => (run.hearts === 2 && steps.some(s => s.sourceRef === 'board' && s.coinsDelta >= 3) ? 40 : -1),

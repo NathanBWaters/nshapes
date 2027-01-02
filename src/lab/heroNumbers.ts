@@ -31,7 +31,7 @@ export const HERO = {
   turtleOther: 0.9,
 
   // 2. Emperor Penguin: a Rainbow fires a free Laser, one more for every few Rainbows; a price on other Matches
-  penguinOther: 0.8,
+  penguinOther: 0.9,
   penguinRainbowsPerLaser: 10,
 
   // 3. Axolotl: Echoes hit harder and heal; a hair off the Sets you make
@@ -40,7 +40,7 @@ export const HERO = {
   axolotlOwn: 0.99,
 
   // 4. Monkey: left and right wings mirror each other; the middle column never does
-  monkeyMirrorMult: 2.1,
+  monkeyMirrorMult: 2.5,
   monkeySet: 1.0,
 
   // 5. Panda: few Weapon slots, all damage up

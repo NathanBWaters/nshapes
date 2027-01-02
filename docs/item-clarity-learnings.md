@@ -431,6 +431,13 @@
 5. **J5 — Dare UI Feedback Bridge, Gravity & Persistence:** Emit `bomb_explode` events from Dare explosions and a `LAB_CHEST_BADGE` story step (`bypassEnemyFilter: true`) when a Dare grants a treasure chest; KO-guard Big Brain Trap #2 re-arm and `clarity-lens`; remap `fight.hiddenChestSlot` during `falling-tiles` gravity; persist exact `horizonStickyDmgPct` across `run`, `fight`, floor snapshots, and `runSave`.
 6. **J6 — CI Headroom:** Keep Playwright battery-budget tests at `90_000ms` (`e2e/battery-budget.spec.ts:72,122`) so slower CI runners don't flake at `60_000ms`.
 
+### K. Round 11 Homeostasis Audit & Fix Learnings (`v0.1.544` → `v0.1.545`)
+
+1. **K1 — Unify Opening, Refill, Revive, Dare & Co-Op Mutators with Phase-E Guards:** Secondary board-card materialization/mutation paths (`startLabFloor` opening Holo/bolts, `makeRandomCard`/`makeRefilledCard` transient Holo/coins, Phoenix Feather revive wipe, `orchardReplants`, `pendingTwinKaleidoscope`, `isMirrorSplitterCard`/Wave-0/Pop-off Oil & Mine, `applyCoopLabGift('wild_card')`, `activateCrimsonDare('hourglass_hoard')`, `armBombedChestDare`, `armLethalDareTrap`) must share the exact canonical predicates (`canStampBoardHolo`, `isBoardHazardOrBrain`, `isLiveOilCard`/`isLiveMineCard`, `deckCardToBoardCard`, Dual Sticky strip) so hazards/Brains/Steel/Orchards/Links are never stamped or mutated out of band; also gate `Card.tsx` `hasCoinBadge` on `!hasLockedCover`, `tar-detonator` combat/Shop Sticky triggers on `!pureOpticsLocked || hasNonBlastStickyPayoff`, and `master-anvil` Shop/Chest disabled state on `'Paused'` vs `'All evolved'`.
+2. **K2 — Credited `damageStory` Baseline & Hermes-Safe Story Rewrites:** Never guess raw vs. credited `sourceDamage` via `fitsBaseline(rawMatchByRef)` first (`damageStory.ts`), or reactive/compacted owner surplus >= shifted helper credit will double-count helpers; normalize internal callers onto `dealtBy` (`{ credited: true }`) and prefer credited baseline first. In `story.ts:replaceStepDamageText`, exclude `all climb`, `for good`, and `spots?`, keep zero regex lookbehinds in `src/lab/` (Hermes portability), and format non-climb strike damage distinctly (`union-frostbite-shiv`).
+3. **K3 — Preserve `card.id` on In-Place Trait Repair & Branch Dare Expiry Events:** `ensureLabBoardHasSet` must preserve `prev.id` (and prefer non-trap/non-Brain slots) so `resyncBoardMetadataSlots` never orphans `lethalTrap`/`bombedChest`/`activeBombs` into zombie badges; `tickLabFightEnemy` must branch Dare expiry feedback on `dareTick.expiredDare` (covering Solo Lethal Trap defeat and Co-Op cages, not just Bombed Chest), and `itemScene.ts` `dare:*` refs must include `'card:chest'` so Dare treasure demos show the `TREASURE!` beat.
+
+
 
 
 
