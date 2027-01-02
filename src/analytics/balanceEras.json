@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E127",
-  "currentAppVersion": "0.1.542",
+  "currentEraId": "E128",
+  "currentAppVersion": "0.1.543",
   "eras": [
     {
       "id": "E0",
@@ -2315,17 +2315,30 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E128",
+      "minVersion": "0.1.543",
+      "date": "2027-01-02",
+      "commit": "8b1ed8c1",
+      "summary": "Round 9 homeostasis fixes: solo 0-HP & Dare/Phoenix ordering, Clone Mirror hazards, Orchard-Sticky exclusion, 5-AoE whiff guards & monotonic Links, untold/story/combo attribution, Pure Optics unity, 667x375 landscape Shop",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "d2b34c408ffcfdda",
+      "src/lab/engine.ts": "ab6d9eb618c361c8",
       "src/lab/signatures.ts": "a1b8d71b79f1f78a",
       "src/lab/heroRules.ts": "76d56744fc5c0761",
       "src/lab/heroNumbers.ts": "e413e7ea1122ceab",
       "src/lab/prices.ts": "1e311c0babcc6307",
       "src/lab/difficulty.ts": "d9ec7d28d9120acf",
-      "src/lab/deckEngine.ts": "5f5bc27c7de00c94",
+      "src/lab/deckEngine.ts": "e0d909bcbec123e2",
       "src/lab/enemyEngine.ts": "4e9b9696e95431f7",
       "src/lab/balance/archetypeManifest.ts": "c4e4416073df548a"
     },
@@ -2427,7 +2440,7 @@
         "clarity-lens": "038bcc9b5eea57c3",
         "clean-floor": "7e5044ab5912fc14",
         "coin-beam": "e022a83ddc2ac1aa",
-        "color-waltz": "71d6157629caa9db",
+        "color-waltz": "da008df325359d78",
         "confetti-nova": "1e875734f5750348",
         "copper-coil": "74f69288360bdd3f",
         "count-cadence": "c52371cb8ec08983",
