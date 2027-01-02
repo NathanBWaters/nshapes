@@ -38,7 +38,7 @@ export const LabHeroCard: React.FC<{ fighter: CharacterName; visible: boolean; o
   const hero = getLabFighterPassive(fighter);
   const weapons = hero.starterWeapons.map(id => labItemInfo('weapon', id)).filter((w): w is NonNullable<typeof w> => Boolean(w));
   return (
-    <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onClose} accessibilityLabel={`About ${fighter}`}>
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={() => { if (!explainOpen) onClose(); }} accessibilityLabel={`About ${fighter}`}>
       <View style={[s.over, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 14 }]} pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.dark, modal.backdropStyle]} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
