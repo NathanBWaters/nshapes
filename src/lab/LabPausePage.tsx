@@ -70,7 +70,7 @@ export const LabPausePage: React.FC<LabPausePageProps> = ({ open, onClose, onSet
   const pageW = Math.min(across ? 680 : roomy ? 480 : 400, width - 20);
   const title = clockRuns ? 'Menu' : 'Paused';
   const where = <LabClimbRidge floor={floor} fighter={hero} height={across ? 150 : short ? 104 : roomy ? 176 : 138} />;
-  const go = <StitchedButton testID="lab-pause-go" variant="gold" size={short ? 'md' : 'lg'} fullWidth label="Keep playing" onPress={onClose} />;
+  const go = <StitchedButton testID="lab-pause-go" variant="gold" size={short ? 'md' : 'lg'} fullWidth label="Keep playing" onPress={() => { if (!modal.closing) onClose(); }} />;
   return (
     <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={rule ? () => setRule(false) : onClose} accessibilityLabel={title} testID="lab-pause-page">
       <View style={[s.over, { paddingTop: topInset + 8, paddingBottom: bottomInset + 8 }]} pointerEvents={modal.closing ? 'none' : 'auto'}>
@@ -96,10 +96,10 @@ export const LabPausePage: React.FC<LabPausePageProps> = ({ open, onClose, onSet
                   <View style={s.tiles}>
                     <Tile testID="lab-quick-mute" icon="speaker" word="Sound" now={sound.muted ? 'off' : 'on'} off={sound.muted} disabled={sound.locked} onPress={sound.toggle} label={sound.locked ? 'The site has turned the sound off' : sound.muted ? 'Sound is off. Turn it on' : 'Sound is on. Turn it off'} />
                     <Tile testID="lab-speed-toggle" mark={fast ? '2×' : '1×'} word="Speed" onPress={() => FastChainsStorage.set(!fast)} label={fast ? 'Matches play at double speed. Tap for normal' : 'Matches play at normal speed. Tap for double'} />
-                    <Tile testID="lab-pause-settings" icon="gear" word="Settings" onPress={onSettings} label="Settings" />
+                    <Tile testID="lab-pause-settings" icon="gear" word="Settings" onPress={() => { if (!modal.closing) onSettings(); }} label="Settings" />
                   </View>
-                  <StitchedButton testID="lab-rule-btn" variant="cream" size="md" fullWidth label="What is a Match?" onPress={() => setRule(true)} />
-                  <StitchedButton testID="lab-fight-exit" variant="cream" size="md" fullWidth label={clockRuns ? 'Leave' : 'Main menu'} onPress={onLeave} />
+                  <StitchedButton testID="lab-rule-btn" variant="cream" size="md" fullWidth label="What is a Match?" onPress={() => { if (!modal.closing) setRule(true); }} />
+                  <StitchedButton testID="lab-fight-exit" variant="cream" size="md" fullWidth label={clockRuns ? 'Leave' : 'Main menu'} onPress={() => { if (!modal.closing) onLeave(); }} />
                   {!clockRuns && <Text style={[s.saved, { fontSize: scaleText(13, textScale) }]}>Your climb is saved.</Text>}
                 </View>
               </View>

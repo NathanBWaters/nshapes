@@ -990,11 +990,18 @@ export interface CardProps {
   eggStoredStep?: number;
   /** Optional calm steady Gleam Warm-Up highlight cue (never pulses/strobes). */
   isGleam?: boolean;
+  /**
+   * When true (e.g., modal slot pickers like `LabBoardForgeModal`), fire `onClick` on complete
+   * press release (`onPress`) instead of `onPressIn` so tapping inside a modal never dismisses
+   * mid-gesture and bleeds the trailing `click` through to elements behind the modal, and so
+   * scroll drags never accidentally pick a tile.
+   */
+  activateOnPress?: boolean;
 }
 
 const Card: React.FC<CardProps> = ({
   card, onClick, disabled = false, isConnected = false, hideSelectionCheck = false,
-  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, lethalTrapKind, isOiled = false, treeSets = 3, eggStoredStep = 0, isGleam = false,
+  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, lethalTrapKind, isOiled = false, treeSets = 3, eggStoredStep = 0, isGleam = false, activateOnPress = false,
 }) => {
   recordComponentRender('Card', 360);
   const { shape, color, number, shading } = card;
@@ -1065,16 +1072,22 @@ const Card: React.FC<CardProps> = ({
     pressOutAtRef.current = null;
     void selectionHaptic();
     if (allowPressMotion) pressScale.value = withTiming(SCALE.press, { duration: BTN_PRESS.downMs, easing: EASE.enter });
+    if (activateOnPress) return;
     handledCycleRef.current = cycle;
     onClick(card);
-  }, [disabled, allowPressMotion, pressScale, onClick, card]);
+  }, [disabled, allowPressMotion, pressScale, activateOnPress, onClick, card]);
 
   const handlePressOut = useCallback(() => {
     if (handledCycleRef.current > 0 && handledCycleRef.current === pressCycleRef.current) pressOutAtRef.current = Date.now();
     if (allowPressMotion) pressScale.value = withTiming(1, { duration: BTN_PRESS.upMs, easing: EASE.ui });
   }, [allowPressMotion, pressScale]);
 
-  const handlePress = useCallback(() => {
+  const handlePress = useCallback((e?: { stopPropagation?: () => void }) => {
+    e?.stopPropagation?.();
+    if (activateOnPress) {
+      if (!disabled) onClick(card);
+      return;
+    }
     const activeCycle = pressCycleRef.current;
     if (activeCycle > 0 && handledCycleRef.current === activeCycle) {
       const outAt = pressOutAtRef.current;
@@ -1084,7 +1097,7 @@ const Card: React.FC<CardProps> = ({
       if (!isStaleCancelledTouch) return;
     }
     if (!disabled) onClick(card);
-  }, [disabled, onClick, card]);
+  }, [activateOnPress, disabled, onClick, card]);
 
   const pressAnimStyle = useAnimatedStyle(() => ({ transform: [{ scale: pressScale.value }] }));
 
@@ -1899,7 +1912,7 @@ const areCardsShallowEqual = (a: VisualCard, b: VisualCard): boolean => {
 const areCardPropsEqual = (p: CardProps, n: CardProps): boolean =>
   p.disabled === n.disabled && p.isConnected === n.isConnected && p.hideSelectionCheck === n.hideSelectionCheck &&
   p.spaciousSingle === n.spaciousSingle && p.selected === n.selected && p.isHint === n.isHint &&
-  p.bombCountdownSec === n.bombCountdownSec && p.lethalTrapKind === n.lethalTrapKind && p.isOiled === n.isOiled && p.isGleam === n.isGleam && p.treeSets === n.treeSets && p.eggStoredStep === n.eggStoredStep && p.onClick === n.onClick &&
+  p.bombCountdownSec === n.bombCountdownSec && p.lethalTrapKind === n.lethalTrapKind && p.isOiled === n.isOiled && p.isGleam === n.isGleam && p.treeSets === n.treeSets && p.eggStoredStep === n.eggStoredStep && p.activateOnPress === n.activateOnPress && p.onClick === n.onClick &&
   areWildMasksEqual(p.wildMask, n.wildMask) &&
   areCardsShallowEqual(p.card, n.card);
 

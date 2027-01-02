@@ -253,7 +253,7 @@ const ExplainPage: React.FC<ExplainPageProps> = ({
     <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onBack && backLabel ? onBack : onClose} accessibilityLabel={`${item.name}: how it works`} testID="lab-item-explain">
       <View style={[s.over, { paddingTop: topInset + 10, paddingBottom: bottomInset + 10 }]} pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.dark, modal.backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} testID="lab-item-explain-away" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!modal.closing) onClose(); }} accessible={false} testID="lab-item-explain-away" />
         <Animated.View style={[s.page, PAPER_SHADOW.lg, { width: pageW, maxHeight: room - 20 }, modal.panelStyle]}>
           <ScrollView
             ref={scrollRef}
@@ -347,7 +347,7 @@ const ExplainPage: React.FC<ExplainPageProps> = ({
               {backLabel && onBack ? (
                 <TactilePressable
                   testID="lab-item-explain-back"
-                  onPress={onBack}
+                  onPress={() => { if (!modal.closing) onBack(); }}
                   translateY={BTN_PRESS.smallTranslateY}
                   style={s.backBtn}
                   accessibilityRole="button"
@@ -359,7 +359,7 @@ const ExplainPage: React.FC<ExplainPageProps> = ({
                 </TactilePressable>
               ) : null}
               <View style={s.gotItWrap}>
-                <StitchedButton testID="lab-item-explain-got-it" variant="gold" size={short ? 'md' : 'lg'} fullWidth label="Got it!" onPress={onClose} />
+                <StitchedButton testID="lab-item-explain-got-it" variant="gold" size={short ? 'md' : 'lg'} fullWidth label="Got it!" onPress={() => { if (!modal.closing) onClose(); }} />
               </View>
             </View>
           </View>

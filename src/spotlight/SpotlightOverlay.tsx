@@ -410,7 +410,7 @@ export const SpotlightOverlay: React.FC = () => {
   }
 
   return (
-    <View testID={exiting ? 'spotlight-overlay-exiting' : 'spotlight-overlay'} pointerEvents={exiting ? 'none' : 'box-none'} style={[StyleSheet.absoluteFill, st.root]}>
+    <View testID={exiting ? 'spotlight-overlay-exiting' : 'spotlight-overlay'} pointerEvents={exiting ? (isTapTarget ? 'none' : 'box-only') : 'box-none'} style={[StyleSheet.absoluteFill, st.root]}>
       <Animated.View testID="spotlight-cutout" pointerEvents="none" style={[StyleSheet.absoluteFill, scrimAnim]}>
         <Svg width={screen.width} height={screen.height} style={StyleSheet.absoluteFill}>
           <Path d={svgPath} fill={SCRIM} fillRule="evenodd" />
@@ -440,7 +440,7 @@ export const SpotlightOverlay: React.FC = () => {
       </Animated.View>
 
       <Animated.View
-        testID="spotlight-dialogue" accessibilityRole="alert" accessibilityViewIsModal pointerEvents="box-none"
+        testID="spotlight-dialogue" accessibilityRole="alert" accessibilityViewIsModal pointerEvents={exiting ? 'none' : 'auto'}
         onLayout={e => {
           const h = Math.ceil(e.nativeEvent.layout.height);
           setDialogueHeight(prev => (h > 40 && Math.abs(h - prev) > 2 ? h : prev));

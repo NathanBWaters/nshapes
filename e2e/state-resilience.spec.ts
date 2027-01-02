@@ -354,3 +354,92 @@ test('cross-tab storage event refreshes MainMenu Resume live without page reload
   await expect(page.getByTestId('menu-start')).toContainText('Floor 13 · March Hare', { timeout: 10_000 });
   expect(errors).toEqual([]);
 });
+
+test('mobile touch taps on Shop modals (Echo Well forge, Explain, nested Explain) never click through behind the modal', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await context.newPage();
+  const errors = watch(page);
+
+  try {
+    let run = createLabRunForFighter('Orange Tabby', 60, { difficulty: 'standard', unlockedItems: [] });
+    const f1 = startLabFloor(run);
+    run = advanceAfterLabFloorWin(f1.run, { ...f1.fight, foeHp: 0, status: 'won' });
+    // Deterministic Shop: affordable items on slots 0 & 1 behind the Board Forge grid, Echo Well on slot 2
+    run = {
+      ...run,
+      coins: 180,
+      pendingTreasure: null,
+      shop: {
+        ...run.shop!,
+        offers: [
+          { id: 'offer-0', kind: 'relic', itemId: 'heavy-purse', rarity: 1, price: 30, sold: false },
+          { id: 'offer-1', kind: 'relic', itemId: 'coupon-clip', rarity: 1, price: 35, sold: false },
+          { id: 'offer-2', kind: 'craft', itemId: 'craft-echo-well', rarity: 2, price: 35, sold: false },
+        ],
+      },
+    };
+
+    await seed(page, {
+      summit_progress: RETURNING,
+      lab_run: JSON.stringify({ v: 1, run, fight: null }),
+    });
+
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('menu-start').tap({ timeout: 60_000 });
+    await expect(page.getByTestId('lab-shop-view')).toBeVisible({ timeout: 20_000 });
+
+    // 1. Open Echo Well modal -> open nested "?" Info -> double-tap "Got it!" MUST keep Forge modal open
+    await page.getByTestId('lab-shop-offer-2').tap();
+    await expect(page.getByTestId('lab-board-forge-modal')).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId('lab-board-forge-why').tap();
+    await expect(page.getByTestId('lab-item-explain')).toBeVisible({ timeout: 10_000 });
+    const nestedGotIt = await page.getByTestId('lab-item-explain-got-it').boundingBox();
+    expect(nestedGotIt).not.toBeNull();
+    await page.touchscreen.tap(nestedGotIt!.x + nestedGotIt!.width / 2, nestedGotIt!.y + nestedGotIt!.height / 2);
+    await page.waitForTimeout(50);
+    await page.touchscreen.tap(nestedGotIt!.x + nestedGotIt!.width / 2, nestedGotIt!.y + nestedGotIt!.height / 2);
+    await expect(page.getByTestId('lab-item-explain')).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByTestId('lab-board-forge-modal')).toBeVisible();
+
+    // 2. Real mobile touch tap on board slot directly over offer-1 MUST stamp Echo Well ONLY (never buy offer-0 or offer-1!)
+    const slotBox = await page.getByTestId('lab-board-forge-grid').locator('[data-testid="card-slot-1-1"]').boundingBox();
+    expect(slotBox).not.toBeNull();
+    await page.touchscreen.tap(slotBox!.x + slotBox!.width / 2, slotBox!.y + slotBox!.height / 2);
+    await expect(page.getByTestId('lab-board-forge-modal')).toHaveCount(0, { timeout: 10_000 });
+    await page.waitForTimeout(300);
+
+    const afterEchoWell = await stored(page, 'lab_run');
+    expect(afterEchoWell.run.boardSlotStamps?.[4]).toBe('echo_well');
+    expect(afterEchoWell.run.shop.offers[2].sold).toBe(true);
+    expect(afterEchoWell.run.shop.offers[0].sold).toBe(false);
+    expect(afterEchoWell.run.shop.offers[1].sold).toBe(false);
+    expect(afterEchoWell.run.coins).toBe(145);
+
+    // 3. Open Item Info in Shop -> double-tap "Got it!" (directly over Fight button) MUST stay in Shop
+    await page.getByTestId('lab-shop-why-0').tap();
+    await expect(page.getByTestId('lab-item-explain')).toBeVisible({ timeout: 10_000 });
+    const explainGotIt = await page.getByTestId('lab-item-explain-got-it').boundingBox();
+    expect(explainGotIt).not.toBeNull();
+    await page.touchscreen.tap(explainGotIt!.x + explainGotIt!.width / 2, explainGotIt!.y + explainGotIt!.height / 2);
+    await page.waitForTimeout(50);
+    await page.touchscreen.tap(explainGotIt!.x + explainGotIt!.width / 2, explainGotIt!.y + explainGotIt!.height / 2);
+    await expect(page.getByTestId('lab-item-explain')).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByTestId('lab-shop-view')).toBeVisible();
+
+    // 4. Legitimate Shop tap after modal closes works immediately
+    await page.getByTestId('lab-shop-offer-0').tap();
+    await page.waitForTimeout(250);
+    const afterLegitBuy = await stored(page, 'lab_run');
+    expect(afterLegitBuy.run.shop.offers[0].sold).toBe(true);
+    expect(afterLegitBuy.run.coins).toBe(115);
+
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});

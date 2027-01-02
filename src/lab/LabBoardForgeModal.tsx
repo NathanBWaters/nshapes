@@ -204,7 +204,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
   const maxSheetHeight = Math.min(availHeight, 780);
   const boardHeight = Math.min(Math.max(240, rows * 96), Math.max(220, availHeight - 230));
 
-  const close = () => { sfx('click'); onClose(); };
+  const close = () => { if (explainOpen || modal.closing) return; sfx('click'); onClose(); };
   useEffect(() => {
     if (!visible) forgetExplain();
   }, [visible, forgetExplain]);
@@ -222,7 +222,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
         pointerEvents={modal.closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, modal.backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Cancel tile pick" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!explainOpen && !modal.closing) onClose(); }} accessibilityLabel="Cancel tile pick" />
         <Animated.View
           testID="lab-board-forge-sheet"
           style={[s.sheet, PAPER_SHADOW.lg, { maxHeight: maxSheetHeight }, modal.panelStyle]}
@@ -285,6 +285,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
                 fight={{ board: previewCards, activeAttributes: [...previewTraits], slotPower: run.slotPower, boardSlotStamps: run.boardSlotStamps }}
                 selectableSlots={selectableSlots}
                 onSelectSlot={slotIndex => {
+                  if (!visible || modal.closing || explainOpen) return;
                   sfx('confirm');
                   onPickSlot(slotIndex);
                 }}

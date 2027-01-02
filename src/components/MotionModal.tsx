@@ -24,7 +24,7 @@ export const MotionModal: React.FC<MotionModalProps> = ({
       statusBarTranslucent={statusBarTranslucent ?? transparent}
       supportedOrientations={['portrait', 'landscape', 'landscape-left', 'landscape-right', 'portrait-upside-down']}
       onRequestClose={interactive ? onRequestClose : undefined} testID={testID}>
-      <View style={st.fill} pointerEvents={interactive ? 'auto' : 'none'}
+      <View style={st.fill} pointerEvents={interactive ? 'auto' : 'box-only'}
         accessibilityViewIsModal={interactive}
         accessibilityLabel={interactive ? accessibilityLabel : undefined}
         accessibilityElementsHidden={!interactive} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}>

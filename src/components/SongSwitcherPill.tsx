@@ -63,7 +63,7 @@ const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = (
         paddingLeft: Math.max(10, insets.left + 8), paddingRight: Math.max(10, insets.right + 8),
       }]} testID="song-switcher-modal" pointerEvents={closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.overlayBackdrop, backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close soundtrack picker" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!closing) onClose(); }} accessibilityRole="button" accessibilityLabel="Close soundtrack picker" />
 
         <Animated.View style={[st.modalCard, panelStyle]}>
           <View style={st.header}>
@@ -71,7 +71,7 @@ const SongSwitcherModal: React.FC<{ visible: boolean; onClose: () => void }> = (
               <Icon name="delapouite/harp" size={19} color={COLORS.canvasWhite} noShadow />
               <Text style={st.headerText} numberOfLines={1}>SOUNDTRACK</Text>
             </View>
-            <TactilePressable testID="song-switcher-close" onPress={onClose} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
+            <TactilePressable testID="song-switcher-close" onPress={() => { if (!closing) onClose(); }} pressScale={BTN_PRESS.scale} translateY={BTN_PRESS.smallTranslateY}
               accessibilityRole="button" accessibilityLabel="Close Soundtrack" style={st.closeButton}>
               <Icon name="lorc/cross-mark" size={16} color={COLORS.canvasWhite} noShadow />
             </TactilePressable>

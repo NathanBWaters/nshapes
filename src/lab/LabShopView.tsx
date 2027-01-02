@@ -320,6 +320,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const appActive = useAppActive();
   const [boughtAt, setBoughtAt] = useState(-1);
   const [pendingTilePurchase, setPendingTilePurchase] = useState<PendingTilePurchase | null>(null);
+  /** Kept while `LabBoardForgeModal` plays its exit animation so it never unmounts mid-tap. */
+  const [shownTilePurchase, setShownTilePurchase] = useState<PendingTilePurchase | null>(null);
+  if (pendingTilePurchase && shownTilePurchase !== pendingTilePurchase) setShownTilePurchase(pendingTilePurchase);
+  const tilePickHandledRef = useRef(false);
   const [autoBuying, setAutoBuying] = useState(false);
   const [ledgerEntries, setLedgerEntries] = useState<readonly AutoBuyLedgerEntry[]>([]);
   const [ledgerDoneLine, setLedgerDoneLine] = useState<string | null>(null);
@@ -395,6 +399,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     stopAutoBuy();
     forgetExplain();
     forgetNoteExplain();
+    setPendingTilePurchase(null);
+    tilePickHandledRef.current = false;
     setLedgerEntries([]);
     setLedgerDoneLine(null);
     setLedgerHidden(false);
@@ -765,6 +771,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       stopAutoBuy();
       if (tileStamp) {
         sfx('click');
+        tilePickHandledRef.current = false;
         setPendingTilePurchase({ offerIndex: idx, stamp: tileStamp, price: offer.price, payWithHeart: false });
         return;
       }
@@ -919,6 +926,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   stopAutoBuy();
                   if (tileStamp) {
                     sfx('click');
+                    tilePickHandledRef.current = false;
                     setPendingTilePurchase({ offerIndex: idx, stamp: tileStamp, price: offer.price, payWithHeart: true });
                     return;
                   }
@@ -1157,30 +1165,32 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       <MotionModal visible={notesModal.rendered} interactive={!notesModal.closing} onRequestClose={() => { if (!notesExplainOpen) setNotesOpen(false); }} accessibilityLabel="Shop notes">
         <View style={[st.notesOver, { paddingTop: topInset + 14, paddingBottom: bottomInset + 14 }]} pointerEvents={notesModal.closing ? 'none' : 'auto'}>
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.notesDark, notesModal.backdropStyle]} />
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!notesExplainOpen) setNotesOpen(false); }} accessibilityLabel="Close" />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!notesExplainOpen && !notesModal.closing) setNotesOpen(false); }} accessibilityLabel="Close" />
           <Animated.View style={[st.notesPage, notesModal.panelStyle]}>
             <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
               <LabAutoBuyLedger entries={ledgerEntries} build={buildIdentity} active={autoBuying} doneLine={ledgerDoneLine} totalSpent={ledgerTotals.spent} boughtCount={ledgerTotals.bought}
                 reducedMotion={reducedMotion}
                 onExplain={explainNoteItem}
-                onDismiss={() => { sfx('click'); setNotesOpen(false); }} />
+                onDismiss={() => { if (notesModal.closing) return; sfx('click'); setNotesOpen(false); }} />
             </ScrollView>
           </Animated.View>
         </View>
         {notesExplainPage}
       </MotionModal>
 
-      {/* The board, to pick the place of a Board Tile somebody is buying. */}
-      {pendingTilePurchase && (
+      {/* The board, to pick the place of a Board Tile somebody is buying. Kept mounted through exit so taps never bleed behind it. */}
+      {shownTilePurchase && (
         <LabBoardForgeModal
-          visible
+          visible={pendingTilePurchase !== null}
           run={run}
           fightBoardSize={targetLabBoardSize(run)}
-          pendingStamp={pendingTilePurchase.stamp}
-          priceOverride={pendingTilePurchase.price}
-          payWithHeart={pendingTilePurchase.payWithHeart}
+          pendingStamp={shownTilePurchase.stamp}
+          priceOverride={shownTilePurchase.price}
+          payWithHeart={shownTilePurchase.payWithHeart}
           onPickSlot={slotIdx => {
             const pending = pendingTilePurchase;
+            if (!pending || tilePickHandledRef.current) return;
+            tilePickHandledRef.current = true;
             setPendingTilePurchase(null);
             setBoughtAt(pending.offerIndex);
             bumpBuyStamp(pending.offerIndex, 'buy');

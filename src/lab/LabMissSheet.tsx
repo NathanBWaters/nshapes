@@ -90,10 +90,10 @@ export const LabMissSheet: React.FC<LabMissSheetProps> = ({ miss, onGotIt, onNev
             </View>
             <View style={[s.part, side && s.half, short && s.stackShort]}>
               {broken && <LabSetFix testID="lab-miss-fix" line={broken} why={why} reduced={reduced} narrow={narrow} tight={short} enterAfterMs={MS.quick + MS.move} />}
-              <StitchedButton testID="lab-miss-got-it" variant="gold" size={short ? 'md' : 'lg'} fullWidth label="Got it!" onPress={onGotIt} />
+              <StitchedButton testID="lab-miss-got-it" variant="gold" size={short ? 'md' : 'lg'} fullWidth label="Got it!" onPress={() => { if (!modal.closing) onGotIt(); }} />
               {clockRuns && <Text style={[s.clock, { fontSize: scaleText(13.5, textScale) }]}>The clock is still running!</Text>}
               {onNever && (
-                <Pressable testID="lab-miss-never" onPress={onNever} hitSlop={{ top: 6, bottom: 8, left: 20, right: 20 }} style={s.never} accessibilityRole="button">
+                <Pressable testID="lab-miss-never" onPress={() => { if (!modal.closing) onNever(); }} hitSlop={{ top: 6, bottom: 8, left: 20, right: 20 }} style={s.never} accessibilityRole="button">
                   <Text style={[s.neverText, { fontSize: scaleText(13.5, textScale) }]}>{'Don\'t show this again'}</Text>
                 </Pressable>
               )}

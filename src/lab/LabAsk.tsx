@@ -24,12 +24,12 @@ export const LabAsk: React.FC<{ question: LabQuestion | null; onClose: () => voi
     <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onClose} accessibilityLabel={shown.title} testID={testID}>
       <View style={s.over} pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.dark, modal.backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={shown.stay} />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!modal.closing) onClose(); }} accessibilityLabel={shown.stay} />
         <Animated.View style={[s.page, PAPER_SHADOW.lg, { width: Math.min(360, width - 28) }, modal.panelStyle]}>
           <Text style={[s.title, { fontSize: scaleText(22, textScale) }]} accessibilityRole="header">{shown.title}</Text>
           {shown.line ? <Text style={[s.line, { fontSize: scaleText(15.5, textScale) }]}>{shown.line}</Text> : null}
-          <StitchedButton testID={`${testID}-stay`} variant="gold" size="lg" fullWidth label={shown.stay} onPress={onClose} />
-          <StitchedButton testID={`${testID}-go`} variant="cream" size="md" fullWidth label={shown.go} onPress={() => { onClose(); shown.onGo(); }} />
+          <StitchedButton testID={`${testID}-stay`} variant="gold" size="lg" fullWidth label={shown.stay} onPress={() => { if (!modal.closing) onClose(); }} />
+          <StitchedButton testID={`${testID}-go`} variant="cream" size="md" fullWidth label={shown.go} onPress={() => { if (modal.closing) return; onClose(); shown.onGo(); }} />
         </Animated.View>
       </View>
     </MotionModal>

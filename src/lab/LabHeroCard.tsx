@@ -41,7 +41,7 @@ export const LabHeroCard: React.FC<{ fighter: CharacterName; visible: boolean; o
     <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={() => { if (!explainOpen) onClose(); }} accessibilityLabel={`About ${fighter}`}>
       <View style={[s.over, { paddingTop: insets.top + 14, paddingBottom: insets.bottom + 14 }]} pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.dark, modal.backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!explainOpen && !modal.closing) onClose(); }} accessibilityLabel="Close" />
         <Animated.View testID="lab-hero-card" style={[s.card, PAPER_SHADOW.lg, modal.panelStyle]}>
           <View pointerEvents="none" style={s.texture}><PaperTextureLayer tone="cream" opacity={0.45} /></View>
           <ScrollView style={s.scroll} contentContainerStyle={s.content} bounces={false} showsVerticalScrollIndicator={false}>
@@ -80,7 +80,7 @@ export const LabHeroCard: React.FC<{ fighter: CharacterName; visible: boolean; o
               </View>
             ))}
           </ScrollView>
-          <StitchedButton testID="lab-hero-card-close" variant="gold" size="md" fullWidth label="Got it!" onPress={onClose} />
+          <StitchedButton testID="lab-hero-card-close" variant="gold" size="md" fullWidth label="Got it!" onPress={() => { if (!explainOpen && !modal.closing) onClose(); }} />
         </Animated.View>
       </View>
       {explainPage}

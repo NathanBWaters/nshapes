@@ -740,6 +740,7 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
         isGleam={isGleam}
         treeSets={treeSets}
         eggStoredStep={eggStoredStep}
+        activateOnPress={isSlotPickerMode}
       />
     </CardMotion>
   );

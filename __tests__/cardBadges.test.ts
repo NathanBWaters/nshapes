@@ -380,10 +380,15 @@ describe('GameBoard Dynamic Sizes, Mat Tabs, Mirror Seam & Slot Picker Mode', ()
     expect(view.getByTestId('board-slot-picker-target-4')).toBeTruthy();
     expect(view.queryByTestId('board-slot-picker-target-0')).toBeNull();
 
-    // Tapping a selectable slot calls onSelectSlot immediately.
+    // Tapping a selectable slot activates on press release (not pressIn) so modal slot pickers
+    // never dismiss mid-gesture and bleed clicks to Shop offers behind the modal.
     const slot1Card = view.getByTestId(`card-${cards[1].shape}-${cards[1].color}-${cards[1].number}-${cards[1].shading}`);
     act(() => {
       fireEvent(slot1Card, 'pressIn');
+    });
+    expect(onSelectSlot).not.toHaveBeenCalled();
+    act(() => {
+      fireEvent.press(slot1Card);
     });
     expect(onSelectSlot).toHaveBeenCalledTimes(1);
     expect(onSelectSlot).toHaveBeenCalledWith(1);
@@ -392,7 +397,7 @@ describe('GameBoard Dynamic Sizes, Mat Tabs, Mirror Seam & Slot Picker Mode', ()
     // Tapping a non-selectable slot does nothing.
     const slot0Card = view.getByTestId(`card-${cards[0].shape}-${cards[0].color}-${cards[0].number}-${cards[0].shading}`);
     act(() => {
-      fireEvent(slot0Card, 'pressIn');
+      fireEvent.press(slot0Card);
     });
     expect(onSelectSlot).toHaveBeenCalledTimes(1);
   });

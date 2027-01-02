@@ -38,7 +38,7 @@ export const CoopTeamPage: React.FC<CoopTeamPageProps> = ({ open, onClose, me, f
     <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onClose} accessibilityLabel="Your team" testID="coop-team-page">
       <View style={s.over} pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.dark, modal.backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!modal.closing) onClose(); }} accessibilityLabel="Close" />
         <Animated.View style={[s.page, PAPER_SHADOW.lg, { width: Math.min(400, width - 20) }, tight && s.pageTight, modal.panelStyle]}>
           <Text style={[s.title, { fontSize: scaleText(tight ? 19 : 22, textScale) }]} accessibilityRole="header">Your team</Text>
           <View style={[s.rows, tight && s.rowsTight]}>
@@ -52,7 +52,7 @@ export const CoopTeamPage: React.FC<CoopTeamPageProps> = ({ open, onClose, me, f
                   {gone ? <Text style={[s.factText, s.goneText, { fontSize: scaleText(13.5, textScale) }]}>{p.caged ? 'Out' : 'No connection'}</Text>
                     : <View style={s.fact}><CraftIcon name="heart" size={16} /><Text style={[s.factText, { fontSize: scaleText(14, textScale) }]}>{p.hearts}</Text></View>}
                   {onRemove && !mine ? (
-                    <TactilePressable testID={`coop-remove-${p.playerId}`} onPress={() => onRemove(p)} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} style={s.remove}
+                    <TactilePressable testID={`coop-remove-${p.playerId}`} onPress={() => { if (!modal.closing) onRemove(p); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }} style={s.remove}
                       accessibilityRole="button" accessibilityLabel={`Take ${p.name} off the team`}>
                       <Icon name="lorc/cross-mark" size={13} tintColor="#9A8468" noShadow />
                     </TactilePressable>
@@ -64,7 +64,7 @@ export const CoopTeamPage: React.FC<CoopTeamPageProps> = ({ open, onClose, me, f
           {code ? (
             <Text style={[s.code, { fontSize: scaleText(14, textScale) }]} testID="coop-team-code">Lost a friend? They come back with the code <Text style={s.codeWord}>{code}</Text></Text>
           ) : null}
-          <StitchedButton testID="coop-team-close" variant="gold" size={tight ? 'md' : 'lg'} fullWidth label="Keep playing" onPress={onClose} />
+          <StitchedButton testID="coop-team-close" variant="gold" size={tight ? 'md' : 'lg'} fullWidth label="Keep playing" onPress={() => { if (!modal.closing) onClose(); }} />
           {clockRuns && <Text style={[s.clock, { fontSize: scaleText(13.5, textScale) }]}>The clock is still running!</Text>}
         </Animated.View>
       </View>

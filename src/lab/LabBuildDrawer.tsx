@@ -814,7 +814,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const damage = live ? dealtBy(run, live) : run.lastFloorSourceDamage ?? {};
   const coins = live?.sourceCoins ?? run.lastFloorSourceCoins ?? {};
   const times = live?.sourceTriggers ?? run.lastFloorSourceTriggers ?? {};
-  const close = () => { sfx('click'); onClose(); };
+  const close = () => { if (explainOpen || modal.closing) return; sfx('click'); onClose(); };
   const { explain, isOpen: explainOpen, forget: forgetExplain, page: explainPage } = useItemExplain({ topInset: insets.top, bottomInset: insets.bottom, clockRuns });
 
   const padTop = Math.max(16, insets.top + 14);
@@ -841,7 +841,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
         pointerEvents={modal.closing ? 'none' : 'auto'}
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, modal.backdropStyle]} />
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!explainOpen && !modal.closing) onClose(); }} accessibilityLabel="Close" />
         <Animated.View
           testID="lab-build-drawer-sheet"
           style={[s.sheet, PAPER_SHADOW.lg, { height: sheetHeight, maxHeight: '100%' }, modal.panelStyle]}
