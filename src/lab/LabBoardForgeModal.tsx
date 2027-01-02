@@ -93,9 +93,11 @@ const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDi
       cost: 0,
     };
   }
-  const spotUpgrade = ITEM.tileAnvil.damage || LAB_SPOT_UPGRADE;
+  const duplicated = (run.attrs.nextRelicDuplicate ?? 0) > 0;
+  const baseSpotUpgrade = ITEM.tileAnvil.damage || LAB_SPOT_UPGRADE;
+  const spotUpgrade = duplicated ? baseSpotUpgrade * 2 : baseSpotUpgrade;
   return {
-    title: `Place Tile Anvil (+${spotUpgrade})`,
+    title: duplicated ? `Place Tile Anvil (+${spotUpgrade} ×2)` : `Place Tile Anvil (+${spotUpgrade})`,
     rule: `Every Match using this spot deals +${spotUpgrade} more damage all climb.`,
     icon: 'lorc/anvil-impact',
     accent: '#9A3412',
@@ -210,7 +212,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
   if (!modal.rendered) return null;
 
   return (
-    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="Pick a Board Tile">
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={() => { if (!explainOpen) onClose(); }} accessibilityLabel="Pick a Board Tile">
       <View
         style={[
           s.overlay,
@@ -245,7 +247,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
               <View style={s.costPill}>
                 {payWithHeart ? <CraftIcon name="heart" size={14} /> : <CraftIcon name="coin" size={14} />}
                 <Text style={[s.costText, { fontSize: scaleText(13, textScale) }]}>
-                  {payWithHeart ? '1♥' : stampMeta.cost}
+                  {payWithHeart ? '1' : stampMeta.cost}
                 </Text>
               </View>
               {stampCraftItem && (

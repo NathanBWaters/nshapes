@@ -100,6 +100,7 @@ describe('the chest, on screen', () => {
     const before = clock();
     act(() => { jest.advanceTimersByTime(3000); });
     expect(clock()).toBeLessThan(before);
+    s.unmount();
   });
 
   it('is opened before the Shop, and the Shop opens after it', () => {
@@ -109,6 +110,7 @@ describe('the chest, on screen', () => {
     fireEvent.press(s.getByTestId('lab-treasure-choice-0'));
     expect(s.queryByTestId('lab-treasure-modal')).toBeNull();
     expect(s.getByTestId('lab-shop-view')).toBeTruthy();
+    s.unmount();
   });
 
   it('opens ? Info above the chest for every choice kind (weapon, relic, craft, dare, evo, Lv 1..5 upgrade) without claiming or dismissing the chest', () => {
@@ -174,6 +176,7 @@ describe('the chest, on screen', () => {
     fireEvent.press(s.getByTestId('lab-treasure-why-2'));
     expect(collectText(s.getByTestId('lab-item-explain'))).toContain('Nova Cannon');
     expect(onClaim).not.toHaveBeenCalled();
+    s.unmount();
   });
 
   it('displays the Treasure Map +20¢/copy bonus pill and adds it to the skip-for-coins readout', () => {
@@ -292,6 +295,63 @@ describe('the chest, on screen', () => {
       dimSpy.mockRestore();
     }
   });
+
+  it('uses locked-chest ribbon icon and disables maxed Lv 5 weapons, belt-full weapons, and 0-unevolved master-anvil cleanly', () => {
+    const base = createLabRunForFighter('Panda', 7711);
+    const fullRun: LabRunState = {
+      ...base,
+      floor: 4,
+      weapons: ['trash-compactor', 'blast-powder', 'prismatic-ray'],
+      weaponSlots: [
+        { uid: 'w0', id: 'trash-compactor', level: 5, evolvedBranch: 'A' },
+        { uid: 'w1', id: 'blast-powder', level: 2, evolvedBranch: 'A' },
+        { uid: 'w2', id: 'prismatic-ray', level: 2, evolvedBranch: 'B' },
+      ],
+      evolvedWeapons: ['trash-compactor', 'blast-powder', 'prismatic-ray'],
+      evolvedBranches: { 'trash-compactor': 'A', 'blast-powder': 'A', 'prismatic-ray': 'B' },
+    };
+    const chest: LabPendingTreasureChest = {
+      id: 'chest-r7-guards',
+      floor: 4,
+      slotIndex: 4,
+      peakRarity: 4,
+      skipCoins: 24,
+      choices: [
+        { id: 'c0', kind: 'weapon', itemId: 'trash-compactor', rarity: 3 },
+        { id: 'c1', kind: 'weapon', itemId: 'flint-spark', rarity: 2 },
+        { id: 'c2', kind: 'relic', itemId: 'master-anvil', rarity: 4 },
+      ],
+    };
+    const onClaim = jest.fn();
+    const s = render(wrap(<LabTreasureChestModal chest={chest} run={fullRun} onClaimChoice={onClaim} onSkipForCoins={jest.fn()} />));
+
+    // Ribbon uses locked-chest icon (matching board Hidden Chest mark), not Greedy Chest mimic
+    const modalText = collectText(s.getByTestId('lab-treasure-modal'));
+    expect(modalText).toContain('lorc/locked-chest');
+    expect(modalText).not.toContain('skoll/open-treasure-chest');
+
+    // c0: owned Lv 5 weapon shows Max Lv 5 (preserving Lv 5 preview, NOT Lv 1) & disabled
+    const c0 = s.getByTestId('lab-treasure-choice-0');
+    expect(collectText(c0)).toContain('Max Lv 5');
+    expect(collectText(c0)).toContain('Lv 5');
+    expect(c0.props.accessibilityState?.disabled).toBe(true);
+
+    // c1: new weapon on 3/3 Panda belt shows Belt full & disabled
+    const c1 = s.getByTestId('lab-treasure-choice-1');
+    expect(collectText(c1)).toContain('Belt full');
+    expect(c1.props.accessibilityState?.disabled).toBe(true);
+
+    // c2: master-anvil with 0 unevolved weapons shows All evolved & disabled
+    const c2 = s.getByTestId('lab-treasure-choice-2');
+    expect(collectText(c2)).toContain('All evolved');
+    expect(c2.props.accessibilityState?.disabled).toBe(true);
+
+    fireEvent.press(c0);
+    fireEvent.press(c1);
+    fireEvent.press(c2);
+    expect(onClaim).not.toHaveBeenCalled();
+    s.unmount();
+  });
 });
 
 describe('YOU WIN!', () => {
@@ -312,11 +372,13 @@ describe('YOU WIN!', () => {
     act(() => { jest.advanceTimersByTime(600); });
     fireEvent.press(s.getByTestId('kill-cam-skip'));
     expect(onSkip).toHaveBeenCalledTimes(1);
+    s.unmount();
   });
 
   it('says it without movement too', () => {
     const s = render(overlay({ reduced: true, heartsLeft: 1 }));
     act(() => { jest.advanceTimersByTime(50); });
     expect(s.getByTestId('lab-you-win-line').props.children).toBe('With 1 heart left!');
+    s.unmount();
   });
 });

@@ -10,7 +10,7 @@
  * Its size never changes during a fight, so the board never moves.
  */
 import React, { memo, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon, { type IconName } from '@/components/Icon';
 import { EnemyAvatar } from '@/components/enemies';
@@ -30,7 +30,7 @@ import { canUseHintWithDare } from './bigBrainEngine';
 import { LAB_ENEMY_ABILITY_MAP, LAB_WEAPON_MAP, getLabEnemySquad, getLabFighterPassive } from './catalog';
 import { labFoeAlso, labFoeSays } from './foeSays';
 import { foeNowLabel, foeWarning } from './foeNow';
-import type { LabFightRuntimeState, LabRunRuntimeState } from './engine';
+import { relicCount, type LabFightRuntimeState, type LabRunRuntimeState } from './engine';
 import { labHeroBullets } from './itemBullets';
 import { LAB_WEAPON_ART_MAP } from './itemArt';
 import { LabBullets } from './LabBullets';
@@ -340,13 +340,22 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
 
       {inspect && !demo && (
         <View style={[s.inspectWrap, wide && { top: topInset + size.button + 14 }]} pointerEvents="box-none">
-          <TactilePressable onPress={() => setInspect(null)} testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: inspect === 'hero' ? passive.accent : '#B91C1C' }]} accessibilityRole="button" accessibilityLabel="Tap to close">
+          <View testID="lab-inspect-banner" style={[s.inspect, PAPER_SHADOW.lg, { borderColor: inspect === 'hero' ? passive.accent : '#B91C1C' }]}>
+            <Pressable
+              testID="lab-inspect-dismiss"
+              style={StyleSheet.absoluteFill}
+              onPress={() => setInspect(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Tap to close"
+            />
             {inspect === 'hero' ? (
               <>
-                <FighterAvatar character={run.fighter} size={58} mood="idle" animate={false} lightweight paperCutout />
-                <View style={s.inspectCol}>
-                  <View style={s.inspectTitleRow}>
-                    <Text style={[s.inspectTitle, s.inspectTitleFlex, { fontSize: scaleText(17, textScale) }]}>{passive.title}</Text>
+                <View pointerEvents="none">
+                  <FighterAvatar character={run.fighter} size={58} mood="idle" animate={false} lightweight paperCutout />
+                </View>
+                <View style={s.inspectCol} pointerEvents="box-none">
+                  <View style={s.inspectTitleRow} pointerEvents="box-none">
+                    <Text pointerEvents="none" style={[s.inspectTitle, s.inspectTitleFlex, { fontSize: scaleText(17, textScale) }]}>{passive.title}</Text>
                     {onExplainHero && (
                       <TactilePressable
                         testID="lab-inspect-hero-why"
@@ -364,12 +373,23 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
                       </TactilePressable>
                     )}
                   </View>
-                  <LabBullets bullets={labHeroBullets(run.fighter)} size={15} testID="lab-inspect-bullets" />
-                  {coop && <Text style={[s.inspectKind, { fontSize: scaleText(12.5, textScale) }]}>{run.fighter} (you)</Text>}
+                  {run.fighter === 'Ember Tiger' && relicCount(run, 'pure-optics-rig') > 0 && (
+                    <View pointerEvents="none" testID="lab-inspect-hero-paused" style={s.inspectPausedPill}>
+                      <Text style={[s.inspectPausedText, { fontSize: scaleText(11.5, textScale) }]}>Paused · Pure Optics Rig</Text>
+                    </View>
+                  )}
+                  <View pointerEvents="none">
+                    <LabBullets bullets={labHeroBullets(run.fighter)} size={15} testID="lab-inspect-bullets" />
+                    {coop && <Text style={[s.inspectKind, { fontSize: scaleText(12.5, textScale) }]}>{run.fighter} (you)</Text>}
+                  </View>
                 </View>
               </>
-            ) : <FoeCard run={run} fight={fight} coop={coop} front={front} koIdx={koVisualIdx} many={many} />}
-          </TactilePressable>
+            ) : (
+              <View style={s.inspectCol} pointerEvents="none">
+                <FoeCard run={run} fight={fight} coop={coop} front={front} koIdx={koVisualIdx} many={many} />
+              </View>
+            )}
+          </View>
         </View>
       )}
     </View>
@@ -439,13 +459,15 @@ const s = StyleSheet.create({
   lineWide: { height: 44, borderRadius: 14, backgroundColor: 'rgba(255, 250, 238, 0.96)' },
   tip: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1E', textAlign: 'center' },
   inspectWrap: { position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 40, alignItems: 'center' },
-  inspect: { width: '100%', maxWidth: 560, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: '#FFFAEE', borderWidth: 2.5, borderBottomWidth: 5 },
+  inspect: { position: 'relative', width: '100%', maxWidth: 560, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: '#FFFAEE', borderWidth: 2.5, borderBottomWidth: 5 },
   inspectCol: { flex: 1, minWidth: 0, gap: 6 },
   inspectTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   inspectTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   inspectTitleFlex: { flex: 1, minWidth: 0 },
   inspectWhy: { paddingHorizontal: 9, paddingVertical: 3.5, borderRadius: 10, backgroundColor: '#CFE6EE', borderWidth: 1.25, borderBottomWidth: 2.5, borderColor: '#5F98AC' },
   inspectWhyText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#14485A' },
+  inspectPausedPill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#F3ECE0', borderWidth: 1, borderColor: '#C9B390' },
+  inspectPausedText: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
   inspectKind: { fontFamily: BODY_FONT, fontWeight: '800', color: '#6B5744' },
   foeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   foeRowKo: { opacity: 0.52 },

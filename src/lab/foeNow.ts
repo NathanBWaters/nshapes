@@ -73,7 +73,7 @@ export const foeNowLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: La
       return left <= 1 ? 'Brain now!' : `Brain in ${inMatches(left)}`;
     }
     case 'boss_chrono_zero': {
-      const { phase, phaseRemainingMs } = getChronoArchitectPhase(coop ? Date.now() : fight.elapsedMs);
+      const { phase, phaseRemainingMs } = getChronoArchitectPhase(fight.elapsedMs);
       const sec = Math.max(1, Math.ceil(phaseRemainingMs / 1000));
       return phase === 'fast' ? `+40% · ${sec}s` : `${coop ? 'No bonus' : 'Clock stopped'} · ${sec}s`;
     }

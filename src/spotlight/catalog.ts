@@ -63,7 +63,7 @@ export const SPOTLIGHT_CATALOG: readonly SpotlightTourSpec[] = [
     step('retry-floor', 'lab:retry-floor', 'SECOND CHANCE', 'lorc/return-arrow', 'You can try again!',
       'You keep all your cards.', { mood: 'anticipation', cutout: R14, allowFloatingFallback: true })),
   combat('lab_hidden_chest', 96, 'Hidden Chest', 'The first card with a Treasure Chest behind it.',
-    step('hidden-chest', 'lab:card-hidden-chest', 'TREASURE!', 'skoll/open-treasure-chest', 'A Chest is behind this card!',
+    step('hidden-chest', 'lab:card-hidden-chest', 'TREASURE!', 'lorc/locked-chest', 'A Chest is behind this card!',
       'Match it to win the Chest.', { mood: 'streak', ctaLabel: 'Find it!' })),
 ];
 

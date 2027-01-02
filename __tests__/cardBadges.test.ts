@@ -545,4 +545,16 @@ describe('Round 3 sole-chip & Greedy Chest B overflow regression + Best spot mat
     expect(within(bestTab).queryByTestId('icon-lorc/anvil')).toBeNull();
     view.unmount();
   });
+
+  it('compacts Piñata bounty >= 1000 via formatCompactOrchardNum so Lv 3–5 Gilded Jackpot never overflows', () => {
+    const lv3Pinata = mkCard('pinata-lv3', { bounty: 1221, health: 1, stickyCharges: 1 });
+    const v1 = render(React.createElement(CardCellProvider, { w: 92, h: 74 }, React.createElement(Card, { card: lv3Pinata, onClick: jest.fn() })));
+    expect(v1.getByText('+1.2k!')).toBeTruthy();
+    v1.unmount();
+
+    const lv5Pinata = mkCard('pinata-lv5', { bounty: 4550, health: 2, stickyCharges: 2 });
+    const v2 = render(React.createElement(CardCellProvider, { w: 92, h: 74 }, React.createElement(Card, { card: lv5Pinata, onClick: jest.fn() })));
+    expect(v2.getByText('+4.5k (2)')).toBeTruthy();
+    v2.unmount();
+  });
 });

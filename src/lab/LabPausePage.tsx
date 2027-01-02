@@ -72,7 +72,7 @@ export const LabPausePage: React.FC<LabPausePageProps> = ({ open, onClose, onSet
   const where = <LabClimbRidge floor={floor} fighter={hero} height={across ? 150 : short ? 104 : roomy ? 176 : 138} />;
   const go = <StitchedButton testID="lab-pause-go" variant="gold" size={short ? 'md' : 'lg'} fullWidth label="Keep playing" onPress={onClose} />;
   return (
-    <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onClose} accessibilityLabel={title} testID="lab-pause-page">
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={rule ? () => setRule(false) : onClose} accessibilityLabel={title} testID="lab-pause-page">
       <View style={[s.over, { paddingTop: topInset + 8, paddingBottom: bottomInset + 8 }]} pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.ground, modal.backdropStyle]}><LabPlaceArt place="camp" /></Animated.View>
         <Animated.View style={[s.page, PAPER_SHADOW.lg, { width: pageW }, short && s.pageShort, roomy && s.pageRoomy, modal.panelStyle]}>
