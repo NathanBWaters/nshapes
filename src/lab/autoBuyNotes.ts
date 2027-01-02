@@ -367,6 +367,18 @@ const BONE_DICE_FREE_ROLL_TEMPLATES: readonly NoteTemplate[] = [
   c => `Spending ${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'} on a 0-coin Roll for Bone Dice power!`,
 ];
 
+const BONE_DICE_PAID_ROLL_TEMPLATES: readonly NoteTemplate[] = [
+  c => `Spending ${c.rollCost} coins and ${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'} to refresh the shelf and feed Bone Dice!`,
+  c => `Paid Roll (−${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'}) — digging for ${c.build.name} loot and Bone Dice power!`,
+  c => `Shuffling up ${LAB_SHOP_SIZE} new picks (−${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'}) to power up Bone Dice!`,
+];
+
+const BONE_DICE_DODGE_ROLL_TEMPLATES: readonly NoteTemplate[] = [
+  c => `Dodged ${c.dodged}! Spending ${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'} on a Bone Dice Roll for safer loot!`,
+  c => `Skipped risky ${c.dodged} — rolling (−${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'}) for ${c.build.name} gear and Bone Dice power!`,
+  c => `Steered clear of ${c.dodged} with a Bone Dice Roll (−${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'})!`,
+];
+
 /**
  * Generates a short, fun, non-repeating rationale line for a single Auto Buy step.
  */
@@ -401,8 +413,16 @@ export const formatAutoBuyNote = (params: {
 
   const seedKey = `${run.seed}:${run.floor}:${stepIndex}:${itemName}:${meta.reason}`;
 
-  if (meta.reason === 'roll_free' && ctx.rollHearts > 0) {
-    return pickUnused('roll_free_bone_dice', BONE_DICE_FREE_ROLL_TEMPLATES, ctx, seedKey, usedKeys);
+  if (ctx.rollHearts > 0) {
+    if (meta.reason === 'roll_free') {
+      return pickUnused('roll_free_bone_dice', BONE_DICE_FREE_ROLL_TEMPLATES, ctx, seedKey, usedKeys);
+    }
+    if (meta.reason === 'roll_paid') {
+      return pickUnused('roll_paid_bone_dice', BONE_DICE_PAID_ROLL_TEMPLATES, ctx, seedKey, usedKeys);
+    }
+    if (meta.reason === 'roll_dodged_danger') {
+      return pickUnused('roll_dodged_bone_dice', BONE_DICE_DODGE_ROLL_TEMPLATES, ctx, seedKey, usedKeys);
+    }
   }
 
   // Use craft-specific cutesy templates whenever available (Glass, Gold, Retrigger, Bolt, Trim, etc.)

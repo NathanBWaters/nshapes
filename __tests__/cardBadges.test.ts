@@ -562,4 +562,21 @@ describe('Round 3 sole-chip & Greedy Chest B overflow regression + Best spot mat
     expect(v2.getByText('+4.5k (2)')).toBeTruthy();
     v2.unmount();
   });
+
+  it('hides Magnet/Mark/Piñata markFlavor badge behind locked covers (Frozen, Crystal Lock, Steel)', () => {
+    const lockedCases: Partial<VisualCard>[] = [
+      { marked: true, frozen: 2, locked: true },
+      { magnet: true, isCrystalLocked: true, crystalHitsLeft: 3, locked: true },
+      { bounty: 40, material: 'steel' },
+    ];
+    for (const [idx, extra] of lockedCases.entries()) {
+      const view = render(React.createElement(Card, { card: mkCard(`locked-mark-${idx}`, extra), onClick: jest.fn() }));
+      expect(view.queryByTestId('card-marked-badge')).toBeNull();
+      view.unmount();
+    }
+
+    const liveMarked = render(React.createElement(Card, { card: mkCard('live-mark', { marked: true }), onClick: jest.fn() }));
+    expect(liveMarked.getByTestId('card-marked-badge')).toBeTruthy();
+    liveMarked.unmount();
+  });
 });

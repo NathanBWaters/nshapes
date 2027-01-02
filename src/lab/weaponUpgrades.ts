@@ -882,7 +882,7 @@ export const buildWeaponBullets = (
     }
     case 'bowling-ball': {
       const u = WEAPON_UPGRADES['bowling-ball'];
-      return does([['hit', `Line clears deal ×${u.evoBClearMult[i]}`], ['hit', `+${u.line3Dmg[i]} for all 3 in a line`]], { words: ['line'] });
+      return does([['hit', `Line clears deal ×${u.evoBClearMult[i]}`], ['hit', `+${Math.round(u.line3Dmg[i] * u.evoBClearMult[i])} for all 3 in a line`]], { words: ['line'] });
     }
     case 'card-lasso': {
       const u = WEAPON_UPGRADES['card-lasso'];

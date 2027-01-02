@@ -338,7 +338,7 @@ export const LabPriceTag: React.FC<{
         <View style={s.priceHeart}>
           <CraftIcon name="heart" size={slim ? 11 : 13} />
           <Text style={[s.priceText, { fontSize: scaleText(slim ? 10.5 : 12.5, textScale), color: PRICE_INK[tone] }]} numberOfLines={1}>
-            −{heartCost}
+            {`−${heartCost}`}
           </Text>
         </View>
       ) : null}
@@ -578,17 +578,17 @@ const s = StyleSheet.create({
   number: { fontWeight: '900', color: INK },
   numberCost: { fontWeight: '900', color: '#B42318' },
 
-  price: { flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 10, borderWidth: 1.5, paddingLeft: 6, paddingRight: 8, paddingVertical: 3.5, minHeight: 27, flexShrink: 0 },
+  price: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 3, rowGap: 1, maxWidth: '100%', borderRadius: 10, borderWidth: 1.5, paddingLeft: 6, paddingRight: 8, paddingVertical: 3.5, minHeight: 27, flexShrink: 0 },
   price_gold: { backgroundColor: PAPER.goldLight, borderColor: PAPER.goldDark },
   price_cant: { backgroundColor: '#FDE7E4', borderColor: '#D9867C' },
   price_free: { backgroundColor: '#15803D', borderColor: '#14532D', paddingLeft: 8 },
   price_quiet: { backgroundColor: PAPER.creamDeep, borderColor: PAPER.kraftRim, paddingLeft: 8 },
   price_saved: { backgroundColor: '#8A4B0F', borderColor: '#5F320A', paddingLeft: 8 },
   price_blood: { backgroundColor: '#FDE7E4', borderColor: '#B42318', paddingLeft: 6 },
-  priceSlim: { gap: 2, paddingLeft: 4, paddingRight: 5, paddingVertical: 2, minHeight: 22 },
+  priceSlim: { columnGap: 2, rowGap: 1, paddingLeft: 4, paddingRight: 5, paddingVertical: 2, minHeight: 22 },
   priceBig: { gap: 5, paddingLeft: 9, paddingRight: 11, paddingVertical: 5, borderRadius: 13 },
   priceStrike: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '800', textDecorationLine: 'line-through', opacity: 0.65, fontVariant: ['tabular-nums'] },
-  priceHeart: { flexDirection: 'row', alignItems: 'center', gap: 1.5, marginLeft: 2 },
+  priceHeart: { flexDirection: 'row', alignItems: 'center', gap: 1.5 },
   priceText: { flexShrink: 1, textAlign: 'center', fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
 
   traitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 },

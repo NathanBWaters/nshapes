@@ -107,6 +107,7 @@ import {
   enterLabShop,
   evolveLabWeaponBranch,
   findValidLabSets,
+  getLabWeaponEvoBranch,
   getLabWeaponLevel,
   hasLabWeapon,
   isLabCardMarked,
@@ -148,6 +149,7 @@ import { LabEndScreen } from './LabEndScreen';
 import { bigHeat, type BigHeat, type BigNumberState } from './bigNumber';
 import { LAB_CHEST_BADGE, comboAt } from './combo';
 import { stepCues } from './stepSound';
+import { atLv, WEAPON_UPGRADES } from './weaponUpgrades';
 import { dealtBy } from './credit';
 import { landsOf, tellChain } from './story';
 import { LabBigNumber } from './LabBigNumber';
@@ -1864,6 +1866,10 @@ export const LabMode: React.FC<LabModeProps> = ({
         setDisplaySquadIdx(tick.fight.squadIndex ?? 0);
       }
 
+      if (nextFight.traitShifted && !curFight.traitShifted && nextFight.traitShiftBanner) {
+        setTraitShiftNotice(nextFight.traitShiftBanner);
+      }
+
       const tickNineLivesRevived = Boolean(nextFight.nineLivesUsedThisFight && !curFight.nineLivesUsedThisFight);
       const tickPhoenixRevived = Boolean(nextFight.phoenixUsedThisFight && !curFight.phoenixUsedThisFight);
       if (tickNineLivesRevived || tickPhoenixRevived) {
@@ -2386,6 +2392,9 @@ export const LabMode: React.FC<LabModeProps> = ({
       setFight(res.fight);
       setDisplayHp(res.fight.foeHp);
       setDisplaySquadIdx(res.fight.squadIndex ?? 0);
+      if (res.fight.traitShifted && !fight.traitShifted && res.fight.traitShiftBanner) {
+        setTraitShiftNotice(res.fight.traitShiftBanner);
+      }
       try { band.cue('blast', { popDelaysMs: [0], popSlots: [4] }); } catch { sfx('confirm'); }
       triggerHaptic('heavy');
       triggerBoardShake(7);
@@ -2416,7 +2425,13 @@ export const LabMode: React.FC<LabModeProps> = ({
       try { band.cue('hurt'); } catch { sfx('hurt'); }
       triggerHaptic('error');
       triggerBoardShake(6);
-      const melted = (run.attrs.snowballDmg ?? 0) - (res.run.attrs.snowballDmg ?? 0);
+      const snowHitMult =
+        getLabWeaponEvoBranch(run, 'snowball') === 'B'
+          ? atLv(WEAPON_UPGRADES.snowball.evoBHitMult, getLabWeaponLevel(run, 'snowball'))
+          : 1;
+      const melted =
+        Math.round((run.attrs.snowballDmg ?? 0) * snowHitMult) -
+        Math.round((res.run.attrs.snowballDmg ?? 0) * snowHitMult);
       const crystal = run.relics.includes('flawless-crystal') && (fight.flawlessStacks ?? 0) > 0;
       if (!res.defeated && (melted > 0 || crystal)) {
         showTransientCoopToast([melted > 0 ? `${weaponStepNameSafe(run, 'snowball')} melts: −${melted} damage` : '', crystal ? 'Flawless Crystal starts again' : ''].filter(Boolean).join('. '));

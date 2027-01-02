@@ -3,6 +3,7 @@
  * words that say you won.
  */
 import React from 'react';
+import { BackHandler, Platform, StyleSheet } from 'react-native';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import KillCamOverlay from '@/fx/KillCamOverlay';
 import { LAB_RELIC_MAP } from '@/lab/catalog';
@@ -351,6 +352,78 @@ describe('the chest, on screen', () => {
     fireEvent.press(c2);
     expect(onClaim).not.toHaveBeenCalled();
     s.unmount();
+  });
+
+  it('wraps LabPriceTag inside narrow mobile rails and omits redundant heartCost on compact Low hearts pills (0px clip)', () => {
+    const dimSpy = jest.spyOn(require('react-native'), 'useWindowDimensions');
+    const heartChest: LabPendingTreasureChest = {
+      id: 'chest-r8-mobile-clip',
+      floor: 4,
+      slotIndex: 4,
+      peakRarity: 3,
+      skipCoins: 24,
+      choices: [
+        { id: 'h0', kind: 'relic', itemId: 'glass-lance', rarity: 3 },
+        { id: 'h1', kind: 'weapon', itemId: 'proximity-mine', rarity: 2 },
+        { id: 'h2', kind: 'relic', itemId: 'hot-spot', rarity: 2 },
+      ],
+    };
+    const lowRun = { ...createLabRunForFighter('Corgi', 8201), hearts: 1, maxHearts: 5 };
+    try {
+      // Mobile 375x667 (compact row rail 54px): LabPriceTag wraps cleanly & omits redundant −1 on Low hearts
+      dimSpy.mockReturnValue({ width: 375, height: 667, scale: 2, fontScale: 1 });
+      const mob = render(wrap(<LabTreasureChestModal chest={heartChest} run={lowRun} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+      const mobPrice = mob.getByTestId('lab-treasure-price-0');
+      const mobStyle = StyleSheet.flatten(mobPrice.props.style);
+      expect(mobStyle.flexWrap).toBe('wrap');
+      expect(mobStyle.justifyContent).toBe('center');
+      expect(mobStyle.maxWidth).toBe('100%');
+      expect(collectText(mobPrice)).toBe('Low hearts');
+      mob.unmount();
+
+      // Desktop 1280x800 (wide tile): keeps Low hearts + −1 heartCost together
+      dimSpy.mockReturnValue({ width: 1280, height: 800, scale: 2, fontScale: 1 });
+      const desk = render(wrap(<LabTreasureChestModal chest={heartChest} run={lowRun} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+      const deskPrice = desk.getByTestId('lab-treasure-price-0');
+      expect(collectText(deskPrice)).toContain('Low hearts');
+      expect(collectText(deskPrice)).toContain('−1');
+      desk.unmount();
+    } finally {
+      dimSpy.mockRestore();
+    }
+  });
+
+  it('registers Android Back handler to absorb hardware Back mid-chest and yields to ? Info while open', () => {
+    const origOS = Platform.OS;
+    const listeners: (() => boolean | null | undefined)[] = [];
+    const removeMock = jest.fn();
+    const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_evt, cb) => {
+      listeners.push(cb);
+      return { remove: removeMock };
+    });
+    const chest = createLabTreasurePreview(createLabRunForFighter('Corgi', 8202), 2, 4);
+    try {
+      (Platform as { OS: string }).OS = 'android';
+      const s = render(wrap(<LabTreasureChestModal chest={chest} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+      expect(backSpy).toHaveBeenCalledWith('hardwareBackPress', expect.any(Function));
+      const chestHandler = listeners[listeners.length - 1];
+      // Absorbs Android Back once cards are ready without exiting
+      expect(chestHandler()).toBe(true);
+
+      // Opening ? Info removes chest's Back listener so LabItemExplain owns Back
+      const removesBefore = removeMock.mock.calls.length;
+      fireEvent.press(s.getByTestId('lab-treasure-why-0'));
+      expect(removeMock.mock.calls.length).toBeGreaterThan(removesBefore);
+
+      // Closing ? Info re-subscribes the chest's Back handler
+      const addsBefore = backSpy.mock.calls.length;
+      fireEvent.press(within(s.getByTestId('lab-item-explain')).getByTestId('lab-item-explain-got-it'));
+      expect(backSpy.mock.calls.length).toBeGreaterThan(addsBefore);
+      s.unmount();
+    } finally {
+      (Platform as { OS: string }).OS = origOS;
+      backSpy.mockRestore();
+    }
   });
 });
 

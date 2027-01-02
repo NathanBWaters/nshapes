@@ -7,7 +7,8 @@
  *  E. LabBuildDrawer hides Blast/Fire lane multipliers under Pure Optics Rig and resolves labOwnedInfo cleanly.
  */
 import React from 'react';
-import { fireEvent, render, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { advanceAfterLabFloorWin, createLabRunForFighter, startLabFloor } from '@/lab/engine';
 import { boardViewOf } from '@/lab/boardView';
 import { foeNowLabel } from '@/lab/foeNow';
@@ -18,6 +19,7 @@ import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
 import { LabFightHud } from '@/lab/LabFightHud';
 import { labItemInfo, labOwnedInfo } from '@/lab/LabItemCard';
 import { explainHero, explainSlot, useItemExplain, type ExplainedItem } from '@/lab/LabItemExplain';
+import { LabMode } from '@/lab/LabMode';
 import { LabPausePage } from '@/lab/LabPausePage';
 import { LabShopView } from '@/lab/LabShopView';
 import { LabTreasureChestModal } from '@/lab/LabTreasureChestModal';
@@ -30,7 +32,11 @@ jest.mock('@react-native-async-storage/async-storage', () => require('./testUtil
 jest.mock('react-native-svg', () => require('./testUtils/mockPresets').mockSvgProxy());
 jest.mock('@/components/Icon', () => require('./testUtils/mockPresets').mockIconText());
 jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
-jest.mock('@/utils/haptics', () => ({ triggerHaptic: jest.fn(() => Promise.resolve()), triggerHealHaptic: jest.fn(() => Promise.resolve()) }));
+jest.mock('@/utils/haptics', () => ({
+  triggerHaptic: jest.fn(() => Promise.resolve()),
+  triggerHealHaptic: jest.fn(() => Promise.resolve()),
+  selectionHaptic: jest.fn(() => Promise.resolve()),
+}));
 jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
 
@@ -492,6 +498,363 @@ describe('Round 7 UI, Calm Fight Top, Shop, Drawer, BoardView & FoeNow fixes', (
       expect(coop).toBe(solo);
     } finally {
       nowSpy.mockRestore();
+    }
+  });
+});
+
+describe('Round 8 UI, Chrome visual, Shop, Drawer, LabMode & BoardView fixes', () => {
+  it('1. LabBuildDrawer branchCorner is standalone (no right anchor stretch) and Super Crit >200% uses smooth formula', () => {
+    const base = createLabRunForFighter('March Hare', 8101);
+    const run: LabRunState = {
+      ...base,
+      weapons: ['keen-dagger'],
+      weaponSlots: [{ uid: 'w0', id: 'keen-dagger', level: 5, evolvedBranch: 'A' }],
+      evolvedWeapons: ['keen-dagger'],
+      evolvedBranches: { 'keen-dagger': 'A' },
+    };
+    const drawer = render(wrap(<LabBuildDrawer visible initialTab="build" run={run} fight={null} onClose={noop} />));
+
+    // Branch corner badge must NOT inherit right: -3 from s.count (which stretches 56px on RN Web and hides L5)
+    const branchStyle = StyleSheet.flatten(drawer.getByTestId('lab-build-weapon-branch-keen-dagger').props.style);
+    expect(branchStyle.position).toBe('absolute');
+    expect(branchStyle.left).toBe(-3);
+    expect(branchStyle.bottom).toBe(-4);
+    expect(branchStyle.right).toBeUndefined();
+
+    // keen-dagger:A Lv 5 (240% crit, critMult 2) displays 240% ×3.4! matching live rollCritHit (NOT ×3!)
+    expect(collectText(drawer.getByTestId('lab-build-stat-crit'))).toContain('240%');
+    expect(collectText(drawer.getByTestId('lab-build-stat-crit'))).toContain('×3.4!');
+    drawer.unmount();
+  });
+
+  it('2. LabBuildDrawer distinguishes partially active Pure Optics relics and displays Avalanche Peak grown damage', () => {
+    const base = createLabRunForFighter('Corgi', 8102);
+    const run: LabRunState = {
+      ...base,
+      relics: ['pure-optics-rig', 'union-avalanche-peak', 'crit-shrapnel', 'copper-coil'],
+      attrs: { ...base.attrs, bonusBaseDmg: 32 },
+    };
+    const drawer = render(wrap(<LabBuildDrawer visible initialTab="build" run={run} fight={null} onClose={noop} />));
+
+    // Partially active relics stay non-dimmed in grid; fully paused copper-coil IS dimmed
+    const avStyle = StyleSheet.flatten(drawer.getByTestId('lab-build-relic-union-avalanche-peak').props.style);
+    const csStyle = StyleSheet.flatten(drawer.getByTestId('lab-build-relic-crit-shrapnel').props.style);
+    const ccStyle = StyleSheet.flatten(drawer.getByTestId('lab-build-relic-copper-coil').props.style);
+    expect(avStyle.opacity).toBeUndefined();
+    expect(csStyle.opacity).toBeUndefined();
+    expect(ccStyle.opacity).toBeLessThan(1);
+
+    // Avalanche Peak shows non-dimmed "Blast paused · Pure Optics Rig" + "Grown all climb: +32 damage"
+    fireEvent.press(drawer.getByTestId('lab-build-relic-union-avalanche-peak'));
+    expect(collectText(drawer.getByTestId('lab-build-relic-paused-union-avalanche-peak'))).toBe('Blast paused · Pure Optics Rig');
+    expect(collectText(drawer.getByTestId('lab-avalanche-peak-status'))).toBe('Grown all climb: +32 damage');
+
+    // Crit Shrapnel shows non-dimmed "Blast paused · Pure Optics Rig"
+    fireEvent.press(drawer.getByTestId('lab-build-relic-crit-shrapnel'));
+    expect(collectText(drawer.getByTestId('lab-build-relic-paused-crit-shrapnel'))).toBe('Blast paused · Pure Optics Rig');
+
+    // Copper Coil remains fully "Paused · Pure Optics Rig"
+    fireEvent.press(drawer.getByTestId('lab-build-relic-copper-coil'));
+    expect(collectText(drawer.getByTestId('lab-build-relic-paused-copper-coil'))).toBe('Paused · Pure Optics Rig');
+
+    // More numbers includes Avalanche Peak +32
+    fireEvent.press(drawer.getByTestId('lab-build-more-numbers'));
+    expect(collectText(drawer.getByTestId('lab-build-stats'))).toContain('Avalanche Peak');
+    expect(collectText(drawer.getByTestId('lab-build-stats'))).toContain('+32');
+    drawer.unmount();
+  });
+
+  it('3. LabShopView pauses weapons, relics, and crafts uniformly under Pure Optics Rig and reports low hearts on Bone Dice Roll', () => {
+    const started = startLabFloor({
+      ...createLabRunForFighter('Orange Tabby', 8103),
+      floor: 3,
+      hearts: 9,
+      maxHearts: 9,
+      coins: 120,
+      relics: ['pure-optics-rig'],
+    });
+    const won = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+    const run: LabRunState = {
+      ...won,
+      pendingTreasure: null,
+      hearts: 9,
+      maxHearts: 9,
+      coins: 120,
+      attrs: { ...won.attrs, nextRelicDuplicate: 1 },
+      shop: {
+        ...won.shop!,
+        offers: [
+          { id: 'p0', kind: 'weapon', itemId: 'blast-powder', rarity: 2, price: 18, sold: false },
+          { id: 'p1', kind: 'relic', itemId: 'union-nova-cannon', rarity: 4, price: 32, sold: false },
+          { id: 'p2', kind: 'craft', itemId: 'craft-powder-3', rarity: 2, price: 25, sold: false },
+        ],
+      },
+    };
+    const onBuy = jest.fn();
+    const onBuyHeart = jest.fn();
+    const view = render(
+      wrap(
+        <LabShopView
+          run={run}
+          onboardingStage={3}
+          onBuyOffer={onBuy}
+          onBuyWithHeart={onBuyHeart}
+          onToggleLock={noop}
+          onReroll={noop}
+          onOpenBuild={noop}
+          onNextFloor={noop}
+          onExit={noop}
+        />
+      )
+    );
+
+    for (const i of [0, 1, 2]) {
+      expect(collectText(view.getByTestId(`lab-shop-price-${i}`))).toBe('Paused');
+      const card = view.getByTestId(`lab-shop-offer-${i}`);
+      expect(card.props.accessibilityState?.disabled).toBe(true);
+      expect(card.props.accessibilityLabel).toContain('paused by Pure Optics Rig');
+      expect(view.queryByTestId(`lab-shop-dup-badge-${i}`)).toBeNull();
+      expect(view.queryByTestId(`lab-shop-buy-heart-${i}`)).toBeNull();
+      fireEvent.press(card);
+    }
+    expect(onBuy).not.toHaveBeenCalled();
+    expect(onBuyHeart).not.toHaveBeenCalled();
+    // Fight button does NOT claim "You can buy more!" when all remaining offers are paused
+    expect(collectText(view.getByTestId('lab-shop-next-floor'))).not.toContain('You can buy more');
+    view.unmount();
+
+    // Bone Dice Roll at 1 heart includes "low hearts" in accessibilityLabel
+    const boneLowRun: LabRunState = {
+      ...run,
+      hearts: 1,
+      maxHearts: 5,
+      relics: ['bone-dice'],
+    };
+    const vBone = render(
+      wrap(
+        <LabShopView
+          run={boneLowRun}
+          onboardingStage={3}
+          onBuyOffer={noop}
+          onToggleLock={noop}
+          onReroll={noop}
+          onOpenBuild={noop}
+          onNextFloor={noop}
+          onExit={noop}
+        />
+      )
+    );
+    const rollBtn = vBone.getByTestId('lab-shop-reroll');
+    expect(rollBtn.props.accessibilityState?.disabled).toBe(true);
+    expect(rollBtn.props.accessibilityLabel).toMatch(/low hearts/i);
+    vBone.unmount();
+  });
+
+  it('4. LabShopView Auto-Buy ledger labels Bone Dice free rolls and 0¢ heart-priced gifts with heart cost (never Free!)', () => {
+    jest.useFakeTimers();
+    try {
+      const started = startLabFloor({
+        ...createLabRunForFighter('Corgi', 8104),
+        floor: 2,
+        hearts: 7,
+        maxHearts: 7,
+        coins: 20,
+        relics: ['bone-dice', 'lucky-bunny'],
+      });
+      const won = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+      const rollRun: LabRunState = {
+        ...won,
+        pendingTreasure: null,
+        hearts: 7,
+        maxHearts: 7,
+        coins: 20,
+        relics: ['bone-dice', 'lucky-bunny'],
+        shop: {
+          ...won.shop!,
+          rerolls: 0,
+          freeRerollsLeft: 1,
+          offers: [
+            { id: 'r0', kind: 'weapon', itemId: 'oil-canister', rarity: 1, price: 35, sold: false },
+            { id: 'r1', kind: 'craft', itemId: 'craft-oil-3', rarity: 2, price: 35, sold: false },
+            { id: 'r2', kind: 'craft', itemId: 'craft-powder-3', rarity: 2, price: 35, sold: false },
+          ],
+        },
+      };
+      const vRoll = render(
+        wrap(
+          <LabShopView
+            run={rollRun}
+            onboardingStage={3}
+            onBuyOffer={noop}
+            onToggleLock={noop}
+            onReroll={noop}
+            onOpenBuild={noop}
+            onNextFloor={noop}
+            onExit={noop}
+          />
+        )
+      );
+      fireEvent.press(vRoll.getByTestId('lab-shop-auto-buy'));
+      const rollStallText = collectText(vRoll.getByTestId('lab-shop-view'));
+      expect(rollStallText).toContain('Bone Dice Roll');
+      expect(rollStallText).toContain('−1♥');
+      expect(rollStallText).not.toContain('Free Roll');
+      vRoll.unmount();
+
+      // 0¢ Black Market gift with heart cost (`loaded-dice` = 1♥) must show −1♥ (not "Free!")
+      const giftRun: LabRunState = {
+        ...won,
+        pendingTreasure: null,
+        hearts: 7,
+        maxHearts: 7,
+        coins: 0,
+        relics: ['black-market'],
+        shop: {
+          ...won.shop!,
+          rerolls: 0,
+          freeRerollsLeft: 0,
+          offers: [
+            { id: 'g0', kind: 'relic', itemId: 'loaded-dice', rarity: 3, price: 0, gift: true, sold: false },
+            { id: 'g1', kind: 'craft', itemId: 'craft-oil-3', rarity: 2, price: 35, sold: false },
+            { id: 'g2', kind: 'craft', itemId: 'craft-powder-3', rarity: 2, price: 35, sold: false },
+          ],
+        },
+      };
+      const vGift = render(
+        wrap(
+          <LabShopView
+            run={giftRun}
+            onboardingStage={3}
+            onBuyOffer={noop}
+            onToggleLock={noop}
+            onReroll={noop}
+            onOpenBuild={noop}
+            onNextFloor={noop}
+            onExit={noop}
+          />
+        )
+      );
+      fireEvent.press(vGift.getByTestId('lab-shop-auto-buy'));
+      const giftStallText = collectText(vGift.getByTestId('lab-shop-view'));
+      expect(giftStallText).toContain('−1♥');
+      expect(giftStallText).not.toContain('Free!');
+      vGift.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('5. boardViewOf hides oiledSlots under pure-optics-rig and LabMode scales snowball:B melt toast by evoBHitMult', () => {
+    const base = createLabRunForFighter('Corgi', 8105);
+    const started = startLabFloor(base);
+    const fightWithOil = { ...started.fight, oiledSlots: [0, 3, 7] };
+    expect(boardViewOf(started.run, fightWithOil).oiledSlots).toEqual([0, 3, 7]);
+    expect(boardViewOf({ ...started.run, relics: ['pure-optics-rig'] }, fightWithOil).oiledSlots).toBeUndefined();
+
+    // LabMode snowball:B (Glacier Crush Lv 5, ×2.7) mistake melt toast reports −135 damage (270 -> 135), not raw −50
+    jest.useFakeTimers();
+    try {
+      const snowRun: LabRunState = {
+        ...createLabRunForFighter('Panda', 8106),
+        hearts: 5,
+        maxHearts: 5,
+        weapons: ['snowball'],
+        weaponSlots: [{ uid: 'w0', id: 'snowball', level: 5, evolvedBranch: 'B' }],
+        evolvedWeapons: ['snowball'],
+        evolvedBranches: { snowball: 'B' },
+        attrs: { ...createLabRunForFighter('Panda', 8106).attrs, snowballDmg: 100 },
+      };
+      const snowFight = startLabFloor(snowRun);
+      // Craft 3 guaranteed non-Set cards on slots 0, 1, 2 (2 red ovals + 1 green oval on color+shape+number floor)
+      const board = snowFight.fight.board.map((c, idx) =>
+        idx === 0
+          ? { ...c, color: 'red' as const, shape: 'oval' as const, number: 1 as const, shading: 'solid' as const, isWild: false, wildMask: undefined, material: 'paper' as const }
+          : idx === 1
+            ? { ...c, color: 'red' as const, shape: 'oval' as const, number: 1 as const, shading: 'solid' as const, isWild: false, wildMask: undefined, material: 'paper' as const }
+            : idx === 2
+              ? { ...c, color: 'green' as const, shape: 'oval' as const, number: 1 as const, shading: 'solid' as const, isWild: false, wildMask: undefined, material: 'paper' as const }
+              : c
+      );
+      const mode = render(
+        wrap(
+          <LabMode
+            onExit={noop}
+            devBoot={{
+              run: snowFight.run,
+              fight: { ...snowFight.fight, board, shields: 0 },
+            }}
+          />
+        )
+      );
+      const c0 = mode.getAllByTestId('card-oval-red-1-solid')[0];
+      const c1 = mode.getAllByTestId('card-oval-red-1-solid')[1];
+      const c2 = mode.getAllByTestId('card-oval-green-1-solid')[0];
+      act(() => {
+        fireEvent(c0, 'pressIn');
+        fireEvent(c1, 'pressIn');
+        fireEvent(c2, 'pressIn');
+        jest.advanceTimersByTime(400);
+      });
+      const text = collectText(mode.getByTestId('lab-fight-screen'));
+      expect(text).toContain('Glacier Crush melts: −135 damage');
+      expect(text).not.toContain('−50 damage');
+      mode.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('6. LabMode displays traitShiftBanner when a reactive Phoenix Feather wipe triggers Boss Mid-Fight Trait Shift', () => {
+    jest.useFakeTimers();
+    try {
+      const baseRun: LabRunState = {
+        ...createLabRunForFighter('Panda', 8107),
+        floor: 6,
+        hearts: 1,
+        maxHearts: 5,
+        relics: ['phoenix-feather'],
+      };
+      const started = startLabFloor(baseRun);
+      const shiftAt = started.fight.enemy.shiftAtHpPct ?? 0.5;
+      // Start 50 HP above the Boss shift threshold so Phoenix Feather's reactive wipe crosses into Phase-2 Trait Shift
+      const preShiftHp = Math.min(started.fight.foeMaxHp, Math.floor(started.fight.foeMaxHp * shiftAt) + 50);
+      const board = started.fight.board.map((c, idx) =>
+        idx === 0
+          ? { ...c, color: 'red' as const, shape: 'oval' as const, number: 1 as const, shading: 'solid' as const, isWild: false, wildMask: undefined, material: 'paper' as const }
+          : idx === 1
+            ? { ...c, color: 'red' as const, shape: 'oval' as const, number: 1 as const, shading: 'solid' as const, isWild: false, wildMask: undefined, material: 'paper' as const }
+            : idx === 2
+              ? { ...c, color: 'green' as const, shape: 'oval' as const, number: 1 as const, shading: 'solid' as const, isWild: false, wildMask: undefined, material: 'paper' as const }
+              : c
+      );
+      const mode = render(
+        wrap(
+          <LabMode
+            onExit={noop}
+            devBoot={{
+              run: started.run,
+              fight: { ...started.fight, board, shields: 0, foeHp: preShiftHp, traitShifted: false },
+            }}
+          />
+        )
+      );
+      const c0 = mode.getAllByTestId('card-oval-red-1-solid')[0];
+      const c1 = mode.getAllByTestId('card-oval-red-1-solid')[1];
+      const c2 = mode.getAllByTestId('card-oval-green-1-solid')[0];
+      act(() => {
+        fireEvent(c0, 'pressIn');
+        fireEvent(c1, 'pressIn');
+        fireEvent(c2, 'pressIn');
+        jest.advanceTimersByTime(400);
+      });
+      const text = collectText(mode.getByTestId('lab-fight-screen'));
+      expect(text).toContain(started.fight.enemy.shiftBanner ?? 'The traits changed!');
+      // Once traitShiftNotice finishes its 2600ms window, the 3200ms Phoenix revive toast remains visible cleanly
+      act(() => { jest.advanceTimersByTime(2700); });
+      expect(collectText(mode.getByTestId('lab-fight-screen'))).toContain('Phoenix Feather: back with 1 heart!');
+      mode.unmount();
+    } finally {
+      jest.useRealTimers();
     }
   });
 });

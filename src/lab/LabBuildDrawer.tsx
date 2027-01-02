@@ -186,12 +186,23 @@ const stepRule = (step: ChainStep, run: LabRunState): Bullets | string => {
 
 const StepRule: React.FC<{ rule: Bullets | string }> = ({ rule }) => (typeof rule === 'string' ? <LabSentence text={rule} size={13.5} /> : <LabBullets bullets={rule} size={13.5} />);
 
+const superCritMultOfSafe = (critPct: number, critMult: number): number => {
+  const fn = (engineMod as { superCritMultOf?: (pct: number, mult: number) => number }).superCritMultOf;
+  if (typeof fn === 'function') return fn(critPct, critMult);
+  return critMult * (1.5 + Math.max(0, critPct - 200) / 200);
+};
+
 const formatBuildCritValue = (st: { critPct: number; critMult: number }): string => {
   const fmtX = (m: number) => `×${Math.round(m * 100) / 100}`;
-  if (st.critPct > 100) return `${st.critPct}% ${fmtX(st.critMult * 1.5)}!`;
+  if (st.critPct > 100) return `${st.critPct}% ${fmtX(superCritMultOfSafe(st.critPct, st.critMult))}!`;
   if (st.critMult > 2.01) return `${st.critPct}% ${fmtX(st.critMult)}`;
   return `${st.critPct}%`;
 };
+
+const PARTIAL_PURE_OPTICS_RELICS: ReadonlySet<string> = new Set([
+  'union-avalanche-peak',
+  'crit-shrapnel',
+]);
 
 const BuildTab: React.FC<{
   run: LabRunState;
@@ -252,8 +263,9 @@ const BuildTab: React.FC<{
   const pureOpticsLocked = Boolean(summary.stats.pureOpticsLocked || relicCount(run, 'pure-optics-rig') > 0);
   const heroPausedByPureOptics = pureOpticsLocked && run.fighter === 'Ember Tiger';
   const isWeaponPaused = (id: string): boolean => pureOpticsLocked && PURE_OPTICS_BLOCKED_WEAPONS.has(id);
+  const isRelicPartiallyPaused = (id: string): boolean => pureOpticsLocked && PARTIAL_PURE_OPTICS_RELICS.has(id);
   const isRelicPaused = (id: string): boolean => {
-    if (!pureOpticsLocked) return false;
+    if (!pureOpticsLocked || PARTIAL_PURE_OPTICS_RELICS.has(id)) return false;
     const def = LAB_RELIC_MAP.get(id);
     if (!def) return false;
     return isRelicBlockedByPureOptics(def) || (id === 'tar-detonator' && !hasNonBlastStickyPayoff(run));
@@ -314,6 +326,15 @@ const BuildTab: React.FC<{
         tone: 'good',
       });
     }
+    const avalancheBonus = Math.round(run.attrs.bonusBaseDmg ?? 0);
+    if (relicCount(run, 'union-avalanche-peak') > 0 && avalancheBonus > 0 && !existingIds.has('avalanche-peak-dmg')) {
+      extra.push({
+        id: 'avalanche-peak-dmg',
+        label: 'Avalanche Peak',
+        value: `+${avalancheBonus}`,
+        tone: 'good',
+      });
+    }
     return [...normalized, ...extra];
   }, [summary, run, fight, echoDamageMult, pureOpticsLocked]);
   const canReorder = Boolean(onReorderWeapon) && slots.length >= 2;
@@ -363,7 +384,10 @@ const BuildTab: React.FC<{
             </View>
           )}
           {branch && (
-            <View style={[s.count, s.branchCorner, branch === 'B' ? s.branchB : s.branchA]}>
+            <View
+              testID={firstOfId ? `lab-build-weapon-branch-${slot.id}` : `lab-build-weapon-branch-${slot.id}-${idx}`}
+              style={[s.branchCorner, branch === 'B' ? s.branchB : s.branchA]}
+            >
               <Text style={[s.countText, { fontSize: scaleText(10.5, textScale) }]}>{branch}</Text>
             </View>
           )}
@@ -378,11 +402,12 @@ const BuildTab: React.FC<{
     const ref = `relic:${id}`;
     const on = open === ref;
     const pausedByOptics = isRelicPaused(id);
+    const partialOptics = isRelicPartiallyPaused(id);
     return (
       <View key={ref} style={s.cell}>
         <TactilePressable testID={`lab-build-relic-${id}`} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setOpen(on ? null : ref); }}
           style={[s.pic, on && s.picOn, pausedByOptics && s.picPaused]} accessibilityRole="button" accessibilityState={{ expanded: on }}
-          accessibilityLabel={`${item.name}${count > 1 ? `, ${count} of them` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : ''}`}>
+          accessibilityLabel={`${item.name}${count > 1 ? `, ${count} of them` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : partialOptics ? ', Blast paused by Pure Optics Rig' : ''}`}>
           <LabItemArt item={item} size={46} />
           {count > 1 && <View style={s.count}><Text style={[s.countText, { fontSize: scaleText(12, textScale) }]}>×{count}</Text></View>}
         </TactilePressable>
@@ -475,14 +500,24 @@ const BuildTab: React.FC<{
     const item = labItemInfo('relic', id, false);
     if (!item) return null;
     const pausedByOptics = isRelicPaused(id);
+    const partialOptics = isRelicPartiallyPaused(id);
+    const avalanchePeakDmg =
+      id === 'union-avalanche-peak' ? Math.round(run.attrs.bonusBaseDmg ?? 0) : 0;
     return withInfo({ item },
       <LabItemCard item={item} layout="row" dimmed={pausedByOptics} testID="lab-build-reading"
         footer={
           <>
-            {pausedByOptics && (
+            {(pausedByOptics || partialOptics) && (
               <View testID={`lab-build-relic-paused-${id}`} style={s.pausedPill}>
-                <Text style={[s.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>Paused · Pure Optics Rig</Text>
+                <Text style={[s.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>
+                  {partialOptics ? 'Blast paused · Pure Optics Rig' : 'Paused · Pure Optics Rig'}
+                </Text>
               </View>
+            )}
+            {avalanchePeakDmg > 0 && (
+              <Text testID="lab-avalanche-peak-status" style={[s.copies, { fontSize: scaleText(12.5, textScale) }]}>
+                {`Grown all climb: +${avalanchePeakDmg.toLocaleString('en-US')} damage`}
+              </Text>
             )}
             <DidLine did={didOf(open)} when={when} />
           </>
@@ -926,7 +961,7 @@ const s = StyleSheet.create({
   understudyWarnBadge: { position: 'absolute', left: -4, top: -4, minWidth: 16, alignItems: 'center', paddingHorizontal: 4, borderRadius: 8, backgroundColor: '#B42318', borderWidth: 1, borderColor: '#FECACA' },
   lvTag: { backgroundColor: '#15803D', borderWidth: 1, borderColor: '#FFFDF7' },
   lvTagMax: { backgroundColor: '#B45309' },
-  branchCorner: { left: -3, right: undefined, bottom: -4 },
+  branchCorner: { position: 'absolute', left: -3, bottom: -4, paddingHorizontal: 5, borderRadius: 9, backgroundColor: INK },
   branchA: { backgroundColor: '#0F766E' },
   branchB: { backgroundColor: '#9A3412' },
   countText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },

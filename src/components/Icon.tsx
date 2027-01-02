@@ -191,6 +191,7 @@ const ART_WEAPONS_PAINT_ROLLER = require('../../assets/papercraft/weapons/paint-
 const ART_WEAPONS_NEAT_FREAK = require('../../assets/papercraft/weapons/neat-freak.webp') as ImageSourcePropType;
 const ART_WEAPONS_KEYSTONE_CROWN = require('../../assets/papercraft/weapons/keystone-crown.webp') as ImageSourcePropType;
 const ART_WEAPONS_GOLDEN_GOOSE = require('../../assets/papercraft/weapons/golden-goose.webp') as ImageSourcePropType;
+const ART_ITEMS_PIGGY_NEST = require('../../assets/papercraft/items/piggy-nest.webp') as ImageSourcePropType;
 
 // Icon registry: maps canonical IconName keys to Nano Banana 3 papercraft WebP stickers
 // (or the Discord brand SVG for `discord-symbol`).
@@ -327,6 +328,7 @@ const ICON_REGISTRY = {
   'discord-symbol': DiscordSymbol,
   'trioevo/honey-drop': ART_ICONS_UI_HONEY_DROP,
   'trioevo/oil-spill': ART_ICONS_UI_OIL_SPILL,
+  'trioevo/piggy-nest': ART_ITEMS_PIGGY_NEST,
   'trioevo/proximity-mine': ART_WEAPONS_PROXIMITY_MINE,
   'trioevo/twin-seed': ART_WEAPONS_TWIN_SEED,
   'lorc/sword-clash': ART_ICONS_UI_SWORD_CLASH,

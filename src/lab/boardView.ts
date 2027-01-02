@@ -42,7 +42,7 @@ export const boardViewOf = (run: LabRunState, fight: LaidOut): BoardView => {
     slotPower: fight.slotPower,
     slotStamps: fight.boardSlotStamps,
     cairnSlot: fight.cairnSlot ?? (run.fighter === 'Cairn Turtle' ? (run.cairnSlot ?? HERO_CAIRN_SLOT) : null),
-    oiledSlots: fight.oiledSlots,
+    oiledSlots: relicCount(run, 'pure-optics-rig') > 0 ? undefined : fight.oiledSlots,
     gleamSlot: gleam >= 0 ? gleam : null,
     mirrorSeamActive: run.fighter === 'Monkey' || Boolean(run.mirrorBoard) || relicCount(run, 'top-banana') > 0,
     // The spots that an item you own waits for. Nobody who does not own it sees them.

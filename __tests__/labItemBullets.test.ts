@@ -319,5 +319,23 @@ describe('Summit Peak item bullets', () => {
       stepIndex: 0,
     });
     expect(freeNote).toMatch(/1 heart/i);
+
+    // Round 8: Bone Dice paid & dodged rolls also state heart cost; bowling-ball:B pre-multiplies Strike damage across Lv 1..5
+    for (const [reason, cost] of [['roll_paid', 5], ['roll_dodged_danger', 5]] as const) {
+      for (let step = 0; step < 6; step++) {
+        const note = formatAutoBuyNote({
+          run: boneRun,
+          action: { type: 'roll', cost, wasFree: false, meta: { reason, rollCost: cost, dodgedItemName: 'Glass Furnace' } },
+          itemName: 'Roll',
+          stepIndex: step,
+        });
+        expect(note).toMatch(/1 heart/i);
+      }
+    }
+
+    const expectedStrikes = [120, 197, 345, 627, 1275];
+    for (const [idx, lv] of ([1, 2, 3, 4, 5] as const).entries()) {
+      expect(labBulletsText(labWeaponBullets('bowling-ball', true, 'B', lv)!)).toContain(`+${expectedStrikes[idx]} for all 3 in a line`);
+    }
   });
 });

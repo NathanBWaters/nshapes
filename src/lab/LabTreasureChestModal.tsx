@@ -31,6 +31,7 @@ import Icon from '@/components/Icon';
 import { CraftIcon } from '@/components/papercraft';
 import { TactilePressable } from '@/components/ui';
 import { band, sfx } from '@/audio';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
@@ -322,10 +323,11 @@ const TreasureChoiceCard: React.FC<{
         dimmed={!canPay}
         price={
           <LabPriceTag
+            testID={`lab-treasure-price-${index}`}
             word={blockReason ? BLOCK_WORD[blockReason] : 'FREE'}
             tone={canPay ? 'free' : 'quiet'}
             slim={density === 'tight'}
-            heartCost={(canPay || blockReason === 'hearts') && choiceHeartCost > 0 ? choiceHeartCost : undefined}
+            heartCost={(canPay || (blockReason === 'hearts' && !compact)) && choiceHeartCost > 0 ? choiceHeartCost : undefined}
           />
         }
         onPress={onClaim}
@@ -707,6 +709,12 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
     titleY,
     skipOp,
   ]);
+
+  // Android hardware/gesture Back skips intro beats, absorbs Back once cards are ready, and yields to ? Info
+  useAndroidBackHandler(() => {
+    if (!cardsReady) snapToOpenAndCards();
+    return true;
+  }, !explainOpen);
 
   // Escape/Space/Enter skips opening animation (never accidentally discards free loot or fights with open Info modal!)
   useEffect(() => {

@@ -60,17 +60,19 @@ import {
 } from './autoBuy';
 import { formatAutoBuyDoneLine, formatAutoBuyNote } from './autoBuyNotes';
 import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from './LabAutoBuyLedger';
-import { LAB_CRIMSON_DARE_MAP, LAB_SHOP_CRAFT_MAP } from './catalog';
+import { LAB_CRIMSON_DARE_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP } from './catalog';
 import * as engineMod from './engine';
 import {
   LAB_SHOP_SIZE,
   MAX_WEAPON_LEVEL,
   PURE_OPTICS_BLOCKED_CRAFTS,
+  PURE_OPTICS_BLOCKED_WEAPONS,
   canRollLabShop,
   canUpgradeLabWeapon,
   getLabWeaponEvoBranch,
   getLabWeaponLevel,
   hasLabWeapon,
+  isRelicBlockedByPureOptics,
   labRollHearts,
   maxLabWeaponsFor,
   normalizeWeaponSlots,
@@ -103,6 +105,21 @@ const engineHelpers = engineMod as {
   labCraftHasEffect?: (run: LabRunState, craftId: string) => boolean;
   canPayTabbyBloodShop?: (run: LabRunState, offer: LabShopOffer) => boolean;
   tabbyBloodShopHeartCost?: (offer: LabShopOffer) => number;
+  isOfferPausedByPureOptics?: (run: LabRunState, kind: LabShopOffer['kind'], itemId: string) => boolean;
+};
+
+const isOfferPausedByPureOpticsSafe = (run: LabRunState, kind: LabShopOffer['kind'], itemId: string): boolean => {
+  if (typeof engineHelpers.isOfferPausedByPureOptics === 'function') {
+    return engineHelpers.isOfferPausedByPureOptics(run, kind, itemId);
+  }
+  if (relicCount(run, 'pure-optics-rig') <= 0) return false;
+  if (kind === 'weapon') return PURE_OPTICS_BLOCKED_WEAPONS.has(itemId);
+  if (kind === 'craft') return PURE_OPTICS_BLOCKED_CRAFTS.has(itemId);
+  if (kind === 'relic') {
+    const def = LAB_RELIC_MAP.get(itemId);
+    return Boolean(def && isRelicBlockedByPureOptics(def));
+  }
+  return false;
 };
 
 const canDuplicateShopOfferSafe = (run: LabRunState, offer: LabShopOffer): boolean => {
@@ -516,12 +533,23 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     let ledgerEntry: AutoBuyLedgerEntry;
 
     if (action.type === 'roll') {
+      const stepRollHearts = labRollHearts(cur);
       const title =
         action.meta.reason === 'roll_dodged_danger'
           ? 'Dodged & Rolled'
           : action.wasFree
-            ? 'Free Roll'
+            ? stepRollHearts > 0
+              ? 'Bone Dice Roll'
+              : 'Free Roll'
             : 'Fresh Roll';
+      const tag =
+        stepRollHearts > 0
+          ? action.wasFree
+            ? `−${stepRollHearts}♥`
+            : `${action.cost}¢ · −${stepRollHearts}♥`
+          : action.wasFree
+            ? 'Free'
+            : `${action.cost}¢`;
       ledgerEntry = {
         id: entryId,
         kind: 'roll',
@@ -533,9 +561,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           stepIndex: stepNum,
           usedKeys: ledgerUsedNotesRef.current,
         }),
-        tag: action.wasFree ? 'Free' : `${action.cost}¢`,
+        tag,
         coinsSpent: action.cost,
-        tone: action.wasFree ? 'free' : 'roll',
+        tone: action.wasFree && stepRollHearts === 0 ? 'free' : 'roll',
       };
     } else {
       ledgerBoughtRef.current += 1;
@@ -558,7 +586,22 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         ? labItemInfo(offer.kind, offer.itemId, Boolean(evoBr), evoBr ?? 'A', nextLv)
         : null;
       const name = info?.name ?? 'Upgrade';
-      const isFree = (offer?.price ?? 0) === 0;
+      const hCost = offer ? Math.max(0, heartPrice(offer.kind, offer.itemId)) : 0;
+      const priceVal = offer?.price ?? 0;
+      const isFree = priceVal === 0 && hCost === 0;
+      const tag = isFree
+        ? 'Free!'
+        : priceVal === 0 && hCost > 0
+          ? isWeaponUp
+            ? `▲ −${hCost}♥`
+            : `−${hCost}♥`
+          : hCost > 0
+            ? isWeaponUp
+              ? `▲ ${priceVal}¢ · −${hCost}♥`
+              : `${priceVal}¢ · −${hCost}♥`
+            : isWeaponUp
+              ? `▲ ${priceVal}¢`
+              : `${priceVal}¢`;
       const displayItem = info ? { ...info, rarity: offer?.rarity ?? info.rarity } : undefined;
       ledgerEntry = {
         id: entryId,
@@ -571,8 +614,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           stepIndex: stepNum,
           usedKeys: ledgerUsedNotesRef.current,
         }),
-        tag: isFree ? 'Free!' : isWeaponUp ? `▲ ${offer?.price ?? 0}¢` : `${offer?.price ?? 0}¢`,
-        coinsSpent: offer?.price ?? 0,
+        tag,
+        coinsSpent: priceVal,
         item: displayItem,
         explain: displayItem
           ? {
@@ -676,12 +719,14 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const noted = !ledgerHidden && ledgerEntries.length > 0;
   const beltFullNow = weaponSlots.length >= maxWeapons;
 
+  /** Any weapon, relic, or craft on the shelf paused by Pure Optics Rig (re-checked after every buy). */
+  const isPausedByOptics = (o: (typeof shop.offers)[number]): boolean =>
+    !o.sold && isOfferPausedByPureOpticsSafe(run, o.kind, o.itemId);
   /** A craft on the shelf that can no longer do anything (re-checked after every purchase on this shelf). */
   const isDeadCraft = (o: (typeof shop.offers)[number]): boolean =>
     o.kind === 'craft' && !o.sold && !labCraftHasEffectSafe(run, o.itemId);
   const isMasterAnvilBlocked = (o: (typeof shop.offers)[number]): boolean =>
     o.kind === 'relic' && !o.sold && o.itemId === 'master-anvil' && unevolvedWeapons.length === 0;
-  const pureOpticsOwned = relicCount(run, 'pure-optics-rig') > 0;
 
   /**
    * Somebody new buys one card a Shop and fights on with a full purse. Who has bought fewer than two a Shop is told that
@@ -691,7 +736,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     run.fighter !== 'Plump Pig' &&
     run.stats.shopBuys < 2 * (run.floor - 1) &&
     shop.offers.some(o => {
-      if (o.sold || run.coins < o.price || isDeadCraft(o) || isMasterAnvilBlocked(o) || !canPayHearts(run, o.kind, o.itemId)) return false;
+      if (o.sold || run.coins < o.price || isPausedByOptics(o) || isDeadCraft(o) || isMasterAnvilBlocked(o) || !canPayHearts(run, o.kind, o.itemId)) return false;
       if (o.kind === 'weapon') {
         return hasLabWeapon(run, o.itemId) ? canUpgradeLabWeapon(run, o.itemId) : !beltFullNow;
       }
@@ -709,11 +754,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     const isMaxedWeapon = Boolean(isWeapon && !offer.sold && ownedWeapon && curWeaponLv >= MAX_WEAPON_LEVEL);
     const evoBranch = isWeapon && ownedWeapon ? getLabWeaponEvoBranch(run, offer.itemId) : null;
     const evolved = Boolean(evoBranch);
-    // A craft this Shop already made useless (Pure Optics Rig bought, board shrank) cannot be bought.
+    // Any weapon, relic, or craft paused by Pure Optics Rig (or a craft the Shop already made useless) cannot be bought.
+    const pausedByOptics = isPausedByOptics(offer);
     const deadCraft = isDeadCraft(offer);
-    const deadCraftPureOptics = deadCraft && pureOpticsOwned && PURE_OPTICS_BLOCKED_CRAFTS.has(offer.itemId);
     const noUnevolvedAnvil = isMasterAnvilBlocked(offer);
-    const canDuplicateOffer = !deadCraft && !noUnevolvedAnvil && canDuplicateShopOfferSafe(run, offer);
+    const canDuplicateOffer = !pausedByOptics && !deadCraft && !noUnevolvedAnvil && canDuplicateShopOfferSafe(run, offer);
     const isDupNewWeapon = Boolean(isWeapon && !offer.sold && !ownedWeapon && canDuplicateOffer);
     const previewLv = (
       isUpgradeOffer
@@ -733,7 +778,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     const canAfford = run.coins >= offer.price;
     const beltFull = isWeapon && !ownedWeapon && beltFullNow;
     const heartsShort = !offer.sold && !canPayHearts(run, offer.kind, offer.itemId);
-    const canBuy = !offer.sold && canAfford && !beltFull && !isMaxedWeapon && !heartsShort && !deadCraft && !noUnevolvedAnvil;
+    const canBuy = !offer.sold && canAfford && !beltFull && !isMaxedWeapon && !heartsShort && !pausedByOptics && !deadCraft && !noUnevolvedAnvil;
     const stampAsUpgrade = isUpgradeOffer || isDupNewWeapon;
     const weaponBuyStampLabel = stampAsUpgrade
       ? previewLv >= MAX_WEAPON_LEVEL
@@ -749,6 +794,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       canPayBloodHeart &&
       !beltFull &&
       !isMaxedWeapon &&
+      !pausedByOptics &&
       !deadCraft &&
       !noUnevolvedAnvil &&
       offer.bloodShopEligible !== false &&
@@ -833,50 +879,52 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               big={grand}
               locked={locked}
               lockedTestID={locked ? `lab-shop-held-${idx}` : undefined}
-              coins={!deadCraft && !noUnevolvedAnvil && offer.price > 0 ? offer.price : undefined}
-              strikeCoins={!deadCraft && !noUnevolvedAnvil && hasHookDiscount ? offer.preLockPrice : undefined}
-              heartCost={!deadCraft && !noUnevolvedAnvil && isFreeGift && offerHeartCost > 0 ? offerHeartCost : undefined}
+              coins={!pausedByOptics && !deadCraft && !noUnevolvedAnvil && offer.price > 0 ? offer.price : undefined}
+              strikeCoins={!pausedByOptics && !deadCraft && !noUnevolvedAnvil && hasHookDiscount ? offer.preLockPrice : undefined}
+              heartCost={!pausedByOptics && !deadCraft && !noUnevolvedAnvil && isFreeGift && offerHeartCost > 0 ? offerHeartCost : undefined}
               word={
                 offer.sold
                   ? 'Yours'
-                  : deadCraft
-                    ? deadCraftPureOptics
-                      ? 'Paused'
-                      : 'Full'
-                    : noUnevolvedAnvil
-                      ? 'All evolved'
-                      : isMaxedWeapon
-                        ? 'Max Lv 5'
-                        : beltFull
-                          ? 'Belt full'
-                          : heartsShort
-                            ? 'Low hearts'
-                            : isFreeGift
-                              ? 'Free'
-                              : undefined
+                  : pausedByOptics
+                    ? 'Paused'
+                    : deadCraft
+                      ? 'Full'
+                      : noUnevolvedAnvil
+                        ? 'All evolved'
+                        : isMaxedWeapon
+                          ? 'Max Lv 5'
+                          : beltFull
+                            ? 'Belt full'
+                            : heartsShort
+                              ? 'Low hearts'
+                              : isFreeGift
+                                ? 'Free'
+                                : undefined
               }
-              tone={offer.sold || deadCraft || noUnevolvedAnvil || beltFull || isMaxedWeapon || heartsShort ? 'quiet' : isFreeGift ? 'free' : canAfford ? 'gold' : 'cant'}
+              tone={offer.sold || pausedByOptics || deadCraft || noUnevolvedAnvil || beltFull || isMaxedWeapon || heartsShort ? 'quiet' : isFreeGift ? 'free' : canAfford ? 'gold' : 'cant'}
             />
           }
           onPress={buy}
           accessibilityLabel={
             offer.sold
               ? `${item.name}, yours`
-              : deadCraft
-                ? `${item.name}, ${deadCraftPureOptics ? 'paused by Pure Optics Rig' : 'already full'}`
-                : noUnevolvedAnvil
-                  ? `${item.name}, all weapons already evolved`
-                  : isMaxedWeapon
-                    ? `${item.name}, already at max level ${MAX_WEAPON_LEVEL}`
-                    : beltFull
-                      ? `${item.name}, weapon belt full`
-                      : heartsShort
-                        ? `${item.name}, low hearts`
-                        : isUpgradeOffer
-                          ? `Upgrade ${item.name} from level ${curWeaponLv} to level ${previewLv} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
-                          : isFreeGift
-                            ? `Take ${item.name} for free${offerHeartCost > 0 ? ` (costs ${offerHeartCost} max ${offerHeartCost === 1 ? 'heart' : 'hearts'})` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
-                            : `Buy ${item.name} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
+              : pausedByOptics
+                ? `${item.name}, paused by Pure Optics Rig`
+                : deadCraft
+                  ? `${item.name}, already full`
+                  : noUnevolvedAnvil
+                    ? `${item.name}, all weapons already evolved`
+                    : isMaxedWeapon
+                      ? `${item.name}, already at max level ${MAX_WEAPON_LEVEL}`
+                      : beltFull
+                        ? `${item.name}, weapon belt full`
+                        : heartsShort
+                          ? `${item.name}, low hearts`
+                          : isUpgradeOffer
+                            ? `Upgrade ${item.name} from level ${curWeaponLv} to level ${previewLv} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
+                            : isFreeGift
+                              ? `Take ${item.name} for free${offerHeartCost > 0 ? ` (costs ${offerHeartCost} max ${offerHeartCost === 1 ? 'heart' : 'hearts'})` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
+                              : `Buy ${item.name} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
           }
         />
       </ShopOfferMotion>
@@ -1103,9 +1151,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 disabled={!canRollLabShop(run)}
                 onPress={() => { stopAutoBuy(); onReroll(); }}
                 accessibilityLabel={
-                  isFreeReroll
-                    ? `Roll new cards for free (${shop.freeRerollsLeft} free ${shop.freeRerollsLeft === 1 ? 'Roll' : 'Rolls'} left)${rollHearts > 0 ? ` and ${rollHearts} ${rollHearts === 1 ? 'heart' : 'hearts'}` : ''}`
-                    : `Roll new cards for ${shop.rerollCost} coins${rollHearts > 0 ? ` and ${rollHearts} ${rollHearts === 1 ? 'heart' : 'hearts'}` : ''}`
+                  noHeartToRoll
+                    ? `Roll new cards unavailable, low hearts (needs more than ${rollHearts} ${rollHearts === 1 ? 'heart' : 'hearts'})`
+                    : isFreeReroll
+                      ? `Roll new cards for free (${shop.freeRerollsLeft} free ${shop.freeRerollsLeft === 1 ? 'Roll' : 'Rolls'} left)${rollHearts > 0 ? ` and ${rollHearts} ${rollHearts === 1 ? 'heart' : 'hearts'}` : ''}`
+                      : `Roll new cards for ${shop.rerollCost} coins${rollHearts > 0 ? ` and ${rollHearts} ${rollHearts === 1 ? 'heart' : 'hearts'}` : ''}`
                 }
               />
             </SpotlightTarget>

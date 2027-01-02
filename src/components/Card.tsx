@@ -1040,7 +1040,7 @@ const Card: React.FC<CardProps> = ({
   const isWildFace = !hasLockedCover && (Boolean(card.isWild) || isFullPhantomWild);
   const effectiveBombSec = bombCountdownSec !== undefined ? bombCountdownSec : (card.bombCountdownSec ?? null);
   const effectiveLethalKind = lethalTrapKind ?? card.lethalTrapKind ?? null;
-  const markFlavor = markFlavorOf(card);
+  const markFlavor = hasLockedCover ? null : markFlavorOf(card);
   const totalMarkCount = markCountOf(card);
   const isPinata = (card.bounty ?? 0) > 0;
   const pinataHits = isPinata ? Math.max(1, card.stickyCharges ?? card.health ?? 1) : 0;
