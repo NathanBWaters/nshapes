@@ -9,10 +9,10 @@
 import type { AttributeName, Card } from '@/types';
 import { CARD_MARK_IDS, CARD_MARKS, type CardMarkId, LINK_LOOK, type MarkLook, POWER_LOOK, SPOT_MARKS, SPOT_STAMPS, type SpotMarkId } from '@/components/cardMarks';
 import { boardViewOf } from './boardView';
-import { LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP, LAB_WEAPON_UNIONS } from './catalog';
+import { LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
 import { projectCardToActiveTraits } from './deckEngine';
 import { createNeutralLabRun, findValidLabSets, resolveLabMatch, startLabFloor } from './engine';
-import { LAB_CRAFT_BULLETS, LAB_RELIC_BULLETS, LAB_UNION_BULLETS, LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_B_BULLETS, LAB_WEAPON_EVO_BULLETS } from './itemBullets';
+import { LAB_CRAFT_BULLETS, LAB_RELIC_BULLETS, LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_B_BULLETS, LAB_WEAPON_EVO_BULLETS } from './itemBullets';
 import recipes from './itemScenes.json';
 import { missOf } from './missSheet';
 import { tellChain } from './story';
@@ -33,7 +33,7 @@ export interface ItemScene {
   helpers: readonly string[];
 }
 
-/** `weapon:<id>`, `weapon:<id>:A`, `union:<id>`, `relic:<id>` or `craft:<id>`. */
+/** `weapon:<id>`, `weapon:<id>:A`, `relic:<id>` or `craft:<id>`. */
 export type SceneRef = string;
 
 interface Setup { weapons: readonly string[]; relics: readonly string[]; deck?: Partial<LabDeckCard>; slots?: LabRunState['weaponSlots']; branch?: Record<string, 'A' | 'B'>; spot?: number; well?: boolean; links?: number; hurt?: number; thin?: number }
@@ -78,7 +78,7 @@ const CRAFTED: Readonly<Record<string, { card?: Partial<LabDeckCard>; refs: read
 const bulletsOf = (ref: SceneRef): LabBullets | undefined => {
   const [kind, id, branch] = ref.split(':');
   return (kind === 'weapon' ? (branch === 'A' ? LAB_WEAPON_EVO_BULLETS : branch === 'B' ? LAB_WEAPON_EVO_B_BULLETS : LAB_WEAPON_BULLETS)
-    : kind === 'union' ? LAB_UNION_BULLETS : kind === 'craft' ? LAB_CRAFT_BULLETS : LAB_RELIC_BULLETS)[id];
+    : kind === 'craft' ? LAB_CRAFT_BULLETS : LAB_RELIC_BULLETS)[id];
 };
 const NAMED: readonly (readonly [RegExp, CardMarkId])[] = [
   [/Holo/, 'holo'], [/Marked/, 'target'], [/Sticky/, 'sticky'], [/Glass/, 'glass'], [/Wild/, 'wild'], [/Piñata/, 'pinata'], [/Chest/, 'chest'], [/tree/, 'tree'],
@@ -96,14 +96,6 @@ const parse = (ref: SceneRef): Asked | null => {
     if (!LAB_WEAPON_MAP.has(id)) return null;
     const weapons = id === 'understudy' ? ['blast-powder', id] : [id];
     return { refs: [`weapon:${id}`], setups: [{ weapons, relics: [], ...(branch ? { branch: { [id]: branch as 'A' | 'B' } } : null) }] };
-  }
-  if (kind === 'union') {
-    const u = LAB_WEAPON_UNIONS.find(x => x.id === id);
-    if (!u) return null;
-    return {
-      refs: [`union:${id}`, `weapon:${id}`, `weapon:${u.parentA}`, `weapon:${u.parentB}`],
-      setups: [{ weapons: [u.parentA, u.parentB], relics: [], slots: [{ uid: 'u', id: u.parentA, unionPartnerId: u.parentB, unionId: u.id, unionName: u.name }] }],
-    };
   }
   if (kind === 'craft') {
     const made = CRAFTED[id];

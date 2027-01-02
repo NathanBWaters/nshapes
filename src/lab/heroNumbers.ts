@@ -31,11 +31,11 @@ export const HERO = {
   turtleOther: 0.9,
 
   // 2. Emperor Penguin: a Rainbow fires a free Laser, one more for every few Rainbows; a price on other Sets
-  penguinOther: 0.6,
-  penguinRainbowsPerLaser: 12,
+  penguinOther: 0.75,
+  penguinRainbowsPerLaser: 10,
 
   // 3. Axolotl: Echoes hit harder and heal; a hair off the Sets you make
-  axolotlEcho: 70,
+  axolotlEcho: 75,
   axolotlHeal: 1,
   axolotlOwn: 0.99,
 
@@ -86,11 +86,11 @@ export const HERO = {
 
   // 12. Sly Fox: a shorter clock; quick Sets fire all Weapons again and give time back. The person in the middle finds
   // about half of their Sets in 5 seconds, so his own limit is wider than an item's; 4 traits take everybody longer.
-  foxFastMs: 7000,
-  foxFast4tMs: 10000,
+  foxFastMs: 8000,
+  foxFast4tMs: 12000,
   foxClockStartMult: 0.9,
-  foxSeconds: 3,
-  foxWeaponRepeats: 3,
+  foxSeconds: 4,
+  foxWeaponRepeats: 4,
 
   // 13. Corgi: the golden ball is worth a burst and multiplies the Set, and its card turns Holo and Gold for good. The
   // burst stays small, or one ball beats a foe of the warm-up floors; the multiplier is what counts late in the climb.

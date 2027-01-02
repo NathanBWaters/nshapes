@@ -17,7 +17,6 @@
  */
 import type { CharacterName } from '@/types';
 import {
-  findLabWeaponUnion,
   getLabFighterPassive,
   LAB_CRIMSON_DARE_MAP,
   LAB_RELIC_MAP,
@@ -27,15 +26,18 @@ import {
 import { getDeckSummary } from './deckEngine';
 import {
   canRollLabShop,
+  canUpgradeLabWeapon,
   getLabWeaponEvoBranch,
+  getLabWeaponLevel,
   hasLabWeapon,
   LAB_MAX_ACTIVE_LINKS,
+  MAX_WEAPON_LEVEL,
   maxLabWeaponsFor,
+  normalizeWeaponSlots,
   relicCount,
   targetLabBoardSize,
 } from './engine';
 import { canPayHearts, LAB_LANE_GIFTS, LAB_PRICES, type PricedLane } from './prices';
-import { canBuyAndFuse, normalizeWeaponSlots } from './unions';
 import type { LabAttrId, LabRunState, LabShopOffer } from './types';
 
 /** Beat interval (ms) between consecutive Auto Buy actions so the player can read every buy & roll. */
@@ -62,8 +64,8 @@ export interface AutoBuyBuildIdentity {
 export type AutoBuyReasonKind =
   | 'free_gift'
   | 'locked_pickup'
-  | 'buy_fuse_union'
-  | 'buy_fuse_self'
+  | 'weapon_upgrade'
+  | 'weapon_capstone'
   | 'signature'
   | 'coupon_first'
   | 'duplicator_mirror'
@@ -71,8 +73,6 @@ export type AutoBuyReasonKind =
   | 'lucky_bunny'
   | 'lane_multiplier'
   | 'loop_bridge'
-  | 'union_setup'
-  | 'duplicate_stack'
   | 'primary_weapon'
   | 'primary_relic'
   | 'universal_weapon'
@@ -90,8 +90,7 @@ export interface AutoBuyReasonMeta {
   matchedLane?: LabAttrId;
   bridgeFrom?: LabAttrId;
   bridgeTo?: LabAttrId;
-  partnerName?: string;
-  unionName?: string;
+  upgradeToLevel?: number;
   craftId?: string;
   dodgedItemName?: string;
   wasFreeRoll?: boolean;
@@ -100,12 +99,10 @@ export interface AutoBuyReasonMeta {
 
 export type AutoBuyAction =
   | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number; meta: AutoBuyReasonMeta }
-  | { type: 'buy_fuse'; offerIndex: number; partnerUid: string; totalCost: number; score: number; meta: AutoBuyReasonMeta }
   | { type: 'roll'; cost: number; wasFree: boolean; meta: AutoBuyReasonMeta };
 
 export interface AutoBuyOfferScore {
   score: number;
-  buyAndFuseUid: string | null;
   targetSlot?: number;
   rejectReason?: string;
   meta?: AutoBuyReasonMeta;
@@ -176,10 +173,13 @@ const SELF_ENABLING_RELICS: ReadonlySet<string> = new Set([
   'static-mint', 'arc-conductor', 'tar-detonator', 'bulwark-bash', 'aegis-nova', 'blood-pact',
   'hot-spot', 'tempo-engine', 'gilded-deck', 'pure-optics-rig', 'chroma-supernova',
   'jackpot-crown', 'thunderhead',
+  'union-gilded-dragon', 'union-accordion-grid', 'union-twin-kaleidoscope', 'union-avalanche-peak',
+  'union-streamer-pinata', 'union-mural-master', 'union-scorched-alley', 'union-bounty-corral',
+  'union-chain-crater', 'union-twin-joker', 'union-woven-grid', 'union-gilded-canvas', 'union-crushed-bulwark',
 ]);
 
 const STICKY_PAYOFF_RELICS: ReadonlySet<string> = new Set([
-  'sticky-shrapnel', 'amber-hammer', 'double-dip-sap', 'candy-cannon', 'confetti-nova',
+  'sticky-shrapnel', 'amber-hammer', 'double-dip-sap', 'candy-cannon', 'confetti-nova', 'union-painted-pinata',
 ]);
 
 const MARKS_PAYOFF_RELICS: ReadonlySet<string> = new Set([
@@ -266,12 +266,10 @@ export const getAutoBuyBuildIdentity = (run: LabRunState): AutoBuyBuildIdentity 
 
   const slots = normalizeWeaponSlots(run);
   for (const sl of slots) {
-    const ids = sl.unionPartnerId && sl.unionPartnerId !== sl.id ? [sl.id, sl.unionPartnerId] : [sl.id];
-    for (const wid of ids) {
-      const w = LAB_WEAPON_MAP.get(wid);
-      if (!w) continue;
-      for (const a of w.produces) addWeight(a, 1.3);
-    }
+    const w = LAB_WEAPON_MAP.get(sl.id);
+    if (!w) continue;
+    const lvBoost = 1 + ((sl.level ?? 1) - 1) * 0.25;
+    for (const a of w.produces) addWeight(a, 1.3 * lvBoost);
   }
 
   for (const rid of run.relics) {
@@ -336,11 +334,7 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
   for (const a of passive.synergies) bumpLane(a);
 
   const slots = normalizeWeaponSlots(run);
-  const seenWeaponIds: string[] = [];
-  for (const sl of slots) {
-    seenWeaponIds.push(sl.id);
-    if (sl.unionPartnerId && sl.unionPartnerId !== sl.id) seenWeaponIds.push(sl.unionPartnerId);
-  }
+  const seenWeaponIds = slots.map(sl => sl.id);
   for (const wid of seenWeaponIds) {
     const w = LAB_WEAPON_MAP.get(wid);
     if (!w) continue;
@@ -378,6 +372,7 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
     hasLabWeapon(run, 'pinata') ||
     (hasLabWeapon(run, 'field-stone') && getLabWeaponEvoBranch(run, 'field-stone') === 'B') ||
     ownedRelics.has('tar-detonator') ||
+    ownedRelics.has('union-confetti-keg') ||
     (deckSum?.stickyCount ?? 0) >= 3;
   const hasGlass = (deckSum?.glassCount ?? 0) > 0;
   const hasSteel = (deckSum?.steelCount ?? 0) >= 2;
@@ -521,7 +516,6 @@ const isDeadRelic = (id: string, profile: AutoBuyBuildProfile): boolean => {
 
 const reject = (rejectReason: string): AutoBuyOfferScore => ({
   score: -Infinity,
-  buyAndFuseUid: null,
   rejectReason,
 });
 
@@ -538,7 +532,6 @@ export const scoreAutoBuyOffer = (
   // Never auto-buy Crimson Dares (risky vows / traps)
   if (offer.kind === 'dare') return reject('dare');
 
-  const stage = opts.stage ?? 2;
   const profile = opts.profile ?? buildProfileFor(run);
   const ref = `${offer.kind}:${offer.itemId}`;
 
@@ -563,37 +556,25 @@ export const scoreAutoBuyOffer = (
   if (offer.signature) score += 40;
   if (offer.synergyCallout) score += 14;
 
-  // ── 1. Weapons ──
+  // ── 1. Weapons (New Weapons + In-Place Lv 1 → Lv 5 Upgrades!) ──
   if (offer.kind === 'weapon') {
     const w = LAB_WEAPON_MAP.get(offer.itemId);
     if (!w) return reject('unknown_weapon');
 
+    const isOwned = hasLabWeapon(run, w.id);
+    if (isOwned && !canUpgradeLabWeapon(run, w.id)) return reject('max_level');
+
     // Never buy Understudy onto an empty belt (does nothing in slot 0!)
-    if (w.id === 'understudy' && run.weapons.length === 0) return reject('understudy_slot0');
+    if (!isOwned && w.id === 'understudy' && run.weapons.length === 0) return reject('understudy_slot0');
     // Never buy Field Stone on Panda (wastes 1 of 3 slots on 0-dmg expansion), Cairn Turtle (clutters Middle Spot 4), or wide boards
-    if (w.id === 'field-stone' && (run.fighter === 'Panda' || run.fighter === 'Cairn Turtle' || profile.boardSize >= 15)) return reject('board_clutter');
+    if (!isOwned && w.id === 'field-stone' && (run.fighter === 'Panda' || run.fighter === 'Cairn Turtle' || profile.boardSize >= 15)) return reject('board_clutter');
     // Never buy Wild Card via Auto Buy (half-damage wilds can surprise/weaken casual builds)
-    if (w.id === 'wild-card') return reject('half_dmg_wild');
+    if (!isOwned && w.id === 'wild-card') return reject('half_dmg_wild');
     // Never buy World Brush on Emperor Penguin / Rainbow builds (paints whole board 1 color!)
-    if (w.id === 'world-brush' && (run.fighter === 'Emperor Penguin' || profile.primaryLanes.has('rainbow'))) return reject('destroys_rainbow');
+    if (!isOwned && w.id === 'world-brush' && (run.fighter === 'Emperor Penguin' || profile.primaryLanes.has('rainbow'))) return reject('destroys_rainbow');
 
     const maxW = maxLabWeaponsFor(run);
-    let buyAndFuseUid: string | null = null;
-    let buyAndFuseUnionName: string | undefined;
-    let buyAndFusePartnerName: string | undefined;
-    let buyAndFuseIsSelf = false;
-    if (run.weapons.length >= maxW) {
-      if (stage < 2) return reject('belt_full');
-      const baf = canBuyAndFuse({ ...run, weaponSlots: normalizeWeaponSlots(run) }, offer.itemId, offer.price);
-      const bestMatch = baf.matches[0];
-      if (!bestMatch) return reject('belt_full');
-      buyAndFuseUid = bestMatch.partnerSlot.uid;
-      buyAndFuseUnionName = bestMatch.union.name;
-      buyAndFusePartnerName =
-        bestMatch.partnerSlot.unionName ?? LAB_WEAPON_MAP.get(bestMatch.partnerSlot.id)?.name;
-      buyAndFuseIsSelf = Boolean(bestMatch.union.isSelfFuse);
-      score += run.fighter === 'Panda' ? 42 : 28;
-    }
+    if (!isOwned && run.weapons.length >= maxW) return reject('belt_full');
 
     // Generic `board` tag shouldn't inflate off-theme weapons as primary synergies on its own
     const specificProduces = w.produces.filter(a => a !== 'board');
@@ -603,30 +584,26 @@ export const scoreAutoBuyOffer = (
     const hitsPrimary = Boolean(primaryMatch);
     const hitsConsumed = Boolean(consumedMatch);
     const hitsProduced = Boolean(producedMatch);
-    let handcraftedPartnerName: string | undefined;
-    let handcraftedUnionName: string | undefined;
-    for (const ew of run.weapons) {
-      if (ew === w.id) continue;
-      const u = findLabWeaponUnion(ew, w.id);
-      if (u && !u.isSelfFuse) {
-        handcraftedPartnerName = LAB_WEAPON_MAP.get(ew)?.name;
-        handcraftedUnionName = u.name;
-        break;
-      }
-    }
-    const hasHandcraftedUnion = Boolean(handcraftedUnionName);
-    const isDuplicate = hasLabWeapon(run, w.id);
 
     if (hitsPrimary) score += 26;
     if (hitsConsumed) score += 18;
     else if (hitsProduced) score += 10;
-    if (hasHandcraftedUnion) score += 24;
-    if (isDuplicate && (hitsPrimary || hitsConsumed)) score += 20;
 
-    // Early belt-filling bonus ONLY for weapons that genuinely align with the build (or strong universal weapons)
-    const wantWeapons = run.fighter === 'Bandit Raccoon' ? 7 : Math.min(4, maxW);
-    if (run.weapons.length < wantWeapons && (hitsPrimary || hitsConsumed || hasHandcraftedUnion)) {
-      score += run.fighter === 'Bandit Raccoon' ? 18 : 12;
+    let upgradeToLevel: number | undefined;
+    if (isOwned) {
+      const curLv = getLabWeaponLevel(run, w.id);
+      upgradeToLevel = Math.min(MAX_WEAPON_LEVEL, curLv + 1);
+      // Accelerating convex upgrade bonuses — Lv 4 -> Lv 5 capstone is a massive priority!
+      const lvBonus = upgradeToLevel === 5 ? 52 : upgradeToLevel === 4 ? 38 : upgradeToLevel === 3 ? 32 : 26;
+      const evoBonus = getLabWeaponEvoBranch(run, w.id) ? 14 : 0;
+      const pandaFocus = run.fighter === 'Panda' ? 12 : 0;
+      score += lvBonus + evoBonus + pandaFocus;
+    } else {
+      // Early belt-filling bonus ONLY for weapons that genuinely align with the build (or strong universal weapons)
+      const wantWeapons = run.fighter === 'Bandit Raccoon' ? 7 : Math.min(4, maxW);
+      if (run.weapons.length < wantWeapons && (hitsPrimary || hitsConsumed)) {
+        score += run.fighter === 'Bandit Raccoon' ? 18 : 12;
+      }
     }
 
     // Strong universal weapons even if their tag isn't on the hero card
@@ -641,33 +618,21 @@ export const scoreAutoBuyOffer = (
 
     const matchedLane = primaryMatch ?? consumedMatch ?? producedMatch ?? specificProduces[0];
     let meta: AutoBuyReasonMeta;
-    if (buyAndFuseUid) {
-      meta = {
-        reason: buyAndFuseIsSelf ? 'buy_fuse_self' : 'buy_fuse_union',
-        matchedLane,
-        partnerName: buyAndFusePartnerName,
-        unionName: buyAndFuseUnionName,
-      };
-    } else if (offer.locked) {
-      meta = { reason: 'locked_pickup', matchedLane };
+    if (offer.locked) {
+      meta = { reason: 'locked_pickup', matchedLane, ...(upgradeToLevel ? { upgradeToLevel } : {}) };
     } else if (isFreeGift) {
-      meta = { reason: 'free_gift', matchedLane };
-    } else if (hasHandcraftedUnion) {
-      meta = {
-        reason: 'union_setup',
-        matchedLane,
-        partnerName: handcraftedPartnerName,
-        unionName: handcraftedUnionName,
-      };
-    } else if (isDuplicate && (hitsPrimary || hitsConsumed)) {
-      meta = { reason: 'duplicate_stack', matchedLane };
+      meta = { reason: 'free_gift', matchedLane, ...(upgradeToLevel ? { upgradeToLevel } : {}) };
+    } else if (upgradeToLevel === MAX_WEAPON_LEVEL) {
+      meta = { reason: 'weapon_capstone', matchedLane, upgradeToLevel };
+    } else if (upgradeToLevel !== undefined) {
+      meta = { reason: 'weapon_upgrade', matchedLane, upgradeToLevel };
     } else if (hitsPrimary || hitsConsumed || hitsProduced) {
       meta = { reason: 'primary_weapon', matchedLane };
     } else {
       meta = { reason: 'universal_weapon', matchedLane };
     }
 
-    return { score, buyAndFuseUid, meta };
+    return { score, meta };
   }
 
   // ── 2. Crafts (Deck & Board-Tile Upgrades) ──
@@ -775,7 +740,7 @@ export const scoreAutoBuyOffer = (
           ? { reason: 'tile_forge', matchedLane: craftMatchedLane, craftId: c.id }
           : { reason: 'deck_craft', matchedLane: craftMatchedLane, craftId: c.id };
 
-    return { score, buyAndFuseUid: null, targetSlot, meta };
+    return { score, targetSlot, meta };
   }
 
   // ── 3. Relics ──
@@ -971,7 +936,7 @@ export const scoreAutoBuyOffer = (
     meta = { reason: 'power_gem', matchedLane };
   }
 
-  return { score, buyAndFuseUid: null, meta };
+  return { score, meta };
 };
 
 // ─── Next-Step Auto Buy Decision Engine ──────────────────────────────────────
@@ -994,7 +959,6 @@ export const chooseNextAutoBuyAction = (
   const profile = buildProfileFor(run);
   let bestBuy:
     | { type: 'buy'; offerIndex: number; targetSlot?: number; score: number; meta: AutoBuyReasonMeta }
-    | { type: 'buy_fuse'; offerIndex: number; partnerUid: string; totalCost: number; score: number; meta: AutoBuyReasonMeta }
     | null = null;
   let dodgedItemName: string | undefined;
 
@@ -1015,33 +979,17 @@ export const chooseNextAutoBuyAction = (
     if (evalRes.score < minScore) continue;
     const meta: AutoBuyReasonMeta = evalRes.meta ?? { reason: 'power_gem' };
 
-    if (evalRes.buyAndFuseUid) {
-      const baf = canBuyAndFuse({ ...run, weaponSlots: normalizeWeaponSlots(run) }, offer.itemId, offer.price);
-      const match = baf.matches.find(m => m.partnerSlot.uid === evalRes.buyAndFuseUid);
-      if (!match || !match.canAfford || spendableCoins < match.totalCost) continue;
-      if (!bestBuy || evalRes.score > bestBuy.score) {
-        bestBuy = {
-          type: 'buy_fuse',
-          offerIndex: idx,
-          partnerUid: evalRes.buyAndFuseUid,
-          totalCost: match.totalCost,
-          score: evalRes.score,
-          meta,
-        };
-      }
-    } else {
-      // Respect Plump Pig's reserve on Floors 2–5 (only bypass for 0¢ free gifts!)
-      const allowedCoins = isFreeGift ? run.coins : spendableCoins;
-      if (allowedCoins < offer.price) continue;
-      if (!bestBuy || evalRes.score > bestBuy.score) {
-        bestBuy = {
-          type: 'buy',
-          offerIndex: idx,
-          ...(evalRes.targetSlot !== undefined ? { targetSlot: evalRes.targetSlot } : null),
-          score: evalRes.score,
-          meta,
-        };
-      }
+    // Respect Plump Pig's reserve on Floors 2–5 (only bypass for 0¢ free gifts!)
+    const allowedCoins = isFreeGift ? run.coins : spendableCoins;
+    if (allowedCoins < offer.price) continue;
+    if (!bestBuy || evalRes.score > bestBuy.score) {
+      bestBuy = {
+        type: 'buy',
+        offerIndex: idx,
+        ...(evalRes.targetSlot !== undefined ? { targetSlot: evalRes.targetSlot } : null),
+        score: evalRes.score,
+        meta,
+      };
     }
   }
 

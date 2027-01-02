@@ -22,7 +22,6 @@ import {
   LAB_FIGHTER_PASSIVES,
   LAB_RELICS,
   LAB_SHOP_CRAFTS,
-  LAB_WEAPON_UNIONS,
   LAB_WEAPONS,
 } from '@/lab/catalog';
 import { buildLabFloorDamageStory } from '@/lab/damageStory';
@@ -64,12 +63,12 @@ import {
   LAB_EXTRA_WORDS,
   LAB_HERO_BULLETS,
   LAB_RELIC_BULLETS,
-  LAB_UNION_BULLETS,
   LAB_WEAPON_BULLETS,
   LAB_WEAPON_EVO_B_BULLETS,
   LAB_WEAPON_EVO_BULLETS,
   LAB_WORD_MEANINGS,
   labBulletsText,
+  labWeaponBullets,
 } from '@/lab/itemBullets';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
 import { LabBullets, labSourceCopy } from '@/lab/LabBullets';
@@ -278,12 +277,11 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
       allStrings.push({ label: `heroSummary:${h.fighter}`, text: h.summary });
     }
     for (const w of LAB_WEAPONS) {
-      allStrings.push({ label: `weapon:${w.id}`, text: labBulletsText(LAB_WEAPON_BULLETS[w.id]) });
-      allStrings.push({ label: `weaponA:${w.id}`, text: labBulletsText(LAB_WEAPON_EVO_BULLETS[w.id]) });
-      allStrings.push({ label: `weaponB:${w.id}`, text: labBulletsText(LAB_WEAPON_EVO_B_BULLETS[w.id]) });
-    }
-    for (const u of LAB_WEAPON_UNIONS) {
-      allStrings.push({ label: `union:${u.id}`, text: labBulletsText(LAB_UNION_BULLETS[u.id]) });
+      for (const lv of [1, 2, 3, 4, 5] as const) {
+        allStrings.push({ label: `weapon:${w.id}:L${lv}`, text: labBulletsText(labWeaponBullets(w.id, false, undefined, lv)!) });
+        allStrings.push({ label: `weaponA:${w.id}:L${lv}`, text: labBulletsText(labWeaponBullets(w.id, true, 'A', lv)!) });
+        allStrings.push({ label: `weaponB:${w.id}:L${lv}`, text: labBulletsText(labWeaponBullets(w.id, true, 'B', lv)!) });
+      }
     }
     for (const r of LAB_RELICS) {
       allStrings.push({ label: `relic:${r.id}`, text: labBulletsText(LAB_RELIC_BULLETS[r.id]) });

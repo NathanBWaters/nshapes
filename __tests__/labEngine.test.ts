@@ -123,7 +123,7 @@ describe('Summit Peak Engine', () => {
     expect(LAB_RARITIES.length).toBe(4);
     expect(LAB_ATTRIBUTES.length).toBe(20);
     expect(LAB_WEAPONS.length).toBe(36);
-    expect(LAB_RELICS.length).toBe(124);
+    expect(LAB_RELICS.length).toBe(154);
     expect(LAB_FIGHTER_PASSIVES.length).toBe(15);
     expect(LAB_PRESETS.length).toBe(10);
     expect(LAB_ENEMIES.length).toBe(6);
@@ -1064,11 +1064,14 @@ describe('Summit Peak Engine', () => {
     expect([won.phase, won.shop, Boolean(won.pendingTreasure)]).toEqual(['shop', null, true]);
 
     const gearBefore = won.weapons.length + won.relics.length;
+    const lvBefore = (won.weaponSlots ?? []).reduce((a, s) => a + (s.level ?? 1), 0);
     const claimed = claimLabTreasureChoice(won, 0);
     expect(claimed.claimed).toBeTruthy();
     expect(claimed.run.pendingTreasure).toBeNull();
     expect(claimed.run.coins).toBe(won.coins);
-    expect(claimed.run.weapons.length + claimed.run.relics.length).toBe(gearBefore + 1);
+    const gearAfter = claimed.run.weapons.length + claimed.run.relics.length;
+    const lvAfter = (claimed.run.weaponSlots ?? []).reduce((a, s) => a + (s.level ?? 1), 0);
+    expect(gearAfter === gearBefore + 1 || lvAfter === lvBefore + 1).toBe(true);
     expect(claimed.run.stats.chestsOpened).toBe(1);
     expect(claimed.run.shop!.offers.length).toBe(LAB_SHOP_SIZE);
     expect(claimLabTreasureChoice(claimed.run, 0).claimed).toBeNull();

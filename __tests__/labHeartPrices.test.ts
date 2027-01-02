@@ -1,5 +1,4 @@
 import {
-  buyAndFuseLabShopOffer,
   buyLabShopOffer,
   canRollLabShop,
   createLabRunForFighter,
@@ -67,7 +66,6 @@ describe('A heart is a price', () => {
     expect([three.hearts, three.maxHearts, three.coins]).toEqual([1, 7, 500]);
     const one = inShop({ hearts: 1, maxHearts: 9 }, [{ kind: 'weapon', itemId: 'magnet', price: 30, bloodShopEligible: true }], 'Orange Tabby');
     expect(buyLabShopOffer(one, 0, { payWithHeart: true })).toBe(one);
-    expect(buyAndFuseLabShopOffer(one, 0, one.weaponSlots?.[0]?.uid ?? 'none', { payWithHeart: true })).toBe(one);
   });
 
   it('stops a second copy that could not be paid, and keeps it for the next item', () => {

@@ -12,7 +12,6 @@
 import type { CharacterName } from '@/types';
 import {
   advanceAfterLabFloorWin,
-  buyAndFuseLabShopOffer,
   buyLabShopOffer,
   claimLabTreasureChoice,
   continueLabEndless,
@@ -20,7 +19,6 @@ import {
   evolveLabWeapon,
   forgeLabBoardSlot,
   forgeLabStartingLink,
-  fuseLabWeapons,
   grantLabShopFreeReroll,
   LAB_FINAL_FLOOR,
   prepareRetryLabFloorRun,
@@ -160,28 +158,6 @@ const findShopOfferIndexAllowLocked = (
   return offers.findIndex(o => !o.sold && o.itemId === itemId);
 };
 
-const resolveBeltUid = (
-  run: LabRunState,
-  preferredIndex: number | undefined,
-  weaponId: string,
-  excludeUid?: string
-): string | null => {
-  const slots = run.weaponSlots ?? [];
-  if (
-    typeof preferredIndex === 'number' &&
-    preferredIndex >= 0 &&
-    preferredIndex < slots.length &&
-    slots[preferredIndex].id === weaponId &&
-    slots[preferredIndex].uid !== excludeUid
-  ) {
-    return slots[preferredIndex].uid;
-  }
-  const hit = slots.find(s => s.id === weaponId && s.uid !== excludeUid && !s.unionId);
-  if (hit) return hit.uid;
-  const anyHit = slots.find(s => s.id === weaponId && s.uid !== excludeUid);
-  return anyHit?.uid ?? null;
-};
-
 /**
  * Deterministically replays all chronological player decisions inside one Shop / Treasure Chest visit
  * against the live engine and compares terminal coins, hearts, and bought items against `shopLog`.
@@ -250,41 +226,9 @@ export function replayLabShopActions(
         actualBoughtIds.push(action.itemId);
         return;
       }
-      case 'buy_fuse': {
-        const idx = findShopOfferIndex(run, action.offerIndex, action.itemId);
-        if (idx < 0) {
-          actionErrors.push(`buy_fuse "${action.itemId}" not found in shop offers`);
-          return;
-        }
-        const partnerUid = resolveBeltUid(run, action.partnerSlotIndex, action.partnerId);
-        if (!partnerUid) {
-          actionErrors.push(`buy_fuse partner "${action.partnerId}" not found on belt`);
-          return;
-        }
-        const next = buyAndFuseLabShopOffer(run, idx, partnerUid, {
-          payWithHeart: action.pay === 'heart',
-        });
-        if (next === run) {
-          actionErrors.push(`buy_fuse "${action.itemId}" + "${action.partnerId}" rejected`);
-          return;
-        }
-        run = next;
-        actualBoughtIds.push(action.itemId);
-        return;
-      }
+      case 'buy_fuse':
       case 'fuse': {
-        const uidA = resolveBeltUid(run, action.slotIndexA, action.weaponA);
-        const uidB = resolveBeltUid(run, action.slotIndexB, action.weaponB, uidA ?? undefined);
-        if (!uidA || !uidB) {
-          actionErrors.push(`fuse "${action.weaponA}" + "${action.weaponB}" slots not found`);
-          return;
-        }
-        const next = fuseLabWeapons(run, uidA, uidB);
-        if (next === run) {
-          actionErrors.push(`fuse "${action.weaponA}" + "${action.weaponB}" rejected`);
-          return;
-        }
-        run = next;
+        actionErrors.push(`${action.type}: weapon fusing has been replaced by Lv 1-5 upgrades (replay this climb on the version it was played on)`);
         return;
       }
       case 'evolve': {

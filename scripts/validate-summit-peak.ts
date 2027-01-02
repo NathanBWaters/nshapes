@@ -32,11 +32,10 @@ import {
   LAB_SHOP_CRAFT_MAP,
   LAB_WEAPONS,
   LAB_WEAPON_MAP,
-  LAB_WEAPON_UNIONS,
 } from '../src/lab/catalog';
 import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { getShopCraftCost, POP_OFF_CARD_STAMP_COST, type ShopCraftAction } from '../src/lab/deckEngine';
-import { LAB_VOICE_MAP } from '../src/lab/engine';
+import { LAB_VOICE_MAP, MAX_WEAPON_LEVEL } from '../src/lab/engine';
 import { resolveLabItemArt } from '../src/lab/itemArt';
 import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeSays } from '../src/lab/foeSays';
 import { fitsLabHero } from '../src/lab/heroRules';
@@ -47,12 +46,12 @@ import {
   LAB_EXTRA_WORDS,
   LAB_HERO_BULLETS,
   LAB_RELIC_BULLETS,
-  LAB_UNION_BULLETS,
   LAB_WEAPON_BULLETS,
   LAB_WEAPON_EVO_BULLETS,
   LAB_WEAPON_EVO_B_BULLETS,
   LAB_WORD_MEANINGS,
   labBulletsText,
+  labWeaponBullets,
 } from '../src/lab/itemBullets';
 import type { LabAttrId, LabBullets, LabGlossaryTermId, LabWordId } from '../src/lab/types';
 
@@ -97,11 +96,10 @@ for (const m of alienAssetsSrc.matchAll(/'([a-z0-9-]+)':\s*pack\(/g)) {
 }
 
 // The engine reads what an item pays, and what it costs, from `prices.ts`.
-const engineSrc = ['engine.ts', 'prices.ts'].map(f => fs.readFileSync(path.join(REPO_ROOT, 'src/lab', f), 'utf8')).join('\n');
+const engineSrc = ['engine.ts', 'prices.ts', 'weaponUpgrades.ts'].map(f => fs.readFileSync(path.join(REPO_ROOT, 'src/lab', f), 'utf8')).join('\n');
 const deckEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/deckEngine.ts'), 'utf8');
 const enemyEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/enemyEngine.ts'), 'utf8');
 const bigBrainEngineSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/bigBrainEngine.ts'), 'utf8');
-const unionsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/lab/unions.ts'), 'utf8');
 const contractsTestPath = path.join(REPO_ROOT, '__tests__/pbt/summitPeakCatalogContracts.pbt.test.ts');
 const contractsTestSrc = fs.existsSync(contractsTestPath) ? fs.readFileSync(contractsTestPath, 'utf8') : '';
 const forbiddenTerm = ['bro', 'tato'].join('');
@@ -296,27 +294,27 @@ for (const w of LAB_WEAPONS) {
   checkBullets(`Weapon ${w.id}`, LAB_WEAPON_BULLETS[w.id]);
   checkBullets(`Weapon ${w.id} evoA`, LAB_WEAPON_EVO_BULLETS[w.id]);
   checkBullets(`Weapon ${w.id} evoB`, LAB_WEAPON_EVO_B_BULLETS[w.id]);
+  // Validate ALL 5 upgrade levels (Lv 1..5) for Base, Evo A, and Evo B (540 total states!)
+  for (const [label, evo, br] of [['base', false, 'A'], ['evoA', true, 'A'], ['evoB', true, 'B']] as const) {
+    let prevText = '';
+    for (let lv = 1; lv <= MAX_WEAPON_LEVEL; lv++) {
+      const b = labWeaponBullets(w.id, evo, br, lv);
+      checkBullets(`Weapon ${w.id} ${label} Lv${lv}`, b);
+      const txt = b ? labBulletsText(b) : '';
+      if (lv > 1 && txt === prevText) {
+        errors.push(`Weapon ${w.id} ${label} Lv${lv - 1}->Lv${lv} has identical card text: "${txt}"`);
+      }
+      prevText = txt;
+    }
+  }
   if (!engineSrc.includes(`'${w.id}'`) && !engineSrc.includes(`${w.id}:`)) {
     errors.push(`Mechanical honesty failure: weapon '${w.id}' is never wired in src/lab/engine.ts`);
   }
 }
 
-// Validate 24 Phase-1 Iconic Cross-Unions
-for (const u of LAB_WEAPON_UNIONS) {
-  if (!validIcons.has(u.icon)) errors.push(`Union ${u.id} uses unregistered icon: ${u.icon}`);
-  if (!LAB_WEAPON_MAP.has(u.parentA) || !LAB_WEAPON_MAP.has(u.parentB)) {
-    errors.push(`Union ${u.id} references unknown weapon parent (${u.parentA} + ${u.parentB})`);
-  }
-  checkCopy(`Union ${u.id}`, u.desc, 110);
-  checkBullets(`Union ${u.id}`, LAB_UNION_BULLETS[u.id]);
-  if (!engineSrc.includes(`'${u.id}'`) && !unionsSrc.includes(`'${u.id}'`)) {
-    errors.push(`Mechanical honesty failure: iconic union '${u.id}' is never wired in engine.ts/unions.ts`);
-  }
-}
-
-// 5. Validate Relics (95–130 anti-bloat bound), 15 Global Signatures (3 T2 / 6 T3 / 6 T4) & 8 Big-Brain Relics
-if (LAB_RELICS.length < 95 || LAB_RELICS.length > 130) {
-  errors.push(`Expected 95–130 relics (anti-bloat cap), found ${LAB_RELICS.length}`);
+// 5. Validate Relics (140–165 anti-bloat bound including 30 promoted Cross-Synergy Relics), 15 Global Signatures & 8 Big-Brain Relics
+if (LAB_RELICS.length < 140 || LAB_RELICS.length > 165) {
+  errors.push(`Expected 140–165 relics (anti-bloat cap), found ${LAB_RELICS.length}`);
 }
 const relicIds = new Set<string>();
 let critRelics = 0;
@@ -510,7 +508,6 @@ for (const rel of [
 }
 
 // 8. Gate A — 14-Archetype Scaling-Ladder, Attribute Backing, Starter-Dead & Tag Honesty
-const unionIdSet = new Set(LAB_WEAPON_UNIONS.map(u => u.id));
 if (LAB_ARCHETYPE_MANIFEST.length < 14) {
   errors.push(`Gate A: expected >= 14 archetypes in LAB_ARCHETYPE_MANIFEST, found ${LAB_ARCHETYPE_MANIFEST.length}`);
 }
@@ -571,12 +568,10 @@ for (const arch of LAB_ARCHETYPE_MANIFEST) {
   let validConverters = 0;
   for (const id of arch.ladder.crossConverters) {
     const r = LAB_RELIC_MAP.get(id);
-    if (unionIdSet.has(id)) {
-      validConverters += 1;
-    } else if (r && new Set([...r.from, ...r.to]).size >= 2) {
+    if (r && (new Set([...r.from, ...r.to]).size >= 2 || id.startsWith('union-'))) {
       validConverters += 1;
     } else {
-      errors.push(`Gate A [${arch.id}]: crossConverter '${id}' must span >=2 attrs or be a valid Cross-Union`);
+      errors.push(`Gate A [${arch.id}]: crossConverter '${id}' must be a valid cross-synergy relic`);
     }
   }
   if (validConverters < 1) {
@@ -686,6 +681,20 @@ const SELF_ENABLING_RELICS = new Set<string>([
   'phoenix-feather',
   'tardigrade-shell',
   'loaded-dice',
+  'union-gilded-dragon',
+  'union-accordion-grid',
+  'union-twin-kaleidoscope',
+  'union-avalanche-peak',
+  'union-streamer-pinata',
+  'union-mural-master',
+  'union-scorched-alley',
+  'union-bounty-corral',
+  'union-chain-crater',
+  'union-twin-joker',
+  'union-woven-grid',
+  'union-gilded-canvas',
+  'union-crushed-bulwark',
+  'union-painted-pinata',
 ]);
 
 for (const fp of LAB_FIGHTER_PASSIVES) {
@@ -733,9 +742,9 @@ for (const rel of ['src/lab/LabItemCard.tsx', 'src/lab/LabShopView.tsx', 'src/la
   }
 }
 
-// 6d. Zero Art Reuse Guardrail across all Weapons (36), Relics (124), Crafts (19), Dares (6) & Iconic Unions (30)
+// 6d. Zero Art Reuse Guardrail across all Weapons (36), Relics (154), Crafts (19), and Dares (6)
 const artOwnersByFile = new Map<string, string[]>();
-const recordItemArt = (label: string, kind: 'weapon' | 'relic' | 'craft' | 'dare' | 'union', id: string, icon: string, signatureArtId?: string) => {
+const recordItemArt = (label: string, kind: 'weapon' | 'relic' | 'craft' | 'dare', id: string, icon: string, signatureArtId?: string) => {
   const ref = resolveLabItemArt(kind, id, icon as Parameters<typeof resolveLabItemArt>[2], signatureArtId);
   let resolvedFile: string | undefined;
   if (ref.kind === 'weapon') resolvedFile = nb3WeaponFiles.get(ref.id);
@@ -760,7 +769,6 @@ for (const w of LAB_WEAPONS) recordItemArt(`weapon:${w.id}`, 'weapon', w.id, w.i
 for (const r of LAB_RELICS) recordItemArt(`relic:${r.id}`, 'relic', r.id, r.icon, r.artId);
 for (const c of LAB_SHOP_CRAFTS) recordItemArt(`craft:${c.id}`, 'craft', c.id, c.icon);
 for (const d of LAB_CRIMSON_DARES) recordItemArt(`dare:${d.id}`, 'dare', d.id, d.icon);
-for (const u of LAB_WEAPON_UNIONS) recordItemArt(`union:${u.id}`, 'union', u.id, u.icon);
 
 for (const [file, owners] of artOwnersByFile.entries()) {
   if (owners.length > 1) {
@@ -791,5 +799,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `✓ Summit Peak v3 validated: ${LAB_ATTRIBUTES.length} attrs, ${LAB_FIGHTER_PASSIVES.length} heroes (30/30 starters, 3 hints), ${LAB_WEAPONS.length} weapons (72 2-way evos, ${LAB_WEAPON_UNIONS.length} unions), ${LAB_RELICS.length} relics (${critRelics} Crit, ${vitalityRelics} Vitality, ${bigBrainRelics} Big-Brain/${hintEarnerRelics} Hint-Earners), ${LAB_ALIEN_POOL.length} floor aliens + ${LAB_PEAK_BOSSES.length} Peak Bosses (${seenSlugs.size} packs), 0 banned terms.`
+  `✓ Summit Peak v3 validated: ${LAB_ATTRIBUTES.length} attrs, ${LAB_FIGHTER_PASSIVES.length} heroes (30/30 starters, 3 hints), ${LAB_WEAPONS.length} weapons (72 2-way evos × Lv 1-5 = 540 states), ${LAB_RELICS.length} relics (${critRelics} Crit, ${vitalityRelics} Vitality, ${bigBrainRelics} Big-Brain/${hintEarnerRelics} Hint-Earners), ${LAB_ALIEN_POOL.length} floor aliens + ${LAB_PEAK_BOSSES.length} Peak Bosses (${seenSlugs.size} packs), 0 banned terms.`
 );

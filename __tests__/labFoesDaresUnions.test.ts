@@ -2,7 +2,7 @@
  * Comprehensive unit test suite for Master Plan v3:
  *  - `src/lab/enemyEngine.ts` (10 floor abilities, 6 Peak Bosses, Standard 0-trap invariant)
  *  - `src/lab/bigBrainEngine.ts` (8 Big-Brain Challenges, 4 Hint-Earners, 6 Crimson Dares)
- *  - `src/lab/unions.ts` (36 Self-Fuses, 24 Iconic Cross-Unions, 666 Composable Grammar & Mom-copy lint)
+ *  - `src/lab/weaponUpgrades.ts` & promoted Cross-Synergy Relics (`Lv 1..5` upgrades, zero-loss evolutions, 30 promoted Relics)
  */
 import { ITEM } from '@/lab/itemNumbers';
 import type { AttributeName, Color, Shading, Shape } from '@/types';
@@ -16,8 +16,9 @@ import {
   LAB_ENEMIES,
   LAB_ENEMY_ABILITY_MAP,
   LAB_PEAK_BOSSES,
+  LAB_RELIC_MAP,
+  LAB_RELICS,
   LAB_WEAPONS,
-  LAB_WEAPON_UNIONS,
 } from '@/lab/catalog';
 import { LAB_MAX_HINTS } from '@/lab/heroRules';
 import type {
@@ -25,6 +26,7 @@ import type {
   LabEnemyDef,
   LabRunAttributes,
   LabRunState,
+  LabWeaponLevel,
   LabWeaponSlot,
 } from '@/lab/types';
 
@@ -61,21 +63,21 @@ import {
 } from '@/lab/bigBrainEngine';
 
 import {
-  canBuyAndFuse,
-  canFuseWeaponSlots,
-  composeAnyWeaponUnion,
-  ENABLE_ALL_666_UNIONS,
-  fuseWeaponSlots,
-  getAll666Unions,
-  getPhase1Unions,
-  getUnionPreview,
-  LAB_CROSS_FUSE_FEE,
-  LAB_ICONIC_CROSS_UNIONS,
-  LAB_SELF_FUSE_FEE,
-  LAB_SELF_UNIONS,
-  lintAll666Unions,
-  lintUnionCopy,
-} from '@/lab/unions';
+  buyLabShopOffer,
+  canUpgradeLabWeapon,
+  createLabRunForFighter,
+  evolveLabWeapon,
+  generateLabShop,
+  getLabWeaponLevel,
+  resolveLabMatch,
+  startLabFloor,
+} from '@/lab/engine';
+import {
+  computeWeaponUpgradeOfferPrice,
+  MAX_WEAPON_LEVEL,
+  WEAPON_UPGRADE_PRICE_MULT,
+  WEAPON_UPGRADES,
+} from '@/lab/weaponUpgrades';
 
 // ─── Test Factories ──────────────────────────────────────────────────────────
 
@@ -885,124 +887,131 @@ describe('bigBrainEngine: 6 Green + / Red − Crimson Dares & Standard 0-Trap Ga
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// 3. COMPOSABLE WEAPON × WEAPON UNION ENGINE TESTS (`36 + 30 = 66` & ALL `666`)
+// 3. WEAPON UPGRADES (`Lv 1 -> Lv 5`), ZERO-LOSS EVOLUTIONS & 30 PROMOTED RELICS
 // ═════════════════════════════════════════════════════════════════════════════
 
-describe('unions: 36 Self-Fuses, 30 Iconic Cross-Unions & ALL 666 Composable Unions', () => {
-  it('defaults Phase 1 toggle to false (66 curated: 36 Self + 30 Iconic) and generates all 666 unique pairs', () => {
-    expect(ENABLE_ALL_666_UNIONS).toBe(false);
+describe('weapon upgrades (Lv 1 -> Lv 5), zero-loss evolutions & 30 promoted Relics', () => {
+  it('defines convex 5-step upgrade tables for all 36 weapons and steeper level pricing', () => {
     expect(LAB_WEAPONS).toHaveLength(36);
-    expect(LAB_SELF_UNIONS).toHaveLength(36);
-    expect(LAB_ICONIC_CROSS_UNIONS).toHaveLength(30);
-    expect(LAB_WEAPON_UNIONS).toHaveLength(30);
-    expect(getPhase1Unions()).toHaveLength(66);
-
-    const all666 = getAll666Unions();
-    expect(all666).toHaveLength(666); // C(36,2) + 36 = 630 + 36 = 666!
-    const uniquePairKeys = new Set(all666.map(u => u.pairKey));
-    expect(uniquePairKeys.size).toBe(666);
-
-    // Order-independence check: compose(A, B) === compose(B, A)
-    const ab = composeAnyWeaponUnion('blast-powder', 'prismatic-ray')!;
-    const ba = composeAnyWeaponUnion('prismatic-ray', 'blast-powder')!;
-    expect(ab.id).toBe(ba.id);
-    expect(ab.name).toBe('Nova Cannon');
-
-    const compAB = composeAnyWeaponUnion('war-drum', 'bonsai-sapling')!;
-    const compBA = composeAnyWeaponUnion('bonsai-sapling', 'war-drum')!;
-    expect(compAB.id).toBe(compBA.id);
-    expect(compAB.desc).toBe(compBA.desc);
+    expect(MAX_WEAPON_LEVEL).toBe(5);
+    expect(Object.keys(WEAPON_UPGRADES)).toHaveLength(36);
+    for (const w of LAB_WEAPONS) {
+      expect(WEAPON_UPGRADES[w.id as keyof typeof WEAPON_UPGRADES]).toBeDefined();
+    }
+    // Prices steepen monotonically per target level (Lv 1 -> Lv 5)
+    const prices = ([1, 2, 3, 4, 5] as LabWeaponLevel[]).map(lv => computeWeaponUpgradeOfferPrice(20, lv));
+    for (let i = 1; i < prices.length; i++) {
+      expect(prices[i]).toBeGreaterThan(prices[i - 1]);
+    }
+    expect(WEAPON_UPGRADE_PRICE_MULT[5]).toBeGreaterThan(WEAPON_UPGRADE_PRICE_MULT[2]);
   });
 
-  it('ALL 666 Unions pass Mom-copy lint (<=12 words, <=20 for the named ones, ZERO banned words, acyclic loop-free guard!)', () => {
-    const report = lintAll666Unions();
-    expect(report.totalChecked).toBe(666);
-    expect(report.issues).toEqual([]);
-
-    // Sanity check: linter catches banned words & >12w copy if injected
-    const badUnion = {
-      ...LAB_SELF_UNIONS[0],
-      desc: 'Deals compound dmg with dimension proc mult evo and way too many extra words here, more than any card could ever hold.',
-    };
-    const badIssues = lintUnionCopy(badUnion);
-    expect(badIssues.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('enforces Self-Fuse (30c, no evo), Cross-Fuse (40c, >=1 evo), 2->1 slot freed, hard cap 1 union/slot, & evolution preservation', () => {
-    const slotRay1: LabWeaponSlot = { uid: 'u1', id: 'prismatic-ray' };
-    const slotRay2: LabWeaponSlot = { uid: 'u2', id: 'prismatic-ray' };
-    const slotBlast: LabWeaponSlot = { uid: 'u3', id: 'blast-powder', evolvedBranch: 'B' };
-    const slotDrum: LabWeaponSlot = { uid: 'u4', id: 'war-drum' };
-
-    // Self-Fuse works WITHOUT evolution!
-    const selfCheck = canFuseWeaponSlots(slotRay1, slotRay2);
-    expect(selfCheck.ok).toBe(true);
-    expect(selfCheck.isSelfFuse).toBe(true);
-    expect(selfCheck.fee).toBe(LAB_SELF_FUSE_FEE);
-
-    // Cross-Fuse requires >= 1 evolved parent!
-    const noEvoCross = canFuseWeaponSlots(slotRay1, { uid: 'u3b', id: 'blast-powder' });
-    expect(noEvoCross.ok).toBe(false);
-
-    // Iconic Cross-Fuse (Blast Powder + Prismatic Ray = Nova Cannon) passes in Phase 1!
-    const iconicCross = canFuseWeaponSlots(slotRay1, slotBlast);
-    expect(iconicCross.ok).toBe(true);
-    expect(iconicCross.fee).toBe(LAB_CROSS_FUSE_FEE);
-    expect(iconicCross.union?.name).toBe('Nova Cannon');
-
-    // Non-iconic Cross-Fuse blocked in Phase 1 (allowAll666=false), unlocked in Phase 3 (allowAll666=true)!
-    expect(canFuseWeaponSlots(slotBlast, slotDrum, false).ok).toBe(false);
-    expect(canFuseWeaponSlots(slotBlast, slotDrum, true).ok).toBe(true);
-
-    // Preview shows 1 slot freed & preserved evolution branch!
-    const preview = getUnionPreview(slotRay1, slotBlast);
-    expect(preview?.slotsFreed).toBe(1);
-    expect(preview?.preservedEvolutions).toEqual(['B']);
-
-    // Fuse execution: 3 slots -> 2 slots, deducts 40c, preserves Branch B evolution!
-    const run = makeRun({
-      coins: 100,
-      weapons: ['prismatic-ray', 'blast-powder', 'war-drum'],
-      weaponSlots: [slotRay1, slotBlast, slotDrum],
-      evolvedWeapons: ['blast-powder'],
-      evolvedBranches: { 'blast-powder': 'B' },
-    });
-    const fused = fuseWeaponSlots(run, 'u1', 'u3');
-    expect(fused.ok).toBe(true);
-    expect(fused.slotsFreed).toBe(1);
-    expect(fused.coinsSpent).toBe(LAB_CROSS_FUSE_FEE);
-    expect(fused.run.coins).toBe(60);
-    expect(fused.run.weaponSlots).toHaveLength(2);
-    expect(fused.fusedSlot?.unionName).toBe('Nova Cannon');
-    expect(fused.fusedSlot?.evolvedBranch).toBe('B');
-
-    // Hard cap: already-fused slot CANNOT fuse again!
-    const doubleFuse = canFuseWeaponSlots(fused.fusedSlot!, slotDrum, true);
-    expect(doubleFuse.ok).toBe(false);
-  });
-
-  it('supports full-belt Buy & Fuse (including Panda 3-slot full belt!)', () => {
-    const pandaRun = makeRun({
-      fighter: 'Panda',
-      maxWeapons: 3,
-      coins: 100,
+  it('upgrades owned weapons in place (0 extra belt slots, works on full belt, stops at Lv 5, never grants free evolution)', () => {
+    const base = createLabRunForFighter('Panda', 404);
+    let run: LabRunState = {
+      ...base,
+      floor: 3,
+      coins: 500,
+      freeEvoTokens: 0,
       weapons: ['trash-compactor', 'blast-powder', 'prismatic-ray'],
       weaponSlots: [
-        { uid: 'p1', id: 'trash-compactor' },
-        { uid: 'p2', id: 'blast-powder', evolvedBranch: 'A' },
-        { uid: 'p3', id: 'prismatic-ray' },
+        { uid: 'p1', id: 'trash-compactor', level: 1 },
+        { uid: 'p2', id: 'blast-powder', level: 1 },
+        { uid: 'p3', id: 'prismatic-ray', level: 1 },
       ],
-      evolvedWeapons: ['blast-powder'],
-    });
+    };
 
-    // Offering `blast-powder` on Panda's full 3/3 belt -> eligible for Self-Fuse (Siege Mortar) AND Cross-Fuse (Nova Cannon)!
-    const baf = canBuyAndFuse(pandaRun, 'blast-powder', 14);
-    expect(baf.isBeltFull).toBe(true);
-    expect(baf.maxWeapons).toBe(3);
-    expect(baf.eligible).toBe(true);
-    expect(baf.matches.map(m => m.union.name)).toEqual(
-      expect.arrayContaining(['Siege Mortar', 'Nova Cannon'])
+    // Upgrade blast-powder from Lv 1 -> Lv 2 -> Lv 3 -> Lv 4 -> Lv 5 on Panda's full 3/3 belt!
+    for (let nextLv = 2; nextLv <= 5; nextLv++) {
+      expect(canUpgradeLabWeapon(run, 'blast-powder')).toBe(true);
+      const shopped = generateLabShop(run, 0).run;
+      const withOffer: LabRunState = {
+        ...shopped,
+        shop: {
+          ...shopped.shop!,
+          offers: [
+            {
+              id: `up-${nextLv}`,
+              kind: 'weapon',
+              itemId: 'blast-powder',
+              rarity: 1,
+              price: computeWeaponUpgradeOfferPrice(18, nextLv as LabWeaponLevel),
+              sold: false,
+              upgradeFromLevel: (nextLv - 1) as 1 | 2 | 3 | 4,
+            },
+          ],
+        },
+      };
+      run = buyLabShopOffer(withOffer, 0);
+      expect(run.weapons).toHaveLength(3); // 0 extra belt slots!
+      expect(getLabWeaponLevel(run, 'blast-powder')).toBe(nextLv);
+    }
+
+    // At Lv 5: maxed, no further upgrades, NO free evolution granted, excluded from Shop!
+    expect(canUpgradeLabWeapon(run, 'blast-powder')).toBe(false);
+    expect(run.evolvedWeapons).not.toContain('blast-powder');
+    expect(run.freeEvoTokens).toBe(0);
+    for (let s = 1; s <= 25; s++) {
+      const sh = generateLabShop({ ...run, rngState: s * 97 }, 0).shop;
+      expect(sh.offers.some(o => o.kind === 'weapon' && o.itemId === 'blast-powder')).toBe(false);
+    }
+  });
+
+  it('carries upgrades 100% into Evolutions (zero-loss) and lets Evolved weapons keep upgrading to Lv 5', () => {
+    const base = createLabRunForFighter('Corgi', 505);
+    let run: LabRunState = {
+      ...base,
+      floor: 4,
+      coins: 500,
+      freeEvoTokens: 1,
+      weapons: ['blast-powder'],
+      weaponSlots: [{ uid: 'bp-1', id: 'blast-powder', level: 3 }],
+    };
+
+    // Evolve Lv 3 Blast Powder -> Lv 3 Pyro Mortar (Branch A): keeps Lv 3!
+    run = evolveLabWeapon(run, 'blast-powder', 'A');
+    expect(run.evolvedWeapons).toContain('blast-powder');
+    expect(run.evolvedBranches?.['blast-powder']).toBe('A');
+    expect(getLabWeaponLevel(run, 'blast-powder')).toBe(3);
+
+    // Evolved weapon continues upgrading Lv 3 -> Lv 4 -> Lv 5 cleanly!
+    const sh = generateLabShop(run, 0).run;
+    const upgraded = buyLabShopOffer(
+      {
+        ...sh,
+        shop: {
+          ...sh.shop!,
+          offers: [{ id: 'up-4', kind: 'weapon', itemId: 'blast-powder', rarity: 1, price: 30, sold: false, upgradeFromLevel: 3 }],
+        },
+      },
+      0
     );
-    expect(baf.matches.every(m => m.canAfford)).toBe(true);
+    expect(getLabWeaponLevel(upgraded, 'blast-powder')).toBe(4);
+    expect(upgraded.evolvedBranches?.['blast-powder']).toBe('A');
+  });
+
+  it('makes Lv 4 -> Lv 5 jump bigger than Lv 1 -> Lv 2 and promotes all 30 Cross-Unions as standalone Relics', () => {
+    // Snowball convex growth: Lv 1 -> 5, Lv 2 -> 8 (+3), Lv 4 -> 18, Lv 5 -> 30 (+12)!
+    const stepGrowth = (lv: LabWeaponLevel) => {
+      const r = createLabRunForFighter('Corgi', 606);
+      const start = startLabFloor(
+        { ...r, weapons: ['snowball'], weaponSlots: [{ uid: 'sn', id: 'snowball', level: lv }], relics: [] },
+        { foeMaxHpOverride: 500_000 }
+      );
+      const sets = allSets(start.fight.board, start.fight.activeAttributes);
+      return resolveLabMatch(start.run, start.fight, sets[0]).run.attrs.snowballDmg;
+    };
+    const g1 = stepGrowth(1);
+    const g2 = stepGrowth(2);
+    const g4 = stepGrowth(4);
+    const g5 = stepGrowth(5);
+    expect(g5 - g4).toBeGreaterThan(g2 - g1);
+
+    // All 30 promoted Cross-Synergy Relics exist in LAB_RELICS with their unique `union-*` IDs!
+    const promoted = LAB_RELICS.filter(r => r.id.startsWith('union-'));
+    expect(promoted).toHaveLength(30);
+    for (const r of promoted) {
+      expect(LAB_RELIC_MAP.get(r.id)).toBeDefined();
+    }
   });
 });

@@ -93,11 +93,7 @@ export interface LabFightEventExtras {
 
 const collectOwnedLabWeapons = (run: LabRunState): string[] => {
   if (run.weaponSlots && run.weaponSlots.length > 0) {
-    const out: string[] = [];
-    for (const slot of run.weaponSlots) {
-      if (slot.id) out.push(slot.id);
-      if (slot.unionPartnerId) out.push(slot.unionPartnerId);
-    }
+    const out = run.weaponSlots.map(slot => slot.id).filter(Boolean);
     if (out.length > 0) return out;
   }
   return [...run.weapons];
@@ -167,21 +163,23 @@ export const buildLabFightEventProps = (
   const ownedWeapons = collectOwnedLabWeapons(run);
 
   const labEvolvedBranches: Record<string, 'A' | 'B'> = { ...(run.evolvedBranches ?? {}) };
+  const labWeaponLevels: Record<string, number> = {};
+  for (const wid of ownedWeapons) {
+    labWeaponLevels[wid] = Math.max(1, run.weaponLevels?.[wid] ?? 1);
+  }
   for (const slot of run.weaponSlots ?? []) {
     if (slot.evolvedBranch && !labEvolvedBranches[slot.id]) {
       labEvolvedBranches[slot.id] = slot.evolvedBranch;
     }
-    if (slot.unionPartnerId && slot.partnerEvolvedBranch && !labEvolvedBranches[slot.unionPartnerId]) {
-      labEvolvedBranches[slot.unionPartnerId] = slot.partnerEvolvedBranch;
+    if (slot.level) {
+      labWeaponLevels[slot.id] = Math.max(labWeaponLevels[slot.id] ?? 1, slot.level);
     }
   }
   const labEvolvedBranchList = Object.entries(labEvolvedBranches)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([wid, branch]) => `${wid}:${branch}`);
 
-  const labUnionsForged = (run.weaponSlots ?? [])
-    .filter(s => Boolean(s.unionId))
-    .map(s => s.unionId!);
+  const labUnionsForged: string[] = [];
 
   const sortedSourceDamage = Object.entries(fight.sourceDamage ?? {})
     .map(([ref, dmg]) => [ref, Math.round(dmg)] as const)
@@ -307,6 +305,7 @@ export const buildLabFightEventProps = (
     lab_evolved_weapons: [...run.evolvedWeapons],
     lab_evolved_branches: labEvolvedBranches,
     lab_evolved_branch_list: labEvolvedBranchList,
+    lab_weapon_levels: labWeaponLevels,
     lab_unions_forged: labUnionsForged,
     lab_relics: [...run.relics],
     lab_relic_count: run.relics.length,

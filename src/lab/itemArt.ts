@@ -1,12 +1,12 @@
 /**
- * Canonical 1-to-1 art resolver for every Summit Peak item (`weapon`, `relic`, `craft`, `dare`, `union`).
+ * Canonical 1-to-1 art resolver for every Summit Peak item (`weapon`, `relic`, `craft`, `dare`).
  *
  * Pure TypeScript (zero React Native imports) so UI components, Node validators (`scripts/validate-summit-peak.ts`),
  * and Jest tests all share the exact same mapping and enforce zero art reuse across all 215 items.
  */
 import type { IconName } from '@/components/Icon';
 
-export type LabArtKind = 'weapon' | 'relic' | 'craft' | 'dare' | 'union';
+export type LabArtKind = 'weapon' | 'relic' | 'craft' | 'dare';
 
 export type LabArtRef =
   | { kind: 'weapon'; id: string }
@@ -180,7 +180,7 @@ export const LAB_ICON_ART_OVERRIDE: Readonly<Record<string, IconName>> = {
   'master-anvil': 'lorc/gear-hammer',
 };
 
-/** Resolves the unique visual sticker for any Summit Peak weapon, relic, craft, dare, or union. */
+/** Resolves the unique visual sticker for any Summit Peak weapon, relic, craft, or dare. */
 export const resolveLabItemArt = (
   kind: LabArtKind,
   id: string,
@@ -189,14 +189,6 @@ export const resolveLabItemArt = (
 ): LabArtRef => {
   if (kind === 'weapon') {
     return { kind: 'weapon', id: LAB_WEAPON_ART_MAP[id] ?? id };
-  }
-  if (kind === 'union') {
-    if (LAB_ITEM_ART_IDS.has(id)) return { kind: 'item', id };
-    if (id.startsWith('union-self-')) {
-      const baseWeaponId = id.slice('union-self-'.length);
-      return { kind: 'weapon', id: LAB_WEAPON_ART_MAP[baseWeaponId] ?? baseWeaponId };
-    }
-    return { kind: 'icon', name: fallbackIcon };
   }
   if (LAB_ITEM_ART_IDS.has(id)) return { kind: 'item', id };
   const weaponArt = LAB_NON_WEAPON_WEAPON_ART[id];

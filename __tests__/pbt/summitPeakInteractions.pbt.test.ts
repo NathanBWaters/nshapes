@@ -22,13 +22,11 @@ import {
   LAB_SPOT_UPGRADE,
   applyLabBoardShrink,
   applyLabMistake,
-  buyAndFuseLabShopOffer,
   buyLabShopOffer,
   computeLabLiveStats,
   createLabRunForFighter,
   evolveLabWeaponBranch,
   findValidLabSets,
-  fuseLabWeapons,
   LAB_MAX_CHAIN_STEPS,
   rerollLabShop,
   resolveLabMatch,
@@ -39,7 +37,6 @@ import {
   type LabFightRuntimeState,
 } from '@/lab/engine';
 import { HERO } from '@/lab/heroRules';
-import { canBuyAndFuse } from '@/lab/unions';
 import type { LabFightState, LabRunState, LabShopOffer } from '@/lab/types';
 import {
   arbLabSeed,
@@ -126,51 +123,37 @@ const withShop = (run: LabRunState, offers: LabShopOffer[], extra?: Partial<NonN
 });
 
 describe('Summit Peak Combinatorial Interactions PBT', () => {
-  it('Fault Line 1: Weapon Multipliers (Understudy Base/A/B/Super/Adjacent, Iron Bamboo incl. passive weapons & Self-Fuse, Sly Fox, Fourth Beat, March Hare)', () => {
-    // 1a. Adjacent [blast-powder, understudy, understudy] — 2nd Understudy MUST copy through 1st Understudy (not dead!)
+  it('Fault Line 1: Weapon Multipliers (Understudy Lv 1..5, Iron Bamboo incl. passive weapons & Lv 5, Sly Fox, Fourth Beat, March Hare)', () => {
+    // 1a/1b. Lv 5 Understudy scales up its copy power cleanly vs Lv 1 Understudy!
     const oneU = makeRun('Corgi', 1001, {
       weapons: ['blast-powder', 'understudy'],
       weaponSlots: [
-        { uid: 'w0', id: 'blast-powder' },
-        { uid: 'w1', id: 'understudy' },
+        { uid: 'w0', id: 'blast-powder', level: 1 },
+        { uid: 'w1', id: 'understudy', level: 1 },
       ],
     });
-    const twoU = makeRun('Corgi', 1001, {
-      weapons: ['blast-powder', 'understudy', 'understudy'],
+    const lv5U = makeRun('Corgi', 1001, {
+      weapons: ['blast-powder', 'understudy'],
       weaponSlots: [
-        { uid: 'w0', id: 'blast-powder' },
-        { uid: 'w1', id: 'understudy' },
-        { uid: 'w2', id: 'understudy' },
+        { uid: 'w0', id: 'blast-powder', level: 1 },
+        { uid: 'w1', id: 'understudy', level: 5 },
       ],
     });
-    expect(computeLabLiveStats(twoU, null).blastPct).toBeGreaterThan(computeLabLiveStats(oneU, null).blastPct);
+    expect(computeLabLiveStats(lv5U, null).blastPct).toBeGreaterThan(computeLabLiveStats(oneU, null).blastPct);
 
-    // 1b. Super Understudy (Self-Fused Understudy) doubles its copy target!
-    const superU = fuseLabWeapons(twoU, 1, 2);
-    expect(superU.weaponSlots?.some(s => Boolean(s.unionId))).toBe(true);
-    expect(computeLabLiveStats(superU, null).blastPct).toBeGreaterThan(computeLabLiveStats(oneU, null).blastPct);
-
-    // 1c. Iron Bamboo works on passive-stat weapons (`blast-powder`, `keen-dagger`, `echo-stone`) AND doubles Self-Fuse (2 -> 4)!
-    const kdPlain = makeRun('Corgi', 1002, { weapons: ['keen-dagger'] });
-    const kdBamboo = makeRun('Corgi', 1002, { weapons: ['keen-dagger'], relics: ['iron-bamboo'] });
+    // 1c. Iron Bamboo works on passive-stat weapons (`keen-dagger`) AND multiplies Lv 5 weapons cleanly!
+    const kdPlain = makeRun('Corgi', 1002, { weapons: ['keen-dagger'], weaponSlots: [{ uid: 'k0', id: 'keen-dagger', level: 1 }] });
+    const kdBamboo = makeRun('Corgi', 1002, { weapons: ['keen-dagger'], weaponSlots: [{ uid: 'k0', id: 'keen-dagger', level: 1 }], relics: ['iron-bamboo'] });
     expect(computeLabLiveStats(kdBamboo, null).critPct).toBeGreaterThan(computeLabLiveStats(kdPlain, null).critPct);
 
-    const fusedKd = fuseLabWeapons(
-      makeRun('Corgi', 1003, {
-        weapons: ['keen-dagger', 'keen-dagger'],
-        weaponSlots: [
-          { uid: 'k0', id: 'keen-dagger' },
-          { uid: 'k1', id: 'keen-dagger' },
-        ],
-      }),
-      0,
-      1
-    );
-    const fusedKdBamboo = { ...fusedKd, relics: ['iron-bamboo'] };
-    const plainDelta = computeLabLiveStats(fusedKd, null).critPct;
-    const bambooDelta = computeLabLiveStats(fusedKdBamboo, null).critPct;
-    // Self-Fuse keen-dagger is 2× (80%); Iron Bamboo doubles it to 4× (160%), NOT 3× (120%)!
-    expect(bambooDelta).toBeGreaterThanOrEqual(plainDelta * 1.9);
+    const kdLv5 = makeRun('Corgi', 1003, {
+      weapons: ['keen-dagger'],
+      weaponSlots: [{ uid: 'k0', id: 'keen-dagger', level: 5 }],
+    });
+    const kdLv5Bamboo = { ...kdLv5, relics: ['iron-bamboo'] };
+    const plainDelta = computeLabLiveStats(kdLv5, null).critPct;
+    const bambooDelta = computeLabLiveStats(kdLv5Bamboo, null).critPct;
+    expect(bambooDelta).toBeGreaterThan(plainDelta);
 
     // 1d. Fourth Beat fires weapons twice & forces Crit on 4th Set
     const fbPlain = makeControlled(makeRun('Corgi', 1004, { weapons: ['snowball'] }), TRIO_ORANGE_CIRCLES, { matches: 3 });
@@ -244,20 +227,20 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       expect(bought.shop!.rerollCost).toBe(4);
     }
 
-    // 3c. Cursed Hook awards +10% permanent damage on buyAndFuseLabShopOffer too!
+    // 3c. Cursed Hook awards +10% permanent damage on carried-lock weapon upgrade buys too!
     {
       const r0 = withShop(
         makeRun('Corgi', 2003, {
           coins: 150,
           weapons: ['snowball'],
-          weaponSlots: [{ uid: 'sb0', id: 'snowball' }],
+          weaponSlots: [{ uid: 'sb0', id: 'snowball', level: 1 }],
           relics: ['cursed-hook'],
         }),
-        [{ id: 'ch-fuse', kind: 'weapon', itemId: 'snowball', rarity: 1, price: 15, sold: false, locked: true, lockedFromPrevShop: true }]
+        [{ id: 'ch-up', kind: 'weapon', itemId: 'snowball', rarity: 1, price: 18, sold: false, locked: true, lockedFromPrevShop: true, upgradeFromLevel: 1 }]
       );
-      const bf = buyAndFuseLabShopOffer(deepFreeze(r0), 0, 'sb0');
-      expect(bf.weaponSlots?.[0]?.unionId).toBeTruthy();
-      expect(bf.attrs.bonusMatchDmgPct).toBeGreaterThanOrEqual(r0.attrs.bonusMatchDmgPct + 10);
+      const up = buyLabShopOffer(deepFreeze(r0), 0);
+      expect(up.weaponSlots?.[0]?.level).toBe(2);
+      expect(up.attrs.bonusMatchDmgPct).toBeGreaterThanOrEqual(r0.attrs.bonusMatchDmgPct + 10);
 
       // Same-shop lock (without lockedFromPrevShop) must NOT award Abyssal Hook +10% damage!
       const rSame = withShop(
@@ -270,7 +253,7 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       expect(sameBought.attrs.bonusMatchDmgPct).toBe(rSame.attrs.bonusMatchDmgPct);
     }
 
-    // 3d. Duplicator Mirror: does NOT waste charge on maxStacks=1 relic; duplicates stackable relic, weapon & craft!
+    // 3d. Duplicator Mirror: does NOT waste charge on maxStacks=1 relic; grants +2 levels on new weapon / upgrade, & duplicates crafts!
     {
       const maxOneRelic = LAB_RELIC_MAP.get('pure-optics-rig')!;
       expect(maxOneRelic.maxStacks).toBe(1);
@@ -283,13 +266,14 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       // Charge MUST NOT be wasted for 0 copies!
       expect(afterMax1.attrs.nextRelicDuplicate).toBe(1);
 
-      // Duplicates weapon when belt has space
+      // Grants Lv 2 immediately on new weapon (instead of creating a duplicate slot!)
       const rWep = withShop(
         makeRun('Corgi', 2005, { coins: 200, weapons: [], weaponSlots: [], attrs: { ...makeRun().attrs, nextRelicDuplicate: 1 } }),
         [{ id: 'dm-w', kind: 'weapon', itemId: 'snowball', rarity: 1, price: 20, sold: false }]
       );
       const afterWep = buyLabShopOffer(deepFreeze(rWep), 0);
-      expect(afterWep.weapons.filter(w => w === 'snowball').length).toBe(2);
+      expect(afterWep.weapons).toEqual(['snowball']);
+      expect(afterWep.weaponSlots?.[0]?.level).toBe(2);
       expect(afterWep.attrs.nextRelicDuplicate).toBe(0);
 
       // Duplicates craft (apply twice -> craft-tile-power twice)
@@ -302,21 +286,25 @@ describe('Summit Peak Combinatorial Interactions PBT', () => {
       expect(afterCraft.attrs.nextRelicDuplicate).toBe(0);
     }
 
-    // 3e. Orange Tabby Blood Shop: canBuyAndFuse respects HERO.tabbyMinMaxHearts (5)!
+    // 3e. Orange Tabby Blood Shop: weapon upgrade respects HERO.tabbyMinMaxHearts (5)!
     {
-      const tabbyAt5 = makeRun('Orange Tabby', 2007, {
-        maxHearts: HERO.tabbyMinMaxHearts,
-        hearts: HERO.tabbyMinMaxHearts,
-        coins: 35, // Enough for fuse fee (30c) only, NOT totalCost (50c) -> requires Blood Shop!
-        weapons: ['snowball'],
-        weaponSlots: [{ uid: 'ts0', id: 'snowball' }],
-      });
-      const resAt5 = canBuyAndFuse(tabbyAt5, 'snowball', 20);
-      expect(resAt5.matches.filter(m => m.canAfford)).toHaveLength(0);
+      const tabbyAt5 = withShop(
+        makeRun('Orange Tabby', 2007, {
+          maxHearts: HERO.tabbyMinMaxHearts,
+          hearts: HERO.tabbyMinMaxHearts,
+          coins: 0,
+          weapons: ['snowball'],
+          weaponSlots: [{ uid: 'ts0', id: 'snowball', level: 1 }],
+        }),
+        [{ id: 'tb-up', kind: 'weapon', itemId: 'snowball', rarity: 1, price: 20, sold: false, bloodShopEligible: true, upgradeFromLevel: 1 }]
+      );
+      const blockedAt5 = buyLabShopOffer(deepFreeze(tabbyAt5), 0, { payWithHeart: true });
+      expect(blockedAt5.weaponSlots?.[0]?.level).toBe(1);
 
       const tabbyAt6 = { ...tabbyAt5, maxHearts: HERO.tabbyMinMaxHearts + 1, hearts: HERO.tabbyMinMaxHearts + 1 };
-      const resAt6 = canBuyAndFuse(tabbyAt6, 'snowball', 20);
-      expect(resAt6.matches.filter(m => m.canAfford).length).toBeGreaterThanOrEqual(1);
+      const boughtAt6 = buyLabShopOffer(deepFreeze(tabbyAt6), 0, { payWithHeart: true });
+      expect(boughtAt6.weaponSlots?.[0]?.level).toBe(2);
+      expect(boughtAt6.maxHearts).toBe(HERO.tabbyMinMaxHearts);
     }
 
     // 3f. Bone Dice at 1♥ cannot kill player on reroll; Lucky Bunny bought mid-shop grants 2 free rolls immediately!

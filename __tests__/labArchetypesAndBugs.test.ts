@@ -27,12 +27,12 @@ import {
   acceptLabCrimsonDare,
   applyCoopLabGift,
   buyLabShopOffer,
+  canUpgradeLabWeapon,
   computeLabLiveStats,
   createLabRunForFighter,
   evolveLabWeapon,
   evolveLabWeaponBranch,
   findValidLabSets,
-  fuseLabWeapons,
   generateLabShop,
   hasLabShadingEnabler,
   hasLabWeapon,
@@ -43,7 +43,6 @@ import {
   summarizeLabBuild,
   type LabFightRuntimeState,
 } from '@/lab/engine';
-import { canBuyAndFuse } from '@/lab/unions';
 import { LAB_LANE_GIFTS } from '@/lab/prices';
 import type { LabCard, LabFightState, LabRunState } from '@/lab/types';
 import {
@@ -128,13 +127,13 @@ const makeControlled = (
 // ─── CLASS A: Non-Stacking Counters & HUD-vs-Engine Parity ───────────────────
 
 describe('Class A — Additive Stacking, HUD-vs-Engine Parity & Spawn Safety', () => {
-  it('A1/A2: Magnet + Crossbow Sight stack additively (SUM=3, not MAX=2) and match computeLabLiveStats().marksCount across duplicates/evos', () => {
+  it('A1/A2: Magnet + Crossbow Sight stack additively (SUM=3, not MAX=2) and match computeLabLiveStats().marksCount across levels/evos', () => {
     fc.assert(
       fc.property(
         arbLabSeed,
         fc.constantFrom<readonly string[]>(
           ['magnet', 'crossbow-sight'],
-          ['magnet', 'magnet'],
+          ['magnet'],
           ['magnet', 'crossbow-sight', 'pinata'],
           ['magnet', 'understudy', 'crossbow-sight']
         ),
@@ -308,14 +307,17 @@ describe('Class B — Zero Silent Deletions (Piñatas, Sticky, Corgi Golden Ball
 // ─── CLASS C: Universal Weapon-Repeat / Trigger-Multiplier Scaling ───────────
 
 describe('Class C — Universal effectiveWeaponTriggers Scaling', () => {
-  it('C1/C2/C3/C5: Iron Bamboo & Fourth Beat scale Piñata, Link Stone, Falling Tiles, and Aegis Ward cleanly', () => {
-    // Link Stone snap damage MUST scale with duplicate copies & Fourth Beat!
+  it('C1/C2/C3/C5: Levels, Iron Bamboo & Fourth Beat scale Piñata, Link Stone, Falling Tiles, and Aegis Ward cleanly', () => {
+    // Link Stone snap damage MUST scale with weapon level & Fourth Beat!
     {
       const ctrl1 = makeControlled(makeRun('Cairn Turtle', 701, { weapons: ['link-stone'] }), TRIO_ORANGE_CIRCLES, {
         connections: [mkConn(0, 3)],
       });
       const ctrl2 = makeControlled(
-        makeRun('Cairn Turtle', 701, { weapons: ['link-stone', 'link-stone'] }),
+        makeRun('Cairn Turtle', 701, {
+          weapons: ['link-stone'],
+          weaponSlots: [{ uid: 'w-0-link-stone', id: 'link-stone', level: 3 }],
+        }),
         TRIO_ORANGE_CIRCLES,
         { connections: [mkConn(0, 3)] }
       );
@@ -380,21 +382,14 @@ describe('Class D — Post-Echo Replenishment, Pre-Refill Safety & Hourglass Hoa
     }
   });
 
-  it('D4: union-bounty-corral stamps 2 fresh Marks on surviving post-refill cards (never lost on discarded matched slots!)', () => {
-    const r0 = fuseLabWeapons(
-      makeRun('Cairn Turtle', 809, {
-        weapons: ['card-lasso', 'magnet'],
-        evolvedWeapons: ['magnet'],
-        evolvedBranches: { magnet: 'A' },
-        weaponSlots: [
-          { uid: 'u0', id: 'card-lasso' },
-          { uid: 'u1', id: 'magnet', evolvedBranch: 'A' },
-        ],
-      }),
-      0,
-      1
-    );
-    expect(r0.weaponSlots?.[0]?.unionId).toBe('union-bounty-corral');
+  it('D4: relic union-bounty-corral stamps 2 fresh Marks on surviving post-refill cards (never lost on discarded matched slots!)', () => {
+    const r0 = makeRun('Cairn Turtle', 809, {
+      weapons: ['magnet'],
+      evolvedWeapons: ['magnet'],
+      evolvedBranches: { magnet: 'A' },
+      weaponSlots: [{ uid: 'u1', id: 'magnet', evolvedBranch: 'A', level: 1 }],
+      relics: ['union-bounty-corral'],
+    });
     const st = startLabFloor(deepFreeze(r0), { foeMaxHpOverride: 500_000 });
     const sets = findValidLabSets(st.fight.board, st.fight.activeAttributes);
     const res = resolveLabMatch(deepFreeze(st.run), deepFreeze(st.fight), deepFreeze(sets[0]));
@@ -550,8 +545,8 @@ describe('Class E — Reworked Evos, Multi-Mark Scaling, Golden Bone Fallback & 
 
 // ─── CLASS F: Shop Fixes, Cross-Union Visibility & Co-op Integration ─────────
 
-describe('Class F — Shop Architecture, Buy & Fuse, Union Partners & Co-op Integration', () => {
-  it('F1: Full-belt shops offer fusable weapons (Buy & Fuse reachable for Panda 3/3 and 6-slot heroes!)', () => {
+describe('Class F — Shop Architecture, Full-Belt Upgrades & Co-op Integration', () => {
+  it('F1: Full-belt shops offer upgradeable owned weapons (Lv 1..4 reachable for Panda 3/3 and 6-slot heroes!)', () => {
     const panda = makeRun('Panda', 1200, {
       floor: 3,
       coins: 300,
@@ -564,7 +559,8 @@ describe('Class F — Shop Architecture, Buy & Fuse, Union Partners & Co-op Inte
       if (wepOffers.length > 0) {
         weaponOfferShops += 1;
         for (const o of wepOffers) {
-          expect(canBuyAndFuse(sh.run, o.itemId, 0).matches.length).toBeGreaterThan(0);
+          expect(canUpgradeLabWeapon(sh.run, o.itemId)).toBe(true);
+          expect(o.upgradeFromLevel).toBe(1);
         }
       }
     }
@@ -582,34 +578,39 @@ describe('Class F — Shop Architecture, Buy & Fuse, Union Partners & Co-op Inte
     }
   });
 
-  it('F5/F6: canBuyAndFuse recognizes Orange Tabby even without explicit bloodShopHearts & hasLabWeapon sees cross-fused understudy', () => {
+  it('F5/F6: Orange Tabby can upgrade owned weapons via Blood Shop & hasLabWeapon sees belt weapons cleanly', () => {
     const legacyTabby: LabRunState = {
       ...makeRun('Orange Tabby', 1201, {
         maxHearts: 8,
         hearts: 8,
-        coins: 35,
+        coins: 0,
         weapons: ['snowball'],
       }),
-      bloodShopHearts: undefined,
+      bloodShopHearts: true,
     };
-    const res = canBuyAndFuse(legacyTabby, 'snowball', 20);
-    expect(res.matches.some(m => m.canAfford)).toBe(true);
-
-    const fusedUnderstudy = fuseLabWeapons(
-      makeRun('Cairn Turtle', 1202, {
-        weapons: ['wild-card', 'understudy'],
-        evolvedWeapons: ['wild-card'],
-        evolvedBranches: { 'wild-card': 'A' },
-        weaponSlots: [
-          { uid: 'u0', id: 'wild-card', evolvedBranch: 'A' },
-          { uid: 'u1', id: 'understudy' },
+    const shBase = generateLabShop({ ...legacyTabby, floor: 2 }, 0).run;
+    const sh: LabRunState = {
+      ...shBase,
+      shop: {
+        ...shBase.shop!,
+        offers: [
+          {
+            id: 'up-snow',
+            kind: 'weapon',
+            itemId: 'snowball',
+            rarity: 1,
+            price: 20,
+            sold: false,
+            bloodShopEligible: true,
+            upgradeFromLevel: 1,
+          },
         ],
-      }),
-      0,
-      1
-    );
-    expect(fusedUnderstudy.weaponSlots?.[0]?.unionId).toBe('union-twin-joker');
-    expect(hasLabWeapon(fusedUnderstudy, 'understudy')).toBe(true);
+      },
+    };
+    const upgraded = buyLabShopOffer(sh, 0, { payWithHeart: true });
+    expect(upgraded.weaponSlots?.find(s => s.id === 'snowball')?.level).toBe(2);
+    expect(upgraded.maxHearts).toBe(7);
+    expect(hasLabWeapon(upgraded, 'snowball')).toBe(true);
   });
 
   it('F4 (Co-op Engine Integration): Crystal Wipe divides by partySize, dread-banner scales foeMaxHpOverride, and cleanse gift behaves cleanly', () => {
@@ -750,12 +751,10 @@ describe('Round-2 Bug-Hunt Regressions (Phase-2/3 Hardening)', () => {
     expect(resPin.fight.board.filter(c => c.holo).length).toBeGreaterThanOrEqual(2);
     expect((resPin.run.deck ?? []).filter(c => c.holo).length).toBe(deckHolosBefore + 2);
 
-    // Wave-0 Fiesta Mural leaves uniform board color & >= 3 Holo cards after refill!
+    // Wave-0 Fiesta Mural Relic leaves uniform board color & >= 3 Holo cards after refill!
     const rMural = makeRun('Cairn Turtle', 2104, {
       weapons: ['pinata'],
-      weaponSlots: [
-        { uid: 'u-mural', id: 'pinata', unionPartnerId: 'world-brush', unionId: 'union-painted-pinata', unionName: 'Fiesta Mural' },
-      ],
+      relics: ['union-painted-pinata'],
     });
     const stMural = startLabFloor(deepFreeze(rMural), { foeMaxHpOverride: 500_000 });
     const cleanM: LabCard[] = stMural.fight.board.map(c => ({ ...c, bounty: undefined, holo: false, stickyCharges: undefined, health: 1 }));
@@ -810,35 +809,35 @@ describe('Round-2 Bug-Hunt Regressions (Phase-2/3 Hardening)', () => {
     }
   });
 
-  it('R2-5: evolveLabWeapon sets partnerEvolvedBranch, unionPartnerId is visible to shading/summary', () => {
+  it('R2-5: evolveLabWeapon preserves weapon level (zero-loss evolution) and keeps summary & shading visibility intact', () => {
     const r0 = makeRun('Monkey', 2107, {
       coins: 200,
       freeEvoTokens: 2,
       weapons: ['magnet', 'overvolt-coil'],
       weaponSlots: [
-        { uid: 's0', id: 'magnet' },
-        { uid: 's1', id: 'overvolt-coil' },
+        { uid: 's0', id: 'magnet', level: 3 },
+        { uid: 's1', id: 'overvolt-coil', level: 4 },
       ],
     });
     const r1 = evolveLabWeapon(deepFreeze(r0), 'magnet', 'A');
-    const fused = fuseLabWeapons(deepFreeze(r1), 0, 1);
-    const r2 = evolveLabWeapon(deepFreeze(fused), 'overvolt-coil', 'B');
+    const r2 = evolveLabWeapon(deepFreeze(r1), 'overvolt-coil', 'B');
     expect(r2.weaponSlots?.[0]?.evolvedBranch).toBe('A');
-    expect(r2.weaponSlots?.[0]?.partnerEvolvedBranch).toBe('B');
+    expect(r2.weaponSlots?.[0]?.level).toBe(3);
+    expect(r2.weaponSlots?.[1]?.evolvedBranch).toBe('B');
+    expect(r2.weaponSlots?.[1]?.level).toBe(4);
     expect(summarizeLabBuild(r2).weapons.map(w => w.id)).toEqual(expect.arrayContaining(['magnet', 'overvolt-coil']));
 
-    const shadingPartnerRun = makeRun('Emperor Penguin', 2108, {
+    const shadingRelicRun = makeRun('Emperor Penguin', 2108, {
       weapons: ['prismatic-ray'],
-      weaponSlots: [{ uid: 'u-sh', id: 'prismatic-ray', unionPartnerId: 'prism-veil', unionId: 'union-custom', unionName: 'Custom' }],
+      relics: ['prism-veil'],
     });
-    expect(hasLabShadingEnabler(shadingPartnerRun)).toBe(true);
+    expect(hasLabShadingEnabler(shadingRelicRun)).toBe(true);
   });
 
-  it('R2-6: lightning-rod & union-storm-magnet do not zap hidden squiggles on shape-inactive floors', () => {
+  it('R2-6: lightning-rod & union-storm-magnet Relic do not zap hidden squiggles on shape-inactive floors', () => {
     const r = makeRun('Monkey', 2110, {
-      relics: ['lightning-rod'],
+      relics: ['lightning-rod', 'union-storm-magnet'],
       weapons: ['magnet'],
-      weaponSlots: [{ uid: 'u-sm', id: 'magnet', unionPartnerId: 'overvolt-coil', unionId: 'union-storm-magnet', unionName: 'Storm Magnet' }],
     });
     const st = startLabFloor(deepFreeze(r), { foeMaxHpOverride: 500_000 });
     const board = st.fight.board.map((c, idx) => (idx < 4 ? { ...c, shape: 'squiggle' as const } : c));

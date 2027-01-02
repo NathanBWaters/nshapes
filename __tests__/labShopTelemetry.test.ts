@@ -21,7 +21,6 @@ import {
   createLabTreasurePreview,
   enterLabShop,
   evolveLabWeapon,
-  fuseLabWeapons,
   rerollLabShop,
   retryLabFloor,
   skipLabTreasureChest,
@@ -154,17 +153,17 @@ describe('Summit Peak End-to-End Shop Choice & Run Trace Telemetry', () => {
     expect(formatted).not.toContain('HEALED');
   });
 
-  it('tracks Dare buys in shopFunnel.buys + lab_active_dares, chest skips, belt-blocked weapons, and belt fusions', () => {
+  it('tracks Dare buys in shopFunnel.buys + lab_active_dares, chest skips, and full-belt weapon upgrades', () => {
     let run = createLabRunForFighter('Panda', 4040); // Panda maxWeapons = 3
     run = {
       ...run,
       floor: 3,
       coins: 120,
-      weapons: ['blast-powder', 'blast-powder', 'magnet'],
+      weapons: ['blast-powder', 'flint-spark', 'magnet'],
       weaponSlots: [
-        { uid: 'w0', id: 'blast-powder' },
-        { uid: 'w1', id: 'blast-powder' },
-        { uid: 'w2', id: 'magnet' },
+        { uid: 'w0', id: 'blast-powder', level: 1 },
+        { uid: 'w1', id: 'flint-spark', level: 1 },
+        { uid: 'w2', id: 'magnet', level: 1 },
       ],
       phase: 'shop',
       pendingTreasure: createLabTreasurePreview(run, 2, 3),
@@ -174,14 +173,15 @@ describe('Summit Peak End-to-End Shop Choice & Run Trace Telemetry', () => {
     expect(run.stats.activeShopLog?.chest?.pickedId).toBeNull();
     expect(run.stats.activeShopLog?.chest?.skippedCoins).toBeGreaterThan(0);
 
-    // Inject a Dare offer + an unaffordable/belt-blocked weapon to test exact tracking
+    // Inject a Dare offer + an owned weapon upgrade offer on a full belt
     run = {
       ...run,
       shop: {
         ...run.shop!,
         offers: [
           { id: 'test-dare', kind: 'dare', itemId: 'tight_box_vow', rarity: 2, price: 0, sold: false, locked: false },
-          ...run.shop!.offers.slice(1),
+          { id: 'test-up', kind: 'weapon', itemId: 'blast-powder', rarity: 1, price: 20, sold: false, locked: false, upgradeFromLevel: 1 },
+          ...run.shop!.offers.slice(2),
         ],
       },
     };
@@ -190,9 +190,10 @@ describe('Summit Peak End-to-End Shop Choice & Run Trace Telemetry', () => {
     expect(run.stats.shopFunnel?.buys).toBe(buysBefore + 1);
     expect(run.activeDares).toContain('tight_box_vow');
 
-    // Belt self-fuse 2 blast-powders in Shop -> records fuse action
-    run = fuseLabWeapons(run, 'w0', 'w1');
-    expect(run.stats.activeShopLog?.actions.some(a => a.type === 'fuse' && a.weaponA === 'blast-powder')).toBe(true);
+    // Full-belt weapon upgrade succeeds in place (0 extra slots) -> blast-powder Lv 1 -> Lv 2!
+    run = buyLabShopOffer(run, 1);
+    expect(run.weaponSlots?.find(s => s.id === 'blast-powder')?.level).toBe(2);
+    expect(run.stats.activeShopLog?.actions.some(a => a.type === 'buy' && a.itemId === 'blast-powder')).toBe(true);
 
     const started = startLabFloor(run);
     const props = buildLabFightEventProps(started.run, started.fight, {

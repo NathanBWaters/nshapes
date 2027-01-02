@@ -22,14 +22,12 @@ import {
   advanceAfterLabFloorWin,
   applyCoopLabGift,
   applyLabBoardForgeSlot,
-  buyAndFuseLabShopOffer,
   buyLabCraftAction,
   buyLabShopOffer,
   centerSlotForBoard,
   computeLabLiveStats,
   createLabRunForFighter,
   evolveLabWeapon,
-  fuseLabWeapons,
   generateLabShop,
   getActiveEnemyAbilities,
   getAvailableCrimsonDares,
@@ -704,20 +702,20 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(blockedCraft.run.maxHearts).toBe(1);
   });
 
-  it('Panda 3-Slot ×2 & Full-Belt Buy & Fuse + Bandit Raccoon 9-Slot & 2 Free Rolls', () => {
+  it('Panda 3-Slot ×2 & Full-Belt Weapon Upgrade + Bandit Raccoon 9-Slot & 2 Free Rolls', () => {
     const panda = createLabRunForFighter('Panda', 101);
     expect(panda.maxWeapons).toBe(3);
 
-    // Fill Panda's 3-slot belt and Buy & Fuse a 2nd Blast Powder into Siege Mortar!
+    // Fill Panda's 3-slot belt and upgrade Blast Powder in place (0 extra slots -> Lv 2)!
     const fullPanda: LabRunState = {
       ...panda,
       floor: 2,
       coins: 200,
       weapons: ['trash-compactor', 'blast-powder', 'flint-spark'],
       weaponSlots: [
-        { uid: 'slot-0-trash-compactor', id: 'trash-compactor' },
-        { uid: 'slot-1-blast-powder', id: 'blast-powder' },
-        { uid: 'slot-2-flint-spark', id: 'flint-spark' },
+        { uid: 'slot-0-trash-compactor', id: 'trash-compactor', level: 1 },
+        { uid: 'slot-1-blast-powder', id: 'blast-powder', level: 1 },
+        { uid: 'slot-2-flint-spark', id: 'flint-spark', level: 1 },
       ],
     };
     const pShopBase = generateLabShop(fullPanda, 0).run;
@@ -725,16 +723,19 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
       ...pShopBase,
       shop: {
         ...pShopBase.shop!,
-        offers: [{ id: 'bp', kind: 'weapon', itemId: 'blast-powder', rarity: 1, price: 15, sold: false }],
+        offers: [
+          { id: 'bp', kind: 'weapon', itemId: 'blast-powder', rarity: 1, price: 18, sold: false, upgradeFromLevel: 1 },
+          { id: 'nw', kind: 'weapon', itemId: 'magnet', rarity: 1, price: 15, sold: false },
+        ],
       },
     };
-    // Direct buy is blocked at 3/3
-    expect(buyLabShopOffer(pShop, 0).weapons).toHaveLength(3);
-    // Buy & Fuse succeeds cleanly at 3/3 -> Siege Mortar!
-    const fused = buyAndFuseLabShopOffer(pShop, 0, 'slot-1-blast-powder');
-    expect(fused.weapons).toHaveLength(3);
-    expect(fused.weaponSlots!.some(s => s.unionPartnerId === 'blast-powder' && s.unionName === 'Siege Mortar')).toBe(true);
-    expect(fused.shop!.offers[0].sold).toBe(true);
+    // New unowned weapon is blocked at 3/3
+    expect(buyLabShopOffer(pShop, 1).weapons).toHaveLength(3);
+    // Owned weapon upgrade succeeds cleanly at 3/3 -> Lv 2 Blast Powder in place!
+    const upgraded = buyLabShopOffer(pShop, 0);
+    expect(upgraded.weapons).toHaveLength(3);
+    expect(upgraded.weaponSlots!.find(s => s.id === 'blast-powder')?.level).toBe(2);
+    expect(upgraded.shop!.offers[0].sold).toBe(true);
 
     // Bandit Raccoon: 9 weapon slots, 55 starter coins, 2 more free Rolls every visit!
     const raccoon = createLabRunForFighter('Bandit Raccoon', 102);
@@ -885,14 +886,18 @@ describe("Master Plan v3 — Nathan's seed=66294 Big Brain Emperor Penguin Scali
     const nathanBuild: LabRunState = {
       ...base,
       floor: 6,
-      weapons: ['prismatic-ray', 'prismatic-ray', 'prism-compass'],
+      weapons: ['prismatic-ray', 'prism-compass'],
+      weaponSlots: [
+        { uid: 'w-ray', id: 'prismatic-ray', evolvedBranch: 'A', level: 4 },
+        { uid: 'w-comp', id: 'prism-compass', level: 2 },
+      ],
       evolvedWeapons: ['prismatic-ray'],
       evolvedBranches: { 'prismatic-ray': 'A' },
       relics: ['northern-lights', 'optic-focus', 'rainbow-focus'],
       penguinLaserBonus: 3, // 15+ Rainbows earned across Floors 1-5!
       attrs: {
         ...base.attrs,
-        bonusLaserPct: 450, // Total > 865% with 2× Ray + Penguin free Lasers + Northern Lights!
+        bonusLaserPct: 450, // Total > 865% with Lv 4 Ray + Penguin free Lasers + Northern Lights!
       },
     };
     const started = startLabFloor(nathanBuild, { foeMaxHpOverride: 135_000 });
@@ -917,75 +922,31 @@ describe("Master Plan v3 — Nathan's seed=66294 Big Brain Emperor Penguin Scali
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('Master Plan v3 — Review Round 2 Engine & Guard Regressions', () => {
-  it('Self-Fuse (`union-self-*`) counts as 2× via labWeaponCount and NEVER double-fires through the union default branch', () => {
-    const base = {
-      ...createLabRunForFighter('Orange Tabby', 515),
-      coins: 100,
-      weapons: ['snowball', 'snowball'],
-      weaponSlots: [
-        { uid: 's-0', id: 'snowball' },
-        { uid: 's-1', id: 'snowball' },
-      ],
-      relics: [],
-    };
-    const fusedRun = fuseLabWeapons(base, 's-0', 's-1');
-    expect(fusedRun.weapons).toHaveLength(1);
-    expect(fusedRun.weaponSlots?.[0]?.unionId).toBe('union-self-snowball');
-    expect(labWeaponCount(fusedRun, 'snowball')).toBe(2);
-
-    const unfusedStart = setupClean('Orange Tabby', {
-      weapons: ['snowball', 'snowball'],
-      weaponSlots: [
-        { uid: 's-0', id: 'snowball' },
-        { uid: 's-1', id: 'snowball' },
-      ],
+  it('Weapon levels (`Lv 1..5`) scale Snowball & Prismatic Ray cleanly without duplicate slots', () => {
+    const lv1Start = setupClean('Orange Tabby', {
+      weapons: ['snowball'],
+      weaponSlots: [{ uid: 's-0', id: 'snowball', level: 1 }],
     });
-    const fusedStart = setupClean('Orange Tabby', {
-      weapons: fusedRun.weapons,
-      weaponSlots: fusedRun.weaponSlots,
+    const lv5Start = setupClean('Orange Tabby', {
+      weapons: ['snowball'],
+      weaponSlots: [{ uid: 's-0', id: 'snowball', level: 5 }],
     });
+    expect(labWeaponCount(lv5Start.run, 'snowball')).toBe(1);
 
-    const unfusedRes = resolveLabMatch(unfusedStart.run, unfusedStart.fight, unfusedStart.fight.board.slice(0, 3));
-    const fusedRes = resolveLabMatch(fusedStart.run, fusedStart.fight, fusedStart.fight.board.slice(0, 3));
+    const lv1Res = resolveLabMatch(lv1Start.run, lv1Start.fight, lv1Start.fight.board.slice(0, 3));
+    const lv5Res = resolveLabMatch(lv5Start.run, lv5Start.fight, lv5Start.fight.board.slice(0, 3));
+    expect(lv5Res.run.attrs.snowballDmg).toBeGreaterThan(lv1Res.run.attrs.snowballDmg * 3);
 
-    expect(fusedRes.steps.some(s => s.badge?.includes('UNION'))).toBe(false);
-    expect(fusedRes.run.attrs.snowballDmg).toBe(unfusedRes.run.attrs.snowballDmg);
-    expect(fusedRes.totalDamage).toBe(unfusedRes.totalDamage);
-    expect(fusedRes.steps).toHaveLength(unfusedRes.steps.length);
-
-    // Also verify a payload weapon (`prismatic-ray`) Self-Fuse never enqueues a bonus free Laser from `default:`!
-    const rayBase = {
-      ...createLabRunForFighter('Orange Tabby', 516),
-      coins: 100,
-      weapons: ['prismatic-ray', 'prismatic-ray'],
-      weaponSlots: [
-        { uid: 'r-0', id: 'prismatic-ray' },
-        { uid: 'r-1', id: 'prismatic-ray' },
-      ],
-      relics: [],
-    };
-    const rayFused = fuseLabWeapons(rayBase, 'r-0', 'r-1');
-    expect(rayFused.weaponSlots?.[0]?.unionId).toBe('union-self-prismatic-ray');
-    const rayUnfusedStart = setupClean('Orange Tabby', {
-      weapons: ['prismatic-ray', 'prismatic-ray'],
-      weaponSlots: [
-        { uid: 'r-0', id: 'prismatic-ray' },
-        { uid: 'r-1', id: 'prismatic-ray' },
-      ],
+    // Prismatic Ray Lv 5 guarantees a Laser even on a mono-color Set (100%+ chance!)
+    const rayLv5Start = setupClean('Orange Tabby', {
+      weapons: ['prismatic-ray'],
+      weaponSlots: [{ uid: 'r-0', id: 'prismatic-ray', level: 5 }],
     });
-    const rayFusedStart = setupClean('Orange Tabby', {
-      weapons: rayFused.weapons,
-      weaponSlots: rayFused.weaponSlots,
-    });
-    // Use a non-Rainbow Set so Prismatic Ray relies purely on its 60% chance (no guaranteed Rainbow laser)
     const mono = (b: LabCard[]) =>
       b.map((c, i) => (i < 3 ? { ...c, color: 'red' as const, shape: (['oval', 'diamond', 'squiggle'] as const)[i] } : c));
-    const ub = mono(rayUnfusedStart.fight.board);
-    const fb = mono(rayFusedStart.fight.board);
-    const rUnf = resolveLabMatch(rayUnfusedStart.run, { ...rayUnfusedStart.fight, board: ub }, ub.slice(0, 3));
-    const rFus = resolveLabMatch(rayFusedStart.run, { ...rayFusedStart.fight, board: fb }, fb.slice(0, 3));
-    expect(rFus.fight.lasersThisFight).toBe(rUnf.fight.lasersThisFight);
-    expect(rFus.totalDamage).toBe(rUnf.totalDamage);
+    const fb = mono(rayLv5Start.fight.board);
+    const rRay5 = resolveLabMatch(rayLv5Start.run, { ...rayLv5Start.fight, board: fb }, fb.slice(0, 3));
+    expect(rRay5.fight.lasersThisFight).toBeGreaterThanOrEqual(1);
   });
 
   it('Crimson Dare `glass_vow` strips Shields ONLY on the Vow floor and restores Shields on floor N+1 while keeping +50% coins', () => {
@@ -1019,7 +980,7 @@ describe('Master Plan v3 — Review Round 2 Engine & Guard Regressions', () => {
     expect(computeLabLiveStats(f3.run, f3.fight).coinMult).toBe(1.35);
   });
 
-  it('Orange Tabby Blood Shop strictly rejects `{ payWithHeart: true }` on 0¢ `offer.gift` freebies in buy and Buy & Fuse', () => {
+  it('Orange Tabby Blood Shop strictly rejects `{ payWithHeart: true }` on 0¢ `offer.gift` freebies', () => {
     const tabby = createLabRunForFighter('Orange Tabby', 717);
     const shopBase = generateLabShop({ ...tabby, floor: 2, coins: 60 }, 0).run;
     const giftShop: LabRunState = {
@@ -1028,7 +989,7 @@ describe('Master Plan v3 — Review Round 2 Engine & Guard Regressions', () => {
         ...shopBase.shop!,
         offers: [
           { id: 'gift-relic', kind: 'relic', itemId: 'copper-coil', rarity: 1, price: 0, gift: true, sold: false },
-          { id: 'gift-weapon', kind: 'weapon', itemId: 'link-stone', rarity: 1, price: 0, gift: true, sold: false },
+          { id: 'gift-weapon', kind: 'weapon', itemId: 'link-stone', rarity: 1, price: 0, gift: true, sold: false, upgradeFromLevel: 1 },
         ],
       },
     };
@@ -1045,11 +1006,10 @@ describe('Master Plan v3 — Review Round 2 Engine & Guard Regressions', () => {
     expect(freeClaim.coins).toBe(60);
     expect(freeClaim.relics).toContain('copper-coil');
 
-    // Paying a Max Heart for a 0¢ gift weapon in Buy & Fuse is also rejected!
-    const partnerUid = giftShop.weaponSlots!.find(s => s.id === 'link-stone')!.uid;
-    const blockedFuse = buyAndFuseLabShopOffer(giftShop, 1, partnerUid, { payWithHeart: true });
-    expect(blockedFuse.maxHearts).toBe(HERO.tabbyMaxHearts);
-    expect(blockedFuse.shop!.offers[1].sold).toBe(false);
-    expect(blockedFuse.attrs.bonusMatchDmgPct).toBe(0);
+    // Paying a Max Heart for a 0¢ gift weapon upgrade is also rejected!
+    const blockedUpgrade = buyLabShopOffer(giftShop, 1, { payWithHeart: true });
+    expect(blockedUpgrade.maxHearts).toBe(HERO.tabbyMaxHearts);
+    expect(blockedUpgrade.shop!.offers[1].sold).toBe(false);
+    expect(blockedUpgrade.attrs.bonusMatchDmgPct).toBe(0);
   });
 });

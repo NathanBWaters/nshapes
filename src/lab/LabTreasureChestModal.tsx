@@ -46,15 +46,18 @@ import {
   volumeScale,
 } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
+import { getLabWeaponEvoBranch, getLabWeaponLevel, hasLabWeapon, MAX_WEAPON_LEVEL } from './engine';
+import { labWeaponBullets } from './itemBullets';
 import { cardTabs, LabCardTab } from './LabCardTab';
 import { LabItemCard, LabPriceTag, labItemInfo } from './LabItemCard';
 import { useItemExplain, type ExplainedItem } from './LabItemExplain';
 import { BurstMote, type BurstMoteSpec } from './LabBurstMote';
 import { useFitDensity, type CardDensity } from './useFitDensity';
-import type { LabPendingTreasureChest, LabRarity } from './types';
+import type { LabPendingTreasureChest, LabRarity, LabRunState, LabWeaponLevel } from './types';
 
 export interface LabTreasureChestModalProps {
   chest: LabPendingTreasureChest;
+  run?: LabRunState;
   onClaimChoice: (choiceIndex: number) => void;
   onSkipForCoins: () => void;
   topInset?: number;
@@ -101,6 +104,7 @@ const BURST_MOTES: readonly BurstMoteSpec[] = [
 /** Staggered rarity-colored draft card emerging straight out of the chest's golden glow. */
 const TreasureChoiceCard: React.FC<{
   choice: LabPendingTreasureChest['choices'][number];
+  run?: LabRunState;
   index: number;
   visible: boolean;
   claimingState: 'idle' | 'chosen' | 'dismissed';
@@ -109,7 +113,7 @@ const TreasureChoiceCard: React.FC<{
   density: CardDensity;
   onClaim: () => void;
   onExplain: (item: ExplainedItem) => void;
-}> = memo(function TreasureChoiceCard({ choice, index, visible, claimingState, reduced, compact, density, onClaim, onExplain }) {
+}> = memo(function TreasureChoiceCard({ choice, run, index, visible, claimingState, reduced, compact, density, onClaim, onExplain }) {
   const prog = useSharedValue(visible ? 1 : 0);
   const op = useSharedValue(visible ? 1 : 0);
   const claimScale = useSharedValue(1);
@@ -175,8 +179,16 @@ const TreasureChoiceCard: React.FC<{
     };
   });
 
-  const item = labItemInfo(choice.kind === 'relic' ? 'relic' : 'weapon', choice.itemId);
+  const isWeapon = choice.kind === 'weapon';
+  const ownedWeapon = Boolean(run && isWeapon && hasLabWeapon(run, choice.itemId));
+  const curLv = ownedWeapon && run ? getLabWeaponLevel(run, choice.itemId) : 0;
+  const isUpgrade = ownedWeapon && curLv < MAX_WEAPON_LEVEL;
+  const evoBranch = ownedWeapon && run ? getLabWeaponEvoBranch(run, choice.itemId) : null;
+  const evolved = Boolean(evoBranch);
+  const previewLv = (isUpgrade ? curLv + 1 : 1) as LabWeaponLevel;
+  const item = labItemInfo(choice.kind === 'relic' ? 'relic' : 'weapon', choice.itemId, evolved, evoBranch ?? 'A', previewLv);
   if (!item) return null;
+  const prevBullets = isUpgrade ? labWeaponBullets(choice.itemId, evolved, evoBranch ?? 'A', curLv) : undefined;
   return (
     <Animated.View style={[compact ? st.choiceCardWrapFull : st.choiceCardWrapThird, cardTabs.row, animStyle]}>
       <View style={cardTabs.card}>
@@ -186,16 +198,39 @@ const TreasureChoiceCard: React.FC<{
         layout={compact ? 'row' : 'tile'}
         density={compact ? density : 'roomy'}
         style={compact ? undefined : st.choiceTall}
+        evolved={evolved}
+        level={isWeapon ? previewLv : undefined}
+        upgradeFromLevel={isUpgrade ? curLv : undefined}
+        upgradeFromBullets={prevBullets}
         borderColor={claimingState === 'chosen' ? '#FACC15' : undefined}
         price={<LabPriceTag word="FREE" tone="free" slim={compact && density === 'tight'} />}
         onPress={onClaim}
         disabled={!visible || claimingState !== 'idle'}
-        accessibilityLabel={`Take ${item.name} for free`}
+        accessibilityLabel={
+          isUpgrade
+            ? `Upgrade ${item.name} from level ${curLv} to level ${previewLv} for free`
+            : `Take ${item.name} for free`
+        }
       />
       </View>
       <View style={[cardTabs.column, density === 'tight' && cardTabs.slim]}>
-        <LabCardTab testID={`lab-treasure-why-${index}`} icon="why" word="Info" tone="why" small={density === 'tight'} disabled={!visible || claimingState !== 'idle'}
-          onPress={() => onExplain({ item: { ...item, rarity: choice.rarity } })} accessibilityLabel={`How ${item.name} works`} />
+        <LabCardTab
+          testID={`lab-treasure-why-${index}`}
+          icon="why"
+          word="Info"
+          tone="why"
+          small={density === 'tight'}
+          disabled={!visible || claimingState !== 'idle'}
+          onPress={() =>
+            onExplain({
+              item: { ...item, rarity: choice.rarity },
+              ...(evoBranch ? { branch: evoBranch } : {}),
+              ...(isWeapon ? { level: previewLv } : {}),
+              ...(isUpgrade ? { upgradeFromLevel: curLv } : {}),
+            })
+          }
+          accessibilityLabel={`How ${item.name} works`}
+        />
       </View>
     </Animated.View>
   );
@@ -203,6 +238,7 @@ const TreasureChoiceCard: React.FC<{
 
 export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
   chest,
+  run,
   onClaimChoice,
   onSkipForCoins,
   topInset = 0,
@@ -740,6 +776,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
               <TreasureChoiceCard
                 key={choice.id}
                 choice={choice}
+                run={run}
                 index={idx}
                 visible={cardsReady}
                 claimingState={

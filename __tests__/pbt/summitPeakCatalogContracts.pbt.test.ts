@@ -27,7 +27,6 @@ import {
   LAB_RELIC_MAP,
   LAB_RELICS,
   LAB_SHOP_CRAFTS,
-  LAB_WEAPON_UNIONS,
   LAB_WEAPONS,
 } from '@/lab/catalog';
 import {
@@ -51,7 +50,6 @@ import {
   createLabRunForFighter,
   evolveLabWeaponBranch,
   findValidLabSets,
-  fuseLabWeapons,
   hasLabWeapon,
   isLabCardMarked,
   maxLabWeaponsFor,
@@ -419,23 +417,25 @@ describe('Summit Peak Catalog Contracts — 1. All 15 Heroes', () => {
       );
     }
 
-    // 10. Bandit Raccoon: 9 weapon cap, 2 free rolls, +5%/weapon INCLUDING fused slots counted as 2!
+    // 10. Bandit Raccoon: 9 weapon cap, 2 free rolls, +5%/weapon scaling with belt size!
     {
-      const rac = makeFreshRun('Bandit Raccoon', 110, {
-        weapons: ['snowball', 'snowball'],
+      const rac1 = makeFreshRun('Bandit Raccoon', 110, {
+        weapons: ['snowball'],
+        weaponSlots: [{ uid: 'w0', id: 'snowball', level: 1 }],
+        coins: 100,
+      });
+      const rac2 = makeFreshRun('Bandit Raccoon', 110, {
+        weapons: ['snowball', 'keen-dagger'],
         weaponSlots: [
-          { uid: 'w0', id: 'snowball' },
-          { uid: 'w1', id: 'snowball' },
+          { uid: 'w0', id: 'snowball', level: 3 },
+          { uid: 'w1', id: 'keen-dagger', level: 2 },
         ],
         coins: 100,
       });
-      expect(maxLabWeaponsFor(rac)).toBe(9);
-      const preStats = computeLabLiveStats(rac, null);
-      const fused = fuseLabWeapons(rac, 0, 1);
-      expect(fused.weaponSlots?.some(s => Boolean(s.unionId))).toBe(true);
-      const postStats = computeLabLiveStats(fused, null);
-      // Fusing 2 weapons must NOT lose Bandit Raccoon's +5% weapon bonus!
-      expect(postStats.baseDamageMult).toBeCloseTo(preStats.baseDamageMult, 4);
+      expect(maxLabWeaponsFor(rac1)).toBe(9);
+      expect(computeLabLiveStats(rac2, null).baseDamageMult).toBeGreaterThan(
+        computeLabLiveStats(rac1, null).baseDamageMult
+      );
     }
 
     // 11. Orange Tabby: Blood Shop adds ZERO undocumented hidden +25%/+15%/+10% buff & blocks glass_vow 0-heart exploit!
@@ -871,15 +871,15 @@ const WEAPON_CONTRACTS: Readonly<Record<string, WeaponFixture>> = {
   },
 };
 
-describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / Evo B / Self-Fuse (144 entries)', () => {
+describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / Evo B / Lv 5 (144 entries)', () => {
   it('enforces 100% weapon contract table accountability (36/36)', () => {
     expect(Object.keys(WEAPON_CONTRACTS).sort()).toEqual(LAB_WEAPONS.map(w => w.id).sort());
   });
 
-  it('verifies EVERY weapon fires measurably across Base, Evo A, Evo B, and Self-Fuse', () => {
+  it('verifies EVERY weapon fires measurably across Base Lv 1, Evo A, Evo B, and Max Lv 5', () => {
     const runWeaponVariant = (
       wid: string,
-      variant: 'bare' | 'base' | 'evoA' | 'evoB' | 'selfFuse'
+      variant: 'bare' | 'base' | 'evoA' | 'evoB' | 'lv5'
     ) => {
       const fix = WEAPON_CONTRACTS[wid];
       const baseWeapons =
@@ -904,26 +904,13 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
           wid,
           variant === 'evoA' ? 'A' : 'B'
         );
-      } else if (variant === 'selfFuse') {
-        const twoRun = {
+      } else if (variant === 'lv5') {
+        run = {
           ...run,
-          weapons: wid === 'understudy' ? ['blast-powder', 'understudy', 'understudy'] : [wid, wid],
-          weaponSlots:
-            wid === 'understudy'
-              ? [
-                  { uid: 'u0', id: 'blast-powder' },
-                  { uid: 'u1', id: 'understudy' },
-                  { uid: 'u2', id: 'understudy' },
-                ]
-              : [
-                  { uid: 's0', id: wid },
-                  { uid: 's1', id: wid },
-                ],
-          coins: 120,
+          weaponSlots: (run.weaponSlots ?? baseWeapons.map((id, i) => ({ uid: `s-${i}`, id }))).map(s =>
+            s.id === wid ? { ...s, level: 5 } : s
+          ),
         };
-        const fused = fuseLabWeapons(twoRun, wid === 'understudy' ? 1 : 0, wid === 'understudy' ? 2 : 1);
-        expect(fused.weaponSlots?.some(s => Boolean(s.unionId))).toBe(true);
-        run = fused;
       }
 
       // Probabilistic weapons (World Brush 25%/40%, Chaos Shard +35% Ricochet): sweep up to 20 seeds!
@@ -956,16 +943,19 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
       const base = runWeaponVariant(w.id, 'base');
       const evoA = runWeaponVariant(w.id, 'evoA');
       const evoB = runWeaponVariant(w.id, 'evoB');
-      const selfFuse = runWeaponVariant(w.id, 'selfFuse');
+      const lv5 = runWeaponVariant(w.id, 'lv5');
 
       // Every Base weapon must produce measurable non-zero difference vs bare run
       if (base.score === bare.score) {
         throw new Error(`Weapon "${w.id}" Base produced zero measurable delta vs bare (score=${base.score})`);
       }
-      // Evo A and Evo B must each be live & valid (no NaN, measurable)
+      // Evo A, Evo B, and Max Lv 5 must each be live & valid (no NaN, measurable)
       expect(Number.isFinite(evoA.score)).toBe(true);
       expect(Number.isFinite(evoB.score)).toBe(true);
-      expect(Number.isFinite(selfFuse.score)).toBe(true);
+      expect(Number.isFinite(lv5.score)).toBe(true);
+      if (lv5.score === bare.score) {
+        throw new Error(`Weapon "${w.id}" Lv 5 produced zero measurable delta vs bare (score=${lv5.score})`);
+      }
       // Evo A and Evo B must differ from bare
       if (evoA.score === bare.score && evoB.score === bare.score) {
         throw new Error(`Weapon "${w.id}" Evo A & B both produced zero measurable delta vs bare (score=${bare.score})`);
@@ -973,7 +963,7 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
     }
   });
 
-  it('catches specific P0/P1 weapon regressions (Bolt refills, linear duplicate scaling, Oil Evo B 2x not 4x, Goose Evo B no 64x, Mine origin, Mirror deck safety, Pinata B replenish, Wild 0.5x)', () => {
+  it('catches specific P0/P1 weapon regressions (Bolt refills, convex Lv 1..5 scaling, Oil Evo B 2x not 4x, Goose Evo B no 64x, Mine origin, Mirror deck safety, Pinata B replenish, Wild 0.5x)', () => {
     // 1. P0-4: Bolt Refills (`overvolt-coil` & `rally-horn`) ACTUALLY refill squiggles on a 100%-oval deck!
     for (const boltWeapon of ['rally-horn', 'overvolt-coil'] as const) {
       const ovalDeck = createInitialRunDeck(createSeededDeckRng(99)).map(c => ({
@@ -991,20 +981,24 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
       expect(newBolts).toBeGreaterThanOrEqual(boltWeapon === 'overvolt-coil' ? 3 : 1);
     }
 
-    // 2. P1: Snowball linear duplicate scaling (2 Snowballs = +16 growth & 16 dmg, NOT quadratic 4x = 32!)
+    // 2. P1: Snowball convex Lv 1..5 scaling (Lv 1 = +5, Lv 5 = +30; strictly increasing and Lv 4->5 > Lv 1->2!)
     {
-      const r2 = makeFreshRun('Corgi', 405, {
-        weapons: ['snowball', 'snowball'],
-        weaponSlots: [
-          { uid: 'sb0', id: 'snowball' },
-          { uid: 'sb1', id: 'snowball' },
-        ],
-      });
-      const { run, fight, trio } = makeControlledFight(r2, TRIO_ORANGE_CIRCLES);
-      const res = resolveLabMatch(deepFreeze(run), deepFreeze(fight), deepFreeze(trio));
-      const sbSteps = res.steps.filter(s => s.sourceRef === 'weapon:snowball');
-      const sbDmg = sbSteps.reduce((s, x) => s + x.damageDelta, 0);
-      expect(sbDmg).toBe(10); // Linear 2× (+10), NOT quadratic 4× (+20)!
+      const dmgAt = (lv: 1 | 2 | 3 | 4 | 5) => {
+        const r = makeFreshRun('Corgi', 405, {
+          weapons: ['snowball'],
+          weaponSlots: [{ uid: 'sb0', id: 'snowball', level: lv }],
+        });
+        const { run, fight, trio } = makeControlledFight(r, TRIO_ORANGE_CIRCLES);
+        const res = resolveLabMatch(deepFreeze(run), deepFreeze(fight), deepFreeze(trio));
+        return res.steps.filter(s => s.sourceRef === 'weapon:snowball').reduce((s, x) => s + x.damageDelta, 0);
+      };
+      const d1 = dmgAt(1);
+      const d2 = dmgAt(2);
+      const d4 = dmgAt(4);
+      const d5 = dmgAt(5);
+      expect(d1).toBe(5);
+      expect(d5).toBeGreaterThan(d4);
+      expect(d5 - d4).toBeGreaterThan(d2 - d1);
     }
 
     // 3. P0-12: Oil Canister Evo B deals exact 2x Fire damage (NOT 4x double-dip!)
@@ -1022,8 +1016,9 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
       const baseFire = makeOilRes(false).steps.filter(s => s.kind === 'fire').reduce((s, x) => s + x.damageDelta, 0);
       const evoBFire = makeOilRes(true).steps.filter(s => s.kind === 'fire').reduce((s, x) => s + x.damageDelta, 0);
       expect(baseFire).toBeGreaterThan(0);
-      expect(evoBFire / baseFire).toBeGreaterThanOrEqual(1.8);
-      expect(evoBFire / baseFire).toBeLessThanOrEqual(2.25); // Catches 4x double-dip!
+      // Base Lv 1 Oil Canister adds +20% (1.2x) and Evo B Lv 1 is 2.0x -> exact ratio 2.0/1.2 = 1.67x (catches 4x double-dip!)
+      expect(evoBFire / baseFire).toBeGreaterThanOrEqual(1.55);
+      expect(evoBFire / baseFire).toBeLessThanOrEqual(1.85);
     }
 
     // 4. P0-14: Golden Goose Evo B on 4T board does NOT double-scale (x64 bug!)
@@ -1110,123 +1105,7 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
   });
 });
 
-// ─── 3. ALL 30 ICONIC CROSS-UNIONS LIVE CONTRACT MATRIX ──────────────────────
-
-describe('Summit Peak Catalog Contracts — 3. All 30 Iconic Cross-Unions (Live Fusion + Combat)', () => {
-  it('fuses EVERY one of the 30 Iconic Cross-Unions via fuseLabWeapons, preserves BOTH parentA & parentB, and fires unique union payoff', () => {
-    expect(LAB_WEAPON_UNIONS).toHaveLength(30);
-
-    for (const u of LAB_WEAPON_UNIONS) {
-      const r0 = makeFreshRun('Corgi', 7777, {
-        weapons: [u.parentA, u.parentB],
-        evolvedWeapons: [u.parentA],
-        evolvedBranches: { [u.parentA]: 'A' },
-        weaponSlots: [
-          { uid: 'pA', id: u.parentA, evolvedBranch: 'A' },
-          { uid: 'pB', id: u.parentB },
-        ],
-        coins: 200,
-        attrs: {
-          ...makeFreshRun('Corgi', 7777).attrs,
-          bonusCritPct: 120,
-          bonusEchoPct: 100,
-          bonusLaserPct: 100,
-          bonusBlastPct: 100,
-          bonusFirePct: 100,
-          bonusRicochetPct: 100,
-        },
-      });
-
-      const fused = fuseLabWeapons(deepFreeze(r0), 0, 1);
-      expect(fused.weaponSlots?.[0]?.unionId).toBe(u.id);
-
-      // P0-5: BOTH parentA AND parentB MUST remain recognized by `hasLabWeapon`!
-      expect(hasLabWeapon(fused, u.parentA)).toBe(true);
-      expect(hasLabWeapon(fused, u.parentB)).toBe(true);
-
-      // Start floor & resolve a Set tailored to the union's trigger!
-      const started = startLabFloor(deepFreeze(fused), { foeMaxHpOverride: 500_000 });
-
-      // Specific parentB spawn checks for previously broken unions:
-      if (u.id === 'union-gilded-dragon') {
-        expect(started.fight.board.some(c => c.orchardKind === 'greedy_chest' || (c.chest ?? 0) > 0)).toBe(true);
-      }
-      if (u.id === 'union-deadeye-scope' || u.id === 'union-bounty-corral') {
-        expect(started.fight.board.some(c => Boolean(c.marked))).toBe(true);
-      }
-      if (u.id === 'union-accordion-grid') {
-        // Parent A `field-stone` Evo A (+6) + Parent B `trash-compactor` (-3) = exact 15 (both parents active!).
-        expect(started.fight.board.length).toBe(15);
-      }
-
-      // Build a trigger-rich match board so the union fires
-      const b = [...started.fight.board];
-      const isBoltUnion = u.id === 'union-arc-pinball' || u.id === 'union-storm-beam' || u.id === 'union-voltaic-tether';
-      const isUniqueUnion = u.id === 'union-zenith-prism';
-      const isWildUnion = u.id === 'union-twin-joker';
-      const isPinataUnion = u.id === 'union-painted-pinata';
-      if (isBoltUnion) {
-        b[0] = mkCard('ub0', 'squiggle', 'red', 1, 'solid', { marked: true });
-        b[1] = mkCard('ub1', 'squiggle', 'green', 1, 'solid');
-        b[2] = mkCard('ub2', 'squiggle', 'purple', 1, 'solid');
-      } else if (isUniqueUnion) {
-        b[0] = mkCard('uu0', 'oval', 'red', 1, 'solid', { marked: true });
-        b[1] = mkCard('uu1', 'diamond', 'green', 1, 'solid');
-        b[2] = mkCard('uu2', 'squiggle', 'purple', 1, 'solid');
-      } else {
-        b[0] = mkCard('ux0', 'oval', 'red', 1, 'solid', {
-          marked: true,
-          ...(isWildUnion ? { wildMask: { color: true } } : {}),
-          ...(isPinataUnion ? { bounty: 110, health: 1, stickyCharges: 1 } : {}),
-        });
-        b[1] = mkCard('ux1', 'oval', 'red', 1, 'solid');
-        b[2] = mkCard('ux2', 'oval', 'red', 1, 'solid');
-      }
-
-      const preFight: LabFightState = {
-        ...started.fight,
-        board: b,
-        activeAttributes: ['shape', 'color'],
-        baseAttributes: ['shape', 'color'],
-        shields: 2,
-        elapsedMs: 1200,
-        lastMatchAtMs: 0,
-        lastMatchedSlots: [0, 1, 2],
-        connections: [mkConn(0, 3)],
-      };
-      const res = resolveLabMatch(deepFreeze(started.run), deepFreeze(preFight), [b[0], b[1], b[2]]);
-      expect(res.valid).toBe(true);
-      expect(res.totalDamage).toBeGreaterThan(0);
-
-      // P0-6: Explicit check for `union-frostbite-shiv` on primary Set Crit with 0 other proc weapons!
-      if (u.id === 'union-frostbite-shiv') {
-        const cleanShivRun = fuseLabWeapons(
-          makeFreshRun('Corgi', 8888, {
-            weapons: ['keen-dagger', 'snowball'],
-            evolvedWeapons: ['keen-dagger'],
-            evolvedBranches: { 'keen-dagger': 'A' },
-            weaponSlots: [
-              { uid: 'kd', id: 'keen-dagger', evolvedBranch: 'A' },
-              { uid: 'sb', id: 'snowball' },
-            ],
-            coins: 200,
-            attrs: { ...makeFreshRun('Corgi', 8888).attrs, bonusCritPct: 100 },
-          }),
-          0,
-          1
-        );
-        const shivCtrl = makeControlledFight(cleanShivRun, TRIO_ORANGE_CIRCLES);
-        const shivRes = resolveLabMatch(deepFreeze(shivCtrl.run), deepFreeze(shivCtrl.fight), deepFreeze(shivCtrl.trio));
-        expect(shivRes.steps[0].isCrit).toBe(true);
-        // Must add +8 Snowball growth (3 base + 8 shiv = 11) and fire the shiv strike!
-        expect(shivRes.run.attrs.snowballDmg).toBeGreaterThanOrEqual(11);
-        expect(shivRes.steps.some(s => s.sourceRef === 'union:union-frostbite-shiv' || s.sourceName === 'Frostbite Shiv')).toBe(true);
-      }
-    }
-  });
-});
-
-// ─── 4. ALL 102 RELICS CONTRACT MATRIX ───────────────────────────────────────
+// ─── 3 & 4. ALL 154 RELICS CONTRACT MATRIX (124 CORE + 30 PROMOTED SYNERGY) ───
 
 type RelicContractFn = (relicId: string) => void;
 
@@ -2012,14 +1891,207 @@ export const RELIC_CONTRACTS: Readonly<Record<string, RelicContractFn>> = {
       computeLabLiveStats(bare.run, bare.fight).echoPct
     );
   },
+
+  // 30 Promoted Cross-Synergy Relics (former Iconic Cross-Unions)
+  'union-nova-cannon': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_BOLTS_RAINBOW,
+      runOver: { weapons: ['prismatic-ray'], attrs: { ...makeFreshRun().attrs, bonusLaserPct: 100 } },
+      check: (w, b) => expect(w.fight.blastsThisFight).toBeGreaterThan(b.fight.blastsThisFight),
+    }),
+  'union-solar-refinery': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_BOLTS_RAINBOW,
+      runOver: { weapons: ['prismatic-ray'], attrs: { ...makeFreshRun().attrs, bonusLaserPct: 100 } },
+      check: (w, b) => {
+        expect(w.steps.some(s => s.kind === 'fire')).toBe(true);
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+      },
+    }),
+  'union-chain-crater': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => {
+        const minesW = w.fight.board.filter(c => c.stamps?.includes('powder')).length;
+        const minesB = b.fight.board.filter(c => c.stamps?.includes('powder')).length;
+        expect(minesW).toBeGreaterThan(minesB);
+      },
+    }),
+  'union-dragon-forge': id =>
+    expectMatchDelta(id, {
+      runOver: { weapons: ['flint-spark'] },
+      check: (w, b) => {
+        expect(w.totalCoins).toBeGreaterThan(b.totalCoins);
+        expect(w.fight.slotPower.reduce((a, x) => a + x, 0)).toBeGreaterThan(b.fight.slotPower.reduce((a, x) => a + x, 0));
+      },
+    }),
+  'union-frostbite-shiv': id =>
+    expectMatchDelta(id, {
+      runOver: { attrs: { ...makeFreshRun().attrs, bonusCritPct: 100 } },
+      check: (w, b) => {
+        expect(w.run.attrs.snowballDmg).toBeGreaterThan(b.run.attrs.snowballDmg);
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+      },
+    }),
+  'union-gilded-dragon': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.board.filter(c => c.holo).length).toBeGreaterThan(b.fight.board.filter(c => c.holo).length);
+      },
+    }),
+  'union-accordion-grid': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.slotPower.reduce((a, x) => a + x, 0)).toBeGreaterThan(b.fight.slotPower.reduce((a, x) => a + x, 0));
+      },
+    }),
+  'union-twin-kaleidoscope': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    }),
+  'union-arc-pinball': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_BOLTS_RAINBOW,
+      check: (w, b) => expect(w.fight.ricochetsThisFight).toBeGreaterThan(b.fight.ricochetsThisFight),
+    }),
+  'union-avalanche-peak': id =>
+    expectMatchDelta(id, {
+      fightOver: { matches: 1 },
+      check: (w, b) => {
+        expect(w.fight.blastsThisFight).toBeGreaterThan(b.fight.blastsThisFight);
+        expect(w.run.attrs.bonusBaseDmg ?? 0).toBeGreaterThan(b.run.attrs.bonusBaseDmg ?? 0);
+      },
+    }),
+  'union-confetti-keg': id =>
+    expectMatchDelta(id, {
+      runOver: { weapons: ['blast-powder'] },
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    }),
+  'union-streamer-pinata': id =>
+    expectMatchDelta(id, {
+      fightOver: { connections: [mkConn(0, 3)] },
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    }),
+  'union-sonic-boom': id =>
+    expectMatchDelta(id, {
+      runOver: { attrs: { ...makeFreshRun().attrs, bonusEchoPct: 100 } },
+      fightOver: { elapsedMs: 1200, lastMatchAtMs: 0, timeLeftMs: 40_000, timerTotalMs: 90_000 },
+      check: (w, b) => expect(w.fight.timeLeftMs).toBeGreaterThan(b.fight.timeLeftMs),
+    }),
+  'union-mural-master': id =>
+    expectMatchDelta(id, {
+      check: (w, b) =>
+        expect(w.fight.slotPower.reduce((a, x) => a + x, 0)).toBeGreaterThan(b.fight.slotPower.reduce((a, x) => a + x, 0)),
+    }),
+  'union-scorched-alley': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => {
+        expect(w.steps.some(s => s.kind === 'fire')).toBe(true);
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+      },
+    }),
+  'union-bounty-corral': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => {
+        expect(w.fight.board.filter(c => c.marked).length).toBeGreaterThan(b.fight.board.filter(c => c.marked).length);
+      },
+    }),
+  'union-deadeye-scope': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('ds0', 'oval', 'red', 1, 'solid', { marked: true }), mkCard('ds1', 'oval', 'red'), mkCard('ds2', 'oval', 'red')],
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.slotPower.reduce((a, x) => a + x, 0)).toBeGreaterThan(b.fight.slotPower.reduce((a, x) => a + x, 0));
+      },
+    }),
+  'union-ironwood-grove': id =>
+    expectMatchDelta(id, {
+      fightOver: { lastMatchedSlots: [0, 1, 2] },
+      check: (w, b) =>
+        expect(w.fight.slotPower.reduce((a, x) => a + x, 0)).toBeGreaterThan(b.fight.slotPower.reduce((a, x) => a + x, 0)),
+    }),
+  'union-storm-beam': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_BOLTS_RAINBOW,
+      check: (w, b) => expect(w.fight.lasersThisFight).toBeGreaterThan(b.fight.lasersThisFight),
+    }),
+  'union-twin-joker': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    }),
+  'union-mirage-chorus': id =>
+    expectMatchDelta(id, {
+      runOver: { attrs: { ...makeFreshRun().attrs, bonusEchoPct: 100 } },
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.tempEchoBonusPct).toBeGreaterThan(b.fight.tempEchoBonusPct);
+      },
+    }),
+  'union-bulwark-anvil': id =>
+    expectMatchDelta(id, {
+      fightOver: { shields: 2 },
+      check: (w, b) =>
+        expect(w.fight.slotPower.reduce((a, x) => a + x, 0)).toBeGreaterThan(b.fight.slotPower.reduce((a, x) => a + x, 0)),
+    }),
+  'union-woven-grid': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.connections.length).toBeGreaterThan(b.fight.connections.length);
+      },
+    }),
+  'union-zenith-prism': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_ALL_UNIQUE,
+      check: (w, b) => expect(w.fight.lasersThisFight).toBeGreaterThan(b.fight.lasersThisFight),
+    }),
+  'union-gilded-canvas': id =>
+    expectMatchDelta(id, {
+      check: (w, b) => {
+        expect(w.totalDamage).toBeGreaterThan(b.totalDamage);
+        expect(w.fight.board.filter(c => c.material === 'gold').length).toBeGreaterThan(
+          b.fight.board.filter(c => c.material === 'gold').length
+        );
+      },
+    }),
+  'union-painted-pinata': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('pp0', 'oval', 'red', 1, 'solid', { stickyCharges: 1, health: 1 }), mkCard('pp1', 'oval', 'red'), mkCard('pp2', 'oval', 'red')],
+      check: (w, b) => expect(w.fight.board.filter(c => c.holo).length).toBeGreaterThan(b.fight.board.filter(c => c.holo).length),
+    }),
+  'union-storm-magnet': id =>
+    expectMatchDelta(id, {
+      trio: [mkCard('sm0', 'oval', 'red', 1, 'solid', { marked: true }), mkCard('sm1', 'oval', 'red'), mkCard('sm2', 'oval', 'red')],
+      filler: { shape: 'squiggle' },
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    }),
+  'union-voltaic-tether': id =>
+    expectMatchDelta(id, {
+      trio: TRIO_BOLTS_RAINBOW,
+      check: (w, b) => {
+        expect(w.run.attrs.boltCharge).toBeGreaterThan(b.run.attrs.boltCharge);
+        expect(w.fight.connections.length).toBeGreaterThan(b.fight.connections.length);
+      },
+    }),
+  'union-pinball-tether': id =>
+    expectMatchDelta(id, {
+      fightOver: { connections: [mkConn(0, 3)] },
+      check: (w, b) => expect(w.fight.ricochetsThisFight).toBeGreaterThan(b.fight.ricochetsThisFight),
+    }),
+  'union-crushed-bulwark': id =>
+    expectMatchDelta(id, {
+      fightOver: { shields: 2 },
+      check: (w, b) => expect(w.totalDamage).toBeGreaterThan(b.totalDamage),
+    }),
 };
 
-describe('Summit Peak Catalog Contracts — 4. All 127 Relics & Big-Brain Challenge Rules', () => {
-  it('enforces 100% relic contract table accountability (127/127)', () => {
+describe('Summit Peak Catalog Contracts — 4. All 154 Relics & Big-Brain Challenge Rules', () => {
+  it('enforces 100% relic contract table accountability (154/154)', () => {
     expect(Object.keys(RELIC_CONTRACTS).sort()).toEqual(LAB_RELICS.map(r => r.id).sort());
   });
 
-  it('executes every relic contract AND verifies maxStacks enforcement across all 127 relics', () => {
+  it('executes every relic contract AND verifies maxStacks enforcement across all 154 relics', () => {
     for (const r of LAB_RELICS) {
       RELIC_CONTRACTS[r.id](r.id);
 

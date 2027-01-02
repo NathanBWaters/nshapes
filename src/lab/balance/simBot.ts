@@ -16,7 +16,6 @@
  */
 import type { Card, CharacterName } from '@/types';
 import {
-  findLabWeaponUnion,
   getLabFighterPassive,
   LAB_BIG_BRAIN_CHALLENGES,
   LAB_CRIMSON_DARE_MAP,
@@ -30,8 +29,8 @@ import { generateRunTraitPlan } from '../difficulty';
 import {
   advanceAfterLabFloorWin,
   applyLabMistake,
-  buyAndFuseLabShopOffer,
   buyLabShopOffer,
+  canUpgradeLabWeapon,
   centerSlotForBoard,
   claimLabTreasureChoice,
   classifyLabMatch,
@@ -40,15 +39,17 @@ import {
   createLabRunForFighter,
   evolveLabWeaponBranch,
   findValidLabSets,
-  fuseLabWeapons,
   getLabWeaponEvoBranch,
+  getLabWeaponLevel,
   hasLabWeapon,
   isLabCardMarked,
   isSlotOrchard,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
+  MAX_WEAPON_LEVEL,
   maxLabWeaponsFor,
   nextLabRand,
+  normalizeWeaponSlots,
   pickLabHintSet,
   relicCount,
   reorderLabWeapon,
@@ -70,7 +71,6 @@ import {
 } from './playerShop';
 import { strengthGains } from './strengthNow';
 import { lookTimeMult, pickPlayerSet, playerMakesMistake, playerTakesHint, REAL_PLAYER, samplePlayerFindMs, type RealPlayerStyle } from './playerModel';
-import { canBuyAndFuse, canFuseWeaponSlots, normalizeWeaponSlots } from '../unions';
 import type {
   LabAttrId,
   LabCard,
@@ -1009,62 +1009,15 @@ const pickBestBoardTileSlot = (run: LabRunState, stamp: 'power' | 'echo_well'): 
   return Math.min(4, boardSize - 1);
 };
 
-/** Attempts beneficial Self-Fuses (`30¢`) & Iconic Cross-Fuses (`40¢`) on the player's belt! */
-const tryPersonaBeltFusions = (
-  run: LabRunState,
-  persona: SimBotPersona,
-  reserveCoins: number,
-  counters: ShopCounters
-): LabRunState => {
-  if (persona === 'BlindSoupBot') return run;
-  let cur = run;
-  const maxW = maxLabWeaponsFor(cur);
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const slots = normalizeWeaponSlots(cur);
-    let bestPair: { uidA: string; uidB: string; fee: number; score: number } | null = null;
-
-    for (let i = 0; i < slots.length; i++) {
-      for (let j = i + 1; j < slots.length; j++) {
-        const check = canFuseWeaponSlots(slots[i], slots[j], cur, false);
-        if (!check.ok || !check.union) continue;
-        if (cur.coins - reserveCoins < check.fee) continue;
-        // Panda (3 slots) & full belts fuse aggressively; otherwise prefer Self-Fuse or Iconic Cross-Fuse!
-        const beltPressure =
-          cur.fighter === 'Panda' ? 58 : slots.length >= maxW ? 40 : slots.length >= maxW - 1 ? 18 : 0;
-        const personaBonus =
-          check.isSelfFuse
-            ? persona === 'Pure1Bot'
-              ? 35
-              : 24
-            : persona === 'Dual2Bot' || persona === 'LooperBot'
-              ? 38
-              : 22;
-        const sc = beltPressure + personaBonus;
-        if (!bestPair || sc > bestPair.score) {
-          bestPair = { uidA: slots[i].uid, uidB: slots[j].uid, fee: check.fee, score: sc };
-        }
-      }
-    }
-
-    if (!bestPair) break;
-    const beforeLen = cur.weapons.length;
-    cur = fuseLabWeapons(cur, bestPair.uidA, bestPair.uidB);
-    if (cur.weapons.length < beforeLen) {
-      counters.unionsFused += 1;
-    } else {
-      break;
-    }
-  }
-  return cur;
-};
-
-/** A chest opened with eyes shut: any choice that fits on the belt. */
+/** A chest opened with eyes shut: any choice that fits on the belt or upgrades an owned weapon. */
 const openChestAtRandom = (run: LabRunState, rng: () => number): LabRunState => {
   if (!run.pendingTreasure) return run;
   const open = run.pendingTreasure.choices
     .map((c, i) => ({ c, i }))
-    .filter(({ c }) => c.kind !== 'weapon' || run.weapons.length < maxLabWeaponsFor(run));
+    .filter(({ c }) =>
+      c.kind !== 'weapon' ||
+      (hasLabWeapon(run, c.itemId) ? canUpgradeLabWeapon(run, c.itemId) : run.weapons.length < maxLabWeaponsFor(run))
+    );
   if (open.length === 0) return skipLabTreasureChest(run);
   const { run: next, claimed } = claimLabTreasureChoice(run, open[Math.floor(rng() * open.length)].i);
   return claimed ? next : skipLabTreasureChest(run);
@@ -1259,15 +1212,15 @@ const runPersonaShopPhase = (
 
     const scored = cur.shop.offers
       .map((offer, idx) => {
-        if (offer.sold) return { idx, score: -999, offer, buyAndFuseUid: null as string | null };
+        if (offer.sold) return { idx, score: -999, offer };
         if (offer.kind === 'weapon' && config.ablateWeapons) {
-          return { idx, score: -999, offer, buyAndFuseUid: null as string | null };
+          return { idx, score: -999, offer };
         }
         if ((offer.kind === 'relic' || offer.kind === 'craft' || offer.kind === 'dare') && config.ablateRelicsAndDeck) {
-          return { idx, score: -999, offer, buyAndFuseUid: null as string | null };
+          return { idx, score: -999, offer };
         }
         if (offer.kind === 'craft' && config.disableCraftAndForge) {
-          return { idx, score: -999, offer, buyAndFuseUid: null as string | null };
+          return { idx, score: -999, offer };
         }
 
         let score = offer.rarity * 13;
@@ -1276,27 +1229,25 @@ const runPersonaShopPhase = (
         if (offer.signature) score += 42;
         if (offer.locked && ownedRelics.has('cursed-hook')) score += 48;
 
-        let buyAndFuseUid: string | null = null;
-
         if (offer.kind === 'weapon') {
           const w = LAB_WEAPON_MAP.get(offer.itemId);
-          const atCap = cur.weapons.length >= maxW;
-          if (atCap) {
-            if (!config.disableFusions) {
-              const baf = canBuyAndFuse({ ...cur, weaponSlots: normalizeWeaponSlots(cur) }, offer.itemId, offer.price);
-              if (baf.matches.length > 0) {
-                buyAndFuseUid = baf.matches[0].partnerSlot.uid;
-                score += cur.fighter === 'Panda' ? 88 : 44;
-              } else {
-                return { idx, score: -999, offer, buyAndFuseUid: null };
-              }
-            } else {
-              return { idx, score: -999, offer, buyAndFuseUid: null };
-            }
+          const isOwned = hasLabWeapon(cur, offer.itemId);
+          if (isOwned && !canUpgradeLabWeapon(cur, offer.itemId)) {
+            return { idx, score: -999, offer };
+          }
+          if (!isOwned && cur.weapons.length >= maxW) {
+            return { idx, score: -999, offer };
+          }
+
+          if (isOwned) {
+            const nextLv = Math.min(MAX_WEAPON_LEVEL, getLabWeaponLevel(cur, offer.itemId) + 1);
+            score += nextLv === 5 ? 64 : nextLv === 4 ? 46 : nextLv === 3 ? 36 : 28;
+            if (cur.fighter === 'Panda') score += 28;
+            if (getLabWeaponEvoBranch(cur, offer.itemId)) score += 18;
           }
 
           const wantWeaponsUpTo = cur.fighter === 'Bandit Raccoon' ? 9 : 4;
-          if (cur.weapons.length < Math.min(wantWeaponsUpTo, maxW)) {
+          if (!isOwned && cur.weapons.length < Math.min(wantWeaponsUpTo, maxW)) {
             score += cur.fighter === 'Bandit Raccoon' ? 28 : 16;
           }
           if (archetypeSpec) {
@@ -1311,19 +1262,8 @@ const runPersonaShopPhase = (
           if (w?.produces.some(a => primaryLanes.has(a))) score += 24;
           if (w?.produces.some(a => aff.has(a))) score += 14;
 
-          // Cross-Union completion bonus: spot handcrafted unions with already-owned weapons!
-          if (
-            cur.weapons.some(ew => {
-              if (ew === offer.itemId) return false;
-              const u = findLabWeaponUnion(ew, offer.itemId);
-              return Boolean(u && !u.isSelfFuse);
-            })
-          ) {
-            score += 28;
-          }
-
           if (persona === 'Pure1Bot') {
-            if (cur.weapons.includes(offer.itemId) && w?.produces.some(a => primaryLanes.has(a))) {
+            if (isOwned && w?.produces.some(a => primaryLanes.has(a))) {
               score += config.nathanSeed66294Mode ? 36 : 26;
             } else if (!w?.produces.some(a => primaryLanes.has(a)) && !archetypeSpec?.shopTargets.preferWeapons.includes(offer.itemId)) {
               score -= 16;
@@ -1352,7 +1292,7 @@ const runPersonaShopPhase = (
           if (cur.fighter === 'Crafty Platypus' && offer.itemId === 'wild-card') score -= 30;
         } else if (offer.kind === 'craft') {
           const c = LAB_SHOP_CRAFT_MAP.get(offer.itemId);
-          if (!c) return { idx, score: -999, offer, buyAndFuseUid: null };
+          if (!c) return { idx, score: -999, offer };
           score += 24;
           if (archetypeSpec?.shopTargets.preferCrafts.includes(offer.itemId)) score += 52;
           if (c.tags?.some(a => primaryLanes.has(a))) score += 26;
@@ -1385,7 +1325,7 @@ const runPersonaShopPhase = (
           if (persona === 'ZeroRerollHumanBot') score += 12;
         } else if (offer.kind === 'dare') {
           const d = LAB_CRIMSON_DARE_MAP.get(offer.itemId);
-          if (!d) return { idx, score: -999, offer, buyAndFuseUid: null };
+          if (!d) return { idx, score: -999, offer };
           // Only take known low-risk tactical vows when healthy (never peeking at internal `d.isTrap` flag!)
           if (d.id === 'tight_box_vow' && cur.floor <= 4) {
             score = ownedRelics.has('pressure-cooker') ? 60 : 34;
@@ -1398,7 +1338,7 @@ const runPersonaShopPhase = (
           }
         } else {
           const r = LAB_RELIC_MAP.get(offer.itemId);
-          if (!r) return { idx, score: -999, offer, buyAndFuseUid: null };
+          if (!r) return { idx, score: -999, offer };
 
           if (r.signatureOf === cur.fighter) score += 55;
           if (archetypeSpec) {
@@ -1529,7 +1469,7 @@ const runPersonaShopPhase = (
         }
 
         if (config.worth && offer.kind !== 'dare') score = worthScore(config.worth, `${offer.kind}:${offer.itemId}`, cur);
-        return { idx, score: score + misread(), offer, buyAndFuseUid };
+        return { idx, score: score + misread(), offer };
       })
       .sort((a, b) => b.score - a.score);
 
@@ -1544,21 +1484,6 @@ const runPersonaShopPhase = (
       if (!cur.shop || item.score < minBuyScore) continue;
       const liveOffer = cur.shop.offers[item.idx];
       if (!liveOffer || liveOffer.sold) continue;
-
-      // Full-belt Buy & Fuse!
-      if (item.buyAndFuseUid) {
-        const baf = canBuyAndFuse({ ...cur, weaponSlots: normalizeWeaponSlots(cur) }, liveOffer.itemId, liveOffer.price);
-        const match = baf.matches.find(m => m.partnerSlot.uid === item.buyAndFuseUid);
-        if (match && cur.coins - pigReserveCoins >= match.totalCost) {
-          const beforeBuys = cur.stats.shopBuys;
-          cur = buyAndFuseLabShopOffer(cur, item.idx, item.buyAndFuseUid);
-          if (cur.stats.shopBuys > beforeBuys) {
-            boughtAny = true;
-            counters.unionsFused += 1;
-          }
-        }
-        continue;
-      }
 
       // Orange Tabby 9-Lives Blood Shop: obeys `maxBloodHeartsSpent` (`<= 3` for sane human play!) & safe heart floor!
       const craftDef = liveOffer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(liveOffer.itemId) : undefined;
@@ -1628,11 +1553,6 @@ const runPersonaShopPhase = (
     }
   }
 
-  // 5. Belt Self-Fuse & Cross-Fuse (2 -> 1)
-  if (!config.disableFusions && !config.ablateWeapons) {
-    cur = tryPersonaBeltFusions(cur, persona, pigReserveCoins, counters);
-  }
-
   return optimizeUnderstudyBelt(cur);
 };
 
@@ -1643,10 +1563,7 @@ export const ownedAfter = (run: LabRunState, idx: number): LabRunState | null =>
   if (!run.shop) return null;
   const rich = { ...run, coins: 9_999, shop: { ...run.shop, offers: run.shop.offers.map((o, i) => (i === idx ? { ...o, sold: false } : o)) } };
   const offer = rich.shop.offers[idx];
-  const match = offer.kind === 'weapon' && run.weapons.length >= maxLabWeaponsFor(run)
-    ? canBuyAndFuse({ ...rich, weaponSlots: normalizeWeaponSlots(rich) }, offer.itemId, offer.price).matches[0]
-    : undefined;
-  const after = match ? buyAndFuseLabShopOffer(rich, idx, match.partnerSlot.uid) : buyLabShopOffer(rich, idx);
+  const after = buyLabShopOffer(rich, idx);
   return after === rich ? null : { ...after, coins: Math.max(0, run.coins - offer.price) };
 };
 
@@ -1654,7 +1571,10 @@ const openChestLikePlayer = (run: LabRunState, rng: () => number): LabRunState =
   if (!run.pendingTreasure) return run;
   const open = run.pendingTreasure.choices
     .map((c, i) => ({ c, i }))
-    .filter(({ c }) => c.kind !== 'weapon' || run.weapons.length < maxLabWeaponsFor(run));
+    .filter(({ c }) =>
+      c.kind !== 'weapon' ||
+      (hasLabWeapon(run, c.itemId) ? canUpgradeLabWeapon(run, c.itemId) : run.weapons.length < maxLabWeaponsFor(run))
+    );
   if (open.length === 0 || rng() < PLAYER_SHOP.chest.skip) return skipLabTreasureChest(run);
   const scores = open.map(({ c }) => c.rarity * PLAYER_SHOP.chest.rarity + (c.synergyCallout ? PLAYER_SHOP.chest.synergy : 0));
   const { run: next, claimed } = claimLabTreasureChoice(run, open[drawFrom(scores, rng)].i);
@@ -1674,9 +1594,6 @@ const pressAutoBuy = (run: LabRunState, counters: ShopCounters): LabRunState => 
       if ((cur.shop?.freeRerollsLeft ?? 0) <= 0) ctx.paidRollsUsed += 1;
       cur = rerollLabShop(cur);
       counters.rerollsUsed += 1;
-    } else if (act.type === 'buy_fuse') {
-      cur = buyAndFuseLabShopOffer(cur, act.offerIndex, act.partnerUid);
-      counters.unionsFused += 1;
     } else cur = buyLabShopOffer(cur, act.offerIndex, act.targetSlot === undefined ? undefined : { targetSlot: act.targetSlot });
     if (cur === before) return cur;
   }
@@ -1699,31 +1616,16 @@ const runPlayerShopPhase = (run: LabRunState, counters: ShopCounters, rng: () =>
   evolve();
   if (autoBuy) return pressAutoBuy(cur, counters);
   let paysWithHeart = cur.fighter === 'Orange Tabby' && rng() < PLAYER_SHOP.heartChance;
-  const fuses = rng() < PLAYER_SHOP.fuseChance;
-  /** People fuse whatever they can pay for, as soon as they can. */
-  const fuse = () => {
-    for (let again = fuses; again; ) {
-      const slots = normalizeWeaponSlots(cur);
-      const pair = slots.flatMap((a, i) => slots.slice(i + 1).map(b => ({ a, b }))).find(({ a, b }) => {
-        const check = canFuseWeaponSlots(a, b, cur, false);
-        return check.ok && Boolean(check.union) && check.fee <= cur.coins;
-      });
-      const next = pair ? fuseLabWeapons(cur, pair.a.uid, pair.b.uid) : cur;
-      again = next !== cur && next.coins <= cur.coins && Boolean(pair);
-      if (again) counters.unionsFused += 1;
-      cur = next;
-    }
-  };
-  fuse();
 
   for (let look = 0; look < 30 && cur.shop; look++) {
     const belt = maxLabWeaponsFor(cur) - cur.weapons.length;
-    const slots = { ...cur, weaponSlots: normalizeWeaponSlots(cur) };
     const wares = cur.shop.offers.flatMap((offer, idx) => {
       if (offer.sold) return [];
-      if (offer.kind !== 'weapon' || belt > 0) return [{ offer, idx, cost: offer.price, uid: null as string | null }];
-      const match = fuses ? canBuyAndFuse(slots, offer.itemId, offer.price).matches[0] : undefined;
-      return match ? [{ offer, idx, cost: match.totalCost, uid: match.partnerSlot.uid }] : [];
+      if (offer.kind !== 'weapon') return [{ offer, idx, cost: offer.price }];
+      if (hasLabWeapon(cur, offer.itemId)) {
+        return canUpgradeLabWeapon(cur, offer.itemId) ? [{ offer, idx, cost: offer.price }] : [];
+      }
+      return belt > 0 ? [{ offer, idx, cost: offer.price }] : [];
     });
     const now = cur;
     const gains = strengthGains(now, wares.map(w => (w.cost <= now.coins ? ownedAfter(now, w.idx) : null)), SHOP_TRIES);
@@ -1731,30 +1633,25 @@ const runPlayerShopPhase = (run: LabRunState, counters: ShopCounters, rng: () =>
     const baskets = affordableBaskets(
       wares.map(w => w.cost),
       cur.coins,
-      picks => picks.filter(p => wares[p].offer.kind === 'weapon').length <= Math.max(1, belt)
+      picks => picks.filter(p => wares[p].offer.kind === 'weapon' && !hasLabWeapon(cur, wares[p].offer.itemId)).length <= Math.max(0, belt)
     );
     const basket = baskets[drawFrom(baskets.map(b => dot(PLAYER_SHOP.basket, basketRow(rows, b, cur.coins, belt)) + habits.buy * b.picks.length), rng)];
     let bought = 0;
     for (const pick of basket.picks) {
-      const { offer, idx, uid } = wares[pick];
+      const { offer, idx } = wares[pick];
       const craft = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId) : undefined;
       const targetSlot = craft?.boardTileStamp ? pickBestBoardTileSlot(cur, craft.boardTileStamp) : undefined;
       const before = cur.stats.shopBuys;
-      if (uid) cur = buyAndFuseLabShopOffer(cur, idx, uid);
-      else {
-        const paid = paysWithHeart ? buyLabShopOffer(cur, idx, { payWithHeart: true, targetSlot }) : cur;
-        if (paid !== cur) {
-          paysWithHeart = false;
-          counters.bloodShopBuys += 1;
-          cur = paid;
-        } else cur = buyLabShopOffer(cur, idx, { targetSlot });
-      }
+      const paid = paysWithHeart ? buyLabShopOffer(cur, idx, { payWithHeart: true, targetSlot }) : cur;
+      if (paid !== cur) {
+        paysWithHeart = false;
+        counters.bloodShopBuys += 1;
+        cur = paid;
+      } else cur = buyLabShopOffer(cur, idx, { targetSlot });
       if (cur.stats.shopBuys === before) continue;
       bought += 1;
-      if (uid) counters.unionsFused += 1;
       if (offer.kind === 'craft') noteCraft(counters, offer.itemId);
     }
-    fuse();
     evolve();
     if (!cur.shop) break;
     const free = cur.shop.freeRerollsLeft > 0;
@@ -1836,7 +1733,6 @@ const listGear = (run: LabRunState, crafts: readonly string[] = []): string[] =>
   const out: string[] = [];
   for (const slot of normalizeWeaponSlots(run)) {
     out.push(`weapon:${slot.id}`);
-    if (slot.unionPartnerId) out.push(`weapon:${slot.unionPartnerId}`);
   }
   for (const id of run.evolvedWeapons) out.push(`evo:${id}:${getLabWeaponEvoBranch(run, id) ?? 'A'}`);
   for (const id of run.relics) out.push(`relic:${id}`);
@@ -1955,22 +1851,16 @@ export const simulateSummitPeakRun = (
   if (config.injectUnionPair) {
     const [wA, wB] = config.injectUnionPair;
     const baseSlots = normalizeWeaponSlots(run);
-    const uidA = `inj-a-${wA}`;
-    const uidB = `inj-b-${wB}`;
-    const withPair: LabRunState = {
+    const keep = baseSlots.filter(s => s.id !== wA && s.id !== wB).slice(0, Math.max(0, maxLabWeaponsFor(run) - 2));
+    const nextSlots = [...keep, { uid: `inj-a-${wA}`, id: wA, level: 3 as const, evolvedBranch: 'A' as const }, { uid: `inj-b-${wB}`, id: wB, level: 1 as const }];
+    run = {
       ...run,
-      coins: run.coins + 80,
       evolvedWeapons: [...new Set([...run.evolvedWeapons, wA])],
       evolvedBranches: { ...(run.evolvedBranches ?? {}), [wA]: 'A' },
-      weapons: [...run.weapons.slice(0, Math.max(0, maxLabWeaponsFor(run) - 2)), wA, wB],
-      weaponSlots: [
-        ...baseSlots.slice(0, Math.max(0, maxLabWeaponsFor(run) - 2)),
-        { uid: uidA, id: wA, evolvedBranch: 'A' },
-        { uid: uidB, id: wB },
-      ],
+      weapons: nextSlots.map(s => s.id),
+      weaponSlots: nextSlots,
+      weaponLevels: Object.fromEntries(nextSlots.map(s => [s.id, s.level ?? 1])),
     };
-    run = fuseLabWeapons(withPair, uidA, uidB);
-    run = { ...run, coins: Math.max(HERO.defaultStarterCoins, run.coins - 40) };
   }
   run = optimizeUnderstudyBelt(run);
 

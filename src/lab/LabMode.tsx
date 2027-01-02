@@ -95,7 +95,6 @@ import {
   applyCoopLabBossHp,
   applyCoopLabGift,
   applyLabMistake,
-  buyAndFuseLabShopOffer,
   buyLabShopOffer,
   canUseHintWithDare,
   claimLabTreasureChoice,
@@ -106,7 +105,8 @@ import {
   enterLabShop,
   evolveLabWeaponBranch,
   findValidLabSets,
-  fuseLabWeapons,
+  getLabWeaponLevel,
+  hasLabWeapon,
   isLabCardMarked,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
@@ -3130,7 +3130,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     return (
       <View style={placeStyle}>
         <LabPlaceArt place="cave" />
-        <LabTreasureChestModal chest={run.pendingTreasure} onClaimChoice={handleClaimTreasureChoice} onSkipForCoins={handleSkipTreasureChest}
+        <LabTreasureChestModal chest={run.pendingTreasure} run={run} onClaimChoice={handleClaimTreasureChoice} onSkipForCoins={handleSkipTreasureChest}
           topInset={insets.top} bottomInset={insets.bottom} />
       </View>
     );
@@ -3216,32 +3216,13 @@ export const LabMode: React.FC<LabModeProps> = ({
     const done = coop.allyPlayers.filter(a => a.phaseReady && a.connected);
     const friendsWait = coop.isCoop && done.length ? `${nameFriends(done)} ${done.length === 1 ? 'is' : 'are'} ready` : null;
 
-    const handleShopFuseWeapons = (uidA: string, uidB: string) => {
-      const prev = runRef.current;
-      const next = applyRunMutation(cur => fuseLabWeapons(cur, uidA, uidB));
-      if (!next || !prev || next === prev) return;
-      try { band.cue('levelUp'); } catch { sfx('levelup'); }
-      if (coop.isCoop) coop.syncBuildState(next);
-    };
-
-    const handleShopBuyAndFuse = (offerIndex: number, partnerUid: string, opts?: { payWithHeart?: boolean }) => {
-      const prev = runRef.current;
-      const next = applyRunMutation(cur => buyAndFuseLabShopOffer(cur, offerIndex, partnerUid, opts));
-      if (!next || !prev || next === prev) return;
-      try { band.cue('levelUp'); } catch { sfx('levelup'); }
-      if (coop.isCoop) {
-        if (next.maxHearts !== prev.maxHearts || next.hearts !== prev.hearts) {
-          coop.reportHearts(next.hearts, next.maxHearts, 0);
-        }
-        coop.syncBuildState(next);
-      }
-    };
-
     const handleShopBuyWithHeart = (offerIndex: number, opts?: { targetSlot?: number }) => {
       const prev = runRef.current;
+      const offer = prev?.shop?.offers[offerIndex];
+      const wasUpgrade = Boolean(prev && offer && offer.kind === 'weapon' && hasLabWeapon(prev, offer.itemId));
       const next = applyRunMutation(cur => buyLabShopOffer(cur, offerIndex, { payWithHeart: true, targetSlot: opts?.targetSlot }));
       if (!next || !prev || next === prev) return;
-      try { band.cue('register'); } catch { sfx('heart'); }
+      try { band.cue(wasUpgrade ? 'levelUp' : 'register'); } catch { sfx(wasUpgrade ? 'levelup' : 'heart'); }
       if (coop.isCoop) {
         coop.reportHearts(next.hearts, next.maxHearts, 0);
         coop.syncBuildState(next);
@@ -3258,10 +3239,16 @@ export const LabMode: React.FC<LabModeProps> = ({
           onboardingStage={getSummitOnboardingStage(progress, run.difficulty)}
           onBuyOffer={(idx, opts) => {
             const prev = runRef.current;
+            const offer = prev?.shop?.offers[idx];
+            const wasUpgrade = Boolean(prev && offer && offer.kind === 'weapon' && hasLabWeapon(prev, offer.itemId));
             const next = applyRunMutation(cur => buyLabShopOffer(cur, idx, opts));
             if (next && prev && next !== prev) {
               const buyStreak = opts?.buyStreak;
-              try { band.cue('register', buyStreak ? { amount: buyStreak } : undefined); } catch { sfx('coin'); }
+              if (wasUpgrade && offer && getLabWeaponLevel(next, offer.itemId) > getLabWeaponLevel(prev, offer.itemId)) {
+                try { band.cue('levelUp'); } catch { sfx('levelup'); }
+              } else {
+                try { band.cue('register', buyStreak ? { amount: buyStreak } : undefined); } catch { sfx('coin'); }
+              }
               spotlight?.notifyTargetActivated('lab:shop-offers');
               if (coop.isCoop) {
                 if (next.maxHearts !== prev.maxHearts || next.hearts !== prev.hearts) {
@@ -3272,7 +3259,6 @@ export const LabMode: React.FC<LabModeProps> = ({
             }
           }}
           onBuyWithHeart={handleShopBuyWithHeart}
-          onBuyAndFuse={handleShopBuyAndFuse}
           onAutoBuyStart={() => {
             SpotlightStorage.markSeen('lab_shop_auto_buy');
             spotlight?.notifyTargetActivated('lab:shop-auto-buy');
@@ -3310,7 +3296,6 @@ export const LabMode: React.FC<LabModeProps> = ({
             sfx('click');
             applyRunMutation(cur => reorderLabWeapon(cur, fromIdx, toIdx));
           }}
-          onFuseWeapons={getSummitOnboardingStage(progress, run.difficulty) >= 2 ? handleShopFuseWeapons : undefined}
           onClose={() => setDrawerTab(null)}
         />
         {overTeam}

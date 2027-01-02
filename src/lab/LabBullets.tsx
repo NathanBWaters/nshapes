@@ -1,10 +1,10 @@
 /**
- * What a hero, weapon, evolution, union, craft action, dare or item does, as at most three short lines (`itemBullets.ts`).
+ * What a hero, weapon, evolution, craft action, dare or item does, as at most three short lines (`itemBullets.ts`).
  *
  *  - At most TWO good lines, then a dashed divider, then at most ONE bad line. Nothing else is on the card.
  *  - A picture starts each line, and the number is the big thing in it: green when it helps, red when it costs.
- *  - The words read as written. A plus or minus belongs to its number ("+20% damage"), never to a column of its own:
- *    "+ Burns 2 cards" reads like a sum.
+ *  - When previewing a weapon upgrade (`upgradeFrom`), improved numbers highlight inline (`old → new`) so
+ *    players see immediately what gets stronger!
  *  - Good and bad differ by place, picture color and number color, and a bad line says what is lost.
  *  - A Set to look for is drawn as three small cards (`LabSetPicture`).
  */
@@ -117,50 +117,137 @@ const iconOf = (id: LabBulletIcon): readonly [IconName, string] => (isAttr(id) ?
 
 const NUMBER = /([+−×]?\d+(?:\.\d+)?(?:%|st|nd|rd|th|s(?!\w))?)/g;
 
-const Bullet: React.FC<{ bullet: LabBullet; bad?: boolean; px: number; tight?: boolean }> = ({ bullet, bad = false, px, tight = false }) => {
+const renderDiffText = (
+  nextText: string,
+  prevText: string | undefined,
+  bad: boolean,
+  px: number
+): React.ReactNode => {
+  const words = nextText.replace('all climb', 'all\u00a0climb');
+  const nextParts = words.split(NUMBER);
+  if (bad || !prevText || prevText === nextText) {
+    return nextParts.map((part, i) =>
+      i % 2 === 1 ? (
+        <Text key={i} style={[bad ? s.numberBad : s.number, { fontSize: Math.round(px * 1.12) }]}>
+          {part}
+        </Text>
+      ) : (
+        part
+      )
+    );
+  }
+  const prevParts = prevText.replace('all climb', 'all\u00a0climb').split(NUMBER);
+  const nextNums = nextParts.filter((_, i) => i % 2 === 1);
+  const prevNums = prevParts.filter((_, i) => i % 2 === 1);
+  const canPairBySlot = nextNums.length > 0 && nextNums.length === prevNums.length;
+  let numIdx = 0;
+  return nextParts.map((part, i) => {
+    if (i % 2 !== 1) return part;
+    const oldNum = canPairBySlot ? prevNums[numIdx] : undefined;
+    numIdx += 1;
+    if (oldNum !== undefined && oldNum !== part) {
+      return (
+        <Text key={i}>
+          <Text style={[s.numberOld, { fontSize: Math.round(px * 0.96) }]}>{oldNum}</Text>
+          <Text style={[s.numberArrow, { fontSize: Math.round(px * 0.96) }]}>→</Text>
+          <Text style={[s.numberUp, { fontSize: Math.round(px * 1.15) }]}>{part}</Text>
+        </Text>
+      );
+    }
+    const wholeLineChanged = !canPairBySlot && prevText !== nextText;
+    return (
+      <Text
+        key={i}
+        style={[wholeLineChanged ? s.numberUp : s.number, { fontSize: Math.round(px * (wholeLineChanged ? 1.15 : 1.12)) }]}
+      >
+        {part}
+      </Text>
+    );
+  });
+};
+
+const Bullet: React.FC<{ bullet: LabBullet; prevText?: string; bad?: boolean; px: number; tight?: boolean }> = ({
+  bullet,
+  prevText,
+  bad = false,
+  px,
+  tight = false,
+}) => {
   const [icon, color] = iconOf(bullet.icon);
   const lineHeight = Math.round(px * (tight ? 1.2 : 1.28));
   const dot = Math.round(px * (tight ? 1.36 : 1.56));
-  const words = bullet.text.replace('all climb', 'all\u00a0climb');
+  const upgraded = !bad && Boolean(prevText && prevText !== bullet.text);
   return (
     <View style={s.bullet}>
-      <View style={[s.dot, { width: dot, height: dot, borderRadius: dot / 2, marginTop: Math.min(0, Math.round((lineHeight - dot) / 2)) }, bad ? s.dotBad : s.dotGood]}>
+      <View
+        style={[
+          s.dot,
+          { width: dot, height: dot, borderRadius: dot / 2, marginTop: Math.min(0, Math.round((lineHeight - dot) / 2)) },
+          bad ? s.dotBad : upgraded ? s.dotUp : s.dotGood,
+        ]}
+      >
         <Icon name={icon} size={Math.round(dot * 0.68)} color={color} noShadow />
       </View>
       <Text style={[s.text, bad && s.textBad, { fontSize: px, lineHeight }]}>
-        {words.split(NUMBER).map((part, i) => (i % 2 === 1 ? <Text key={i} style={[bad ? s.numberBad : s.number, { fontSize: Math.round(px * 1.12) }]}>{part}</Text> : part))}
+        {renderDiffText(bullet.text, prevText, bad, px)}
       </Text>
     </View>
   );
 };
 
-/** When it happens, for a card that says it beside its name. */
-export const LabWhen: React.FC<{ when: string; size: number }> = ({ when, size }) => {
+/** When it happens, for a card that says it beside its name (supports inline upgrade diffs). */
+export const LabWhen: React.FC<{ when: string; prevWhen?: string; size: number }> = ({ when, prevWhen, size }) => {
   const px = scaleText(size, useTextScale());
-  return <Text style={[s.whenText, { fontSize: px - 0.5, lineHeight: Math.round(px * 1.22) }]}>{when}</Text>;
+  const lineHeight = Math.round(px * 1.22);
+  if (prevWhen && prevWhen !== when) {
+    return (
+      <Text style={[s.whenText, { fontSize: px - 0.5, lineHeight }]}>
+        {renderDiffText(when, prevWhen, false, px - 0.5)}
+      </Text>
+    );
+  }
+  return <Text style={[s.whenText, { fontSize: px - 0.5, lineHeight }]}>{when}</Text>;
 };
 
 /** The whole rule: when it happens, at most two good lines, and one bad line below a dashed divider. */
 export const LabBullets: React.FC<{
-  bullets: Bullets; size?: number; testID?: string; style?: StyleProp<ViewStyle>;
+  bullets: Bullets;
+  /** Previous level's bullets when previewing a weapon upgrade (`Lv X → Lv Y`). */
+  upgradeFrom?: Bullets;
+  size?: number;
+  testID?: string;
+  style?: StyleProp<ViewStyle>;
   /** Less air between the lines, for three cards on a short phone. The letters stay as big. */
   tight?: boolean;
   /** The card already says when, beside its name. */
   withoutWhen?: boolean;
-}> = memo(function LabBullets({ bullets, size = 13, testID, style, tight = false, withoutWhen = false }) {
+}> = memo(function LabBullets({ bullets, upgradeFrom, size = 13, testID, style, tight = false, withoutWhen = false }) {
   const textScale = useTextScale();
   const px = scaleText(size, textScale);
   const when = bullets.when ?? (bullets.set ? LAB_SET_WORDS[bullets.set] : null);
+  const prevWhen = upgradeFrom ? (upgradeFrom.when ?? (upgradeFrom.set ? LAB_SET_WORDS[upgradeFrom.set] : null)) : undefined;
   return (
     <View style={[s.root, tight && s.rootTight, style]} testID={testID} accessible accessibilityLabel={labBulletsText(bullets)}>
       {when && !withoutWhen && (
         <View style={s.when}>
           {bullets.set && <LabSetPicture set={bullets.set} height={Math.round(px * 1.9)} />}
-          <Text style={[s.whenText, { fontSize: px - 0.5, lineHeight: Math.round(px * 1.22) }]}>{when}</Text>
+          {prevWhen && prevWhen !== when ? (
+            <Text style={[s.whenText, { fontSize: px - 0.5, lineHeight: Math.round(px * 1.22) }]}>
+              {renderDiffText(when, prevWhen, false, px - 0.5)}
+            </Text>
+          ) : (
+            <Text style={[s.whenText, { fontSize: px - 0.5, lineHeight: Math.round(px * 1.22) }]}>{when}</Text>
+          )}
         </View>
       )}
-      {bullets.good.map(b => <Bullet key={b.text} bullet={b} px={px} tight={tight} />)}
-      {bullets.bad && <View style={[s.redDivider, tight && s.redDividerTight]}><Bullet bullet={bullets.bad} bad px={px} tight={tight} /></View>}
+      {bullets.good.map((b, idx) => (
+        <Bullet key={`${idx}-${b.text}`} bullet={b} prevText={upgradeFrom?.good[idx]?.text} px={px} tight={tight} />
+      ))}
+      {bullets.bad && (
+        <View style={[s.redDivider, tight && s.redDividerTight]}>
+          <Bullet bullet={bullets.bad} bad px={px} tight={tight} />
+        </View>
+      )}
     </View>
   );
 });
@@ -228,10 +315,14 @@ const s = StyleSheet.create({
   bullet: { flexDirection: 'row', alignItems: 'flex-start', gap: 7, minWidth: 0 },
   dot: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   dotGood: { backgroundColor: '#D6E8CF' },
+  dotUp: { backgroundColor: '#C4F0CE', borderWidth: 1.25, borderColor: '#15803D' },
   dotBad: { backgroundColor: '#F8D3CB' },
   text: { flex: 1, minWidth: 0, fontFamily: BODY_FONT, fontWeight: '700', color: '#33261A' },
   textBad: { color: '#6E1A14' },
   number: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: GOOD },
+  numberOld: { fontFamily: BODY_FONT, fontWeight: '800', color: '#8A765F' },
+  numberArrow: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#B45309' },
+  numberUp: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#0F6B35' },
   numberBad: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: BAD },
   redDivider: { borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#D3BC95', paddingTop: 5, marginTop: 1 },
   redDividerTight: { paddingTop: 3, marginTop: 0 },

@@ -15,6 +15,7 @@
 import type { CharacterName } from '@/types';
 import { ITEM } from './itemNumbers';
 import { LAB_PRICES, type LabPrice, type PricedLane, type PricedSet } from './prices';
+import { buildWeaponBullets, WEAPON_UPGRADES } from './weaponUpgrades';
 import type {
   LabAttrId,
   LabBullet,
@@ -100,8 +101,8 @@ export const LAB_SET_WORDS: Readonly<Record<LabSetPattern, string>> = {
 
 export const LAB_HERO_BULLETS: Partial<Record<CharacterName, LabBullets>> = {
   'Cairn Turtle': does([['slot_power', '+6 damage on the middle spot'], ['slot_power', '+32 more every time you use it']], { bad: ['hit', '−10% damage without it'], words: ['slot_power'] }),
-  'Emperor Penguin': does([['laser', 'Fires a free Laser'], ['laser', '1 more Laser every 12 Rainbows']], { set: 'rainbow', bad: ['hit', '−40% damage on other Sets'], words: ['rainbow', 'laser'] }),
-  Axolotl: does([['echo', '+70% Echo chance'], ['vitality', 'Every Echo heals 1 heart']], { bad: ['hit', '−1% damage on Sets you make'], words: ['echo'] }),
+  'Emperor Penguin': does([['laser', 'Fires a free Laser'], ['laser', '1 more Laser every 10 Rainbows']], { set: 'rainbow', bad: ['hit', '−25% damage on other Sets'], words: ['rainbow', 'laser'] }),
+  Axolotl: does([['echo', '+75% Echo chance'], ['vitality', 'Every Echo heals 1 heart']], { bad: ['hit', '−1% damage on Sets you make'], words: ['echo'] }),
   Monkey: does([['copy', 'The card across from it pops too'], ['copy', 'Match 2 and your weapons fire twice']], { when: 'Match a left or right card', words: ['weapon'] }),
   Panda: does([['hit', 'Everything deals ×2.6 damage']], { bad: ['board', 'Only 3 weapons'], words: ['weapon'] }),
   'Crafty Platypus': does([['hit', 'Weapons and items deal ×3 damage']], { bad: ['hit', 'Your Sets alone deal 0 damage'], words: ['weapon'] }),
@@ -110,132 +111,29 @@ export const LAB_HERO_BULLETS: Partial<Record<CharacterName, LabBullets>> = {
   'Plump Pig': does([['hit', '+1% damage per 3 coins you hold'], ['coins', '+10% on your coins every Shop']], { bad: ['roll', 'Rolls cost twice as much'], words: ['roll'] }),
   'Bandit Raccoon': does([['board', 'Hold 9 weapons for +25% damage each'], ['roll', '2 more free Rolls in every Shop']], { words: ['weapon', 'roll'] }),
   'Orange Tabby': does([['hit', '+140% damage'], ['vitality', '+20% per heart paid in Shop up to 3']], { bad: ['vitality', 'Paying costs hearts all climb'], words: ['all_climb'] }),
-  'Sly Fox': does([['copy', 'All weapons fire 3 times'], ['hourglass', '+3 seconds']], { when: 'Sets under 7 seconds', bad: ['hourglass', '10% less time'], words: ['weapon'] }),
+  'Sly Fox': does([['copy', 'All weapons fire 4 times'], ['hourglass', '+4 seconds']], { when: 'Sets under 8 seconds', bad: ['hourglass', '10% less time'], words: ['weapon'] }),
   Corgi: does([['hit', '+150 damage and ×4'], ['holo', 'It turns Holo and Gold for good']], { when: 'Match the golden ball', words: ['holo', 'gold'] }),
   'Ember Tiger': does([['fire', 'Starts 3 free Fires'], ['paint', 'Burned cards come back orange']], { set: 'orange', bad: ['hit', '−10% damage on other Sets'], words: ['fire'] }),
   'Chill Capybara': does([['bolts', 'Zaps every other bolt card'], ['bolts', 'Turns 1 deck card into a bolt']], { set: 'bolts', bad: ['hit', '−60% damage on other Sets'], words: ['bolts', 'deck'] }),
 };
 
-// ─── 36 weapons ──────────────────────────────────────────────────────────────
+// ─── 36 weapons (Lv 1 canonical bullets — Lv 1..5 built dynamically by `weaponUpgrades.ts`) ──
 
-export const LAB_WEAPON_BULLETS: Readonly<Record<string, LabBullets>> = withPrices('weapon', {
-  'link-stone': does([['links', 'Links 2 cards every Set'], ['hit', 'Match one and both pop for +48']], { words: ['links'] }),
-  'blast-powder': does([['blast', '65% chance to blast nearby cards'], ['circle', 'Always for 3 circles']], { words: ['blast'] }),
-  'flint-spark': does([['fire', '35% chance to burn 2 cards'], ['fire', 'Always for 3 orange cards']], { words: ['fire'] }),
-  'paint-roller': does([['paint', 'Paints 2 nearby cards your color'], ['hit', '+6 damage on each']]),
-  'falling-tiles': does([['board', 'Cards fall to fill the gaps'], ['hit', '+12 damage for each row they fall']]),
-  'neat-freak': does([['board', 'Keeps the board sorted'], ['hit', '+60 damage when your 3 cards touch']], { words: ['touch'] }),
-  'field-stone': does([['board', '+3 cards on the board']], { words: ['board'] }),
-  magnet: does([['marks', 'Marks 2 cards on the board'], ['hit', '+30 damage when you match one']], { words: ['marks'] }),
-  'war-drum': does([['streak', '+17 damage per fast Set in a row']], { when: FAST, words: ['fast_set'] }),
-  'keen-dagger': does([['crit', '+30% Crit chance']], { bad: ['coins', '−20% coins'], words: ['crit'] }),
-  snowball: does([['hit', 'Grows +5 damage every Set']], { bad: ['mistake', 'A mistake cuts it in half'] }),
-  'mirror-splitter': does([['laser', 'Puts 2 Mirrors on the board'], ['laser', 'Match one to fire a Laser']], { words: ['laser'] }),
-  'oil-canister': does([['fire', 'Spills Oil on 2 cards'], ['fire', 'Match one to burn its whole row']], { words: ['oil', 'fire'] }),
-  'mirror-shard': does([['slot_power', '+7 damage on that spot']], { when: 'Use a spot 2 Sets in a row', words: ['slot_power'] }),
-  'prismatic-ray': does([['laser', '30% chance to Laser a whole row'], ['rainbow', 'Always on a Rainbow']], { words: ['laser', 'rainbow'] }),
-  'chaos-shard': does([['ricochet', '35% chance to Bounce on 3 cards']], { words: ['ricochet'] }),
-  'rally-horn': does([['bolts', 'Start floors with 2 extra bolts'], ['bolts', 'Grows +5 Bolt damage on 3 bolts']], { words: ['bolts'] }),
-  pinata: does([['hit', '+195 damage'], ['coins', '+12 coins']], { when: 'Match the Piñata twice', words: ['pinata'] }),
-  'greedy-chest': does([['hit', '+68 damage inside'], ['coins', '+6 coins inside']], { when: 'Every Set you leave the Chest', words: ['growing'] }),
-  'aegis-ward': does([['shields', '2 Shields every floor'], ['hit', '+12 damage for each Shield you have']], { words: ['shields'] }),
-  'trash-compactor': does([['hit', '+34 damage every Set'], ['blast', '+25% Blast chance']], { bad: ['board', '−3 cards on the board'], words: ['blast', 'board'] }),
-  'crossbow-sight': does([['crit', 'Marked cards always Crit'], ['marks', 'Matching one Marks another card']], { words: ['marks', 'crit'] }),
-  'bowling-ball': does([['hit', 'Match 2 in a line to clear the line'], ['hit', '+60 damage for all 3 in a line']], { words: ['line'] }),
-  'card-lasso': does([['hit', '+14 damage for each one']], { when: 'Cards caught between your 3', words: ['between'] }),
-  'twin-seed': does([['clones', 'Cards that look the same pop too'], ['hit', '+40 damage for each one']], { words: ['clones'] }),
-  'golden-goose': does([['hit', '+68 damage'], ['holo', '1 card turns Holo or Gold']], { when: 'Every Set you leave the Egg', bad: ['mistake', 'Matching the Egg breaks it'], words: ['growing', 'holo', 'gold'] }),
-  'clone-mirror': does([['clones', 'Copies your last card 2 times'], ['hit', 'Copies get +10 damage']]),
-  'proximity-mine': does([['blast', 'Puts 2 Mines on the board'], ['blast', 'Match one to blast all around it']], { words: ['mine', 'blast'] }),
-  'bonsai-sapling': does([['board', 'Leave the tree to grow for 3 Sets'], ['hit', 'Then match it for +11% damage']], { words: ['growing'] }),
-  'wild-card': does([['wild', '5% of new cards match anything'], ['hourglass', '+15 damage and +2s when used']], { bad: ['hit', 'They deal half damage'], words: ['wild'] }),
-  'echo-stone': does([['echo', '+30% Echo chance'], ['hit', 'Echoes deal +45 more damage']], { words: ['echo'] }),
-  'prism-compass': does([['laser', '+10% Laser and Blast all climb']], { set: 'different', words: ['prism', 'laser', 'blast', 'all_climb'] }),
-  'overvolt-coil': does([['bolts', '+45 damage'], ['bolts', 'Brings back 3 bolt cards']], { set: 'bolts' }),
-  'sniper-lens': does([['crit', '+15% Crit chance'], ['slot_power', 'Every Crit adds +3 to a spot']], { words: ['crit', 'slot_power'] }),
-  understudy: does([['copy', 'Copies the weapon on its left']], { bad: ['mistake', 'Does nothing in first place'], words: ['weapon'] }),
-  'world-brush': does([['paint', 'Paints the whole board one color']], { when: '25% chance every Set' }),
-});
+const WEAPON_IDS = Object.keys(WEAPON_UPGRADES);
 
-/** Evolution A: more of what the weapon does. */
-export const LAB_WEAPON_EVO_BULLETS: Readonly<Record<string, LabBullets>> = {
-  'link-stone': does([['links', 'Adds 2 Links every Set'], ['links', 'Links chain for +70 damage each']], { words: ['links'] }),
-  'blast-powder': does([['blast', 'Blasts clear a whole column'], ['fire', 'Then start a small Fire']], { words: ['blast', 'fire'] }),
-  'flint-spark': does([['fire', 'Fires burn 5 cards'], ['fire', '+15% Fire chance']], { words: ['fire'] }),
-  'paint-roller': does([['paint', 'Paints 4 cards and turns 2 Holo'], ['hit', '+30 damage on each']], { words: ['holo'] }),
-  'falling-tiles': does([['hit', `+${ITEM.avalancheDrop.damage} damage for each row they fall`], ['coins', `Cards that fell pay +${ITEM.avalancheDrop.coins} coins`]]),
-  'neat-freak': does([['hit', '+75 damage'], ['slot_power', '+5 damage on those spots']], { when: 'Your 3 cards touch', words: ['touch', 'slot_power'] }),
-  'field-stone': does([['board', '+6 cards on the board'], ['slot_power', '+4 damage on your 3 spots']], { words: ['board', 'slot_power'] }),
-  magnet: does([['marks', 'Marks 3 cards on the board'], ['laser', 'Each Mark fires a Laser']], { words: ['marks', 'laser'] }),
-  'war-drum': does([['ricochet', '+20% Bounce chance this floor'], ['slot_power', '+2 damage on those spots']], { when: FAST, words: ['fast_set', 'ricochet', 'this_floor', 'slot_power'] }),
-  'keen-dagger': does([['crit', '+70% Crit chance']], { bad: ['coins', '−20% coins'], words: ['crit'] }),
-  snowball: does([['hit', 'Grows +9 damage every Set'], ['blast', 'Every 3rd Set fires a Blast']], { bad: ['mistake', 'A mistake cuts it in half'], words: ['blast'] }),
-  'mirror-splitter': does([['laser', 'Puts 4 Mirrors on the board'], ['laser', 'Match one to fire 2 Lasers']], { words: ['laser'] }),
-  'oil-canister': does([['fire', 'Spills Oil on 3 cards'], ['paint', 'Burned cards come back orange']], { words: ['oil', 'fire'] }),
-  'mirror-shard': does([['slot_power', '+12 damage on its whole row']], { when: 'Use a spot 2 Sets in a row', words: ['slot_power'] }),
-  'prismatic-ray': does([['laser', 'Lasers hit a row and a column']], { words: ['laser'] }),
-  'chaos-shard': does([['ricochet', 'Bounces hit 5 cards'], ['holo', 'Then turn 1 card Holo']], { words: ['ricochet', 'holo'] }),
-  'rally-horn': does([['bolts', 'Grows +12 Bolt damage every time'], ['laser', 'Fires a free Laser']], { set: 'bolts', words: ['bolts', 'laser'] }),
-  pinata: does([['holo', 'Turns all 8 around it Holo'], ['coins', 'Pays ×2.5 damage and coins']], { when: 'Break the Piñata', words: ['pinata', 'holo'] }),
-  'greedy-chest': does([['chest', '2 new Chests appear']], { when: 'Match the Chest', words: ['growing'] }),
-  'aegis-ward': does([['shields', '3 Shields every floor'], ['shields', '1 more every 3rd Set']], { words: ['shields'] }),
-  'trash-compactor': does([['hit', '+80 damage every Set'], ['blast', 'Every 3rd Set clears the board']], { words: ['board_wipe'] }),
-  'crossbow-sight': does([['marks', 'Marks 3 cards that always Crit'], ['marks', 'Marked Crits deal ×3.25 and Mark 2']], { words: ['marks', 'crit'] }),
-  'bowling-ball': does([['slot_power', '+5 damage on every spot it clears']], { words: ['slot_power'] }),
-  'card-lasso': does([['hit', '+32 damage for each one'], ['hit', '+16 more when you match it later']], { when: 'Cards caught between your 3', words: ['between'] }),
-  'twin-seed': does([['clones', 'More cards arrive as twins'], ['echo', 'Popping one adds +15% Echo chance']], { words: ['clones', 'echo'] }),
-  'golden-goose': does([['hit', '+110 damage'], ['holo', '1 card turns Holo and Gold']], { when: 'Every Set you leave the Egg', words: ['growing', 'holo', 'gold'] }),
-  'clone-mirror': does([['clones', 'Copies your last card 3 times'], ['holo', 'Copies get +15 damage and turn Holo']], { words: ['holo'] }),
-  'proximity-mine': does([['blast', 'Puts 3 Mines on the board'], ['blast', 'They set each other off']], { words: ['mine', 'blast'] }),
-  'bonsai-sapling': does([['board', 'Grows in 2 Sets for +22% damage'], ['board', 'Then a new one appears']], { words: ['growing'] }),
-  'wild-card': does([['wild', '10% of new cards have a wild trait'], ['hit', 'They deal full damage']], { words: ['wild', 'trait'] }),
-  'echo-stone': does([['echo', '+55% Echo chance'], ['holo', 'Every Echo turns 3 cards Holo']], { words: ['echo', 'holo'] }),
-  'prism-compass': does([['laser', '+15% Laser and Blast all climb'], ['echo', '+3% Echo all climb']], { set: 'different', words: ['prism', 'laser', 'blast', 'echo', 'all_climb'] }),
-  'overvolt-coil': does([['bolts', '+65 damage'], ['bolts', 'Turns 2 deck cards into bolts']], { set: 'bolts', words: ['deck'] }),
-  'sniper-lens': does([['crit', '+45% Crit chance'], ['slot_power', 'Every Crit adds +3 to all 3 spots']], { words: ['crit', 'slot_power'] }),
-  understudy: does([['copy', 'Copies the weapons on both sides']], { words: ['weapon'] }),
-  'world-brush': does([['paint', 'Paints the whole board 1 color'], ['holo', '+100% damage and 3 cards turn Holo']], { when: '40% chance every Set', words: ['holo'] }),
-};
+export const LAB_WEAPON_BULLETS: Readonly<Record<string, LabBullets>> = Object.fromEntries(
+  WEAPON_IDS.map(id => [id, buildWeaponBullets(id, 1, false, 'A')!])
+);
 
-/** Evolution B: the same thing, much bigger. */
-export const LAB_WEAPON_EVO_B_BULLETS: Readonly<Record<string, LabBullets>> = {
-  'link-stone': does([['hit', 'Every Link that pops deals +110']], { words: ['links'] }),
-  'blast-powder': does([['blast', 'Blasts hit all 8 cards around']], { words: ['blast'] }),
-  'flint-spark': does([['fire', 'Fires deal ×3 damage']], { words: ['fire'] }),
-  'paint-roller': does([['hit', '×1.85 damage'], ['holo', 'Painted cards turn Holo']], { when: 'All 3 the same color', words: ['holo'] }),
-  'falling-tiles': does([['hit', '+22 damage for each row they fall']]),
-  'neat-freak': does([['hit', '+140 damage']], { when: 'Your 3 cards touch', words: ['touch'] }),
-  'field-stone': does([['board', 'Cards start Sticky and last 2 Sets'], ['hit', '+5% damage all climb per 3 cleared']], { words: ['sticky', 'all_climb'] }),
-  magnet: does([['hit', '+65 damage'], ['echo', '+25% Echo chance']], { when: 'For each Marked card you match', words: ['marks', 'echo'] }),
-  'war-drum': does([['streak', '+34 damage per fast Set in a row'], ['crit', '+15% Crit chance this floor']], { when: FAST, words: ['fast_set', 'crit', 'this_floor'] }),
-  'keen-dagger': does([['crit', '+40% Crit chance'], ['crit', 'Crits deal ×2.5 damage']], { bad: ['coins', '−20% coins'], words: ['crit'] }),
-  snowball: does([['hit', 'Grows +13 damage every Set']], { bad: ['mistake', 'A mistake cuts it in half'] }),
-  'mirror-splitter': does([['laser', 'Mirror Lasers deal double damage'], ['holo', 'They turn 1 card Holo']], { words: ['laser', 'holo'] }),
-  'oil-canister': does([['fire', 'Oil Fires deal double damage'], ['blast', 'Then fire a free Blast']], { words: ['oil', 'fire', 'blast'] }),
-  'mirror-shard': does([['slot_power', '+20 damage on that spot']], { when: 'Use a spot 2 Sets in a row', words: ['slot_power'] }),
-  'prismatic-ray': does([['laser', 'Lasers deal double damage']], { words: ['laser'] }),
-  'chaos-shard': does([['ricochet', '50% chance to Bounce on 3 cards'], ['hit', 'Bounces deal double damage']], { words: ['ricochet'] }),
-  'rally-horn': does([['bolts', 'Double Bolt damage'], ['laser', 'Fires a free Laser']], { set: 'bolts', words: ['bolts', 'laser'] }),
-  pinata: does([['blast', 'Match both to clear the board']], { when: 'Hangs 2 Piñatas on the board', words: ['pinata', 'board_wipe'] }),
-  'greedy-chest': does([['hit', 'The damage and coins double'], ['chest', 'Match it and a new one appears']], { when: 'Every Set you leave the Chest', words: ['growing'] }),
-  'aegis-ward': does([['shields', '3 Shields every floor'], ['blast', 'Every 3rd Set each fires a Blast']], { words: ['shields', 'blast'] }),
-  'trash-compactor': does([['hit', '+25% damage'], ['board', 'Only 6 cards on the board']], { words: ['board'] }),
-  'crossbow-sight': does([['laser', 'Fires a free Laser']], { when: 'For each Marked card you match', words: ['marks', 'laser'] }),
-  'bowling-ball': does([['hit', 'Deals double damage']]),
-  'card-lasso': does([['hit', '+44 damage for each one']], { when: 'Cards caught between your 3', words: ['between'] }),
-  'twin-seed': does([['hit', '+115 damage for each twin that pops']], { words: ['clones'] }),
-  'golden-goose': does([['hit', 'Stores +110 damage inside'], ['hit', 'Match it to burst and lay a new Egg']], { when: 'Every Set you leave the Egg', words: ['growing'] }),
-  'clone-mirror': does([['hit', 'Double damage'], ['holo', '2 cards turn Holo']], { set: 'identical', words: ['clones', 'holo'] }),
-  'proximity-mine': does([['blast', 'Mines deal +50% damage'], ['slot_power', '+4 damage on every spot they hit']], { words: ['mine', 'slot_power'] }),
-  'bonsai-sapling': does([['hit', `+${ITEM.worldTree.damagePct}% damage all climb`], ['coins', `+${ITEM.worldTree.coins} coins`]], { when: 'Match the grown tree', words: ['growing', 'all_climb'] }),
-  'wild-card': does([['coins', '+15 coins'], ['hit', 'Double damage on your next Set']], { when: 'Match a Wild card', words: ['wild'] }),
-  'echo-stone': does([['echo', 'Echoes deal ×1.15 damage'], ['echo', '+3% Echo this floor every Set']], { words: ['echo', 'this_floor'] }),
-  'prism-compass': does([['laser', '+20% Laser and Blast all climb'], ['blast', 'Fires 3 Lasers and 3 Blasts']], { set: 'different', words: ['prism', 'laser', 'blast', 'all_climb'] }),
-  'overvolt-coil': does([['bolts', '+110 damage']], { set: 'bolts' }),
-  'sniper-lens': does([['crit', '+45% Crit chance'], ['crit', 'Crits deal ×2.2 damage']], { words: ['crit'] }),
-  understudy: does([['copy', 'Copies the left weapon twice'], ['crit', '+30% Crit chance']], { words: ['weapon', 'crit'] }),
-  'world-brush': does([['paint', 'Paints the whole board 1 color'], ['coins', '+125% damage and 3 cards turn Gold']], { when: '40% chance every Set', words: ['gold'] }),
-};
+/** Evolution A: more of what the weapon does (Lv 1 canonical bullets; scales Lv 1..5!). */
+export const LAB_WEAPON_EVO_BULLETS: Readonly<Record<string, LabBullets>> = Object.fromEntries(
+  WEAPON_IDS.map(id => [id, buildWeaponBullets(id, 1, true, 'A')!])
+);
+
+/** Evolution B: the same thing, much bigger (Lv 1 canonical bullets; scales Lv 1..5!). */
+export const LAB_WEAPON_EVO_B_BULLETS: Readonly<Record<string, LabBullets>> = Object.fromEntries(
+  WEAPON_IDS.map(id => [id, buildWeaponBullets(id, 1, true, 'B')!])
+);
 
 // ─── 102 items ───────────────────────────────────────────────────────────────
 
@@ -371,46 +269,39 @@ export const LAB_RELIC_BULLETS: Readonly<Record<string, LabBullets>> = withPrice
   'ricochet-prism': does([['ricochet', 'Bounces deal double damage'], ['laser', 'Fires a free Laser']], { when: 'Every Bounce', words: ['ricochet', 'laser'] }),
   'web-conductor': does([['hit', '+75% damage on that Set'], ['ricochet', 'Fires a free Bounce']], { when: 'Pop a Link', words: ['links', 'ricochet'] }),
   'aegis-nova': does([['shields', '1 Shield every floor'], ['echo', '+12% Echo per Shield you hold']], { words: ['shields', 'echo'] }),
-});
 
-// ─── Two weapons in one ──────────────────────────────────────────────────────
-
-/** A weapon joined with a copy of itself. */
-export const LAB_SELF_UNION_BULLETS: LabBullets = does([['hit', 'Twice as strong'], ['board', 'Takes only 1 weapon slot']], { words: ['weapon'] });
-
-/** What two different weapons do on top of their own effects once they are one. */
-export const LAB_UNION_BULLETS: Readonly<Record<string, LabBullets>> = {
-  'union-gilded-dragon': does([['hit', '+35 damage and Chest grows +35'], ['holo', '2 cards turn Holo']], { when: 'Every Set', words: ['growing', 'holo'] }),
+  // Promoted Cross-Synergy Relics (30 standalone combo relics — formerly Cross-Unions!)
+  'union-gilded-dragon': does([['hit', '+35 damage'], ['holo', '2 cards turn Holo']], { when: 'Every Set', words: ['holo'] }),
   'union-nova-cannon': does([['blast', 'Fires a free Blast'], ['blast', 'Up to 3 in one Set']], { when: 'Every Laser', words: ['laser', 'blast'] }),
   'union-accordion-grid': does([['hit', '+40 damage'], ['slot_power', '+4 damage on your 3 spots']], { when: 'Every Set', words: ['slot_power'] }),
   'union-twin-kaleidoscope': does([['hit', '+36 damage'], ['clones', 'Copies your last card 2 more times']], { when: 'Every Set' }),
   'union-arc-pinball': does([['ricochet', 'Fires a double Bounce'], ['bolts', 'Brings back 3 bolt cards']], { set: 'bolts', words: ['ricochet'] }),
-  'union-avalanche-peak': does([['hit', 'The Snowball grows +8 more'], ['blast', 'Fires a free Blast']], { when: 'Every Set', words: ['blast'] }),
-  'union-solar-refinery': does([['fire', 'Mirror Lasers start a double Fire'], ['fire', 'Spills Oil on 1 card every Set']], { words: ['laser', 'fire', 'oil'] }),
-  'union-streamer-pinata': does([['links', 'Adds 2 more Links every Set'], ['hit', '+28 damage for each Link that pops']], { words: ['links'] }),
+  'union-avalanche-peak': does([['hit', 'Grows +8 damage all climb'], ['blast', 'Fires a free Blast']], { when: 'Every 2nd Set', words: ['all_climb', 'blast'] }),
+  'union-solar-refinery': does([['fire', 'Lasers start a double Fire'], ['fire', 'Spills Oil on 1 card every Set']], { words: ['laser', 'fire', 'oil'] }),
+  'union-streamer-pinata': does([['links', 'Adds 1 more Link every Set'], ['hit', '+20 damage for each Link that pops']], { words: ['links'] }),
   'union-sonic-boom': does([['echo', 'Fast Sets get +20% Echo chance'], ['hourglass', 'Every Echo adds 2 seconds']], { words: ['fast_set', 'echo'] }),
   'union-mural-master': does([['paint', 'Paints the whole row your color'], ['slot_power', '+4 damage on that row']], { when: 'Every Set', words: ['slot_power'] }),
   'union-scorched-alley': does([['fire', 'Starts a free Fire']], { when: 'Every Set', words: ['fire'] }),
   'union-bounty-corral': does([['marks', 'Marks 2 more cards every Set'], ['hit', 'Match one for +25 more damage']], { words: ['marks'] }),
   'union-deadeye-scope': does([['hit', '+30 more damage'], ['slot_power', '+5 damage on your 3 spots']], { when: 'Match a Marked card', words: ['marks', 'slot_power'] }),
-  'union-ironwood-grove': does([['slot_power', '+6 damage on your 3 spots'], ['board', 'The tree grows 1 more time']], { when: 'Use a spot 2 Sets in a row', words: ['slot_power', 'growing'] }),
+  'union-ironwood-grove': does([['slot_power', '+8 damage on your 3 spots'], ['board', 'Growing cards grow 1 more time']], { when: 'Use a spot 2 Sets in a row', words: ['slot_power', 'growing'] }),
   'union-chain-crater': does([['blast', 'Puts a Mine on the board every Set'], ['blast', 'Any Blast sets off all the Mines']], { words: ['mine', 'blast'] }),
   'union-storm-beam': does([['laser', 'Fires 2 free Lasers'], ['bolts', 'Brings back 3 bolt cards']], { set: 'bolts', words: ['laser'] }),
-  'union-dragon-forge': does([['hit', '+12 damage and +4 coins in the Chest']], { when: 'Every Fire', words: ['fire', 'growing'] }),
+  'union-dragon-forge': does([['slot_power', '+4 damage on burned spots'], ['coins', '+4 coins']], { when: 'Every Fire', words: ['fire', 'slot_power'] }),
   'union-twin-joker': does([['hit', '+28 damage every Set'], ['wild', '+52 instead with a Wild card']], { words: ['wild'] }),
-  'union-mirage-chorus': does([['hit', '+32 damage']], { when: 'Every Echo', words: ['echo'] }),
+  'union-mirage-chorus': does([['hit', '+45 damage'], ['echo', '+10% Echo chance this floor']], { when: 'Every Echo', words: ['echo', 'this_floor'] }),
   'union-bulwark-anvil': does([['slot_power', '+5 damage on your 3 spots']], { when: 'For every Shield you have', words: ['shields', 'slot_power'] }),
   'union-woven-grid': does([['hit', '+24 more damage'], ['links', 'Adds 2 more Links']], { when: 'Your 3 cards touch', words: ['touch', 'links'] }),
-  'union-zenith-prism': does([['laser', 'Fires 2 free Lasers'], ['laser', '+20% Laser chance all climb']], { set: 'different', words: ['prism', 'laser', 'all_climb'] }),
-  'union-frostbite-shiv': does([['hit', 'The Snowball grows +8 more'], ['hit', 'Then it hits again']], { when: 'Every Crit', words: ['crit'] }),
+  'union-zenith-prism': does([['laser', 'Fires a free Laser'], ['laser', '+15% Laser chance all climb']], { set: 'different', words: ['prism', 'laser', 'all_climb'] }),
+  'union-frostbite-shiv': does([['hit', 'Grows +8 damage all climb'], ['hit', 'Then hits again with that bonus']], { when: 'Every Crit', words: ['crit', 'all_climb'] }),
   'union-gilded-canvas': does([['hit', '+30 damage and paints 3 cards'], ['coins', '2 of them turn Gold']], { when: 'Every Set', words: ['gold'] }),
   'union-storm-magnet': does([['bolts', 'Zaps every bolt card on board'], ['bolts', 'Brings back 2 bolt cards']], { when: 'Match a Marked card', words: ['marks', 'bolts'] }),
-  'union-confetti-keg': does([['hit', 'Adds +40 damage to the Piñata'], ['board', 'Makes 1 card Sticky']], { when: 'Every Blast', words: ['blast', 'pinata', 'sticky'] }),
+  'union-confetti-keg': does([['blast', '+40 damage on every Blast'], ['board', 'Makes 1 card Sticky']], { when: 'Every Blast', words: ['blast', 'sticky'] }),
   'union-voltaic-tether': does([['links', 'Links 3 cards on the board'], ['bolts', '+6 Bolt damage all climb']], { set: 'bolts', words: ['links', 'bolts', 'all_climb'] }),
   'union-pinball-tether': does([['ricochet', 'Fires a free Bounce'], ['links', 'Links 2 more cards']], { when: 'Pop a Link', words: ['links', 'ricochet'] }),
   'union-crushed-bulwark': does([['hit', '+35 damage per Shield you hold'], ['shields', '+1 Shield every 3rd Set']], { words: ['shields'] }),
-  'union-painted-pinata': does([['paint', 'Paints the board one color'], ['holo', 'Turns 3 cards Holo']], { when: 'Break the Piñata', words: ['pinata', 'holo'] }),
-};
+  'union-painted-pinata': does([['paint', 'Paints the board one color'], ['holo', 'Turns 3 cards Holo']], { when: 'Clear a Sticky card', words: ['sticky', 'holo'] }),
+});
 
 // ─── Shop work on the deck and the board ─────────────────────────────────────
 
@@ -691,23 +582,14 @@ export const LAB_EXTRA_WORDS: Readonly<Record<LabGlossaryTermId, LabGlossaryTerm
     bg: '#FFE4E6',
     meaning: 'Having all your hearts. Healing while full still triggers bonuses',
   },
-  fuse: {
-    label: 'Fuse',
-    icon: 'lorc/linked-rings',
-    color: '#6D28D9',
-    bg: '#EDE9FE',
-    meaning: 'Combines 2 weapons into 1 stronger weapon to free up a belt slot',
-  },
 };
 
 export const labWeaponBullets = (
   id: string,
   evolved = false,
-  branch: 'A' | 'B' = 'A'
-): LabBullets | undefined => {
-  if (!evolved) return LAB_WEAPON_BULLETS[id];
-  return branch === 'B' ? LAB_WEAPON_EVO_B_BULLETS[id] : LAB_WEAPON_EVO_BULLETS[id];
-};
+  branch: 'A' | 'B' = 'A',
+  level = 1
+): LabBullets | undefined => buildWeaponBullets(id, level, evolved, branch);
 
 export const labHeroBullets = (fighter: CharacterName): LabBullets =>
   LAB_HERO_BULLETS[fighter] ?? LAB_HERO_BULLETS['Cairn Turtle']!;

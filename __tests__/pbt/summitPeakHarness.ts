@@ -30,7 +30,6 @@ import {
   LAB_SHOP_CRAFT_MAP,
   LAB_SHOP_CRAFTS,
   LAB_WEAPON_MAP,
-  LAB_WEAPON_UNIONS,
   LAB_WEAPONS,
 } from '@/lab/catalog';
 import {
@@ -68,6 +67,7 @@ import type {
   LabFightState,
   LabPresetId,
   LabRunState,
+  LabWeaponLevel,
   LabWeaponSlot,
 } from '@/lab/types';
 
@@ -82,7 +82,6 @@ export const ALL_LAB_CRAFT_IDS: readonly string[] = LAB_SHOP_CRAFTS.map(c => c.i
 export const ALL_LAB_DARE_IDS: readonly CrimsonDareId[] = LAB_CRIMSON_DARES.map(d => d.id);
 export const ALL_LAB_ENEMY_ABILITY_IDS: readonly LabEnemyAbilityId[] = LAB_ENEMY_ABILITIES.map(a => a.id);
 export const ALL_LAB_PEAK_BOSS_SLUGS: readonly string[] = LAB_PEAK_BOSSES.map(b => b.slug);
-export const ALL_LAB_ICONIC_UNION_IDS: readonly string[] = LAB_WEAPON_UNIONS.map(u => u.id);
 export const ALL_LAB_BIG_BRAIN_RELIC_IDS: readonly string[] = LAB_BIG_BRAIN_CHALLENGES.map(c => c.relicId);
 export const ALL_LAB_SIGNATURE_RELIC_IDS: readonly string[] = LAB_RELICS.filter(r => Boolean(r.signatureOf)).map(r => r.id);
 
@@ -99,7 +98,6 @@ export {
   LAB_RELICS,
   LAB_SHOP_CRAFTS,
   LAB_WEAPON_MAP,
-  LAB_WEAPON_UNIONS,
   LAB_WEAPONS,
 };
 
@@ -325,52 +323,31 @@ export const arbLabPeakBossSlug: fc.Arbitrary<string> = fc.constantFrom(
   ...(ALL_LAB_PEAK_BOSS_SLUGS as [string, ...string[]])
 );
 
-export const arbLabIconicUnionId: fc.Arbitrary<string> = fc.constantFrom(
-  ...(ALL_LAB_ICONIC_UNION_IDS as [string, ...string[]])
-);
-
 export const arbLabEvoBranch: fc.Arbitrary<'A' | 'B'> = fc.constantFrom<'A' | 'B'>('A', 'B');
 
+export const arbLabWeaponLevel: fc.Arbitrary<LabWeaponLevel> = fc.constantFrom<LabWeaponLevel>(1, 2, 3, 4, 5);
+
 /**
- * Generates realistic multi-slot belts supporting duplicates, Self-Fuses,
- * Iconic Cross-Unions, and Branch A/B evolutions.
+ * Generates realistic multi-slot belts with unique weapons, `Lv 1..5` upgrades,
+ * and Branch A/B evolutions.
  */
 export const arbLabWeaponSlots = (min = 1, max = LAB_MAX_WEAPONS): fc.Arbitrary<LabWeaponSlot[]> => {
   const lo = Math.max(0, Math.min(min, LAB_MAX_WEAPONS));
   const hi = Math.max(lo, Math.min(max, LAB_MAX_WEAPONS));
-  const arbSlot: fc.Arbitrary<Omit<LabWeaponSlot, 'uid'>> = fc.oneof(
-    {
-      weight: 5,
-      arbitrary: fc.record({
-        id: arbLabWeaponId,
-        evolvedBranch: fc.option(arbLabEvoBranch, { nil: undefined }),
-      }),
-    },
-    {
-      weight: 2,
-      arbitrary: arbLabWeaponId.map(id => ({
-        id,
-        unionPartnerId: id,
-        unionId: `self-union:${id}`,
-        unionName: `Super ${LAB_WEAPON_MAP.get(id)?.name ?? id}`,
-      })),
-    },
-    {
-      weight: 2,
-      arbitrary: arbLabIconicUnionId.map(uid => {
-        const u = LAB_WEAPON_UNIONS.find(x => x.id === uid)!;
-        return {
-          id: u.parentA,
-          unionPartnerId: u.parentB,
-          unionId: u.id,
-          unionName: u.name,
-        };
-      }),
-    }
-  );
-  return fc.array(arbSlot, { minLength: lo, maxLength: hi }).map(list =>
-    list.map((slot, idx) => ({ ...slot, uid: `pbt-slot-${idx}-${slot.id}` }))
-  );
+  return fc
+    .uniqueArray(arbLabWeaponId, { minLength: lo, maxLength: hi })
+    .chain(ids =>
+      fc.tuple(
+        ...ids.map((id, idx) =>
+          fc.record({
+            uid: fc.constant(`pbt-slot-${idx}-${id}`),
+            id: fc.constant(id),
+            level: arbLabWeaponLevel,
+            evolvedBranch: fc.option(arbLabEvoBranch, { nil: undefined }),
+          })
+        )
+      )
+    );
 };
 
 /**
@@ -682,7 +659,6 @@ const getOwnedWeaponIds = (run: LabRunState): Set<string> => {
   if (Array.isArray(run.weaponSlots)) {
     for (const s of run.weaponSlots) {
       if (s?.id) owned.add(s.id);
-      if (s?.unionPartnerId) owned.add(s.unionPartnerId);
     }
   }
   for (const t of getUnderstudyTargets(run)) {
@@ -1079,9 +1055,6 @@ export const assertSummitPeakInvariants = (
     if (strictAttribution) {
       const ownedWeapons = getOwnedWeaponIds(run);
       const ownedRelics = new Set<string>(run.relics);
-      const ownedUnions = new Set<string>(
-        (run.weaponSlots ?? []).map(s => s.unionId).filter((x): x is string => Boolean(x))
-      );
       for (let i = 0; i < fight.lastChain.length; i++) {
         const s = fight.lastChain[i];
         if (s.sourceRef.startsWith('weapon:')) {
@@ -1093,11 +1066,6 @@ export const assertSummitPeakInvariants = (
           const rid = s.sourceRef.slice('relic:'.length);
           if (!ownedRelics.has(rid)) {
             throw new Error(`${ctx} Phantom relic sourceRef "${s.sourceRef}" on step[${i}] ("${s.sourceName}") — not in owned relics [${[...ownedRelics].join(', ')}]`);
-          }
-        } else if (s.sourceRef.startsWith('union:')) {
-          const uid = s.sourceRef.slice('union:'.length);
-          if (ownedUnions.size > 0 && !ownedUnions.has(uid) && !uid.startsWith('composed-')) {
-            throw new Error(`${ctx} Phantom union sourceRef "${s.sourceRef}" on step[${i}] — not in owned unions [${[...ownedUnions].join(', ')}]`);
           }
         }
       }

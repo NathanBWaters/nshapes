@@ -62,16 +62,22 @@ import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from './LabAutoBuyLedger';
 import { LAB_SHOP_CRAFT_MAP } from './catalog';
 import {
   LAB_SHOP_SIZE,
+  MAX_WEAPON_LEVEL,
   canRollLabShop,
+  canUpgradeLabWeapon,
+  getLabWeaponEvoBranch,
+  getLabWeaponLevel,
+  hasLabWeapon,
   labRollHearts,
   maxLabWeaponsFor,
+  normalizeWeaponSlots,
   targetLabBoardSize,
 } from './engine';
 import { HERO } from './heroRules';
 import { canPayHearts } from './prices';
+import { labWeaponBullets } from './itemBullets';
 import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModal';
 import { nextLabFoe } from './LabFoeIntro';
-import { fusablePairs } from './LabBuildDrawer';
 import { cardTabs, LabCardTab } from './LabCardTab';
 import { useItemExplain } from './LabItemExplain';
 import { LabItemCard, labItemInfo, LabPriceTag, LabToolButton } from './LabItemCard';
@@ -79,8 +85,7 @@ import { useFitDensity } from './useFitDensity';
 import { LabPlace, LabTag } from './LabPlace';
 import { LabStallNote, StallShelf, StallSign, StallWall } from './LabStall';
 import { getSummitOnboardingStage, loadSummitProgress } from './progress';
-import { canBuyAndFuse, normalizeWeaponSlots } from './unions';
-import type { LabRunState } from './types';
+import type { LabRunState, LabWeaponLevel } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
@@ -101,12 +106,13 @@ const ShopOfferMotion: React.FC<{
   index: number;
   locked: boolean;
   buyStamp: number;
-  buyKind: 'buy' | 'fuse';
+  buyKind: 'buy' | 'upgrade';
+  buyLabel?: string;
   rollWave: number;
   reducedMotion: boolean;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
-}> = ({ index, locked, buyStamp, buyKind, rollWave, reducedMotion, style, children }) => {
+}> = ({ index, locked, buyStamp, buyKind, buyLabel, rollWave, reducedMotion, style, children }) => {
   const scale = useSharedValue(1);
   const ty = useSharedValue(0);
   const opacity = useSharedValue(1);
@@ -182,10 +188,10 @@ const ShopOfferMotion: React.FC<{
       {children}
       <Animated.View
         pointerEvents="none"
-        style={[st.buyStampOverlay, buyKind === 'fuse' && st.buyStampFuseOverlay, flashStyle]}
+        style={[st.buyStampOverlay, buyKind === 'upgrade' && st.buyStampUpgradeOverlay, flashStyle]}
       >
-        <Animated.View style={[st.buyStampPill, buyKind === 'fuse' && st.buyStampFusePill, stampStyle]}>
-          <Text style={st.buyStampText}>{buyKind === 'fuse' ? '⇄ Fused!' : '✓ Bought'}</Text>
+        <Animated.View style={[st.buyStampPill, buyKind === 'upgrade' && st.buyStampUpgradePill, stampStyle]}>
+          <Text style={st.buyStampText}>{buyKind === 'upgrade' ? (buyLabel ?? '▲ Upgraded!') : '✓ Bought'}</Text>
         </Animated.View>
       </Animated.View>
     </Animated.View>
@@ -229,10 +235,9 @@ export interface LabShopViewProps {
   onOpenBuild: () => void;
   onNextFloor: () => void;
   onExit: () => void;
-  onBuyAndFuse?: (offerIndex: number, partnerUid: string, opts?: { payWithHeart?: boolean }) => void;
   /** Orange Tabby 9-Lives Blood Shop purchase callback (costs 1 Max Heart instead of coins). */
   onBuyWithHeart?: (offerIndex: number, opts?: { targetSlot?: number }) => void;
-  /** How well this player knows the Shop: `1` sees no Lock and no Fuse. */
+  /** How well this player knows the Shop: `1` sees no Lock. */
   onboardingStage?: 1 | 2 | 3;
   /** Optional Co-Op multiplayer Shop integrations (omitted in Solo runs). */
   /** A player's first Shop: the cards, Roll and the way out. */
@@ -256,7 +261,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   onOpenBuild,
   onNextFloor,
   onExit,
-  onBuyAndFuse,
   onBuyWithHeart,
   onboardingStage,
   first = false,
@@ -276,7 +280,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const [ledgerDoneLine, setLedgerDoneLine] = useState<string | null>(null);
   const [ledgerHidden, setLedgerHidden] = useState(false);
   const [buyStamps, setBuyStamps] = useState<readonly number[]>(() => Array.from({ length: LAB_SHOP_SIZE }, () => 0));
-  const [buyKinds, setBuyKinds] = useState<readonly ('buy' | 'fuse')[]>(() => Array.from({ length: LAB_SHOP_SIZE }, () => 'buy' as const));
+  const [buyKinds, setBuyKinds] = useState<readonly ('buy' | 'upgrade')[]>(() => Array.from({ length: LAB_SHOP_SIZE }, () => 'buy' as const));
+  const [buyLabels, setBuyLabels] = useState<readonly (string | undefined)[]>(() => Array.from({ length: LAB_SHOP_SIZE }, () => undefined));
   const [rollPulse, setRollPulse] = useState(0);
   /** Everything Auto Buy did, on a page of its own. */
   const [notesOpen, setNotesOpen] = useState(false);
@@ -291,7 +296,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const ledgerStepRef = useRef(0);
   const ledgerBoughtRef = useRef(0);
   const ledgerUsedNotesRef = useRef<Set<string>>(new Set());
-  const callbacksRef = useRef({ onBuyOffer, onBuyAndFuse, onReroll });
+  const callbacksRef = useRef({ onBuyOffer, onReroll });
 
   const stage: 1 | 2 | 3 = useMemo(() => {
     if (first) return 1;
@@ -304,8 +309,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   }, [run]);
 
   useEffect(() => {
-    callbacksRef.current = { onBuyOffer, onBuyAndFuse, onReroll };
-  }, [onBuyOffer, onBuyAndFuse, onReroll]);
+    callbacksRef.current = { onBuyOffer, onReroll };
+  }, [onBuyOffer, onReroll]);
 
   const stopAutoBuy = useCallback(() => {
     if (autoBuyTimerRef.current !== null) {
@@ -317,9 +322,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     setAutoBuying(false);
   }, []);
 
-  const bumpBuyStamp = useCallback((idx: number, kind: 'buy' | 'fuse' = 'buy') => {
+  const bumpBuyStamp = useCallback((idx: number, kind: 'buy' | 'upgrade' = 'buy', label?: string) => {
     setBuyStamps(prev => prev.map((n, i) => (i === idx ? n + 1 : n)));
     setBuyKinds(prev => prev.map((k, i) => (i === idx ? kind : k)));
+    setBuyLabels(prev => prev.map((l, i) => (i === idx ? label : l)));
   }, []);
 
   const canAutoBuy = useMemo(() => canAutoBuyNow(run, stage), [run, stage]);
@@ -329,7 +335,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     let bought = 0;
     for (const e of ledgerEntries) {
       spent += e.coinsSpent;
-      if (e.kind === 'buy' || e.kind === 'buy_fuse') bought += 1;
+      if (e.kind === 'buy' || e.kind === 'upgrade') bought += 1;
     }
     return { spent, bought };
   }, [ledgerEntries]);
@@ -355,14 +361,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const maxWeapons = maxLabWeaponsFor(run);
   const nextFoe = useMemo(() => nextLabFoe(run), [run]);
   const weaponSlots = useMemo(() => normalizeWeaponSlots(run), [run]);
-  const unevolvedWeapons = useMemo(() => {
-    const owned = new Set<string>();
-    for (const sl of weaponSlots) {
-      owned.add(sl.id);
-      if (sl.unionPartnerId) owned.add(sl.unionPartnerId);
-    }
-    return [...owned].filter(id => !run.evolvedWeapons.includes(id));
-  }, [weaponSlots, run.evolvedWeapons]);
+  const unevolvedWeapons = useMemo(
+    () => weaponSlots.map(sl => sl.id).filter(id => !run.evolvedWeapons.includes(id)),
+    [weaponSlots, run.evolvedWeapons]
+  );
 
   // An open tile picker closes when its card is rolled away or sold.
   useEffect(() => {
@@ -463,37 +465,21 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         coinsSpent: action.cost,
         tone: action.wasFree ? 'free' : 'roll',
       };
-    } else if (action.type === 'buy_fuse') {
-      ledgerBoughtRef.current += 1;
-      const offer = cur.shop?.offers[action.offerIndex];
-      const info = offer ? labItemInfo(offer.kind, offer.itemId) : null;
-      const unionTitle = action.meta.unionName ?? info?.name ?? 'Union';
-      ledgerEntry = {
-        id: entryId,
-        kind: 'buy_fuse',
-        title: `⇄ ${unionTitle}`,
-        note: formatAutoBuyNote({
-          run: cur,
-          action,
-          itemName: unionTitle,
-          stepIndex: stepNum,
-          usedKeys: ledgerUsedNotesRef.current,
-        }),
-        tag: action.totalCost > 0 ? `⇄ ${action.totalCost}¢` : '⇄ Fused',
-        coinsSpent: action.totalCost,
-        item: info ? { ...info, rarity: offer?.rarity ?? info.rarity } : undefined,
-        tone: 'fuse',
-      };
     } else {
       ledgerBoughtRef.current += 1;
       const offer = cur.shop?.offers[action.offerIndex];
-      const info = offer ? labItemInfo(offer.kind, offer.itemId) : null;
+      const isWeaponUp = Boolean(offer && offer.kind === 'weapon' && canUpgradeLabWeapon(cur, offer.itemId));
+      const nextLv = isWeaponUp && offer ? (getLabWeaponLevel(cur, offer.itemId) + 1) : 1;
+      const evoBr = offer && offer.kind === 'weapon' ? getLabWeaponEvoBranch(cur, offer.itemId) : null;
+      const info = offer
+        ? labItemInfo(offer.kind, offer.itemId, Boolean(evoBr), evoBr ?? 'A', isWeaponUp ? nextLv : 1)
+        : null;
       const name = info?.name ?? 'Upgrade';
       const isFree = Boolean(offer?.gift || (offer?.price ?? 0) === 0);
       ledgerEntry = {
         id: entryId,
-        kind: 'buy',
-        title: name,
+        kind: isWeaponUp ? 'upgrade' : 'buy',
+        title: isWeaponUp ? `▲ ${name} Lv ${nextLv}` : name,
         note: formatAutoBuyNote({
           run: cur,
           action,
@@ -501,10 +487,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           stepIndex: stepNum,
           usedKeys: ledgerUsedNotesRef.current,
         }),
-        tag: isFree ? 'Free!' : `${offer?.price ?? 0}¢`,
+        tag: isFree ? 'Free!' : isWeaponUp ? `▲ ${offer?.price ?? 0}¢` : `${offer?.price ?? 0}¢`,
         coinsSpent: offer?.price ?? 0,
         item: info ? { ...info, rarity: offer?.rarity ?? info.rarity } : undefined,
-        tone: isFree ? 'free' : 'gold',
+        tone: isFree ? 'free' : isWeaponUp ? 'upgrade' : 'gold',
       };
     }
     setLedgerEntries(prev => [ledgerEntry, ...prev]);
@@ -513,15 +499,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     if (action.type === 'roll') {
       setRollPulse(n => n + 1);
       cbs.onReroll();
-    } else if (action.type === 'buy_fuse') {
-      autoBuyStreakRef.current += 1;
-      setBoughtAt(action.offerIndex);
-      bumpBuyStamp(action.offerIndex, 'fuse');
-      cbs.onBuyAndFuse?.(action.offerIndex, action.partnerUid);
     } else {
+      const offer = cur.shop?.offers[action.offerIndex];
+      const isWeaponUp = Boolean(offer && offer.kind === 'weapon' && canUpgradeLabWeapon(cur, offer.itemId));
+      const nextLv = isWeaponUp && offer ? getLabWeaponLevel(cur, offer.itemId) + 1 : 1;
       autoBuyStreakRef.current += 1;
       setBoughtAt(action.offerIndex);
-      bumpBuyStamp(action.offerIndex, 'buy');
+      bumpBuyStamp(action.offerIndex, isWeaponUp ? 'upgrade' : 'buy', isWeaponUp ? `▲ Lv ${nextLv}!` : undefined);
       cbs.onBuyOffer(action.offerIndex, {
         ...(action.targetSlot !== undefined ? { targetSlot: action.targetSlot } : null),
         buyStreak: autoBuyStreakRef.current,
@@ -583,8 +567,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   /** The hero has something to say about what Auto Buy did. */
   const noted = !ledgerHidden && ledgerEntries.length > 0;
   const beltFullNow = weaponSlots.length >= maxWeapons;
-  /** Two weapons you own can become one, and you can pay for it: a mark on Build says so. */
-  const canFuse = knowsShop && !first && fusablePairs(run).some(p => p.fee <= run.coins);
 
   /**
    * Somebody new buys one card a Shop and fights on with a full purse. Who has bought fewer than two a Shop is told that
@@ -593,19 +575,40 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const couldBuyMore =
     run.fighter !== 'Plump Pig' &&
     run.stats.shopBuys < 2 * (run.floor - 1) &&
-    shop.offers.some(o => !o.sold && run.coins >= o.price && !(o.kind === 'weapon' && beltFullNow) && canPayHearts(run, o.kind, o.itemId));
+    shop.offers.some(o => {
+      if (o.sold || run.coins < o.price || !canPayHearts(run, o.kind, o.itemId)) return false;
+      if (o.kind === 'weapon') {
+        return hasLabWeapon(run, o.itemId) ? canUpgradeLabWeapon(run, o.itemId) : !beltFullNow;
+      }
+      return true;
+    });
 
   /** The card the Lock guide points at: the first one that costs too much. */
   const firstTooDear = shop.offers.findIndex(o => !o.sold && !o.locked && o.price > run.coins);
 
   const offerCard = (offer: (typeof shop.offers)[number], idx: number) => {
-    const item = labItemInfo(offer.kind, offer.itemId);
+    const isWeapon = offer.kind === 'weapon';
+    const ownedWeapon = isWeapon && hasLabWeapon(run, offer.itemId);
+    const curWeaponLv = ownedWeapon ? getLabWeaponLevel(run, offer.itemId) : 0;
+    const isUpgradeOffer = Boolean(isWeapon && !offer.sold && ownedWeapon && curWeaponLv < MAX_WEAPON_LEVEL);
+    const isMaxedWeapon = Boolean(isWeapon && !offer.sold && ownedWeapon && curWeaponLv >= MAX_WEAPON_LEVEL);
+    const evoBranch = isWeapon && ownedWeapon ? getLabWeaponEvoBranch(run, offer.itemId) : null;
+    const evolved = Boolean(evoBranch);
+    const previewLv = isUpgradeOffer
+      ? ((curWeaponLv + 1) as LabWeaponLevel)
+      : ownedWeapon
+        ? (curWeaponLv as LabWeaponLevel)
+        : 1;
+    const item = labItemInfo(offer.kind, offer.itemId, evolved, evoBranch ?? 'A', previewLv);
     if (!item) return null;
+    const upgradeFromBullets = isUpgradeOffer
+      ? labWeaponBullets(offer.itemId, evolved, evoBranch ?? 'A', curWeaponLv)
+      : undefined;
     const tileStamp = offer.kind === 'craft' ? LAB_SHOP_CRAFT_MAP.get(offer.itemId)?.boardTileStamp : undefined;
     const canAfford = run.coins >= offer.price;
-    const beltFull = item.kind === 'weapon' && beltFullNow;
+    const beltFull = isWeapon && !ownedWeapon && beltFullNow;
     const heartsShort = !offer.sold && !canPayHearts(run, offer.kind, offer.itemId);
-    const canBuy = !offer.sold && canAfford && !beltFull && !heartsShort;
+    const canBuy = !offer.sold && canAfford && !beltFull && !isMaxedWeapon && !heartsShort;
 
     // Orange Tabby pays with a heart instead (never for free cards, or for cards that give hearts).
     const heartPays =
@@ -614,22 +617,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       !offer.gift &&
       offer.price > 0 &&
       !beltFull &&
+      !isMaxedWeapon &&
       offer.bloodShopEligible !== false &&
       canPayHearts(run, offer.kind, offer.itemId, 1) &&
       !(offer.kind === 'relic' && MAX_HEART_BLOCKED_IDS.has(offer.itemId));
 
-    const fuse = knowsShop && onBuyAndFuse && offer.kind === 'weapon' && !offer.sold ? canBuyAndFuse(run, offer.itemId, offer.price) : null;
-    const match = fuse?.eligible ? fuse.matches[0] : null;
-    const fuseWithHeart = Boolean(
-      match &&
-      isTabbyBloodShop &&
-      !offer.gift &&
-      offer.price > 0 &&
-      run.maxHearts > HERO.tabbyMinMaxHearts &&
-      run.hearts > 1 &&
-      run.coins < match.totalCost &&
-      run.coins >= match.fuseFee
-    );
     const locked = Boolean(offer.locked) && !offer.sold;
     const canLock = knowsShop && !offer.sold;
 
@@ -642,20 +634,33 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         return;
       }
       setBoughtAt(idx);
-      bumpBuyStamp(idx, 'buy');
+      bumpBuyStamp(idx, isUpgradeOffer ? 'upgrade' : 'buy', isUpgradeOffer ? `▲ Lv ${previewLv}!` : undefined);
       onBuyOffer(idx);
     };
 
     const card = (
-      <ShopOfferMotion index={idx} locked={locked} buyStamp={buyStamps[idx] ?? 0} buyKind={buyKinds[idx] ?? 'buy'} rollWave={shop.rerolls} reducedMotion={reducedMotion} style={st.offerFill}>
+      <ShopOfferMotion
+        index={idx}
+        locked={locked}
+        buyStamp={buyStamps[idx] ?? 0}
+        buyKind={buyKinds[idx] ?? 'buy'}
+        buyLabel={buyLabels[idx]}
+        rollWave={shop.rerolls}
+        reducedMotion={reducedMotion}
+        style={st.offerFill}
+      >
         <LabItemCard
           testID={`lab-shop-offer-${idx}`}
           item={{ ...item, rarity: offer.rarity }}
           layout="row"
           density={density}
           style={st.offerFill}
+          evolved={evolved}
+          level={isWeapon ? previewLv : undefined}
+          upgradeFromLevel={isUpgradeOffer ? curWeaponLv : undefined}
+          upgradeFromBullets={upgradeFromBullets}
           used={offer.sold}
-          dimmed={!offer.sold && !canBuy && !heartPays && !match}
+          dimmed={!offer.sold && !canBuy && !heartPays}
           disabled={!canBuy}
           price={
             <LabPriceTag
@@ -665,23 +670,59 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               locked={locked}
               lockedTestID={locked ? `lab-shop-held-${idx}` : undefined}
               coins={offer.price > 0 ? offer.price : undefined}
-              word={offer.sold ? 'Yours' : beltFull ? 'Belt full' : heartsShort ? 'Low hearts' : offer.gift ? 'Free' : undefined}
-              tone={offer.sold || beltFull || heartsShort ? 'quiet' : offer.gift ? 'free' : canAfford ? 'gold' : 'cant'}
+              word={
+                offer.sold
+                  ? 'Yours'
+                  : isMaxedWeapon
+                    ? 'Max Lv 5'
+                    : beltFull
+                      ? 'Belt full'
+                      : heartsShort
+                        ? 'Low hearts'
+                        : offer.gift
+                          ? 'Free'
+                          : undefined
+              }
+              tone={offer.sold || beltFull || isMaxedWeapon || heartsShort ? 'quiet' : offer.gift ? 'free' : canAfford ? 'gold' : 'cant'}
             />
           }
           onPress={buy}
-          accessibilityLabel={offer.sold ? `${item.name}, yours` : offer.gift ? `Take ${item.name} for free` : `Buy ${item.name} for ${offer.price} coins`}
+          accessibilityLabel={
+            offer.sold
+              ? `${item.name}, yours`
+              : isUpgradeOffer
+                ? `Upgrade ${item.name} from level ${curWeaponLv} to level ${previewLv} for ${offer.price} coins`
+                : offer.gift
+                  ? `Take ${item.name} for free`
+                  : `Buy ${item.name} for ${offer.price} coins`
+          }
         />
       </ShopOfferMotion>
     );
 
-    const tabs = 1 + Number(canLock) + Number(heartPays) + Number(Boolean(match));
+    const tabs = 1 + Number(canLock) + Number(heartPays);
     const smallTabs = slimDock || tight || (compact && tabs > 2);
     /** No room for a word on each: Info and Lock share a row, as pictures. */
     const shareRow = tabs > 3 || (tabs > 2 && smallTabs && textScale > 1);
     const infoTab = (
-      <LabCardTab small={smallTabs} bare={shareRow} testID={`lab-shop-why-${idx}`} icon="why" word="Info" tone="why"
-        onPress={() => { stopAutoBuy(); explain.explain({ item: { ...item, rarity: offer.rarity } }); }} accessibilityLabel={`How ${item.name} works`} />
+      <LabCardTab
+        small={smallTabs}
+        bare={shareRow}
+        testID={`lab-shop-why-${idx}`}
+        icon="why"
+        word="Info"
+        tone="why"
+        onPress={() => {
+          stopAutoBuy();
+          explain.explain({
+            item: { ...item, rarity: offer.rarity },
+            ...(evoBranch ? { branch: evoBranch } : {}),
+            ...(isWeapon ? { level: previewLv } : {}),
+            ...(isUpgradeOffer ? { upgradeFromLevel: curWeaponLv } : {}),
+          });
+        }}
+        accessibilityLabel={`How ${item.name} works`}
+      />
     );
     const lockTab = canLock && (
       <SpotlightTarget id={idx === firstTooDear ? 'lab:shop-lock' : null} style={cardTabs.slot}>
@@ -707,24 +748,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                     return;
                   }
                   setBoughtAt(idx);
-                  bumpBuyStamp(idx, 'buy');
+                  bumpBuyStamp(idx, isUpgradeOffer ? 'upgrade' : 'buy', isUpgradeOffer ? `▲ Lv ${previewLv}!` : undefined);
                   onBuyWithHeart?.(idx);
                 }}
-                accessibilityLabel={`Buy ${item.name} for 1 heart`} />
-            )}
-            {match && (
-              <LabCardTab small={smallTabs} testID={`lab-shop-buy-fuse-${idx}`} icon="recycle" word={fuseWithHeart ? `Fuse 1♥` : `Fuse ${match.totalCost}`} tone="fuse" disabled={!match.canAfford && !fuseWithHeart}
-                onPress={() => {
-                  stopAutoBuy();
-                  setBoughtAt(idx);
-                  bumpBuyStamp(idx, 'fuse');
-                  onBuyAndFuse?.(idx, match.partnerSlot.uid, fuseWithHeart ? { payWithHeart: true } : undefined);
-                }}
-                accessibilityLabel={
-                  fuseWithHeart
-                    ? `Buy ${item.name} with 1 heart and fuse into ${match.union.name}${match.fuseFee > 0 ? ` for ${match.fuseFee} coins` : ''}`
-                    : `Buy and fuse into ${match.union.name} for ${match.totalCost} coins`
-                } />
+                accessibilityLabel={isUpgradeOffer ? `Upgrade ${item.name} to level ${previewLv} for 1 heart` : `Buy ${item.name} for 1 heart`} />
             )}
           </View>
         </View>
@@ -850,7 +877,6 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             compact={slimDock}
             craftIcon="briefcase"
             label="Build"
-            badge={canFuse}
             onPress={() => { stopAutoBuy(); onOpenBuild(); }}
             accessibilityLabel="Build: everything you own, your deck and your damage"
           />
@@ -950,9 +976,9 @@ const st = StyleSheet.create({
     paddingBottom: 8,
     zIndex: 8,
   },
-  buyStampFuseOverlay: { borderColor: '#6D28D9', backgroundColor: 'rgba(237, 233, 254, 0.46)' },
+  buyStampUpgradeOverlay: { borderColor: '#15803D', backgroundColor: 'rgba(220, 252, 231, 0.42)' },
   buyStampPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 2, borderColor: PAPER.stickerWhite },
-  buyStampFusePill: { backgroundColor: '#6D28D9' },
+  buyStampUpgradePill: { backgroundColor: '#15803D', borderColor: '#FEF08A' },
   buyStampText: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontSize: 14.5, color: '#FFFDF7' },
 
   tools: { flexDirection: 'row', gap: 8 },

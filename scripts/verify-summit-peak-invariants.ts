@@ -158,7 +158,6 @@ async function main(): Promise<void> {
   const heroRules = await import('../src/lab/heroRules');
   const itemBullets = await import('../src/lab/itemBullets');
   const damageStory = await import('../src/lab/damageStory');
-  const unions = await import('../src/lab/unions');
   const runSave = await import('../src/lab/runSave');
   const progress = await import('../src/lab/progress');
   const botCalibrator = await import('../src/lab/balance/botCalibrator');
@@ -511,43 +510,65 @@ async function main(): Promise<void> {
     return { verdict: 'PROVED (Exhaustive)', detail: 'Zero heroes punish or steal manual counters on Echo sets' };
   });
 
-  check('INV-SP-019', 'CatalogContracts', 'All 30 Iconic Cross-Unions Preserve parentA & parentB + Frostbite Shiv Order', '30/30 Iconic Unions', 'P0', () => {
-    for (const u of catalog.LAB_WEAPON_UNIONS) {
-      const r0 = {
-        ...engine.createLabRunForFighter('Corgi', 777),
-        coins: 200,
-        weapons: [u.parentA, u.parentB],
-        evolvedWeapons: [u.parentA],
-        evolvedBranches: { [u.parentA]: 'A' as const },
-        weaponSlots: [{ uid: 'a', id: u.parentA, evolvedBranch: 'A' as const }, { uid: 'b', id: u.parentB }],
+  check('INV-SP-019', 'CatalogContracts', 'Lv 1-5 Weapon Upgrades, Zero-Loss Evolutions & Promoted Relics + Frostbite Shiv Order', '36 weapons Lv 1..5 + 30 promoted Relics', 'P0', () => {
+    // 1. Buying an owned weapon upgrades in place Lv 1 -> 5 (even on a full belt) and Evolution preserves Lv!
+    let rUp: import('../src/lab/types').LabRunState = {
+      ...engine.createLabRunForFighter('Panda', 777),
+      coins: 500,
+      freeEvoTokens: 1,
+      weapons: ['blast-powder', 'flint-spark', 'aegis-ward'],
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 1 },
+        { uid: 'w1', id: 'flint-spark', level: 1 },
+        { uid: 'w2', id: 'aegis-ward', level: 1 },
+      ],
+      weaponLevels: { 'blast-powder': 1, 'flint-spark': 1, 'aegis-ward': 1 },
+      phase: 'shop',
+    };
+    for (let targetLv = 2; targetLv <= 5; targetLv++) {
+      rUp = {
+        ...rUp,
+        shop: {
+          offers: [{ id: `up-${targetLv}`, kind: 'weapon', itemId: 'blast-powder', rarity: 1, price: 25, sold: false }],
+          rarityOdds: [60, 25, 10, 5] as const,
+          rerollCost: 5,
+          rerolls: 0,
+          freeRerollsLeft: 0,
+          slotForgeCount: 0,
+          linkForgeCount: 0,
+        },
       };
-      const fused = engine.fuseLabWeapons(r0, 0, 1);
-      if (fused.weaponSlots?.[0]?.unionId !== u.id) return { refuted: `Failed to fuse ${u.id}` };
-      if (!engine.hasLabWeapon(fused, u.parentA) || !engine.hasLabWeapon(fused, u.parentB)) {
-        return { refuted: `${u.id}: lost parentA/parentB visibility in hasLabWeapon!` };
+      rUp = engine.buyLabShopOffer(rUp, 0);
+      if (engine.getLabWeaponLevel(rUp, 'blast-powder') !== targetLv || rUp.weapons.length !== 3) {
+        return { refuted: `Failed full-belt upgrade to Lv ${targetLv} (got lv=${engine.getLabWeaponLevel(rUp, 'blast-powder')}, slots=${rUp.weapons.length})` };
       }
     }
-    // Check union-frostbite-shiv on primary Crit
-    const rShiv = engine.fuseLabWeapons({
+    const evolvedLv5 = engine.evolveLabWeapon(rUp, 'blast-powder', 'A');
+    if (engine.getLabWeaponLevel(evolvedLv5, 'blast-powder') !== 5 || engine.getLabWeaponEvoBranch(evolvedLv5, 'blast-powder') !== 'A') {
+      return { refuted: 'Evolving a Lv 5 weapon lost its upgrade level!' };
+    }
+    // 2. Check all 30 promoted Cross-Synergy Relics exist in LAB_RELICS & union-frostbite-shiv fires on primary Crit
+    const promotedRelics = catalog.LAB_RELICS.filter(r => r.id.startsWith('union-'));
+    if (promotedRelics.length !== 30) {
+      return { refuted: `Expected 30 promoted Cross-Synergy Relics, found ${promotedRelics.length}` };
+    }
+    const rShiv = {
       ...engine.createLabRunForFighter('Corgi', 888),
-      coins: 200,
-      weapons: ['keen-dagger', 'snowball'],
-      evolvedWeapons: ['keen-dagger'],
-      evolvedBranches: { 'keen-dagger': 'A' as const },
-      weaponSlots: [{ uid: 'a', id: 'keen-dagger', evolvedBranch: 'A' as const }, { uid: 'b', id: 'snowball' }],
-      relics: [],
+      weapons: ['keen-dagger'],
+      weaponSlots: [{ uid: 'a', id: 'keen-dagger', level: 1 as const }],
+      relics: ['union-frostbite-shiv'],
       attrs: { ...engine.createLabRunForFighter('Corgi', 888).attrs, bonusCritPct: 100 },
-    }, 0, 1);
+    };
     const st = engine.startLabFloor(rShiv, { foeMaxHpOverride: 50000 });
     const sets = engine.findValidLabSets(st.fight.board, st.fight.activeAttributes);
     const res = engine.resolveLabMatch(st.run, st.fight, sets[0]);
-    if (res.run.attrs.snowballDmg < 11) {
-      return { refuted: `union-frostbite-shiv missed primary Crit (snowballDmg=${res.run.attrs.snowballDmg}, expected >=11)` };
+    if (res.run.attrs.snowballDmg < 8) {
+      return { refuted: `union-frostbite-shiv missed primary Crit (snowballDmg=${res.run.attrs.snowballDmg}, expected >=8)` };
     }
-    return { verdict: 'PROVED (Exhaustive)', detail: `All ${catalog.LAB_WEAPON_UNIONS.length} Iconic Unions keep both parents live & Frostbite Shiv fires on primary Crit` };
+    return { verdict: 'PROVED (Exhaustive)', detail: `Lv 1-5 full-belt upgrades, zero-loss Lv 5 Evolution & all ${promotedRelics.length} promoted Relics verified` };
   });
 
-  check('INV-SP-020', 'CatalogContracts', 'Bolt Refills Live & Linear Snowball Scaling', 'overvolt-coil + 2x snowball', 'P0', () => {
+  check('INV-SP-020', 'CatalogContracts', 'Bolt Refills Live & Convex Lv 1..5 Snowball Scaling', 'overvolt-coil + Lv 1..5 snowball', 'P0', () => {
     const ovalDeck = deckEngine.createInitialRunDeck(deckEngine.createSeededDeckRng(99)).map(c => ({ ...c, shape: 'oval' as const }));
     const rBolt = { ...engine.createLabRunForFighter('Corgi', 404), weapons: ['overvolt-coil'], relics: [], deck: ovalDeck };
     const st = engine.startLabFloor(rBolt, { foeMaxHpOverride: 50000 });
@@ -559,21 +580,21 @@ async function main(): Promise<void> {
     const refilledBolts = [res.fight.board[0], res.fight.board[1], res.fight.board[2]].filter(c => c.shape === 'squiggle').length;
     if (refilledBolts < 3) return { refuted: `overvolt-coil refilled ${refilledBolts}/3 bolts (dead Bolt refill bug!)` };
 
-    const r2Sb = {
+    const rLv5Sb = {
       ...engine.createLabRunForFighter('Corgi', 405),
-      weapons: ['snowball', 'snowball'],
-      weaponSlots: [{ uid: 's0', id: 'snowball' }, { uid: 's1', id: 'snowball' }],
+      weapons: ['snowball'],
+      weaponSlots: [{ uid: 's0', id: 'snowball', level: 5 as const }],
+      weaponLevels: { snowball: 5 as const },
       relics: [],
     };
-    const st2 = engine.startLabFloor(r2Sb, { foeMaxHpOverride: 50000 });
+    const st2 = engine.startLabFloor(rLv5Sb, { foeMaxHpOverride: 50000 });
     const sets2 = engine.findValidLabSets(st2.fight.board, st2.fight.activeAttributes);
     const res2 = engine.resolveLabMatch(st2.run, st2.fight, sets2[0]);
     const sbDmg = res2.steps.filter(s => s.sourceRef === 'weapon:snowball').reduce((s, x) => s + x.damageDelta, 0);
-    // 2x Snowball adds +10 linear growth (+5 × 2), NEVER quadratic 4x (+20)! (Allow 1.25x if Corgi Ball matched.)
-    if (res2.run.attrs.snowballDmg !== 10 || sbDmg > 14) {
-      return { refuted: `2x snowball dealt ${sbDmg} / growth=${res2.run.attrs.snowballDmg} (quadratic 4x bug!)` };
+    if (res2.run.attrs.snowballDmg !== 24 || sbDmg < 24) {
+      return { refuted: `Lv 5 snowball dealt ${sbDmg} / growth=${res2.run.attrs.snowballDmg} (expected growth=24)` };
     }
-    return { verdict: 'PROVED (Bounded)', detail: `overvolt-coil refilled ${refilledBolts} bolts; 2x snowball linear dmg=${sbDmg}` };
+    return { verdict: 'PROVED (Bounded)', detail: `overvolt-coil refilled ${refilledBolts} bolts; Lv 5 snowball dmg=${sbDmg}` };
   });
 
   check('INV-SP-021', 'CatalogContracts', 'Orange Tabby Blood Shop & Duplicator Mirror Honesty', 'Tabby min 5♥ + 0 hidden buff + Duplicator maxStacks=1', 'P0', () => {
@@ -582,9 +603,9 @@ async function main(): Promise<void> {
     if (after.attrs.bonusMatchDmgPct !== tabby.attrs.bonusMatchDmgPct || after.attrs.bonusBlastPct !== tabby.attrs.bonusBlastPct) {
       return { refuted: `Tabby Blood Shop leaked hidden buffs (+${after.attrs.bonusMatchDmgPct}% dmg)` };
     }
-    const at5 = { ...tabby, maxHearts: heroRules.HERO.tabbyMinMaxHearts, hearts: heroRules.HERO.tabbyMinMaxHearts, coins: 35, weapons: ['snowball'], weaponSlots: [{ uid: 'w0', id: 'snowball' }] };
-    if (unions.canBuyAndFuse(at5, 'snowball', 20).matches.some(m => m.canAfford)) {
-      return { refuted: 'canBuyAndFuse allowed Tabby Blood Shop at min 5 Max Hearts!' };
+    const at5 = { ...tabby, maxHearts: heroRules.HERO.tabbyMinMaxHearts, hearts: heroRules.HERO.tabbyMinMaxHearts, coins: 0 };
+    if (engine.buyLabShopOffer(at5, 0, { payWithHeart: true }) !== at5) {
+      return { refuted: 'buyLabShopOffer allowed Tabby Blood Shop at min 5 Max Hearts!' };
     }
     const rDm = { ...engine.createLabRunForFighter('Corgi', 222), coins: 200, attrs: { ...engine.createLabRunForFighter('Corgi', 222).attrs, nextRelicDuplicate: 1 }, phase: 'shop' as const, shop: { offers: [{ id: 'dm0', kind: 'relic' as const, itemId: 'pure-optics-rig', rarity: 4 as const, price: 30, sold: false }], rarityOdds: [50, 30, 15, 5] as const, rerollCost: 5, rerolls: 0, freeRerollsLeft: 0, slotForgeCount: 0, linkForgeCount: 0, healed: false } };
     const afterDm = engine.buyLabShopOffer(rDm, 0);

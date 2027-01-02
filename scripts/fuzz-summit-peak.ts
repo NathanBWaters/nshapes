@@ -95,15 +95,12 @@ import {
   LAB_WEAPON_EVO_B_BULLETS,
   LAB_WEAPON_EVO_BULLETS,
   labBulletsText,
+  labWeaponBullets,
 } from '../src/lab/itemBullets';
-import {
-  getAll666Unions,
-  lintAll666Unions,
-  UNION_BANNED_COPY_REGEX,
-  UNION_MAX_CURATED_WORDS,
-  UNION_MAX_DESC_WORDS,
-} from '../src/lab/unions';
 import type { CrimsonDareId, LabCard, LabDifficultyId, LabRequiredTrait } from '../src/lab/types';
+
+const COPY_BANNED_REGEX =
+  /(catch:|downside:|penalty:|tradeoff:|burning the gambit|\bgambit\b|\bdimensions?\b|\battributes?\b|\b[1-5]d\b|\/dim\b|\bpink\b|\bgraces?\b|\binactivity\b|rare\+|\bset damage\b|\beffect damage\b|\bHP\b|\bdmg\b|\bslot power\b)/i;
 
 interface CategorySummary {
   name: string;
@@ -832,17 +829,21 @@ const runCategory5AudioAndCopyLint = (): CategorySummary => {
     copyChecks.push({ owner: `Boss:${b.slug}`, text: b.taunt });
   }
 
-  // Run full 666-Union copy linter (Master Plan v3 §5.1!)
-  const unionLint = lintAll666Unions();
-  const allUnions = getAll666Unions();
-  if (allUnions.length !== 666) {
-    recordFailure(cat, `Expected 666 composable unions, got ${allUnions.length}`);
+  // Build full 540-state Lv 1..5 weapon & evolution bullet lint pool!
+  const weaponLevelChecks: { owner: string; text: string }[] = [];
+  for (const w of LAB_WEAPONS) {
+    for (const [tag, evo, br] of [['base', false, 'A'], ['evoA', true, 'A'], ['evoB', true, 'B']] as const) {
+      for (let lv = 1; lv <= 5; lv++) {
+        const b = labWeaponBullets(w.id, evo, br, lv);
+        weaponLevelChecks.push({ owner: `Weapon:${w.id}:${tag}:Lv${lv}`, text: b ? labBulletsText(b) : '' });
+      }
+    }
   }
-  for (const issue of unionLint.issues) {
-    recordFailure(cat, `Union ${issue.unionId} (${issue.pairKey}): ${issue.issue}`);
+  if (weaponLevelChecks.length !== 540) {
+    recordFailure(cat, `Expected 540 weapon level bullet states, got ${weaponLevelChecks.length}`);
   }
 
-  // Run exactly 1,000 structured checks mixing Copy-Lint (666 unions + catalog) + Audio Frequency & Playback Budget!
+  // Run exactly 1,000 structured checks mixing Copy-Lint (540 Lv 1-5 states + catalog) + Audio Frequency & Playback Budget!
   const repoRoot = path.resolve(__dirname, '..');
   const voicesSrc = fs.readFileSync(path.join(repoRoot, 'src/audio/voices.ts'), 'utf8');
   const defaultsSrc = fs.readFileSync(path.join(repoRoot, 'src/audio/defaults.ts'), 'utf8');
@@ -864,23 +865,18 @@ const runCategory5AudioAndCopyLint = (): CategorySummary => {
   const weaponIds = LAB_WEAPONS.map(w => w.id);
 
   for (let i = 0; i < cat.target; i++) {
-    if (i < 666) {
-      const u = allUnions[i];
-      const words = u.desc.trim().split(/\s+/).filter(Boolean).length;
-      if (
-        !u ||
-        words > (u.bullets ? UNION_MAX_CURATED_WORDS : UNION_MAX_DESC_WORDS) ||
-        UNION_BANNED_COPY_REGEX.test(u.desc) ||
-        u.desc.toLowerCase().includes(forbiddenBrand)
-      ) {
-        recordFailure(cat, `Union[${i}] ${u?.id}: invalid copy "${u?.desc}" (${words} words)`);
+    if (i < 540) {
+      const item = weaponLevelChecks[i];
+      const words = item.text.trim().split(/\s+/).filter(Boolean).length;
+      if (!item.text || words > 24 || COPY_BANNED_REGEX.test(item.text) || item.text.toLowerCase().includes(forbiddenBrand)) {
+        recordFailure(cat, `${item.owner}: invalid copy "${item.text}" (${words} words)`);
       } else {
         cat.passed += 1;
       }
     } else if (i < 900) {
-      const item = copyChecks[(i - 666) % copyChecks.length];
+      const item = copyChecks[(i - 540) % copyChecks.length];
       const words = item.text.trim().split(/\s+/).filter(Boolean).length;
-      const banned = item.text.match(UNION_BANNED_COPY_REGEX);
+      const banned = item.text.match(COPY_BANNED_REGEX);
       if (
         banned ||
         item.text.toLowerCase().includes(forbiddenBrand) ||

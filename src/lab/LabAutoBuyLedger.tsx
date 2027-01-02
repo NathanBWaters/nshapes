@@ -32,13 +32,13 @@ const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'tes
 
 export interface AutoBuyLedgerEntry {
   id: string;
-  kind: 'buy' | 'buy_fuse' | 'roll';
+  kind: 'buy' | 'upgrade' | 'roll';
   title: string;
   note: string;
   tag: string;
   coinsSpent: number;
   item?: LabItemInfo;
-  tone: 'gold' | 'free' | 'fuse' | 'roll';
+  tone: 'gold' | 'free' | 'upgrade' | 'roll';
 }
 
 export interface LabAutoBuyLedgerProps {
@@ -57,7 +57,7 @@ const TAG_PALETTE: Readonly<
 > = {
   gold: { bg: '#FEF0C7', border: '#D99B26', text: '#6A3F06' },
   free: { bg: '#DCFCE7', border: '#15803D', text: '#14532D' },
-  fuse: { bg: '#EDE9FE', border: '#6D28D9', text: '#4C1D95' },
+  upgrade: { bg: '#DCFCE7', border: '#15803D', text: '#14532D' },
   roll: { bg: '#E0ECFF', border: '#3B82F6', text: '#1E3A8A' },
 };
 
@@ -110,7 +110,7 @@ const LedgerRowMotion: React.FC<{
 export const EntryThumb: React.FC<{ entry: AutoBuyLedgerEntry; latest: boolean }> = ({ entry, latest }) => {
   const boxSize = latest ? 38 : 34;
   if (entry.item) {
-    return <LabItemArt item={entry.item} size={boxSize} evolved={entry.kind === 'buy_fuse'} />;
+    return <LabItemArt item={entry.item} size={boxSize} evolved={entry.kind === 'upgrade'} />;
   }
   return (
     <View

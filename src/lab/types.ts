@@ -94,8 +94,7 @@ export type LabGlossaryTermId =
   | 'between'
   | 'fast_set'
   | 'upgraded_card'
-  | 'full_hearts'
-  | 'fuse';
+  | 'full_hearts';
 
 /** Every explainable game word shown in the Shop's "What do these words mean?" glossary. */
 export type LabWordId = LabAttrId | LabGlossaryTermId;
@@ -302,7 +301,9 @@ export interface LabFighterPassiveDef {
 /** Alias exported for convenience alongside `LabFighterPassiveDef`. */
 export type LabFighterPassive = LabFighterPassiveDef;
 
-// ─── 36-Weapon Roster, Duplicate Slots, 2-Way Branching Evolutions & Unions ──
+// ─── 36-Weapon Roster, Lv 1–5 Upgrades & 2-Way Branching Evolutions ──────────
+
+export type LabWeaponLevel = 1 | 2 | 3 | 4 | 5;
 
 export interface LabWeaponEvoBranch {
   name: string;
@@ -316,29 +317,13 @@ export interface LabWeaponUnionFacets {
   payload: string;
 }
 
-/** Individual weapon instance on a hero's belt (supports duplicate stacks, 2-way evos & unions). */
+/** Unique weapon instance on a hero's belt (supports Lv 1–5 upgrades & 2-way branching evolutions). */
 export interface LabWeaponSlot {
   uid: string;
   id: string;
+  /** Weapon upgrade level (`1..5`), preserved when evolving and upgraded further on evolved weapons. */
+  level?: LabWeaponLevel;
   evolvedBranch?: 'A' | 'B';
-  /** Separate evolution branch tracking for the fused partner weapon (`#18 F7`). */
-  partnerEvolvedBranch?: 'A' | 'B';
-  unionPartnerId?: string;
-  unionId?: string;
-  unionName?: string;
-}
-
-export interface LabWeaponUnionDef {
-  id: string;
-  parentA: string;
-  parentB: string;
-  name: string;
-  desc: string;
-  icon: IconName;
-  accent: string;
-  isSelfFuse?: boolean;
-  delivery?: string;
-  payload?: string;
 }
 
 export interface LabWeaponDef {
@@ -640,6 +625,7 @@ export interface LabFloorEntrySnapshot {
   coins: number;
   hints: number;
   weapons?: string[];
+  weaponLevels?: Record<string, LabWeaponLevel>;
   evolvedWeapons?: string[];
   evolvedBranches?: Record<string, 'A' | 'B'>;
   weaponSlots?: LabWeaponSlot[];
@@ -722,8 +708,10 @@ export interface LabShopChestLog {
 export type LabShopActionRecord =
   | { type: 'chest_claim'; choiceIndex?: number; itemId: string; kind: LabShopOfferKind; choices: string[] }
   | { type: 'chest_skip'; coins: number; choices: string[] }
-  | { type: 'buy'; offerIndex?: number; itemId: string; kind: LabShopOfferKind; price: number; pay: 'coin' | 'heart' | 'gift'; roll: number; targetSlot?: number }
+  | { type: 'buy'; offerIndex?: number; itemId: string; kind: LabShopOfferKind; price: number; pay: 'coin' | 'heart' | 'gift'; roll: number; targetSlot?: number; upgradeToLevel?: number }
+  /** Fusing was removed in favor of Lv 1–5 weapon upgrades: only in older recordings. */
   | { type: 'buy_fuse'; offerIndex?: number; partnerSlotIndex?: number; itemId: string; partnerId: string; unionId: string; price: number; fuseFee: number; pay: 'coin' | 'heart' | 'gift'; roll: number }
+  /** Fusing was removed in favor of Lv 1–5 weapon upgrades: only in older recordings. */
   | { type: 'fuse'; slotIndexA?: number; slotIndexB?: number; weaponA: string; weaponB: string; unionId: string; fee: number }
   | { type: 'evolve'; weaponId: string; branch: 'A' | 'B' }
   | { type: 'lock'; offerIndex?: number; itemId: string; price: number; roll: number }
@@ -790,11 +778,13 @@ export interface LabRunState {
   /** Floor-entry snapshot used when retrying a failed floor. */
   floorEntrySnapshot?: LabFloorEntrySnapshot | null;
   weapons: string[];
+  /** Weapon upgrade levels (`1..5`) per weapon ID (carried straight onto evolutions!). */
+  weaponLevels?: Record<string, LabWeaponLevel>;
   /** Permanently evolved weapon IDs (active from Turn 1 of every remaining floor!). */
   evolvedWeapons: string[];
   /** Species-wide chosen evolution branch ('A' engine or 'B' payoff) per weapon ID. */
   evolvedBranches?: Record<string, 'A' | 'B'>;
-  /** Belt weapon instances supporting duplicates, branching evolutions, and fused Unions. */
+  /** Belt weapon instances supporting Lv 1–5 upgrades and branching evolutions (no duplicates). */
   weaponSlots?: LabWeaponSlot[];
   /** Species-wide in-fight mastery progress per weapon ID. */
   weaponMastery?: Record<string, number>;
@@ -956,6 +946,8 @@ export interface LabShopOffer {
   preLockPrice?: number;
   /** True only after this locked offer survives a battle into a subsequent Shop (prevents same-shop lock-buy cheat). */
   lockedFromPrevShop?: boolean;
+  /** When buying a weapon you already own, shows current level (`1..4`) being upgraded to `upgradeFromLevel + 1`. */
+  upgradeFromLevel?: 1 | 2 | 3 | 4;
   /** Explicit trade-off warning pill if this item carries a downside. */
   tradeoffLabel?: string;
   /** Live synergy callout when this item connects directly to the player's current build! */

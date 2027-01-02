@@ -67,6 +67,12 @@ export const LAB_PRICES: Readonly<Record<string, LabPrice>> = {
   'relic:gilded-ember': { kind: 'lane', lane: 'ricochet', pct: 50 },
   'relic:super-ball': { kind: 'lane', lane: 'blast', pct: 50 },
   'relic:prism-chrysalis': { kind: 'lane', lane: 'fire', pct: 50 },
+  'relic:union-scorched-alley': { kind: 'lane', lane: 'laser', pct: 50 },
+  'relic:union-accordion-grid': { kind: 'lane', lane: 'echo', pct: 50 },
+  'relic:union-mural-master': { kind: 'set', when: 'rainbow', pct: 25 },
+  'relic:union-gilded-dragon': { kind: 'lane', lane: 'fire', pct: 50 },
+  'relic:union-gilded-canvas': { kind: 'set', when: 'rainbow', pct: 25 },
+  'relic:union-avalanche-peak': { kind: 'lane', lane: 'laser', pct: 50 },
 };
 
 /**

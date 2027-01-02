@@ -18,26 +18,28 @@ import { PAPER_SHADOW } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { MS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { LAB_WEAPON_MAP, LAB_WEAPON_UNIONS } from './catalog';
 import { itemHow } from './itemHow';
 import { itemScene, type ItemScene } from './itemScene';
 import { LabWordList, labWordsIn } from './LabBullets';
 import { LabItemCard, labItemInfo, labWeaponSlotInfo, type LabItemInfo } from './LabItemCard';
 import { DemoFrame, demoSize, LabItemDemo } from './LabItemDemo';
-import type { LabRunState, LabWeaponSlot } from './types';
+import { buildWeaponLevelTrack, clampWeaponLevel } from './weaponUpgrades';
+import type { LabRunState, LabWeaponLevel, LabWeaponSlot } from './types';
 
 export interface ExplainedItem {
   item: LabItemInfo;
-  /** The evolved weapon that is meant. */
+  /** The evolved weapon branch that is meant. */
   branch?: 'A' | 'B';
-  /** The two weapons that a Fuse is made of. */
-  parts?: readonly string[];
+  /** Weapon level (`1..5`) to highlight in the upgrade strip. */
+  level?: LabWeaponLevel;
+  /** When opened from a Shop/Chest upgrade preview (`Lv X → Lv Y`). */
+  upgradeFromLevel?: number;
 }
 
-/** What stands on the belt, evolved and fused as it is. */
+/** What stands on the belt, leveled and evolved as it is. */
 export const explainSlot = (run: LabRunState, slot: LabWeaponSlot): ExplainedItem | undefined => {
   const info = labWeaponSlotInfo(run, slot);
-  return info ? { item: info.item, branch: info.branch, parts: info.isUnion && slot.unionPartnerId ? [slot.id, slot.unionPartnerId] : undefined } : undefined;
+  return info ? { item: info.item, branch: info.branch, level: info.level } : undefined;
 };
 export const explainRelic = (id: string): ExplainedItem | undefined => {
   const item = labItemInfo('relic', id);
@@ -46,15 +48,6 @@ export const explainRelic = (id: string): ExplainedItem | undefined => {
 
 /** The name an item's demo is kept under. */
 export const sceneRefOf = ({ item, branch }: ExplainedItem): string => `${item.kind}:${item.id}${item.kind === 'weapon' && branch ? `:${branch}` : ''}`;
-
-/** What a Fuse is made of, each with its own sentence. */
-const halvesOf = ({ item, parts }: ExplainedItem): { name: string; how: string }[] => {
-  const union = item.kind === 'union' ? LAB_WEAPON_UNIONS.find(u => u.id === item.id) : undefined;
-  return (parts ?? (union ? [union.parentA, union.parentB] : [])).flatMap(id => {
-    const how = itemHow('weapon', id), name = LAB_WEAPON_MAP.get(id)?.name;
-    return how && name ? [{ name, how }] : [];
-  });
-};
 
 const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; clockRuns: boolean; topInset: number; bottomInset: number }> = ({ shown, onClose, clockRuns, topInset, bottomInset }) => {
   const { width, height: windowH } = useWindowDimensions();
@@ -78,7 +71,7 @@ const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; 
   const words = useMemo(() => (kept ? labWordsIn([kept.item.bullets]) : []), [kept]);
   if (!kept || !modal.rendered) return null;
 
-  const { item, branch } = kept;
+  const { item, branch, level, upgradeFromLevel } = kept;
   const room = windowH - topInset - bottomInset;
   const short = room < 640, side = width > 700 && width > room;
   const pageW = Math.min(side ? 860 : 430, width - 20);
@@ -86,7 +79,12 @@ const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; 
   const left = room - above - dock - 20 - 14 - 12 - Math.round(scaleText(DEMO_SAYS, textScale));
   const maxDemoH = side ? room - 190 : Math.min(330, room * 0.4, left < room * 0.27 ? room * 0.38 : left);
   const how = itemHow(item.kind, item.id, branch);
-  const halves = halvesOf(kept);
+  const activeLv = item.kind === 'weapon' ? clampWeaponLevel(level ?? 1) : undefined;
+  const levelTrack = item.kind === 'weapon' ? buildWeaponLevelTrack(item.id, Boolean(branch), branch ?? 'A') : [];
+  const prevBullets =
+    item.kind === 'weapon' && upgradeFromLevel !== undefined && activeLv !== undefined && activeLv > upgradeFromLevel
+      ? labItemInfo('weapon', item.id, Boolean(branch), branch ?? 'A', upgradeFromLevel)?.bullets
+      : undefined;
   const scene = found?.ref === ref ? found.scene : undefined;
   const px = scaleText(short ? 15 : 16.5, textScale);
   const read = { fontSize: px, lineHeight: Math.round(px * 1.34) };
@@ -102,9 +100,49 @@ const ExplainPage: React.FC<{ shown: ExplainedItem | null; onClose: () => void; 
         <Animated.View style={[s.page, PAPER_SHADOW.lg, { width: pageW, maxHeight: room - 20 }, modal.panelStyle]}>
           <ScrollView style={s.scroll} contentContainerStyle={[s.content, side && s.contentSide]} showsVerticalScrollIndicator={false} bounces={false} testID="lab-item-explain-scroll">
             <View style={[s.part, side && s.half]} onLayout={e => setAbove(Math.round(e.nativeEvent.layout.height))}>
-              <LabItemCard item={item} layout="row" density={short ? 'tight' : 'compact'} evolved={Boolean(branch) || item.kind === 'union'} testID="lab-item-explain-card" />
+              <LabItemCard
+                item={item}
+                layout="row"
+                density={short ? 'tight' : 'compact'}
+                evolved={Boolean(branch)}
+                level={activeLv}
+                upgradeFromLevel={upgradeFromLevel}
+                upgradeFromBullets={prevBullets}
+                testID="lab-item-explain-card"
+              />
               {how ? <Text testID="lab-item-explain-how" style={[s.how, read]}>{how}</Text> : null}
-              {halves.map(h => <Text key={h.name} style={[s.how, read]}><Text style={s.strong}>{h.name}: </Text>{h.how}</Text>)}
+              {levelTrack.length > 0 && (
+                <View style={s.track} testID="lab-item-explain-levels">
+                  <Text style={[s.wordsTitle, title]}>Upgrades (Lv 1 → Lv 5)</Text>
+                  <View style={s.trackRows}>
+                    {levelTrack.map(row => {
+                      const isTarget = activeLv === row.level;
+                      const isPrev = upgradeFromLevel === row.level;
+                      const isCapstone = row.level === 5;
+                      return (
+                        <View
+                          key={row.level}
+                          style={[
+                            s.trackRow,
+                            isTarget && (upgradeFromLevel !== undefined ? s.trackRowNext : s.trackRowNow),
+                            isPrev && s.trackRowPrev,
+                            isCapstone && !isTarget && s.trackRowCap,
+                          ]}
+                        >
+                          <View style={[s.trackLvPill, isTarget && s.trackLvPillOn, isCapstone && s.trackLvPillCap]}>
+                            <Text style={[s.trackLvText, (isTarget || isCapstone) && s.trackLvTextOn, { fontSize: scaleText(11.5, textScale) }]}>
+                              {isCapstone ? '★5' : `Lv ${row.level}`}
+                            </Text>
+                          </View>
+                          <Text style={[s.trackDesc, { fontSize: scaleText(short ? 12 : 13, textScale) }]}>
+                            {row.summary}
+                          </Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
               {side && words.length > 0 && <Words words={words} title={title} />}
             </View>
             <View style={[s.part, side && s.half]}>
@@ -155,6 +193,19 @@ const s = StyleSheet.create({
   strong: { fontWeight: '900' },
   words: { gap: 8, paddingTop: 2 },
   wordsTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#6B4A1F' },
+  track: { gap: 6, paddingTop: 2 },
+  trackRows: { gap: 4 },
+  trackRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 10, backgroundColor: '#F7EBD2', borderWidth: 1.25, borderColor: '#E1CEA8' },
+  trackRowNow: { backgroundColor: '#FEF3C7', borderColor: '#D97706' },
+  trackRowNext: { backgroundColor: '#E7F8E9', borderColor: '#15803D' },
+  trackRowPrev: { backgroundColor: '#F3E8D0', borderColor: '#C5A267' },
+  trackRowCap: { backgroundColor: '#FFF5DB', borderColor: '#D99B26' },
+  trackLvPill: { minWidth: 38, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999, alignItems: 'center', backgroundColor: '#E6D4B2' },
+  trackLvPillOn: { backgroundColor: '#15803D' },
+  trackLvPillCap: { backgroundColor: '#B45309' },
+  trackLvText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#5B3E16', fontVariant: ['tabular-nums'] },
+  trackLvTextOn: { color: '#FFFDF7' },
+  trackDesc: { flex: 1, minWidth: 0, fontFamily: DISPLAY_FONT, fontWeight: '700', color: '#33261A' },
   dock: { gap: 6, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, borderTopWidth: 1.5, borderTopColor: '#E4D2AE', backgroundColor: '#FFF3DA' },
   clock: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#96250A', textAlign: 'center' },
 });

@@ -8,7 +8,7 @@
  */
 import type { IconName } from '@/components/Icon';
 import type { CharacterName } from '@/types';
-import { getLabFighterPassive, LAB_ATTR_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP, LAB_WEAPON_UNIONS, LAB_ENEMY_ABILITY_MAP } from './catalog';
+import { getLabFighterPassive, LAB_ATTR_MAP, LAB_RELIC_MAP, LAB_WEAPON_MAP, LAB_ENEMY_ABILITY_MAP } from './catalog';
 import type { ChainStep, LabBoost, LabEnemyAbilityId, LabFightState, LabRunState } from './types';
 
 /** One reason a hit is worth what it is. `add` counts before `mult`. */
@@ -52,15 +52,13 @@ const CARDS = {
 export type StoryCard = keyof typeof CARDS;
 export const STORY_CARDS = Object.keys(CARDS) as StoryCard[];
 
-const UNIONS = new Map(LAB_WEAPON_UNIONS.map(u => [u.id, u]));
-
 /** The name, picture and colour the player knows somebody by: always the ones of the card in the Shop. */
 export const whoIs = (ref: string): Who | null => {
   const at = ref.indexOf(':');
   const [kind, id] = [ref.slice(0, at), ref.slice(at + 1)];
   if (kind === 'card') return (CARDS as Record<string, Who>)[id] ?? null;
   if (kind === 'fighter') { const p = getLabFighterPassive(id as CharacterName); return { name: id, icon: p.icon, accent: p.accent }; }
-  const def = kind === 'relic' ? LAB_RELIC_MAP.get(id) : kind === 'weapon' ? LAB_WEAPON_MAP.get(id) : kind === 'union' ? UNIONS.get(id) : kind === 'foe' ? LAB_ENEMY_ABILITY_MAP[id as LabEnemyAbilityId] : undefined;
+  const def = kind === 'relic' ? LAB_RELIC_MAP.get(id) : kind === 'weapon' ? LAB_WEAPON_MAP.get(id) : kind === 'foe' ? LAB_ENEMY_ABILITY_MAP[id as LabEnemyAbilityId] : undefined;
   return def ? { name: def.name, icon: def.icon, accent: def.accent } : null;
 };
 

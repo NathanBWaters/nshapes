@@ -11,7 +11,7 @@ import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 
 export const LabCardTab: React.FC<{
-  testID: string; icon: 'lock' | 'heart' | 'recycle' | 'why'; word: string; tone: 'plain' | 'on' | 'heart' | 'fuse' | 'why'; disabled?: boolean; onPress: () => void; accessibilityLabel: string; selected?: boolean;
+  testID: string; icon: 'lock' | 'heart' | 'why'; word: string; tone: 'plain' | 'on' | 'heart' | 'why'; disabled?: boolean; onPress: () => void; accessibilityLabel: string; selected?: boolean;
   /** On a narrow or short phone. */
   small?: boolean;
   /** Only the picture: for two tabs that share a row. */
@@ -49,14 +49,12 @@ const st = StyleSheet.create({
   side_plain: { backgroundColor: '#EAD7B2', borderColor: '#A98654' },
   side_on: { backgroundColor: '#C8641B', borderColor: '#7F3B0B' },
   side_heart: { backgroundColor: '#F7DDD2', borderColor: '#C07B6B' },
-  side_fuse: { backgroundColor: '#DCCDF6', borderColor: '#7E5DBE' },
   side_why: { backgroundColor: '#CFE6EE', borderColor: '#5F98AC' },
   sideOff: { opacity: 0.45 },
   sideText: { fontFamily: DISPLAY_FONT, fontWeight: '900' },
   sideText_plain: { color: INK },
   sideText_on: { color: '#FFFDF7' },
   sideText_heart: { color: '#991B1B' },
-  sideText_fuse: { color: '#4C1D95' },
   sideText_why: { color: '#14485A' },
   mark: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#14485A' },
 });

@@ -22,7 +22,6 @@ import {
   advanceAfterLabFloorWin,
   applyLabBoardShrink,
   applyLabMistake,
-  buyAndFuseLabShopOffer,
   buyLabShopOffer,
   claimLabTreasureChoice,
   continueLabEndless,
@@ -32,7 +31,6 @@ import {
   findValidLabSets,
   forgeLabBoardSlot,
   forgeLabStartingLink,
-  fuseLabWeapons,
   generateLabShop,
   isLabWeaponMastered,
   LAB_FINAL_FLOOR,
@@ -52,7 +50,6 @@ import {
 } from '@/lab/engine';
 import { LAB_CRIMSON_DARE_MAP, LAB_SHOP_CRAFT_MAP } from '@/lab/catalog';
 import { HERO } from '@/lab/heroRules';
-import { canBuyAndFuse, canFuseWeaponSlots } from '@/lab/unions';
 import type { CrimsonDareId, LabDifficultyId, LabFightState, LabRunState, LabShopOfferKind } from '@/lab/types';
 import {
   arbLabDifficulty,
@@ -82,6 +79,7 @@ interface LabShadowModel {
   coins: number;
   maxWeapons: number;
   weapons: string[];
+  weaponLevels: Record<string, number>;
   evolvedWeapons: string[];
   masteredWeapons: string[];
   relics: string[];
@@ -118,6 +116,10 @@ const syncShadowFromReal = (m: LabShadowModel, r: LabRealSystem): void => {
   m.coins = run.coins;
   m.maxWeapons = maxLabWeaponsFor(run);
   m.weapons = [...run.weapons];
+  m.weaponLevels = {};
+  for (const s of run.weaponSlots ?? []) {
+    m.weaponLevels[s.id] = Math.max(m.weaponLevels[s.id] ?? 1, s.level ?? 1);
+  }
   m.evolvedWeapons = [...run.evolvedWeapons];
   m.masteredWeapons = run.weapons.filter(w => !run.evolvedWeapons.includes(w) && isLabWeaponMastered(run, w));
   m.relics = [...run.relics];
@@ -155,6 +157,7 @@ const createShadowModel = (r: LabRealSystem): LabShadowModel => {
     coins: r.run.coins,
     maxWeapons: maxLabWeaponsFor(r.run),
     weapons: [],
+    weaponLevels: {},
     evolvedWeapons: [],
     masteredWeapons: [],
     relics: [],
@@ -182,6 +185,9 @@ const canAffordBuyOffer = (m: Readonly<LabShadowModel>, offerIdx: number): boole
   const offer = m.shopOffers[offerIdx];
   if (!offer || offer.sold || m.coins < offer.price) return false;
   if (offer.kind === 'weapon') {
+    if (m.weapons.includes(offer.itemId)) {
+      return (m.weaponLevels[offer.itemId] ?? 1) < 5;
+    }
     return m.weapons.length < m.maxWeapons;
   }
   if (offer.kind === 'craft') {
@@ -659,64 +665,6 @@ class EvolveBranchCommand implements Command<LabShadowModel, LabRealSystem> {
   }
 }
 
-class FuseWeaponsCommand implements Command<LabShadowModel, LabRealSystem> {
-  check(m: Readonly<LabShadowModel>): boolean {
-    return m.phase === 'shop' && m.weapons.length >= 2 && m.coins >= 40;
-  }
-
-  run(m: LabShadowModel, r: LabRealSystem): void {
-    const prevRun = deepFreeze(r.run);
-    const slots = prevRun.weaponSlots ?? prevRun.weapons.map((id, i) => ({ uid: `s-${i}`, id }));
-    for (let a = 0; a < slots.length; a++) {
-      for (let b = a + 1; b < slots.length; b++) {
-        if (canFuseWeaponSlots(slots[a], slots[b], prevRun).ok) {
-          const fused = fuseLabWeapons(prevRun, a, b);
-          if (fused !== prevRun) {
-            assertSummitPeakInvariants(fused, null, prevRun, null, this.toString());
-            r.run = fused;
-            m.shopActionsThisFloor += 1;
-            syncShadowFromReal(m, r);
-          }
-          return;
-        }
-      }
-    }
-  }
-
-  toString(): string {
-    return 'FuseWeapons()';
-  }
-}
-
-class BuyAndFuseCommand implements Command<LabShadowModel, LabRealSystem> {
-  constructor(readonly offerIndex: number) {}
-
-  check(m: Readonly<LabShadowModel>): boolean {
-    const o = m.shopOffers[this.offerIndex];
-    return m.phase === 'shop' && Boolean(o) && !o.sold && o.kind === 'weapon' && m.coins >= o.price + 40;
-  }
-
-  run(m: LabShadowModel, r: LabRealSystem): void {
-    const prevRun = deepFreeze(r.run);
-    const offer = prevRun.shop?.offers[this.offerIndex];
-    if (!offer || offer.sold || offer.kind !== 'weapon') return;
-    const check = canBuyAndFuse(prevRun, offer.itemId, offer.price);
-    const affordable = check.matches.find(x => x.canAfford);
-    if (!affordable) return;
-    const nextRun = buyAndFuseLabShopOffer(prevRun, this.offerIndex, affordable.partnerSlot.uid);
-    if (nextRun !== prevRun) {
-      assertSummitPeakInvariants(nextRun, null, prevRun, null, this.toString());
-      r.run = nextRun;
-      m.shopActionsThisFloor += 1;
-      syncShadowFromReal(m, r);
-    }
-  }
-
-  toString(): string {
-    return `BuyAndFuse(${this.offerIndex})`;
-  }
-}
-
 class BloodShopBuyCommand implements Command<LabShadowModel, LabRealSystem> {
   constructor(readonly offerIndex: number) {}
 
@@ -827,8 +775,6 @@ const buildSummitPeakCommandsArb = (opts?: {
   const tickArb = fc.constantFrom(800, 2000, 4500).map(dt => new TickEnemyCommand(dt));
   const shrinkArb = fc.constant(new BoardShrinkCommand());
   const hintArb = fc.constant(new UseHintCommand());
-  const fuseArb = fc.constant(new FuseWeaponsCommand());
-  const buyFuseArb = fc.integer({ min: 0, max: 3 }).map(i => new BuyAndFuseCommand(i));
   const bloodBuyArb = fc.integer({ min: 0, max: 3 }).map(i => new BloodShopBuyCommand(i));
   const dareArb = fc.constantFrom<CrimsonDareId>('tight_box_vow', 'hourglass_hoard', 'glass_vow').map(d => new AcceptDareCommand(d));
   const retryArb = fc.constant(new RetryFloorCommand());
@@ -851,8 +797,6 @@ const buildSummitPeakCommandsArb = (opts?: {
     fc.constant(new ForgeLinkCommand()),
     evoArb,
     evoBranchArb,
-    fuseArb,
-    buyFuseArb,
     bloodBuyArb,
     dareArb,
     retryArb,

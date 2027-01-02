@@ -50,10 +50,10 @@ describe('who dealt the damage', () => {
     expect(creditsOf({ ...step, story: undefined })).toEqual([{ ref: 'board', damage: 60 }]);
   });
 
-  it('gives a pair of weapons one place', () => {
-    const run = { weaponSlots: [{ id: 'flint-spark', unionPartnerId: 'war-drum', unionId: 'thunder' }] } as unknown as LabRunState;
-    expect(['weapon:flint-spark', 'weapon:war-drum', 'union:thunder', 'relic:x', 'board'].map(ref => seatRef(run, ref)))
-      .toEqual(['weapon:flint-spark', 'weapon:flint-spark', 'weapon:flint-spark', 'relic:x', 'board']);
+  it('keeps each weapon, relic, and board seat distinct on the podium', () => {
+    const run = { weaponSlots: [{ uid: 'w1', id: 'flint-spark', level: 3 }, { uid: 'w2', id: 'war-drum', level: 2 }] } as unknown as LabRunState;
+    expect(['weapon:flint-spark', 'weapon:war-drum', 'relic:union-nova-cannon', 'board'].map(ref => seatRef(run, ref)))
+      .toEqual(['weapon:flint-spark', 'weapon:war-drum', 'relic:union-nova-cannon', 'board']);
   });
 
   it('puts weapons and items on the podium, the best one first, never the hero or a plain Set', () => {

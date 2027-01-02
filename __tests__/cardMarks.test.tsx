@@ -11,7 +11,7 @@ import { act, render } from '@testing-library/react-native';
 import Card, { type VisualCard } from '@/components/Card';
 import { CARD_MARK_IDS, CARD_MARKS, type CardMarkId, SPOT_MARKS, STAMP_MARK } from '@/components/cardMarks';
 import { boardViewOf } from '@/lab/boardView';
-import { LAB_RELIC_MAP, LAB_RELICS, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP, LAB_WEAPON_UNIONS, LAB_WEAPONS } from '@/lab/catalog';
+import { LAB_RELIC_MAP, LAB_RELICS, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP, LAB_WEAPONS } from '@/lab/catalog';
 import { deckCardChanges } from '@/lab/deckChanges';
 import { createLabRunForFighter, createNeutralLabRun, findValidLabSets, resolveLabMatch, startLabFloor } from '@/lab/engine';
 import { LAB_EXTRA_WORDS } from '@/lab/itemBullets';
@@ -70,7 +70,6 @@ describe('what the engine puts on a card', () => {
       }
     }
     for (const { id } of LAB_RELICS) play(id, { ...bare([]), relics: [id] });
-    for (const u of LAB_WEAPON_UNIONS) play(u.id, { ...bare([u.parentA, u.parentB]), weaponSlots: [{ uid: 'u', id: u.parentA, unionPartnerId: u.parentB, unionId: u.id, unionName: u.name }] });
     for (const { name } of CHARACTERS) play(name, { ...createLabRunForFighter(name, 11, { difficulty: 'big_brain' }), floor: 5 });
 
     expect([...found.keys()]).toEqual(expect.arrayContaining(['isMirrorSplitter', 'stamp oil', 'stamp powder', 'bounty', 'twinOf', 'marked', 'orchardKind bonsai']));

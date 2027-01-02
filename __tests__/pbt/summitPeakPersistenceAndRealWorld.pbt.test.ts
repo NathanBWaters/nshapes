@@ -134,11 +134,11 @@ describe('Summit Peak Persistence, Quarantine, Entropy, Replay & Pure-Node PBT',
     expect(typeof sanitizeLabRun).toBe('function');
     expect(typeof sanitizeLabProgress).toBe('function');
 
-    // Explicit __proto__ / constructor pollution payloads
+    // Explicit __proto__ / constructor pollution payloads & legacy duplicate weapon migration
     const pollutedPayloads = [
       '{"__proto__":{"pollutedRun":true},"v":1,"run":{"fighter":"Corgi","floor":1,"coins":999999999999999999,"hearts":-5,"maxHearts":0,"weapons":[],"relics":[]}}',
       '{"v":1,"heroes":["Corgi"],"wins":{"__proto__":{"pollutedProg":true},"Corgi":{"standard":1}},"practice":{"constructor":{"prototype":{"pwned":1}},"color":99999}}',
-      '{"v":1,"run":{"runId":"x","fighter":"Corgi","floor":1,"phase":"shop","coins":null,"hearts":null,"maxHearts":null,"weapons":["snowball"],"weaponSlots":[{"uid":"a","id":"snowball","unionPartnerId":"deleted-bogus-weapon"}],"relics":[]}}',
+      '{"v":1,"run":{"runId":"x","fighter":"Corgi","floor":1,"phase":"shop","coins":null,"hearts":null,"maxHearts":null,"weapons":["snowball","snowball"],"weaponSlots":[{"uid":"a","id":"snowball","level":99},{"uid":"b","id":"snowball","level":-3}],"relics":[]}}',
     ];
 
     for (const rawStr of pollutedPayloads) {
@@ -150,9 +150,13 @@ describe('Summit Peak Persistence, Quarantine, Entropy, Replay & Pure-Node PBT',
         expect(cleanRun.run.hearts).toBeGreaterThanOrEqual(0);
         expect(cleanRun.run.hearts).toBeLessThanOrEqual(cleanRun.run.maxHearts);
         expect(cleanRun.run.maxHearts).toBeGreaterThanOrEqual(1);
-        // Invalid unionPartnerId must be rejected or stripped!
+        // Weapon levels must be clamped to 1..5 and legacy duplicate weapons merged uniquely!
+        const seenIds = new Set<string>();
         for (const sl of cleanRun.run.weaponSlots ?? []) {
-          expect(sl.unionPartnerId).not.toBe('deleted-bogus-weapon');
+          expect(seenIds.has(sl.id)).toBe(false);
+          seenIds.add(sl.id);
+          expect(sl.level ?? 1).toBeGreaterThanOrEqual(1);
+          expect(sl.level ?? 1).toBeLessThanOrEqual(5);
         }
       }
 

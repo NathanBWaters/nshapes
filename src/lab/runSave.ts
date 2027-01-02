@@ -262,18 +262,15 @@ const sanitizeWeaponSlot = (raw: unknown): LabWeaponSlot | null => {
   if (typeof raw.uid !== 'string' || raw.uid.length === 0) return null;
   if (typeof raw.id !== 'string' || !LAB_WEAPON_MAP.has(raw.id)) return null;
   if (raw.evolvedBranch !== undefined && raw.evolvedBranch !== null && raw.evolvedBranch !== 'A' && raw.evolvedBranch !== 'B') return null;
-  if (raw.partnerEvolvedBranch !== undefined && raw.partnerEvolvedBranch !== null && raw.partnerEvolvedBranch !== 'A' && raw.partnerEvolvedBranch !== 'B') return null;
-  if (
-    raw.unionPartnerId !== undefined &&
-    raw.unionPartnerId !== null &&
-    (typeof raw.unionPartnerId !== 'string' || !LAB_WEAPON_MAP.has(raw.unionPartnerId))
-  ) {
-    return null;
-  }
-  const clean = stripProtoKeys(raw) as unknown as LabWeaponSlot;
-  if (raw.evolvedBranch === null) delete clean.evolvedBranch;
-  if (raw.partnerEvolvedBranch === null) delete clean.partnerEvolvedBranch;
-  if (raw.unionPartnerId === null) delete clean.unionPartnerId;
+  const lv = typeof raw.level === 'number' && Number.isFinite(raw.level)
+    ? clampInt(raw.level, 1, 1, 5)
+    : 1;
+  const clean: LabWeaponSlot = {
+    uid: raw.uid,
+    id: raw.id,
+    level: lv as 1 | 2 | 3 | 4 | 5,
+    ...(raw.evolvedBranch === 'A' || raw.evolvedBranch === 'B' ? { evolvedBranch: raw.evolvedBranch } : {}),
+  };
   return clean;
 };
 
@@ -496,8 +493,9 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
  *
  * Rejects structurally broken/unplayable saves with `null` (never throws), strips all
  * `Object.prototype` pollution keys (`__proto__`, `constructor`, `prototype`), validates every
- * weapon/relic/weaponSlot/unionPartnerId/deck card against live catalogs, and clamps numeric
- * ranges (`hearts <= maxHearts`, `foeHp <= foeMaxHp`, finite non-negative counters).
+ * weapon/relic/weaponSlot/deck card against live catalogs, migrates legacy duplicate weapon
+ * slots into Lv 1..5 levels, and clamps numeric ranges (`hearts <= maxHearts`, `foeHp <= foeMaxHp`,
+ * finite non-negative counters).
  */
 export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
   if (!isObject(raw) || raw.v !== VERSION || !isObject(raw.run)) return null;
@@ -569,16 +567,45 @@ export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
   if (typeof r.cairnSlot === 'number') {
     cleanRun.cairnSlot = clampInt(r.cairnSlot, 4, 0, 17);
   }
-  if (cleanWeaponSlots !== undefined) cleanRun.weaponSlots = cleanWeaponSlots;
+  // Deduplicate legacy duplicate weaponSlots/weapons into Lv 1..5 levels cleanly!
+  const rawLevels: Record<string, 1 | 2 | 3 | 4 | 5> = {};
+  if (isObject(r.weaponLevels)) {
+    for (const k of Object.keys(r.weaponLevels)) {
+      if (BLOCKED_KEYS.has(k) || !hasOwn(r.weaponLevels, k) || !LAB_WEAPON_MAP.has(k)) continue;
+      const v = r.weaponLevels[k];
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        rawLevels[k] = clampInt(v, 1, 1, 5) as 1 | 2 | 3 | 4 | 5;
+      }
+    }
+  }
+  const dedupedSlots: LabWeaponSlot[] = [];
+  const slotIdxById = new Map<string, number>();
+  const sourceSlots: LabWeaponSlot[] =
+    cleanWeaponSlots && cleanWeaponSlots.length > 0
+      ? cleanWeaponSlots
+      : cleanRun.weapons.map((id, i) => ({ uid: `ws-${i}-${id}`, id, level: rawLevels[id] ?? 1 }));
+  for (const s of sourceSlots) {
+    const existingIdx = slotIdxById.get(s.id);
+    if (existingIdx !== undefined) {
+      const prev = dedupedSlots[existingIdx];
+      const nextLv = clampInt((prev.level ?? 1) + (s.level ?? 1), 1, 1, 5) as 1 | 2 | 3 | 4 | 5;
+      dedupedSlots[existingIdx] = {
+        ...prev,
+        level: nextLv,
+        ...(prev.evolvedBranch || s.evolvedBranch ? { evolvedBranch: prev.evolvedBranch ?? s.evolvedBranch } : {}),
+      };
+    } else {
+      slotIdxById.set(s.id, dedupedSlots.length);
+      const lv = clampInt(Math.max(s.level ?? 1, rawLevels[s.id] ?? 1), 1, 1, 5) as 1 | 2 | 3 | 4 | 5;
+      dedupedSlots.push({ ...s, level: lv });
+    }
+  }
+  cleanRun.weapons = dedupedSlots.map(s => s.id);
+  cleanRun.weaponSlots = dedupedSlots;
+  cleanRun.weaponLevels = Object.fromEntries(dedupedSlots.map(s => [s.id, (s.level ?? 1) as 1 | 2 | 3 | 4 | 5]));
   if (cleanDeck !== undefined) cleanRun.deck = cleanDeck;
 
   const heldWeaponSet = new Set<string>(cleanRun.weapons);
-  if (cleanWeaponSlots) {
-    for (const s of cleanWeaponSlots) {
-      heldWeaponSet.add(s.id);
-      if (s.unionPartnerId) heldWeaponSet.add(s.unionPartnerId);
-    }
-  }
   if (Array.isArray(r.evolvedWeapons)) {
     cleanRun.evolvedWeapons = [...new Set(r.evolvedWeapons.filter((id): id is string => typeof id === 'string' && heldWeaponSet.has(id)))];
   } else {

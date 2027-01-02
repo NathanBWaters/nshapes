@@ -175,14 +175,10 @@ export const computeCoopPersonalDmgShare = (
   return Math.round(Math.min(1, safeLocal / foeMaxHp) * 1000) / 1000;
 };
 
-/** Collects every owned weapon ID from `run.weaponSlots` (including fused `unionPartnerId`), falling back to `run.weapons`. */
+/** Collects every owned weapon ID from `run.weaponSlots`, falling back to `run.weapons`. */
 export const collectOwnedLabWeaponIds = (run: Pick<LabRunState, 'weapons' | 'weaponSlots'>): string[] => {
   if (run.weaponSlots && run.weaponSlots.length > 0) {
-    const out: string[] = [];
-    for (const slot of run.weaponSlots) {
-      if (slot.id) out.push(slot.id);
-      if (slot.unionPartnerId) out.push(slot.unionPartnerId);
-    }
+    const out = run.weaponSlots.map(slot => slot.id).filter(Boolean);
     if (out.length > 0) return out;
   }
   return [...run.weapons];
@@ -455,7 +451,7 @@ export const resolveLabCoopVfxSource = (
   return isRainbow ? 'event:rainbow' : undefined;
 };
 
-/** Serialize a Summit Peak `LabRunState` into the wire `CoopPlayerBuildState` contract (supporting duplicate weaponSlots & fused unionPartnerId!). */
+/** Serialize a Summit Peak `LabRunState` into the wire `CoopPlayerBuildState` contract (including Lv 1..5 weaponLevels!). */
 export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState => {
   const ownedWeapons = collectOwnedLabWeaponIds(run);
   const weaponCounts: Record<string, number> = {};
@@ -467,15 +463,14 @@ export const serializeLabBuildForCoop = (run: LabRunState): CoopPlayerBuildState
       evolvedSet.add(slot.id);
       if (!mergedBranches[slot.id]) mergedBranches[slot.id] = slot.evolvedBranch;
     }
-    if (slot.unionPartnerId && slot.partnerEvolvedBranch) {
-      evolvedSet.add(slot.unionPartnerId);
-      if (!mergedBranches[slot.unionPartnerId]) mergedBranches[slot.unionPartnerId] = slot.partnerEvolvedBranch;
+    if (slot.level) {
+      weaponLevels[slot.id] = Math.max(weaponLevels[slot.id] ?? 1, slot.level);
     }
   }
   for (const wid of ownedWeapons) {
     weaponCounts[wid] = (weaponCounts[wid] ?? 0) + 1;
-    const baseLevel = evolvedSet.has(wid) ? 2 : 1;
-    weaponLevels[wid] = Math.max(weaponLevels[wid] ?? 0, baseLevel);
+    const lv = Math.max(run.weaponLevels?.[wid] ?? 1, weaponLevels[wid] ?? 1);
+    weaponLevels[wid] = Math.max(1, Math.min(5, Math.round(lv)));
   }
   const equippedEvolutions: Record<string, string> = {};
   for (const wid of evolvedSet) {

@@ -10,7 +10,7 @@ import type { ChainStep, LabFightState, LabRunState } from './types';
 
 export interface Credit { ref: string; damage: number }
 
-const HELPERS = ['weapon:', 'relic:', 'union:', 'fighter:'] as const;
+const HELPERS = ['weapon:', 'relic:', 'fighter:'] as const;
 const canHelp = (ref: string): boolean => HELPERS.some(kind => ref.startsWith(kind));
 
 /** One hit, paid out. What the foe took off is taken off everybody alike. */
@@ -33,15 +33,8 @@ export const creditsOf = (step: Pick<ChainStep, 'sourceRef' | 'damageDelta' | 's
   return own > 0 ? [{ ref: owner, damage: own }, ...credits] : credits;
 };
 
-/** Two weapons in one are one weapon: everything either half does is the pair's. */
-export const seatRef = (run: Pick<LabRunState, 'weaponSlots'>, ref: string): string => {
-  if (!ref.startsWith('union:') && !ref.startsWith('weapon:')) return ref;
-  const id = ref.slice(ref.indexOf(':') + 1);
-  const slots = run.weaponSlots ?? [];
-  if (ref.startsWith('weapon:') && slots.some(s => s.id === id)) return ref;
-  const pair = slots.find(s => (ref.startsWith('union:') ? s.unionId === id : s.unionPartnerId === id));
-  return pair ? `weapon:${pair.id}` : ref;
-};
+/** Maps a source ref to its canonical belt/relic seat (weapons are 1:1 with their slot). */
+export const seatRef = (_run: Pick<LabRunState, 'weaponSlots'>, ref: string): string => ref;
 
 /** What everybody dealt on this floor. It starts from the plain tally, so a Set whose story is gone still counts. */
 export const dealtBy = (run: Pick<LabRunState, 'weaponSlots'>, fight: Pick<LabFightState, 'sourceDamage' | 'matchHistory'>): Record<string, number> => {

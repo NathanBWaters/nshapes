@@ -57,6 +57,7 @@ export interface CoopChronoState {
 export interface CoopWeaponSlotState {
   uid: string;
   id: string;
+  level?: number;
   evolvedBranch?: 'A' | 'B';
   unionPartnerId?: string;
   unionId?: string;
@@ -471,12 +472,14 @@ function parseWeaponSlots(raw: unknown): CoopWeaponSlotState[] | undefined {
     const uid = sanitizeStr(item.uid, 64);
     const id = sanitizeStr(item.id, 64);
     if (!uid || !id) continue;
+    const level = typeof item.level === 'number' && Number.isFinite(item.level) ? Math.max(1, Math.min(5, Math.round(item.level))) : undefined;
     const evolvedBranch = item.evolvedBranch === 'A' || item.evolvedBranch === 'B' ? item.evolvedBranch : undefined;
     const unionPartnerId = sanitizeStr(item.unionPartnerId, 64);
     const unionId = sanitizeStr(item.unionId, 80);
     const unionName = sanitizeStr(item.unionName, 80);
     out.push({
       uid, id,
+      ...(level ? { level } : {}),
       ...(evolvedBranch ? { evolvedBranch } : {}),
       ...(unionPartnerId ? { unionPartnerId } : {}),
       ...(unionId ? { unionId } : {}),

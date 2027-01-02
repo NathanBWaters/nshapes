@@ -18,7 +18,7 @@ import {
 import type { CoopPlayerDamageBreakdown } from '@/coop/protocol';
 import { getLabFighterPassive, LAB_RELIC_MAP, LAB_WEAPON_MAP } from './catalog';
 import { creditsOf, dealtBy, seatRef } from './credit';
-import { LAB_VOICE_MAP } from './engine';
+import { getLabWeaponLevel, LAB_VOICE_MAP } from './engine';
 import { resolveLabItemArt } from './itemArt';
 import { LAB_RELIC_BULLETS, labBulletsText, labHeroBullets, labWeaponBullets } from './itemBullets';
 import type { LabBullets, LabFightState, LabFloorDamageEntry, LabMatchRecord, LabRunState } from './types';
@@ -57,13 +57,9 @@ const resolveLabSourceMeta = (sourceRef: string, run: LabRunState): SourceMeta =
     const wid = sourceRef.slice(7);
     const w = LAB_WEAPON_MAP.get(wid);
     const branch = resolveWeaponEvoBranch(run, wid);
-    const slot = run.weaponSlots?.find(s => s.id === wid && s.unionName);
-    const displayName = slot?.unionName
-      ?? (w ? (branch === 'B' ? w.evolutionB.name : branch === 'A' ? w.evolutionA.name : w.name) : wid);
+    const displayName = w ? (branch === 'B' ? w.evolutionB.name : branch === 'A' ? w.evolutionA.name : w.name) : wid;
     const fallbackIcon = w?.icon ?? 'lorc/crossed-swords';
-    const art = slot?.unionId
-      ? resolveLabItemArt('union', slot.unionId, fallbackIcon)
-      : resolveLabItemArt('weapon', wid, fallbackIcon);
+    const art = resolveLabItemArt('weapon', wid, fallbackIcon);
     return {
       id: `lab_weapon:${wid}`,
       name: displayName,
@@ -454,11 +450,12 @@ export const describeLabDamageSource = (
     if (!w) return null;
     const branch = resolveWeaponEvoBranch(run, wid);
     const evolved = Boolean(branch);
+    const lv = getLabWeaponLevel(run, wid);
     const title = branch === 'B' ? w.evolutionB.name : branch === 'A' ? w.evolutionA.name : w.name;
     return {
       title,
-      subtitle: evolved ? `Evolved from ${w.name}` : 'Weapon',
-      ...said(labWeaponBullets(wid, evolved, branch)),
+      subtitle: evolved ? `Lv ${lv} · Evolved from ${w.name}` : `Lv ${lv} Weapon`,
+      ...said(labWeaponBullets(wid, evolved, branch, lv)),
     };
   }
   if (sourceId.startsWith('lab_relic:')) {

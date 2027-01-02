@@ -29,7 +29,7 @@ const PRICE = '#B42318';
 const ItemArt: React.FC<{ seat: ComboSeat; size: number }> = memo(function ItemArt({ seat, size }) {
   const [kind, id = ''] = seat.ref.split(':');
   if (kind === 'fighter') return <FighterAvatar character={id as CharacterName} size={Math.round(size * 1.12)} mood="idle" lightweight />;
-  if (kind === 'weapon' || kind === 'relic' || kind === 'craft' || kind === 'dare' || kind === 'union') {
+  if (kind === 'weapon' || kind === 'relic' || kind === 'craft' || kind === 'dare') {
     const signatureArtId = kind === 'relic' ? LAB_RELIC_MAP.get(id)?.artId : undefined;
     const resolved = resolveLabItemArt(kind, id, seat.icon, signatureArtId);
     if (resolved.kind === 'weapon') return <WeaponArtIcon weaponId={resolved.id} fallbackIcon={seat.icon} size={size} color={seat.accent} />;

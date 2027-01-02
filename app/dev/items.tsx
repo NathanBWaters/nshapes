@@ -1,23 +1,21 @@
 /**
- * Every weapon, evolution, fuse, item and craft with the page behind its "?". `?ref=relic:hot-spot` opens one (weapons
- * also `weapon:snowball:B`), `?only=weapon|relic|craft|dare|union` lists one kind, `?none=true` those without a demo.
+ * Every weapon, evolution, item and craft with the page behind its "?". `?ref=relic:hot-spot` opens one (weapons
+ * also `weapon:snowball:B`), `?only=weapon|relic|craft|dare` lists one kind, `?none=true` those without a demo.
  */
 import React, { useEffect, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { LAB_CRIMSON_DARES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS, LAB_WEAPON_UNIONS } from '@/lab/catalog';
+import { LAB_CRIMSON_DARES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } from '@/lab/catalog';
 import { cardTabs, LabCardTab } from '@/lab/LabCardTab';
-import { LabItemCard, labItemInfo, labUnionItemInfo } from '@/lab/LabItemCard';
+import { LabItemCard, labItemInfo } from '@/lab/LabItemCard';
 import { sceneRefOf, useItemExplain, type ExplainedItem } from '@/lab/LabItemExplain';
 import scenes from '@/lab/itemScenes.json';
-import { composeAnyWeaponUnion } from '@/lab/unions';
 
 const all = (): ExplainedItem[] => [
   ...LAB_WEAPONS.flatMap((w): ExplainedItem[] => [{ item: labItemInfo('weapon', w.id)! }, { item: labItemInfo('weapon', w.id, true, 'A')!, branch: 'A' }, { item: labItemInfo('weapon', w.id, true, 'B')!, branch: 'B' }]),
   ...LAB_RELICS.map(r => ({ item: labItemInfo('relic', r.id)! })),
   ...LAB_SHOP_CRAFTS.map(c => ({ item: labItemInfo('craft', c.id)! })),
   ...LAB_CRIMSON_DARES.map(d => ({ item: labItemInfo('dare', d.id)! })),
-  ...LAB_WEAPON_UNIONS.flatMap(u => { const made = composeAnyWeaponUnion(u.parentA, u.parentB); return made ? [{ item: labUnionItemInfo(made), parts: [u.parentA, u.parentB] }] : []; }),
 ];
 
 export default function ItemsPage() {

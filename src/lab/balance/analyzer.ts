@@ -18,7 +18,6 @@ import {
   LAB_FIGHTER_PASSIVES,
   LAB_RELICS,
   LAB_WEAPONS,
-  LAB_WEAPON_UNIONS,
 } from '../catalog';
 import { LAB_DIFFICULTIES } from '../difficulty';
 import { LAB_FINAL_FLOOR, nextLabRand } from '../engine';
@@ -1354,8 +1353,6 @@ export const runSummitPeakBalanceAudit = (
   const ablationSeedsPerHero = mode === 'quick' ? 1 : mode === 'marathon' ? 16 : mode === 'deep' ? 8 : 3;
   const weaponSeeds = mode === 'quick' ? 2 : mode === 'marathon' ? 12 : mode === 'deep' ? 6 : 4;
   const relicSeeds = mode === 'quick' ? 2 : mode === 'marathon' ? 12 : mode === 'deep' ? 6 : 3;
-  const unionLimit = mode === 'quick' ? 8 : LAB_WEAPON_UNIONS.length;
-  const unionSeeds = mode === 'quick' ? 1 : mode === 'marathon' ? 8 : mode === 'deep' ? 4 : 2;
   const redTeamSeeds = mode === 'quick' ? 2 : mode === 'marathon' ? 16 : mode === 'deep' ? 6 : 4;
   const runawayTrials = mode === 'quick' ? 24 : mode === 'marathon' ? 800 : mode === 'deep' ? 300 : 80;
   const archetypeSeedsPerHero = mode === 'quick' ? 1 : mode === 'marathon' ? 10 : mode === 'deep' ? 3 : 2;
@@ -2207,46 +2204,8 @@ export const runSummitPeakBalanceAudit = (
     })
     .sort((a, b) => b.powerMult - a.powerMult);
 
-  // ── PILLAR 4B: Phase-1 Iconic Cross-Unions Counterfactual Lift ────────────
-  const unions: UnionBalanceRow[] = LAB_WEAPON_UNIONS.slice(0, unionLimit).map((u, uIdx) => {
-    const baseRuns: SimRunResult[] = [];
-    const unionRuns: SimRunResult[] = [];
-    for (let s = 0; s < unionSeeds; s++) {
-      const seed = 7700 + seedOffset + uIdx * 43 + s * 17;
-      baseRuns.push(
-        simulateSummitPeakRun('Panda', seed, {
-          maxFloor: 4,
-          injectWeaponId: u.parentA,
-          disableShopBuys: true,
-          disableMistakes: true,
-        })
-      );
-      unionRuns.push(
-        simulateSummitPeakRun('Panda', seed, {
-          maxFloor: 4,
-          injectUnionPair: [u.parentA, u.parentB],
-          disableShopBuys: true,
-          disableMistakes: true,
-        })
-      );
-      totalSimulatedClimbs += 2;
-    }
-    const basePower = Math.max(0.05, avg(baseRuns.map(scoreRun)));
-    const unionPower = avg(unionRuns.map(scoreRun));
-    const unionLift = round2(unionPower / basePower);
-    const status: UnionBalanceRow['status'] =
-      unionLift > 2.4 ? 'RUNAWAY_OP' : unionLift < 0.98 ? 'WEAK_UNION' : 'OK';
-    return {
-      id: u.id,
-      name: u.name,
-      parentA: u.parentA,
-      parentB: u.parentB,
-      basePower: round2(basePower),
-      unionPower: round2(unionPower),
-      unionLift,
-      status,
-    };
-  });
+  // ── PILLAR 4B: All 30 former Cross-Unions are now audited directly as Relics in Pillar 4C! ──
+  const unions: UnionBalanceRow[] = [];
 
   // ── PILLAR 4C: 4-Harness Counterfactual Lift & Dead-Item Sweep (All Relics) ──
   const relics: RelicBalanceRow[] = LAB_RELICS.map((r, rIdx) => {

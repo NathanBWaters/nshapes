@@ -1,16 +1,15 @@
 /** What a card says: at most two good lines and one bad one, short, plain, with its own glossary words stored right on the card. */
-import { LAB_ICONIC_CROSS_UNIONS, LAB_SELF_UNIONS } from '@/lab/unions';
 import { LAB_CRIMSON_DARES, LAB_FIGHTER_PASSIVES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } from '@/lab/catalog';
 import {
-  LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_EXTRA_WORDS, LAB_HERO_BULLETS, LAB_RELIC_BULLETS, LAB_SELF_UNION_BULLETS, LAB_UNION_BULLETS,
-  LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS, labBulletsText,
+  LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_EXTRA_WORDS, LAB_HERO_BULLETS, LAB_RELIC_BULLETS,
+  LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS, labBulletsText, labWeaponBullets,
 } from '@/lab/itemBullets';
 import { labWordInfo, labWordsIn } from '@/lab/LabBullets';
-import type { LabBullets } from '@/lab/types';
+import type { LabBullets, LabWeaponLevel } from '@/lab/types';
 
 const WRITTEN: Readonly<Record<string, Readonly<Record<string, LabBullets>>>> = {
   hero: LAB_HERO_BULLETS as Readonly<Record<string, LabBullets>>, weapon: LAB_WEAPON_BULLETS, 'evolution A': LAB_WEAPON_EVO_BULLETS, 'evolution B': LAB_WEAPON_EVO_B_BULLETS,
-  item: LAB_RELIC_BULLETS, union: LAB_UNION_BULLETS, craft: LAB_CRAFT_BULLETS, dare: LAB_DARE_BULLETS, fused: { any: LAB_SELF_UNION_BULLETS },
+  item: LAB_RELIC_BULLETS, craft: LAB_CRAFT_BULLETS, dare: LAB_DARE_BULLETS,
 };
 const entries = Object.entries(WRITTEN).flatMap(([kind, cards]) => Object.entries(cards).map(([id, bullets]) => ({ owner: `${kind} ${id}`, bullets })));
 const all = (b: LabBullets) => [...b.good, ...(b.bad ? [b.bad] : [])];
@@ -23,7 +22,6 @@ describe('Summit Peak item bullets', () => {
     expect(ids(LAB_HERO_BULLETS)).toEqual(LAB_FIGHTER_PASSIVES.map(f => f.fighter).sort());
     for (const cards of [LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS]) expect(ids(cards)).toEqual(weapons);
     expect(ids(LAB_RELIC_BULLETS)).toEqual(LAB_RELICS.map(r => r.id).sort());
-    expect(ids(LAB_UNION_BULLETS)).toEqual(LAB_ICONIC_CROSS_UNIONS.map(u => u.id).sort());
     expect(ids(LAB_CRAFT_BULLETS)).toEqual(LAB_SHOP_CRAFTS.map(c => c.id).sort());
     expect(ids(LAB_DARE_BULLETS)).toEqual(LAB_CRIMSON_DARES.map(d => d.id).sort());
   });
@@ -32,7 +30,34 @@ describe('Summit Peak item bullets', () => {
     for (const f of LAB_FIGHTER_PASSIVES) expect(f.summary).toBe(labBulletsText(LAB_HERO_BULLETS[f.fighter]!));
     for (const w of LAB_WEAPONS) expect(w.summary).toBe(labBulletsText(LAB_WEAPON_BULLETS[w.id]));
     for (const r of LAB_RELICS) expect(r.summary).toBe(labBulletsText(LAB_RELIC_BULLETS[r.id]));
-    for (const u of LAB_SELF_UNIONS) expect(u.bullets?.good).toEqual(LAB_SELF_UNION_BULLETS.good);
+  });
+
+  it('scales every weapon cleanly across Lv 1..5 in Base, Evo A, and Evo B forms', () => {
+    const levels: LabWeaponLevel[] = [1, 2, 3, 4, 5];
+    const forms: Array<{ label: string; evolved: boolean; branch?: 'A' | 'B' }> = [
+      { label: 'base', evolved: false },
+      { label: 'evoA', evolved: true, branch: 'A' },
+      { label: 'evoB', evolved: true, branch: 'B' },
+    ];
+    for (const w of LAB_WEAPONS) {
+      for (const form of forms) {
+        let prevText = '';
+        for (const lv of levels) {
+          const b = labWeaponBullets(w.id, form.evolved, form.branch, lv)!;
+          expect(b).toBeDefined();
+          expect(b.good.length).toBeGreaterThanOrEqual(1);
+          expect(b.good.length).toBeLessThanOrEqual(2);
+          for (const line of all(b)) {
+            expect(line.text.length).toBeLessThanOrEqual(36);
+            expect(/[,;:()→!¢]/.test(line.text)).toBe(false);
+          }
+          const txt = labBulletsText(b);
+          expect(txt.split(/\s+/).length).toBeLessThanOrEqual(20);
+          if (prevText) expect(txt).not.toBe(prevText);
+          prevText = txt;
+        }
+      }
+    }
   });
 
   it('never says more than two good things, and never more than 20 words', () => {

@@ -112,13 +112,13 @@ describe('floor foes', () => {
 
   it('Shrinker and Void-Maw: removes strictly 1 card per interval (never machine-gunning an 18-card board in 2s)', () => {
     for (const id of ['board_shrinker', 'boss_void_maw'] as const) {
-      // 18-card Super Field Stone board (exact scenario of lab-337-sloth_half_clock-f6)
+      // 18-card Lv 5 Field Stone board (exact scenario of lab-337-sloth_half_clock-f6)
       const m = meet(id, 337, {
         run: {
           hearts: 30,
           maxHearts: 30,
           weapons: ['field-stone'],
-          weaponSlots: [{ uid: 'fs-union', id: 'field-stone', unionPartnerId: 'field-stone', unionId: 'union-self-field-stone' }],
+          weaponSlots: [{ uid: 'fs-lv5', id: 'field-stone', level: 5 }],
         },
       });
       expect(m.fight.board).toHaveLength(18);

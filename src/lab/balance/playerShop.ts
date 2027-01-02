@@ -11,8 +11,9 @@
  * older versions of the game: import only what those have too.
  */
 import type { LabRunState, LabShopOffer } from '../types';
-import { LAB_SELF_FUSE_FEE } from '../unions';
 import FIT from './playerFit.json';
+
+const LEGACY_SELF_FUSE_FEE = 30;
 
 export const PLAYER_SHOP = FIT.shop;
 
@@ -50,7 +51,7 @@ export const buyFeatures = (run: Shopper, offer: LabShopOffer, stronger: number)
 const lnCoins = (coins: number): number => Math.log1p(Math.max(0, coins) / 10);
 
 export const basketFeatures = (coinsLeft: number, bought: number, hasCopy: boolean, feePaid: boolean): number[] => {
-  const canFuse = feePaid || coinsLeft >= LAB_SELF_FUSE_FEE;
+  const canFuse = feePaid || coinsLeft >= LEGACY_SELF_FUSE_FEE;
   return [lnCoins(coinsLeft), +(bought >= 3), +(hasCopy && canFuse), +(hasCopy && !canFuse)];
 };
 

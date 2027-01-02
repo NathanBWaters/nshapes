@@ -179,6 +179,36 @@ const RELICS: Readonly<Record<string, string>> = {
   'ricochet-prism': 'When lightning jumps over the board, it hits twice as hard and a Laser fires too. You need a Bounce weapon.',
   'web-conductor': 'Links are the lines that tie two cards together. When your Set pops one, the whole Set hits harder and lightning jumps over the board.',
   'aegis-nova': 'You start every floor with a Shield. The more Shields you hold, the more often the game makes an extra Set for you. Lucky hits come less often.',
+  'union-gilded-dragon': 'Every Set deals extra damage and makes two cards on the board shine. Shiny Holo cards hit harder when you match them.',
+  'union-nova-cannon': 'Every time a Laser fires, cards next to it blow up too. You need a weapon or item that fires Lasers.',
+  'union-accordion-grid': 'Every Set hits harder and makes the 3 spots you used stronger for the rest of the climb.',
+  'union-twin-kaleidoscope': 'Every Set deals extra damage and copies the last card you picked onto two other spots. Matching cards make easy Sets.',
+  'union-arc-pinball': 'A bolt is one of the 3 shapes. A Set of 3 bolts sends lightning bouncing twice as hard and brings back 3 bolt cards.',
+  'union-avalanche-peak': 'Every second Set without a mistake makes your Sets stronger for good and blows up nearby cards.',
+  'union-solar-refinery': 'Every Laser starts a double Fire, and Oil spills onto one card after every Set. You need something that fires Lasers.',
+  'union-streamer-pinata': 'After every Set, two more cards are tied together with Links. Whenever a Set pops Links, each one adds extra damage.',
+  'union-sonic-boom': 'Make Sets quickly to get more free Echo Sets. Every Echo puts 2 extra seconds back on the clock.',
+  'union-mural-master': 'Every Set paints its whole row your color and makes every spot in that row stronger for good.',
+  'union-scorched-alley': 'Every Set starts a free Fire that burns cards on the board. The price: Lasers hit only half as hard.',
+  'union-bounty-corral': 'Two more cards get a target after every Set. Use a targeted card in a Set for extra damage.',
+  'union-deadeye-scope': 'Use a card with a target in a Set for extra damage, and all 3 spots you used grow stronger for good.',
+  'union-ironwood-grove': 'Use the same spot in two Sets in a row to make your 3 spots stronger for good and help growing cards grow faster.',
+  'union-chain-crater': 'A Mine goes onto a card after every Set. Any Blast sets off all the Mines on the board at once.',
+  'union-storm-beam': 'A bolt is one of the 3 shapes. A Set of 3 bolts fires two free Lasers and brings back 3 bolt cards.',
+  'union-dragon-forge': 'Every time cards catch fire, those burned spots grow stronger for good and you earn extra coins. You need something that starts Fires.',
+  'union-twin-joker': 'Every Set deals extra damage, and a Set with a Wild card hits even harder.',
+  'union-mirage-chorus': 'An Echo is a free extra Set. Every Echo hits much harder and makes more Echoes come on this floor.',
+  'union-bulwark-anvil': 'For every Shield you still hold, all 3 spots you use in a Set grow stronger for good.',
+  'union-woven-grid': 'Make a Set of 3 cards that touch each other for extra damage and two more Links on the board.',
+  'union-zenith-prism': 'Make a Set where nothing is the same on all 3 cards. It fires two free Lasers and makes Lasers come more often all climb.',
+  'union-frostbite-shiv': 'Every lucky Crit grows a permanent damage bonus for the whole climb and hits the foe again with it.',
+  'union-gilded-canvas': 'Every Set deals extra damage, paints three cards your color, and turns two of them Gold for double coins.',
+  'union-storm-magnet': 'Use a card with a target in a Set to zap every bolt card on the board and bring back two more bolts.',
+  'union-confetti-keg': 'Every Blast hits harder and turns a card Sticky so you can use it in two Sets. You need something that makes Blasts.',
+  'union-voltaic-tether': 'A bolt is one of the 3 shapes. A Set of 3 bolts links 3 cards on the board and makes bolts stronger all climb.',
+  'union-pinball-tether': 'Links are the lines that tie two cards together. Pop one in a Set to send lightning bouncing and tie two more cards.',
+  'union-crushed-bulwark': 'Every Shield you hold adds big damage to every Set, and every third Set gives you another Shield.',
+  'union-painted-pinata': 'A Sticky card stays on the board for two Sets. When you clear one, the whole board turns one color and 3 cards shine.',
 };
 
 const CRAFTS: Readonly<Record<string, string>> = {
@@ -212,14 +242,10 @@ const DARES: Readonly<Record<string, string>> = {
   clockwork_snare: 'A Trap with a clock lies on the board. Use its card in a Set in time, and some of your cards play again in every Set. Too late, and the climb is lost!',
 };
 
-/** A Fuse of two weapons does what both did, and the lines on its card on top. */
-const FUSED = 'Two weapons in one. It still does everything both of them did, and what this card says comes on top.';
-
-export type ItemHowKind = 'weapon' | 'relic' | 'craft' | 'dare' | 'union';
+export type ItemHowKind = 'weapon' | 'relic' | 'craft' | 'dare';
 export const itemHow = (kind: ItemHowKind, id: string, branch?: 'A' | 'B'): string | null =>
-  kind === 'union' ? FUSED
-    : kind === 'weapon' ? (branch && WEAPONS[`${id}:${branch}`]) || WEAPONS[id] || null
-      : (kind === 'relic' ? RELICS : kind === 'craft' ? CRAFTS : DARES)[id] ?? null;
+  kind === 'weapon' ? (branch && WEAPONS[`${id}:${branch}`]) || WEAPONS[id] || null
+    : (kind === 'relic' ? RELICS : kind === 'craft' ? CRAFTS : DARES)[id] ?? null;
 export const ALL_ITEM_HOWS: readonly (readonly [string, string])[] = [
   ...Object.entries(WEAPONS).map(([k, v]) => [`weapon:${k}`, v] as const), ...Object.entries(RELICS).map(([k, v]) => [`relic:${k}`, v] as const),
   ...Object.entries(CRAFTS).map(([k, v]) => [`craft:${k}`, v] as const), ...Object.entries(DARES).map(([k, v]) => [`dare:${k}`, v] as const),

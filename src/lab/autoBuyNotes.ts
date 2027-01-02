@@ -24,8 +24,7 @@ interface NoteContext {
   fromLane: string;
   toLane: string;
   itemName: string;
-  partner: string;
-  unionName: string;
+  nextLv: number;
   dodged: string;
   floor: number;
   fighter: string;
@@ -208,18 +207,18 @@ const REASON_TEMPLATES: Readonly<Record<AutoBuyReasonKind, readonly NoteTemplate
     () => 'Snatching your locked pick before it slips away!',
     () => 'Locked and loaded — tucked safely into your build!',
   ],
-  buy_fuse_union: [
-    c => `Fusing with ${c.partner} into ${c.unionName} — mega upgrade!`,
-    c => `Belt full! Merging into ${c.unionName} for double spice!`,
-    c => `Combining forces with ${c.partner} to forge ${c.unionName}!`,
-    c => `Making room & magic: welcome, ${c.unionName}!`,
-    c => `Two pals become ${c.unionName} — huge power jump!`,
+  weapon_upgrade: [
+    c => `Leveling ${c.itemName} up to Lv ${c.nextLv} — zero belt slots needed!`,
+    c => `Big power bump! ${c.itemName} climbs to Lv ${c.nextLv}!`,
+    c => `Upgrading our ${c.lane} star straight to Lv ${c.nextLv}!`,
+    c => `Fresh Lv ${c.nextLv} upgrade for ${c.itemName} — juicy jump!`,
+    c => `Pushing ${c.itemName} to Lv ${c.nextLv} — hits way harder now!`,
   ],
-  buy_fuse_self: [
-    c => `Doubling up ${c.partner} into a supercharged fusion!`,
-    c => `Belt full! Stacking into ${c.unionName} for extra punch!`,
-    c => `Merging twin weapons into mighty ${c.unionName}!`,
-    c => `Two copies fuse into ${c.unionName} — crisp & tidy!`,
+  weapon_capstone: [
+    c => `MAX LEVEL! ${c.itemName} hits Lv 5 — huge capstone spike!`,
+    c => `Lv 5 unlocked on ${c.itemName} — foes are in trouble now!`,
+    c => `Crowning ${c.itemName} at max Lv 5 for our ${c.build.tag}!`,
+    c => `Full Lv 5 glow-up on ${c.itemName} — unstoppable!`,
   ],
   signature: [
     c => `${c.fighter}'s signature treasure — instant must-grab!`,
@@ -270,20 +269,6 @@ const REASON_TEMPLATES: Readonly<Record<AutoBuyReasonKind, readonly NoteTemplate
     c => `Bridging ${c.fromLane} to ${c.toLane} for silly cascades!`,
     c => `Combo glue! ${c.fromLane} now sparks bonus ${c.toLane}!`,
     c => `Spinning our ${c.fromLane} into juicy ${c.toLane} hits!`,
-  ],
-  union_setup: [
-    c => `Pairs with ${c.partner} to unlock ${c.unionName} later!`,
-    c => `Future Union alert! Loves teaming up with ${c.partner}!`,
-    c => `Grabbing ${c.partner}'s dream partner for ${c.unionName}!`,
-    c => `Setting up a future ${c.unionName} fusion — ooh!`,
-    c => `Best buds with ${c.partner} — ready to fuse soon!`,
-  ],
-  duplicate_stack: [
-    c => `A second copy for our ${c.build.tag} — double the fun!`,
-    c => `Stacking more ${c.lane} firepower on our belt!`,
-    c => `Can't have too much ${c.lane} — grabbing a twin!`,
-    c => `Doubling down on ${c.lane} hits (and ready to fuse)!`,
-    c => `Twin ${c.lane} weapon! Twice the triggers every Set!`,
   ],
   primary_weapon: [
     c => `Adding fresh ${c.lane} firepower for our ${c.build.tag}!`,
@@ -398,8 +383,7 @@ export const formatAutoBuyNote = (params: {
     fromLane,
     toLane,
     itemName,
-    partner: meta.partnerName ?? 'your weapon',
-    unionName: meta.unionName ?? 'a super Union',
+    nextLv: meta.upgradeToLevel ?? 2,
     dodged: meta.dodgedItemName ?? 'a risky card',
     floor: run.floor,
     fighter: run.fighter,

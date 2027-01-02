@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
-import { LAB_CRIMSON_DARES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS, LAB_WEAPON_UNIONS } from '@/lab/catalog';
+import { LAB_CRIMSON_DARES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } from '@/lab/catalog';
 import { advanceAfterLabFloorWin, createLabRunForFighter, generateLabShop, startLabFloor } from '@/lab/engine';
 import { ALL_ITEM_HOWS, itemHow } from '@/lab/itemHow';
 import { itemScene, sayBeat, sceneFrom, type SceneRecipe } from '@/lab/itemScene';
@@ -35,24 +35,22 @@ afterEach(() => { jest.useRealTimers(); });
 const RECIPES = scenes as unknown as Record<string, SceneRecipe>;
 /** They work in the Shop, with Luck, on hearts or on a whole climb: there is nothing to show on one board. */
 const WORDS_ONLY = [
-  'weapon:field-stone',
   ...['lucky-clover', 'coupon-clip', 'loaded-dice', 'overheal-cannon', 'piggy-bank', 'lucky-bunny', 'bone-dice', 'cursed-hook', 'treasure-map', 'tardigrade-shell', 'clean-floor', 'midas-debt',
     'phoenix-feather', 'dread-banner', 'silver-bullet', 'duplicator-mirror', 'trait-sculptor', 'miracle-fertilizer', 'harvest-scythe', 'nine-lives', 'black-market', 'master-anvil'].map(id => `relic:${id}`),
   ...['remove-5', 'repaint-8', 'bolt-8', 'mark-6'].map(id => `craft:craft-${id}`),
 ];
 const ALL_REFS = [
   ...LAB_WEAPONS.flatMap(w => [`weapon:${w.id}`, `weapon:${w.id}:A`, `weapon:${w.id}:B`]), ...LAB_RELICS.map(r => `relic:${r.id}`),
-  ...LAB_SHOP_CRAFTS.map(c => `craft:${c.id}`), ...LAB_WEAPON_UNIONS.map(u => `union:${u.id}`),
+  ...LAB_SHOP_CRAFTS.map(c => `craft:${c.id}`),
 ];
 
 describe('the sentence behind the "?"', () => {
-  it('is there for everything that can be bought, found or fused', () => {
+  it('is there for everything that can be bought or found', () => {
     const missing = [
       ...LAB_WEAPONS.filter(w => !itemHow('weapon', w.id)), ...LAB_RELICS.filter(r => !itemHow('relic', r.id)),
       ...LAB_SHOP_CRAFTS.filter(c => !itemHow('craft', c.id)), ...LAB_CRIMSON_DARES.filter(d => !itemHow('dare', d.id)),
     ].map(x => x.id);
     expect(missing).toEqual([]);
-    expect(itemHow('union', 'any')).toBeTruthy();
   });
 
   it('belongs to an item that exists', () => {
@@ -134,14 +132,15 @@ describe('the page', () => {
     expect(onBuyOffer).not.toHaveBeenCalled();
   });
 
-  it('says what a Fuse is made of, and what an evolved weapon does', () => {
-    const union = LAB_WEAPON_UNIONS[0];
+  it('shows the Lv 1..5 upgrade track for a weapon, and what an evolved weapon does', () => {
     const run = createLabRunForFighter('Panda', 3, { difficulty: 'standard' });
-    const about = explainSlot(run, { uid: 'u', id: union.parentA, unionPartnerId: union.parentB, unionId: union.id, unionName: union.name })!;
-    const fused = collectText(render(wrap(<Host about={about} />)).getByTestId('lab-item-explain'));
-    for (const id of [union.parentA, union.parentB]) expect(fused).toContain(itemHow('weapon', id));
-    const evolved = render(wrap(<Host about={{ item: labItemInfo('weapon', 'blast-powder', true, 'A')!, branch: 'A' }} />));
+    const about = explainSlot(run, { uid: 'w1', id: 'blast-powder', level: 3 })!;
+    const upgraded = render(wrap(<Host about={about} />));
+    expect(upgraded.getByTestId('lab-item-explain-levels')).toBeTruthy();
+    expect(collectText(upgraded.getByTestId('lab-item-explain-levels'))).toContain('Lv 5');
+    const evolved = render(wrap(<Host about={{ item: labItemInfo('weapon', 'blast-powder', true, 'A', 4)!, branch: 'A', level: 4 }} />));
     expect(collectText(evolved.getByTestId('lab-item-explain-how'))).toBe(itemHow('weapon', 'blast-powder', 'A'));
+    expect(evolved.getByTestId('lab-item-explain-levels')).toBeTruthy();
   });
 
   it('is there for the cards of a later Shop too, sold or not', () => {

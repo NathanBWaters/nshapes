@@ -16,6 +16,7 @@ import {
 } from '../catalog';
 import {
   buyLabShopOffer,
+  canUpgradeLabWeapon,
   claimLabTreasureChoice,
   computeLabHiddenChestChancePct,
   createLabRunForFighter,
@@ -27,7 +28,6 @@ import {
   targetLabBoardSize,
 } from '../engine';
 import { HERO, NEUTRAL_SIM_FIGHTER } from '../heroRules';
-import { canBuyAndFuse, normalizeWeaponSlots } from '../unions';
 import type { LabRunState } from '../types';
 import {
   LAB_ARCHETYPE_MANIFEST,
@@ -277,7 +277,7 @@ const simulateShopClimb = (
 };
 
 const probeFullBeltBuyAndFuse = (fighter: CharacterName, weapons: readonly string[], trials: number): number => {
-  let offersWithFusable = 0;
+  let offersWithUpgrade = 0;
   for (let i = 0; i < trials; i++) {
     const base = createLabRunForFighter(fighter, 91000 + i * 37, { difficulty: 'standard' });
     const fullRun: LabRunState = {
@@ -286,16 +286,15 @@ const probeFullBeltBuyAndFuse = (fighter: CharacterName, weapons: readonly strin
       phase: 'shop',
       coins: 95,
       weapons: [...weapons],
-      weaponSlots: weapons.map((id, idx) => ({ uid: `fb-${idx}-${id}`, id })),
+      weaponSlots: weapons.map((id, idx) => ({ uid: `fb-${idx}-${id}`, id, level: 1 })),
     };
     const { shop } = generateLabShop(fullRun, 0, []);
-    const synced: LabRunState = { ...fullRun, weaponSlots: normalizeWeaponSlots(fullRun) };
-    const hasFusableWeapon = shop.offers.some(
-      o => o.kind === 'weapon' && canBuyAndFuse(synced, o.itemId, 0).matches.length > 0
+    const hasUpgradeableWeapon = shop.offers.some(
+      o => o.kind === 'weapon' && canUpgradeLabWeapon(fullRun, o.itemId)
     );
-    if (hasFusableWeapon) offersWithFusable += 1;
+    if (hasUpgradeableWeapon) offersWithUpgrade += 1;
   }
-  return round3(offersWithFusable / Math.max(1, trials));
+  return round3(offersWithUpgrade / Math.max(1, trials));
 };
 
 export const runShopReachabilityAudit = (opts?: {

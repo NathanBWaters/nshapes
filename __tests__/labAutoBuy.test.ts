@@ -6,12 +6,11 @@
  *  - Hard safety invariants (never buys Crimson Dares, trap/extra-trait/bone-dice relics, Max-Heart blood deals,
  *    or LAB_PRICES / purist channel clashes that sabotage the player's build).
  *  - Never a card or a Roll it has no hearts for, smart board-tile slot selection without modal interruption,
- *    Plump Pig coin reserve, Panda full-belt Buy & Fuse, and clean stopping without wasting final coins.
+ *    Plump Pig coin reserve, Panda full-belt weapon upgrades (Lv 1 -> Lv 5), and clean stopping without wasting final coins.
  */
 import { LAB_FIGHTER_PASSIVES } from '@/lab/catalog';
 import {
   advanceAfterLabFloorWin,
-  buyAndFuseLabShopOffer,
   buyLabShopOffer,
   createLabRunForFighter,
   rerollLabShop,
@@ -68,10 +67,6 @@ const runFullAutoBuy = (startRun: LabRunState, stage: 1 | 2 | 3 = 2) => {
       if (!wasFree) ctx.paidRollsUsed += 1;
       actions.push(wasFree ? 'free_roll' : 'roll');
       run = rerollLabShop(run);
-    } else if (act.type === 'buy_fuse') {
-      const id = run.shop?.offers[act.offerIndex]?.itemId ?? '?';
-      actions.push(`buy_fuse:${id}`);
-      run = buyAndFuseLabShopOffer(run, act.offerIndex, act.partnerUid);
     } else {
       const id = run.shop?.offers[act.offerIndex]?.itemId ?? '?';
       actions.push(`buy:${id}`);
@@ -167,24 +162,39 @@ describe('Summit Peak Shop Auto Buy intelligence & safety', () => {
     expect(pickAutoBuyTileSlot(turtle, 'echo_well')).toBe(4);
   });
 
-  it('supports Panda full-belt Buy & Fuse cleanly on Stage 2+', () => {
+  it('supports Panda full-belt weapon upgrades (including Lv 4 -> Lv 5 capstone priority)', () => {
     const offers: LabShopOffer[] = [
-      { id: 'bf0', kind: 'weapon', itemId: 'blast-powder', rarity: 2, price: 22, sold: false },
+      { id: 'bf0', kind: 'weapon', itemId: 'blast-powder', rarity: 2, price: 22, sold: false, upgradeFromLevel: 1 },
       { id: 'bf1', kind: 'relic', itemId: 'sticky-shrapnel', rarity: 1, price: 16, sold: false },
       { id: 'bf2', kind: 'relic', itemId: 'kintsugi-gold', rarity: 3, price: 32, sold: false },
       { id: 'bf3', kind: 'relic', itemId: 'bone-dice', rarity: 2, price: 18, sold: false },
     ];
-    // Panda max belt = 3 weapons (currently full with 3)
+    // Panda max belt = 3 weapons (currently full with 3) -> still buys owned weapon upgrade in place!
     const panda = makeShopRun('Panda', {
       coins: 90,
       weapons: ['trash-compactor', 'blast-powder', 'proximity-mine'],
       offers,
     });
     const act = chooseNextAutoBuyAction(panda, { paidRollsUsed: 0, stepsTaken: 0, stage: 2 });
-    expect(act?.type).toBe('buy_fuse');
-    if (act?.type === 'buy_fuse') {
+    expect(act?.type).toBe('buy');
+    if (act?.type === 'buy') {
       expect(act.offerIndex).toBe(0);
+      expect(act.meta.reason).toBe('weapon_upgrade');
     }
+
+    // Lv 4 -> Lv 5 capstone scores even higher and tags `weapon_capstone`!
+    const capstonePanda: LabRunState = {
+      ...panda,
+      weaponSlots: panda.weaponSlots!.map(s => (s.id === 'blast-powder' ? { ...s, level: 4 } : s)),
+      shop: {
+        ...panda.shop!,
+        offers: [{ ...offers[0], upgradeFromLevel: 4 }, ...offers.slice(1)],
+      },
+    };
+    const capScore = scoreAutoBuyOffer(capstonePanda, capstonePanda.shop!.offers[0]);
+    const lv2Score = scoreAutoBuyOffer(panda, offers[0]);
+    expect(capScore.meta?.reason).toBe('weapon_capstone');
+    expect(capScore.score).toBeGreaterThan(lv2Score.score);
   });
 
   it('respects Plump Pig coin reserve early and spends freely on Floor 6 Boss', () => {
@@ -304,9 +314,6 @@ describe('Summit Peak Shop Auto Buy intelligence & safety', () => {
         if (act.type === 'roll') {
           if (!act.wasFree) ctx.paidRollsUsed += 1;
           run = rerollLabShop(run);
-        } else if (act.type === 'buy_fuse') {
-          bought += 1;
-          run = buyAndFuseLabShopOffer(run, act.offerIndex, act.partnerUid);
         } else {
           bought += 1;
           run = buyLabShopOffer(run, act.offerIndex, act.targetSlot !== undefined ? { targetSlot: act.targetSlot } : undefined);

@@ -18,6 +18,7 @@ import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { getLabWeaponLevel } from './engine';
 import { cardTabs, LabCardTab } from './LabCardTab';
 import { useItemExplain } from './LabItemExplain';
 import { LabItemArt, LabItemCard, labItemInfo } from './LabItemCard';
@@ -55,7 +56,8 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
   const [picked, setPicked] = useState<string | null>(null);
   const weapon = picked && weapons.includes(picked) ? picked : weapons[0];
   const { explain, page: explainPage } = useItemExplain({ topInset, bottomInset });
-  const plain = weapon ? labItemInfo('weapon', weapon, false) : null;
+  const weaponLv = weapon ? getLabWeaponLevel(run, weapon) : 1;
+  const plain = weapon ? labItemInfo('weapon', weapon, false, 'A', weaponLv) : null;
   // Six in a row on every phone.
   const picture = Math.min(short ? 46 : 58, Math.floor((Math.min(winW, 560) - 24 - 5 * 8) / 6) - 6);
 
@@ -73,13 +75,19 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
           {weapons.length > 1 && (
             <View style={st.belt} accessibilityRole="tablist">
               {weapons.map(id => {
-                const item = labItemInfo('weapon', id, false);
+                const lv = getLabWeaponLevel(run, id);
+                const item = labItemInfo('weapon', id, false, 'A', lv);
                 if (!item) return null;
                 const on = id === weapon;
                 return (
                   <TactilePressable key={id} testID={`lab-evo-weapon-${id}`} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setPicked(id); }}
-                    style={[st.picture, on && st.pictureOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={item.name}>
+                    style={[st.picture, on && st.pictureOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${item.name}, level ${lv}`}>
                     <LabItemArt item={item} size={picture} />
+                    {lv > 1 && (
+                      <View style={[st.tabLv, lv >= 5 && st.tabLvMax]}>
+                        <Text style={[st.tabLvText, { fontSize: scaleText(10, textScale) }]}>L{lv}</Text>
+                      </View>
+                    )}
                   </TactilePressable>
                 );
               })}
@@ -87,18 +95,43 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
           )}
           {plain && weapon && (
             <>
-              <Text style={[st.name, { fontSize: scaleText(short ? 16 : 18, textScale) }]}>{plain.name} becomes…</Text>
+              <View style={st.nameWrap}>
+                <Text style={[st.name, { fontSize: scaleText(short ? 16 : 18, textScale) }]}>
+                  {weaponLv > 1 ? `Lv ${weaponLv} ${plain.name} becomes…` : `${plain.name} becomes…`}
+                </Text>
+                {weaponLv > 1 && (
+                  <View style={st.keepsPill} testID="lab-evo-keeps-level">
+                    <Text style={[st.keepsText, { fontSize: scaleText(11.5, textScale) }]}>Keeps Lv {weaponLv}!</Text>
+                  </View>
+                )}
+              </View>
               <Rises key={weapon}>
                 {(['A', 'B'] as const).map(branch => {
-                  const item = labItemInfo('weapon', weapon, true, branch);
+                  const item = labItemInfo('weapon', weapon, true, branch, weaponLv);
                   return item ? (
                     <View key={branch} style={cardTabs.row}>
                       <View style={cardTabs.card}>
-                        <LabItemCard testID={`lab-evolve-${weapon}${branch === 'B' ? '-B' : ''}`} item={item} layout="row" density={short ? 'snug' : 'roomy'} evolved
-                          onPress={() => onPickBranch(weapon, branch)} accessibilityLabel={`Make ${plain.name} into ${item.name}, for free`} />
+                        <LabItemCard
+                          testID={`lab-evolve-${weapon}${branch === 'B' ? '-B' : ''}`}
+                          item={item}
+                          layout="row"
+                          density={short ? 'snug' : 'roomy'}
+                          evolved
+                          level={weaponLv}
+                          onPress={() => onPickBranch(weapon, branch)}
+                          accessibilityLabel={`Make ${plain.name} into ${item.name} at level ${weaponLv}, for free`}
+                        />
                       </View>
                       <View style={cardTabs.column}>
-                        <LabCardTab testID={`lab-evo-why-${branch}`} icon="why" word="Info" tone="why" small={short} onPress={() => explain({ item, branch })} accessibilityLabel={`How ${item.name} works`} />
+                        <LabCardTab
+                          testID={`lab-evo-why-${branch}`}
+                          icon="why"
+                          word="Info"
+                          tone="why"
+                          small={short}
+                          onPress={() => explain({ item, branch, level: weaponLv })}
+                          accessibilityLabel={`How ${item.name} works`}
+                        />
                       </View>
                     </View>
                   ) : null;
@@ -124,9 +157,15 @@ const st = StyleSheet.create({
   contentShort: { paddingTop: 12, paddingBottom: 8 },
   choices: { gap: 14 },
   belt: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-  picture: { padding: 3, borderRadius: 15, backgroundColor: PAPER.creamDeep },
+  picture: { position: 'relative', padding: 3, borderRadius: 15, backgroundColor: PAPER.creamDeep },
   pictureOn: { backgroundColor: '#FFC93C' },
+  tabLv: { position: 'absolute', right: -3, bottom: -3, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 8, backgroundColor: '#15803D', borderWidth: 1.25, borderColor: '#FFFDF7' },
+  tabLvMax: { backgroundColor: '#B45309' },
+  tabLvText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7', fontVariant: ['tabular-nums'] },
+  nameWrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center' },
+  keepsPill: { paddingHorizontal: 9, paddingVertical: 2.5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 1.25, borderColor: '#14532D' },
+  keepsText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
   cards: { gap: 14 },
   later: { maxWidth: 420 },
 });

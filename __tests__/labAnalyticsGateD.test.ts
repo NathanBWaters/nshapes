@@ -97,9 +97,9 @@ describe('Gate D Telemetry on single fight_ended event', () => {
       evolvedWeapons: ['magnet', 'pinata'],
       evolvedBranches: { pinata: 'B', magnet: 'A' },
       weaponSlots: [
-        { uid: 'w1', id: 'magnet', evolvedBranch: 'A', unionPartnerId: 'card-lasso', unionId: 'union-bounty-corral', unionName: 'Bounty Corral' },
-        { uid: 'w2', id: 'pinata', evolvedBranch: 'B', unionPartnerId: 'pinata', unionId: 'union-self-pinata', unionName: 'Super Piñata' },
-        { uid: 'w3', id: 'crossbow-sight' },
+        { uid: 'w1', id: 'magnet', evolvedBranch: 'A', level: 3 },
+        { uid: 'w2', id: 'pinata', evolvedBranch: 'B', level: 5 },
+        { uid: 'w3', id: 'crossbow-sight', level: 2 },
       ],
       stats: {
         ...base.stats,
@@ -185,15 +185,15 @@ describe('Gate D Telemetry on single fight_ended event', () => {
     expect(props.lab_shop_whiff_shops).toBe(1);
     expect(props.lab_shop_arch_offer_rate).toBe(0.45);
 
-    // 2. Evolved branches (map + sorted HogQL array) + fused unionPartnerId credit in weapons[]
+    // 2. Evolved branches (map + sorted HogQL array) + weapon levels
     expect(props.lab_evolved_branches).toEqual({ pinata: 'B', magnet: 'A' });
     expect(props.lab_evolved_branch_list).toEqual(['magnet:A', 'pinata:B']);
-    expect(props.weapons).toContain('card-lasso');
     expect(props.weapons).toContain('magnet');
-    expect(props.weapons.filter(w => w === 'pinata')).toHaveLength(2);
+    expect(props.weapons).toContain('pinata');
+    expect(props.lab_weapon_levels).toEqual({ magnet: 3, pinata: 5, 'crossbow-sight': 2 });
 
-    // 3. Unions forged (both cross-unions and self-fusions)
-    expect(props.lab_unions_forged).toEqual(['union-bounty-corral', 'union-self-pinata']);
+    // 3. Unions forged (deprecated — always empty now that upgrades replaced fusing)
+    expect(props.lab_unions_forged).toEqual([]);
 
     // 4. Top-12 source damage + top-5 archetype shares + top non-base primary archetype
     expect(Object.keys(props.lab_source_damage)).toHaveLength(12);
@@ -381,26 +381,19 @@ describe('Gate D Telemetry on single fight_ended event', () => {
     expect(serverShareProps.lab_coop_context.personalDmgShare).toBe(0.25);
   });
 
-  it('preserves fused unionPartnerId weapons and partnerEvolvedBranch in PostHog telemetry and Co-Op build sync', () => {
+  it('preserves weapon levels and evolved branches in PostHog telemetry and Co-Op build sync', () => {
     const base = createLabRunForFighter('Monkey', 9292);
-    const fusedRun: LabRunState = {
+    const leveledRun: LabRunState = {
       ...base,
-      weapons: ['magnet'], // fuseWeaponSlots removes parentB ('card-lasso') from run.weapons
-      evolvedWeapons: ['magnet'],
-      evolvedBranches: { magnet: 'A' },
+      weapons: ['magnet', 'card-lasso'],
+      evolvedWeapons: ['magnet', 'card-lasso'],
+      evolvedBranches: { magnet: 'A', 'card-lasso': 'B' },
       weaponSlots: [
-        {
-          uid: 'w-union-1',
-          id: 'magnet',
-          evolvedBranch: 'A',
-          unionPartnerId: 'card-lasso',
-          partnerEvolvedBranch: 'B',
-          unionId: 'union-bounty-corral',
-          unionName: 'Bounty Corral',
-        },
+        { uid: 'w-1', id: 'magnet', evolvedBranch: 'A', level: 4 },
+        { uid: 'w-2', id: 'card-lasso', evolvedBranch: 'B', level: 5 },
       ],
     };
-    const started = startLabFloor(fusedRun);
+    const started = startLabFloor(leveledRun);
     const props = buildLabFightEventProps(started.run, started.fight, {
       outcome: 'won',
       endReason: 'ko',
@@ -408,10 +401,11 @@ describe('Gate D Telemetry on single fight_ended event', () => {
     expect(props.weapons).toEqual(['magnet', 'card-lasso']);
     expect(props.lab_evolved_branches).toEqual({ magnet: 'A', 'card-lasso': 'B' });
     expect(props.lab_evolved_branch_list).toEqual(['card-lasso:B', 'magnet:A']);
+    expect(props.lab_weapon_levels).toEqual({ magnet: 4, 'card-lasso': 5 });
 
-    const wire = serializeLabBuildForCoop(fusedRun);
+    const wire = serializeLabBuildForCoop(leveledRun);
     expect(wire.weapons).toEqual(['magnet', 'card-lasso']);
-    expect(wire.weaponLevels['card-lasso']).toBe(2);
+    expect(wire.weaponLevels).toEqual({ magnet: 4, 'card-lasso': 5 });
     expect(wire.equippedEvolutions?.['card-lasso']).toBe('card-lasso:B');
     expect((wire.phaseState as { weaponCounts?: Record<string, number> })?.weaponCounts).toEqual({
       magnet: 1,

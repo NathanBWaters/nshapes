@@ -40,11 +40,12 @@ async function inParts() {
 
 async function main() {
   if (!arg('part') && !arg('only')) return inParts();
-  const { LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS, LAB_WEAPON_UNIONS } = await import('../src/lab/catalog');
+  const { LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } = await import('../src/lab/catalog');
   const { sayBeat, searchItemScene } = await import('../src/lab/itemScene');
   const all = [
-    ...LAB_WEAPONS.flatMap(w => [`weapon:${w.id}`, `weapon:${w.id}:A`, `weapon:${w.id}:B`]), ...LAB_RELICS.map(r => `relic:${r.id}`),
-    ...LAB_SHOP_CRAFTS.map(c => `craft:${c.id}`), ...LAB_WEAPON_UNIONS.map(u => `union:${u.id}`),
+    ...LAB_WEAPONS.flatMap(w => [`weapon:${w.id}`, `weapon:${w.id}:A`, `weapon:${w.id}:B`]),
+    ...LAB_RELICS.map(r => `relic:${r.id}`),
+    ...LAB_SHOP_CRAFTS.map(c => `craft:${c.id}`),
   ];
   const only = arg('only'), [part, parts] = (arg('part') ?? '1/1').split('/').map(Number);
   const out: Record<string, unknown> = {};

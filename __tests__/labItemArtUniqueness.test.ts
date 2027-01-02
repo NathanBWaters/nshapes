@@ -5,7 +5,6 @@ import {
   LAB_RELICS,
   LAB_SHOP_CRAFTS,
   LAB_WEAPONS,
-  LAB_WEAPON_UNIONS,
 } from '@/lab/catalog';
 import { resolveLabItemArt } from '@/lab/itemArt';
 
@@ -44,11 +43,11 @@ describe('Summit Peak 100% Unique Item Art', () => {
   const passiveFiles = parseRequireMap(nb3Src, 'NB3_PASSIVE_ICONS');
   const iconFiles = parseIconRegistry();
 
-  it('gives every weapon, relic, craft, crimson dare, and iconic cross-union its own unique on-disk WebP', () => {
+  it('gives every weapon, relic, craft, and crimson dare its own unique on-disk WebP', () => {
     const ownersByFile = new Map<string, string[]>();
     const check = (
       label: string,
-      kind: 'weapon' | 'relic' | 'craft' | 'dare' | 'union',
+      kind: 'weapon' | 'relic' | 'craft' | 'dare',
       id: string,
       icon: Parameters<typeof resolveLabItemArt>[2],
       artId?: string
@@ -74,7 +73,6 @@ describe('Summit Peak 100% Unique Item Art', () => {
     for (const r of LAB_RELICS) check(`relic:${r.id}`, 'relic', r.id, r.icon, r.artId);
     for (const c of LAB_SHOP_CRAFTS) check(`craft:${c.id}`, 'craft', c.id, c.icon);
     for (const d of LAB_CRIMSON_DARES) check(`dare:${d.id}`, 'dare', d.id, d.icon);
-    for (const u of LAB_WEAPON_UNIONS) check(`union:${u.id}`, 'union', u.id, u.icon);
 
     const duplicates = [...ownersByFile.entries()].filter(([, owners]) => owners.length > 1);
     expect(duplicates).toEqual([]);
@@ -82,8 +80,7 @@ describe('Summit Peak 100% Unique Item Art', () => {
       LAB_WEAPONS.length +
       LAB_RELICS.length +
       LAB_SHOP_CRAFTS.length +
-      LAB_CRIMSON_DARES.length +
-      LAB_WEAPON_UNIONS.length;
+      LAB_CRIMSON_DARES.length;
     expect(ownersByFile.size).toBe(totalItems);
   });
 

@@ -4,7 +4,7 @@
  */
 import type { Card, CharacterName } from '@/types';
 import { CANONICAL_FIGHTER_LIST } from '@/utils/fighterRoster';
-import { LAB_RELICS, LAB_WEAPON_UNIONS, LAB_WEAPONS } from '../catalog';
+import { LAB_RELICS, LAB_WEAPONS } from '../catalog';
 import { sayStep } from '../combo';
 import { createLabRunForFighter, findValidLabSets, resolveLabMatch, startLabFloor } from '../engine';
 import { tellChain } from '../story';
@@ -25,6 +25,8 @@ const BELT = ['blast-powder', 'flint-spark', 'prismatic-ray', 'chaos-shard', 'ec
 const MARK_BELT = ['magnet', 'crossbow-sight', 'overvolt-coil', 'blast-powder', 'echo-stone', 'link-stone'];
 const STICKY_BELT = ['pinata', 'blast-powder', 'echo-stone', 'link-stone', 'flint-spark', 'prismatic-ray'];
 const COMPACT_BELT = ['trash-compactor', 'aegis-ward', 'blast-powder', 'echo-stone', 'link-stone', 'flint-spark'];
+const BOLT_BELT = ['overvolt-coil', 'rally-horn', 'chaos-shard', 'prismatic-ray', 'echo-stone', 'link-stone'];
+const CRIT_BELT = ['keen-dagger', 'sniper-lens', 'blast-powder', 'echo-stone', 'link-stone', 'prismatic-ray'];
 
 const giveRelicStorySetup = (relicId: string, from: readonly string[]) => (run: LabRunState): LabRunState => {
   if (
@@ -33,7 +35,9 @@ const giveRelicStorySetup = (relicId: string, from: readonly string[]) => (run: 
     relicId === 'confetti-nova' ||
     relicId === 'sticky-shrapnel' ||
     relicId === 'amber-hammer' ||
-    relicId === 'double-dip-sap'
+    relicId === 'double-dip-sap' ||
+    relicId === 'union-painted-pinata' ||
+    relicId === 'union-confetti-keg'
   ) {
     return {
       ...run,
@@ -43,11 +47,35 @@ const giveRelicStorySetup = (relicId: string, from: readonly string[]) => (run: 
       deck: run.deck?.map((c, i) => (i % 3 === 0 ? { ...c, stickyCharges: 1 } : c)),
     };
   }
-  if (relicId === 'pressure-cooker' || relicId === 'bulwark-bash' || relicId === 'aegis-nova') {
+  if (
+    relicId === 'pressure-cooker' ||
+    relicId === 'bulwark-bash' ||
+    relicId === 'aegis-nova' ||
+    relicId === 'union-bulwark-anvil' ||
+    relicId === 'union-crushed-bulwark'
+  ) {
     return { ...run, weaponSlots: undefined, weapons: COMPACT_BELT, relics: [relicId] };
   }
-  if (from.includes('marks') || relicId === 'lightning-rod' || relicId === 'mark-spread' || relicId === 'mark-dominion') {
+  if (
+    from.includes('marks') ||
+    relicId === 'lightning-rod' ||
+    relicId === 'mark-spread' ||
+    relicId === 'mark-dominion' ||
+    relicId === 'union-bounty-corral' ||
+    relicId === 'union-deadeye-scope' ||
+    relicId === 'union-storm-magnet'
+  ) {
     return { ...run, weaponSlots: undefined, weapons: MARK_BELT, relics: [relicId] };
+  }
+  if (
+    relicId === 'union-arc-pinball' ||
+    relicId === 'union-storm-beam' ||
+    relicId === 'union-voltaic-tether'
+  ) {
+    return { ...run, weaponSlots: undefined, weapons: BOLT_BELT, relics: [relicId] };
+  }
+  if (relicId === 'union-frostbite-shiv') {
+    return { ...run, weaponSlots: undefined, weapons: CRIT_BELT, relics: [relicId] };
   }
   return { ...run, weaponSlots: undefined, weapons: BELT, relics: [relicId] };
 };
@@ -63,10 +91,6 @@ export const storySubjects = (): StorySubject[] => [
     id: `weapon:${w.id}${b ? `:${b}` : ''}`, refs: [`weapon:${w.id}`], give: withWeapon(w.id, b),
     take: r => ({ ...r, weaponSlots: undefined, weapons: r.weapons.filter(x => x !== w.id), evolvedWeapons: [], evolvedBranches: {} }),
   }))),
-  ...LAB_WEAPON_UNIONS.map((u): StorySubject => ({
-    id: `union:${u.id}`, refs: [`union:${u.id}`, `weapon:${u.parentA}`, `weapon:${u.parentB}`, `weapon:${u.id}`],
-    give: r => ({ ...r, weapons: [u.parentA, u.parentB], weaponSlots: [{ uid: 'u', id: u.parentA, unionPartnerId: u.parentB, unionId: u.id, unionName: u.name }] }),
-  })),
   ...LAB_RELICS.map((x): StorySubject => ({
     id: `relic:${x.id}`, refs: [`relic:${x.id}`], give: giveRelicStorySetup(x.id, x.from),
     take: r => ({ ...r, relics: r.relics.filter(id => id !== x.id) }),

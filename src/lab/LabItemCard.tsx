@@ -1,11 +1,11 @@
 /**
- * How Summit Peak shows every card you can pick, buy, evolve, fuse, craft, or dare (`LabItemCard.tsx`).
+ * How Summit Peak shows every card you can pick, buy, upgrade, evolve, craft, or dare (`LabItemCard.tsx`).
  *
- * ONE canonical item card across the entire mode: weapons, relics, 2-way evolutions, unions, craft actions,
- * and Risk/Dare items all render through `LabItemCard` + pure Green `+` / Red `−` `LabBullets`.
+ * ONE canonical item card across the entire mode: weapons (Lv 1..5), relics, 2-way evolutions (Lv 1..5),
+ * craft actions, and Risk/Dare items all render through `LabItemCard` + pure Green `+` / Red `−` `LabBullets`.
  * A card is a sheet of cream paper with a big picture on colored paper: the color is the rarity (sand, blue, purple, red), and
  * Rare and Legendary shine. What it costs hangs under the picture (`price`), as on a market stall. The words stand beside it.
- * Never draw a second item card. Pass `price`, `corner`, `footer`, or `density` for layout variations.
+ * Never draw a second item card. Pass `price`, `corner`, `footer`, `level`, `upgradeFromLevel`, or `density` for layout variations.
  */
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -18,16 +18,15 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
-import { getLabWeaponEvoBranch } from './engine';
+import { clampWeaponLevel, getLabWeaponEvoBranch, getLabWeaponLevel, MAX_WEAPON_LEVEL } from './engine';
 import { resolveLabItemArt } from './itemArt';
 import { LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets, LabWhen } from './LabBullets';
-import { composeAnyWeaponUnion, type LabComposedUnion } from './unions';
 import type { CardDensity } from './useFitDensity';
-import type { LabAttrId, LabBullets as Bullets, LabRarity, LabRunState, LabShopOfferKind, LabWeaponSlot } from './types';
+import type { LabAttrId, LabBullets as Bullets, LabRarity, LabRunState, LabShopOfferKind, LabWeaponLevel, LabWeaponSlot } from './types';
 
 export type LabItemKind = LabShopOfferKind;
-export type LabCardKind = LabShopOfferKind | 'union';
+export type LabCardKind = LabShopOfferKind;
 
 export interface LabItemInfo {
   id: string; kind: LabCardKind; name: string; icon: IconName; accent: string; rarity: LabRarity;
@@ -39,12 +38,13 @@ export interface LabItemInfo {
 
 const NO_BULLETS: Bullets = { good: [] };
 
-/** Everything a card needs to know about an item, whichever list it lives in (supports Branch A / B evos). */
+/** Everything a card needs to know about an item, whichever list it lives in (supports Lv 1..5 & Branch A/B evos). */
 export const labItemInfo = (
   kind: LabItemKind,
   id: string,
   evolved = false,
-  branch: 'A' | 'B' = 'A'
+  branch: 'A' | 'B' = 'A',
+  level = 1
 ): LabItemInfo | null => {
   if (kind === 'weapon') {
     const w = LAB_WEAPON_MAP.get(id);
@@ -57,7 +57,7 @@ export const labItemInfo = (
       icon: evolved && evoBranch.icon ? evoBranch.icon : w.icon,
       accent: w.accent,
       rarity: w.rarity,
-      bullets: labWeaponBullets(id, evolved, branch) ?? NO_BULLETS,
+      bullets: labWeaponBullets(id, evolved, branch, level) ?? NO_BULLETS,
     };
   }
   if (kind === 'craft') {
@@ -73,50 +73,103 @@ export const labItemInfo = (
   return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, artId: r.artId } : null;
 };
 
-/** Canonical `LabItemInfo` adapter for a fused Weapon Union (`unions.ts`). */
-export const labUnionItemInfo = (union: LabComposedUnion): LabItemInfo => ({
-  id: union.id,
-  kind: 'union',
-  name: union.name,
-  icon: union.icon,
-  accent: union.accent,
-  rarity: 4,
-  bullets: union.bullets,
-});
-
-/** Resolves a `LabWeaponSlot` into canonical `LabItemInfo` (handling Unions + Branch A/B evolutions). */
-export const labWeaponSlotInfo = (run: LabRunState, slot: LabWeaponSlot): { item: LabItemInfo; evolved: boolean; branch?: 'A' | 'B'; isUnion: boolean } | null => {
-  if (slot.unionId || slot.unionPartnerId) {
-    const partnerId = slot.unionPartnerId ?? slot.id;
-    const union = composeAnyWeaponUnion(slot.id, partnerId);
-    if (!union) return null;
-    const info = labUnionItemInfo(union);
-    return {
-      item: slot.unionName ? { ...info, name: slot.unionName } : info,
-      evolved: true,
-      isUnion: true,
-    };
-  }
+/** Resolves a `LabWeaponSlot` into canonical `LabItemInfo` (handling Lv 1..5 upgrades & Branch A/B evolutions). */
+export const labWeaponSlotInfo = (
+  run: LabRunState,
+  slot: LabWeaponSlot
+): { item: LabItemInfo; evolved: boolean; branch?: 'A' | 'B'; level: LabWeaponLevel } | null => {
   const branch = slot.evolvedBranch ?? getLabWeaponEvoBranch(run, slot.id) ?? undefined;
   const evolved = Boolean(branch || run.evolvedWeapons.includes(slot.id));
-  const item = labItemInfo('weapon', slot.id, evolved, branch ?? 'A');
+  const level = clampWeaponLevel(slot.level ?? getLabWeaponLevel(run, slot.id));
+  const item = labItemInfo('weapon', slot.id, evolved, branch ?? 'A', level);
   if (!item) return null;
-  return { item, evolved, branch, isUnion: false };
+  return { item, evolved, branch, level };
 };
 
-/** The look of whoever a `weapon:` or `relic:` ref stands for, as this climb owns it: evolved, or two in one. */
-export const labOwnedInfo = (run: LabRunState, ref: string): { item: LabItemInfo; evolved: boolean } | null => {
+/** The look of whoever a `weapon:` or `relic:` ref stands for, as this climb owns it (including level & evolution). */
+export const labOwnedInfo = (run: LabRunState, ref: string): { item: LabItemInfo; evolved: boolean; level?: LabWeaponLevel } | null => {
   const id = ref.slice(ref.indexOf(':') + 1);
   if (ref.startsWith('weapon:')) {
     const slot = run.weaponSlots?.find(s => s.id === id);
     if (slot) return labWeaponSlotInfo(run, slot);
     const branch = getLabWeaponEvoBranch(run, id);
-    const item = labItemInfo('weapon', id, Boolean(branch), branch ?? 'A');
-    return item && { item, evolved: Boolean(branch) };
+    const level = getLabWeaponLevel(run, id);
+    const item = labItemInfo('weapon', id, Boolean(branch), branch ?? 'A', level);
+    return item && { item, evolved: Boolean(branch), level };
   }
   const item = ref.startsWith('relic:') ? labItemInfo('relic', id) : null;
   return item && { item, evolved: false };
 };
+
+/** Compact 5-pip level indicator (`Lv 1..5`) for weapon cards, upgrade previews, and evolution choices. */
+export const WeaponLevelPips: React.FC<{
+  level: number;
+  upgradeFrom?: number;
+  evolved?: boolean;
+  slim?: boolean;
+  testID?: string;
+}> = memo(function WeaponLevelPips({ level, upgradeFrom, evolved = false, slim = false, testID }) {
+  const textScale = useTextScale();
+  const cur = clampWeaponLevel(level);
+  const from = upgradeFrom !== undefined ? clampWeaponLevel(upgradeFrom) : undefined;
+  const isUpgrade = from !== undefined && cur > from;
+  const isMax = cur >= MAX_WEAPON_LEVEL;
+  const pipSize = slim ? 6.5 : 8;
+  const label = isUpgrade
+    ? isMax
+      ? `▲ MAX Lv ${cur}`
+      : `▲ Lv ${from}→${cur}`
+    : isMax
+      ? `★ Lv ${cur}`
+      : `Lv ${cur}`;
+  return (
+    <View
+      testID={testID}
+      style={[
+        s.lvBadge,
+        slim && s.lvBadgeSlim,
+        isUpgrade ? (isMax ? s.lvBadgeMaxUp : s.lvBadgeUp) : isMax ? s.lvBadgeMax : evolved ? s.lvBadgeEvo : s.lvBadgeBase,
+      ]}
+      accessible
+      accessibilityLabel={isUpgrade ? `Upgrade from level ${from} to level ${cur}` : `Level ${cur} of ${MAX_WEAPON_LEVEL}`}
+    >
+      <Text
+        style={[
+          s.lvText,
+          { fontSize: scaleText(slim ? 10 : 11, textScale) },
+          isUpgrade || isMax || evolved ? s.lvTextLight : s.lvTextDark,
+        ]}
+        numberOfLines={1}
+      >
+        {label}
+      </Text>
+      <View style={s.lvPips}>
+        {[1, 2, 3, 4, 5].map(n => {
+          const isNewPip = isUpgrade && n > from! && n <= cur;
+          const isFilled = n <= (isUpgrade ? from! : cur);
+          return (
+            <View
+              key={n}
+              style={[
+                s.lvPip,
+                { width: pipSize, height: pipSize, borderRadius: pipSize / 2 },
+                isNewPip
+                  ? s.lvPipNew
+                  : isFilled
+                    ? isUpgrade || isMax || evolved
+                      ? s.lvPipFilledLight
+                      : s.lvPipFilled
+                    : isUpgrade || isMax || evolved
+                      ? s.lvPipEmptyLight
+                      : s.lvPipEmpty,
+              ]}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+});
 
 /** The item's picture on its rarity tile. */
 export const LabItemArt: React.FC<{ item: LabItemInfo; size?: number; evolved?: boolean }> = memo(function LabItemArt({ item, size = 50, evolved = false }) {
@@ -262,6 +315,12 @@ export interface LabItemCardProps {
   /** The weapon's name before it evolved, shown small above the new one. */
   formerName?: string;
   evolved?: boolean;
+  /** Current weapon level (`1..5`), rendered as a compact 5-pip badge. */
+  level?: number;
+  /** Previous level when previewing an in-place Shop/Chest upgrade (`Lv X → Lv Y`). */
+  upgradeFromLevel?: number;
+  /** Previous level's bullets so improved numbers render inline as `old → new`. */
+  upgradeFromBullets?: Bullets;
   /** What it costs, under the picture. */
   price?: React.ReactNode;
   /** A mark beside the name. */
@@ -279,7 +338,8 @@ export interface LabItemCardProps {
 }
 
 export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard({
-  item, layout = 'tile', density = 'roomy', formerName, evolved = false, price, corner, footer, borderColor,
+  item, layout = 'tile', density = 'roomy', formerName, evolved = false, level, upgradeFromLevel, upgradeFromBullets,
+  price, corner, footer, borderColor,
   dimmed = false, used = false, disabled = false, onPress, accessibilityLabel, accessibilityExpanded, testID, style,
 }) {
   const textScale = useTextScale();
@@ -289,8 +349,11 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
   const size = DENSITY[density];
   /** Out of reach or already yours: the paper loses its color, the words stay easy to read. */
   const faded = dimmed || used;
+  const isUpgradePreview = upgradeFromLevel !== undefined && level !== undefined && level > upgradeFromLevel;
+  const showLevelBadge = item.kind === 'weapon' && level !== undefined && (isUpgradePreview || level > 1);
   /** "Every 3rd Set" goes beside the name when both fit on a line. A Set drawn as cards keeps its own line. */
   const when = item.bullets.set ? undefined : item.bullets.when;
+  const prevWhen = upgradeFromBullets && !upgradeFromBullets.set ? upgradeFromBullets.when : undefined;
   const body = (
     <View style={[s.inside, isRow ? s.insideRow : s.insideTile]}>
       <ItemOnShow item={item} density={density} evolved={evolved} faded={faded} tile={!isRow} price={price} />
@@ -301,20 +364,32 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
             {formerName ? <Text style={[s.former, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{formerName} becomes</Text> : null}
             <View style={s.nameLine}>
               <Text style={[s.name, { fontSize: scaleText(size.name, textScale) }]} numberOfLines={2}>{item.name}</Text>
-              {when ? <LabWhen when={when} size={size.line - 0.5} /> : null}
+              {when ? <LabWhen when={when} prevWhen={prevWhen} size={size.line - 0.5} /> : null}
             </View>
           </View>
+          {showLevelBadge ? (
+            <WeaponLevelPips
+              level={level!}
+              upgradeFrom={upgradeFromLevel}
+              evolved={evolved}
+              slim={tight || density === 'snug'}
+              testID={testID ? `${testID}-level` : undefined}
+            />
+          ) : null}
           {corner}
         </View>
-        <LabBullets bullets={item.bullets} size={size.line} tight={tight} withoutWhen={Boolean(when)} />
+        <LabBullets bullets={item.bullets} upgradeFrom={upgradeFromBullets} size={size.line} tight={tight} withoutWhen={Boolean(when)} />
         {footer}
       </View>
     </View>
   );
   const interactive = Boolean(onPress) && !used && !disabled;
+  const resolvedBorder =
+    borderColor ??
+    (faded ? '#B5A17F' : isUpgradePreview ? (level === MAX_WEAPON_LEVEL ? '#B45309' : '#15803D') : paper.paperEdge);
   const box = [
     s.card, PAPER_SHADOW.sm,
-    { backgroundColor: faded ? '#EFE6D3' : '#FFFBF1', borderColor: borderColor ?? (faded ? '#B5A17F' : paper.paperEdge) },
+    { backgroundColor: faded ? '#EFE6D3' : isUpgradePreview ? '#F4FBF1' : '#FFFBF1', borderColor: resolvedBorder },
     interactive ? s.raised : s.flat, style,
   ];
   return onPress ? (
@@ -417,6 +492,24 @@ const s = StyleSheet.create({
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
   former: { fontFamily: BODY_FONT, fontWeight: '700', color: '#5C4A3A', flexShrink: 1 },
   lockBadge: { marginRight: 1 },
+
+  lvBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 999, borderWidth: 1.25, flexShrink: 0 },
+  lvBadgeSlim: { gap: 3, paddingHorizontal: 5, paddingVertical: 1.5 },
+  lvBadgeBase: { backgroundColor: '#F3E5C8', borderColor: '#C5A267' },
+  lvBadgeEvo: { backgroundColor: '#5B21B6', borderColor: '#3B0764' },
+  lvBadgeUp: { backgroundColor: '#15803D', borderColor: '#14532D' },
+  lvBadgeMaxUp: { backgroundColor: '#B45309', borderColor: '#78350F' },
+  lvBadgeMax: { backgroundColor: '#92400E', borderColor: '#78350F' },
+  lvText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  lvTextDark: { color: '#5B3E16' },
+  lvTextLight: { color: '#FFFDF7' },
+  lvPips: { flexDirection: 'row', alignItems: 'center', gap: 2.5 },
+  lvPip: { borderWidth: 1.25 },
+  lvPipFilled: { backgroundColor: '#B45309', borderColor: '#78350F' },
+  lvPipFilledLight: { backgroundColor: '#FDE047', borderColor: '#FFFDF7' },
+  lvPipNew: { backgroundColor: '#4ADE80', borderColor: '#FEF08A', transform: [{ scale: 1.18 }] },
+  lvPipEmpty: { backgroundColor: 'transparent', borderColor: '#BCA176' },
+  lvPipEmptyLight: { backgroundColor: 'transparent', borderColor: 'rgba(255, 253, 247, 0.45)' },
 
   art: { position: 'relative', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: PAPER.stickerWhite, flexShrink: 0 },
   artStar: { position: 'absolute', top: -7, right: -7 },
