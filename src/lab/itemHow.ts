@@ -23,7 +23,7 @@ const WEAPONS: Readonly<Record<string, string>> = {
 
   // 2. Blast Powder
   'blast-powder': 'When you make a Match, cards next to it can blow up, and 3 circles add a guaranteed extra Blast on top of your regular roll. Each blasted card hurts the foe and brings a new card. The price: your Lasers deal half damage.',
-  'blast-powder:A': 'When you make a Match, a whole column can blow up from top to bottom. Matching 3 circles adds a guaranteed extra Blast on top of your regular roll. Then a Fire burns extra cards and strengthens their spots. Your Lasers deal full damage again.',
+  'blast-powder:A': 'When you make a Match, a whole column can blow up from top to bottom. Matching 3 circles adds a guaranteed extra Blast on top of your regular roll. After a Blast, a guaranteed Fire burns extra cards at boosted damage and strengthens their spots. Your Lasers deal full damage again.',
   'blast-powder:B': 'When you make a Match, a huge Blast can blow up a card and all 8 cards around it, including corners. Matching 3 circles adds a guaranteed extra Blast on top of your regular roll. Blasts also hit harder, and your Lasers deal full damage again.',
 
   // 3. Flint Spark
@@ -73,13 +73,13 @@ const WEAPONS: Readonly<Record<string, string>> = {
 
   // 12. Mirror Splitter
   'mirror-splitter': 'Look for the blue Mirror badge on cards. Use a Mirror card in a Match to fire a boosted Laser across its row, and new Mirrors appear. Lasers hitting a Mirror bend across its column too. Price: Blasts deal half damage.',
-  'mirror-splitter:A': 'Look for more blue Mirror badges on the board, and your Blasts deal full damage again. Use a Mirror card in a Match to fire multiple Lasers at once across rows and columns. Lasers hitting other Mirrors bend too!',
+  'mirror-splitter:A': 'Look for more blue Mirror badges on the board, and your Blasts deal full damage again. Use a Mirror card in a Match to fire multiple boosted Lasers at once across rows and columns. Lasers hitting other Mirrors bend too!',
   'mirror-splitter:B': 'Look for the blue Mirror badge on cards, and your Blasts deal full damage again. Use a Mirror card in a Match to fire a multiplied Laser across its row and turn remaining cards shiny Holo. Bent Lasers hit just as hard.',
 
   // 13. Oil Canister
   'oil-canister': 'Look for the black oil drop on cards. Use an Oil card in a Match and its whole row burns with boosted Fire, along with other Oil cards. Burned cards strengthen their spots. Price: Lasers deal half damage.',
-  'oil-canister:A': 'Look for more black oil drops on the board, and your Lasers deal full damage again. Use an Oil card in a Match to burn its whole row and other Oil cards. Burned cards strengthen their spots and come back orange.',
-  'oil-canister:B': 'Look for the black oil drop on cards, and your Lasers deal full damage again. Match or burn an Oil card to light its row and other Oil cards for multiplied Fire damage, strengthening spots and firing free Blasts.',
+  'oil-canister:A': 'Look for more black oil drops on the board, and your Lasers deal full damage again. Use an Oil card in a Match to burn its whole row and other Oil cards with boosted Oil Fire. Burned cards strengthen their spots and come back orange.',
+  'oil-canister:B': 'Look for the black oil drop on cards, and your Lasers deal full damage again. Match or burn an Oil card to light its row and other Oil cards for multiplied Fire damage. Burned cards strengthen their spots and fire free Blasts.',
 
   // 14. Mirror Shard
   'mirror-shard': 'Look for the Again tab over the 3 spots from your last Match. Use one of those spots in your next Match, and that spot gets permanently stronger for all future Matches on this climb. The number above a spot shows its bonus.',
@@ -93,7 +93,7 @@ const WEAPONS: Readonly<Record<string, string>> = {
 
   // 16. Chaos Shard
   'chaos-shard': 'When you make a Match, lightning can jump across random cards on the board. Every card it hits hurts the foe, and new cards take their place.',
-  'chaos-shard:A': 'When you make a Match, lightning can jump across more random cards on the board. Every card it hits hurts the foe, and each Bounce turns remaining cards on the board shiny Holo for extra damage.',
+  'chaos-shard:A': 'When you make a Match, lightning can jump across more random cards on the board. Every card it hits hurts the foe, and each Bounce turns cards on the board shiny Holo for extra damage.',
   'chaos-shard:B': 'When you make a Match, lightning jumps across cards on the board more often, and every Bounce deals multiplied damage. Every card it hits hurts the foe, and new cards take their place.',
 
   // 17. Rally Horn
@@ -112,8 +112,8 @@ const WEAPONS: Readonly<Record<string, string>> = {
   'greedy-chest:B': 'A Chest sits on one card. Every Match you make without it doubles the damage and coins inside, so waiting just a few Matches builds a huge hoard. Match its card to claim it, and a new Chest appears on the board.',
 
   // 20. Aegis Ward
-  'aegis-ward': 'You start every floor with Shields (up to 5). Each Shield blocks a hit for you — from a wrong pick, trap, or foe — so you keep your hearts. While you hold Shields, every Match hits harder, at the cost of fewer Crits.',
-  'aegis-ward:A': 'You start every floor with more Shields, and every third Match you make adds Shields (up to 5). Each Shield blocks a hit for you and makes every Match hit harder, with no Crit penalty.',
+  'aegis-ward': 'You start every floor with Shields (up to 8). Each Shield blocks a hit for you — from a wrong pick, trap, or foe — so you keep your hearts. While you hold Shields, every Match hits harder, at the cost of fewer Crits.',
+  'aegis-ward:A': 'You start every floor with more Shields, and every third Match you make adds Shields (up to 8). Each Shield blocks a hit for you and makes every Match hit harder, with no Crit penalty.',
   'aegis-ward:B': 'You start every floor with more Shields, and every Match hits harder for each Shield you hold. On every third Match you make, every Shield you still have fires a Blast that blows up nearby cards, with no Crit penalty.',
 
   // 21. Trash Compactor
@@ -149,7 +149,7 @@ const WEAPONS: Readonly<Record<string, string>> = {
   // 27. Clone Mirror
   'clone-mirror': 'After each Match, the 3rd card you tapped is copied onto other cards on the board, with bonus damage on each copy. Cards that look the same make easy Identical Matches.',
   'clone-mirror:A': 'After each Match, the 3rd card you tapped is copied onto more cards on the board. Every copy turns Holo and carries extra damage, building up big Identical Matches.',
-  'clone-mirror:B': 'After each Match, your 3rd card is still copied onto other cards with bonus damage. Match 3 identical cards for multiplied damage, and your new copies turn Holo too.',
+  'clone-mirror:B': 'After each Match, your 3rd card is still copied onto other cards with bonus damage. Match 3 identical cards for multiplied damage, and your new copies (plus extra board cards at higher levels) turn Holo too.',
 
   // 28. Proximity Mine
   'proximity-mine': 'Mines lie on some cards. Use one in a Match and all the cards around it blow up for boosted damage, then new Mines appear. The price: Bounces deal half damage.',
@@ -169,7 +169,7 @@ const WEAPONS: Readonly<Record<string, string>> = {
   // 31. Echo Stone
   'echo-stone': 'After your Match, the game can make an extra Match for you, for free. That is an Echo, and it hits extra hard. The price: Matches you make yourself hit less hard.',
   'echo-stone:A': 'After your Match, the game often makes a free extra Match — an Echo — that hits extra hard. Each Echo also turns several board cards Holo, and your own Matches no longer pay a damage penalty.',
-  'echo-stone:B': 'After your Match, the game can make a free Echo Match with multiplied damage. Every Match you make also raises your Echo chance for the rest of this floor, with no damage penalty.',
+  'echo-stone:B': 'After your Match, your base Echo chance can fire a free Echo Match with extra and multiplied damage. Every Match you make also raises your Echo chance for the rest of this floor, with no damage penalty.',
 
   // 32. Prism Compass
   'prism-compass': 'Make a Match where nothing is the same: every active trait is different on all 3 cards. Each time you do, Lasers and Blasts happen more often for the whole climb.',
@@ -187,7 +187,7 @@ const WEAPONS: Readonly<Record<string, string>> = {
   'sniper-lens:B': 'A Crit is a lucky hit, and now your Crits happen far more often and hit much harder than normal. Every Crit also makes one spot stronger for good, with no Blast penalty.',
 
   // 35. Understudy
-  understudy: 'It copies the weapon on its left and adds bonus damage. Put your best weapon to its left — in the first slot, it has nothing to copy. You can reorder weapons on the Build page.',
+  understudy: 'It copies the weapon on its left and adds bonus damage. Put your best weapon to its left — in the first slot, it does nothing. You can reorder weapons on the Build page.',
   'understudy:A': 'It copies both the weapon on its left and the weapon on its right, plus adds bonus damage. Put it between your two best weapons — you can reorder weapons on the Build page.',
   'understudy:B': 'It copies the weapon on its left multiple times and raises your Crit chance. Put your best weapon to its left on the Build page.',
 
@@ -207,7 +207,7 @@ const RELICS: Readonly<Record<string, string>> = {
   'pyro-mint': 'Every time a Fire burns cards, you get coins. You need a hero, weapon, item, or Oil card that starts Fires.',
   'speed-sparks': `Every quick Match under ${FAST_S} seconds (${FAST_4T_S} seconds on 4-trait floors; Match 1 always counts) makes cards more likely to catch fire. Each one adds more Fire chance until this floor ends, so start fast.`,
   'holo-mint': 'Shiny cards with sparkles are Holo. Match one to earn coins, once per Match. You need something that makes Holo cards.',
-  'shield-mint': 'While you have all your hearts, every second Match gives you a Shield, up to 5. Each Shield blocks your next heart loss.',
+  'shield-mint': 'While you have all your hearts, every second Match gives you a Shield, up to 8. Each Shield blocks your next heart loss.',
   'sticky-shrapnel': 'A Sticky card (or Piñata) stays on the board after its first Match. When its final hit clears it, nearby cards blow up in a free Blast. You need something that makes Sticky cards or Piñatas.',
   'sharp-whetstone': 'Your Matches and board attacks can land a Crit, a lucky hit for double damage. It works on its own. The price: less Luck in the Shop and on the board.',
   'medic-pouch': 'Keep making Matches on a floor and you heal a heart again and again. It cannot take you past full hearts. The price: you hit a little less hard.',
@@ -328,7 +328,7 @@ const RELICS: Readonly<Record<string, string>> = {
   'confetti-nova': 'A Sticky card stays after its first Match and clears on its last hit (Piñatas count too). Whenever you clear one, 2 board cards turn Holo in your deck for the whole climb. You need a Sticky source.',
   'ricochet-prism': 'Every time a Bounce jumps across cards, it deals double damage and also fires a free Laser across a row. You need a weapon or item that makes Bounces.',
   'web-conductor': 'Links are the lines that tie two cards together. When your Match pops a Link, the whole Match chain hits much harder and fires a free Bounce across random cards. You need a Link source.',
-  'aegis-nova': 'You start every floor with a Shield that blocks a heart loss. Each Shield you hold raises your chance for a free Echo Match (up to 5 Shields; losing Shields lowers it). Price: Crits happen less often.',
+  'aegis-nova': 'You start every floor with a Shield that blocks a heart loss. Each Shield you hold raises your chance for a free Echo Match (up to 8 Shields; losing Shields lowers it). Price: Crits happen less often.',
 
   // Promoted Standalone Combo Relics (30 relics!)
   'union-gilded-dragon': 'Every Match deals extra damage and turns 2 board cards shiny Holo for bonus damage when matched. The price: your Fires deal half damage.',
@@ -339,7 +339,7 @@ const RELICS: Readonly<Record<string, string>> = {
   'union-avalanche-peak': 'Every second Match permanently adds extra damage to all future Matches for the whole climb and blows up nearby cards in a free Blast. The price: your Lasers deal half damage.',
   'union-solar-refinery': 'Every Laser starts a double-strength Fire, and Oil spills onto 1 card after every Match. You need something that fires Lasers.',
   'union-streamer-pinata': 'After every Match, 1 more Link ties two cards together on the board. Whenever your Match pops any Links, each Link popped deals extra damage.',
-  'union-sonic-boom': `Fast Matches under ${FAST_S} seconds (${FAST_4T_S}s on 4-trait floors; Match 1 counts) boost your Echo chance. Every free Echo Match puts 2 extra seconds back on your clock (up to 15 per floor).`,
+  'union-sonic-boom': `Fast Matches under ${FAST_S} seconds (${FAST_4T_S}s on 4-trait floors; Match 1 counts) boost your Echo chance. Every free Echo Match puts 2 extra seconds back on your clock (up to 15 extra seconds per floor).`,
   'union-mural-master': 'Every Match paints its whole row your color and makes every spot in that row stronger for the whole climb. The price: Rainbows with all 3 colors hit less hard.',
   'union-scorched-alley': 'Every Match starts a free Fire that burns cards on the board and strengthens their spots for good. The price: your Lasers deal half damage.',
   'union-bounty-corral': 'After every Match, 2 more cards on the board get a target Mark. Use any Marked card in a Match for extra damage per Mark matched.',
@@ -359,7 +359,7 @@ const RELICS: Readonly<Record<string, string>> = {
   'union-confetti-keg': 'Every Blast deals extra damage and turns a card on the board Sticky so it stays for 2 Matches. You need something that makes Blasts.',
   'union-voltaic-tether': 'A bolt is one of the 3 shapes. A Match of 3 bolts adds 3 Links tying cards together on the board and grows your Bolt damage for the whole climb.',
   'union-pinball-tether': 'Links are the lines that tie two cards together. Pop a Link in a Match to fire a free Bounce across random cards and add 2 more Links on the board. You need a Link source.',
-  'union-crushed-bulwark': 'Every Match deals big bonus damage for each Shield you hold, and every third Match gives you another Shield (up to 5). Each Shield also blocks a heart loss.',
+  'union-crushed-bulwark': 'Every Match deals big bonus damage for each Shield you hold, and every third Match gives you another Shield (up to 8). Each Shield also blocks a heart loss.',
   'union-painted-pinata': 'A Sticky card (or Piñata) stays after its first Match and clears on its last hit. Whenever you clear one, the whole board is painted one color and 3 cards turn shiny Holo. Needs a Sticky source.',
 };
 
@@ -404,12 +404,12 @@ const HEROES: Readonly<Record<string, string>> = {
   'March Hare': `Watch the 1-2-3 beat badge beside March Hare. Your first two Matches hit a little less hard, building up to a giant third Match. That third Match always Crits, hits much harder, and fires your Match and weapons ${HERO.hareSalvoReplays} times — with Replay cards stacking on top!`,
   'Sleepy Sloth': 'Do not hurry! Watch the ring beside Sleepy Sloth fill up between Matches. When it is full after 4 seconds, your whole Match hits much harder. The floor clock also runs slower, and rushing before the ring fills lowers your damage.',
   'Plump Pig': 'Keep coins in your purse! The more coins you hold, the harder every Match hits, and you start with extra coins. Each Shop pays bonus coins on your savings, but paid Shop Rolls cost twice as much.',
-  'Bandit Raccoon': `Your belt holds up to ${HERO.raccoonMaxWeapons} weapons instead of 6, and every weapon you carry boosts all your damage! You also start with extra coins and Luck, plus extra free Rolls in every Shop.`,
+  'Bandit Raccoon': `Your belt holds up to ${HERO.raccoonMaxWeapons} weapons instead of 6. Every weapon level on your belt — new weapons and upgrades alike — boosts all your damage! You also start with extra coins and Luck, plus extra free Rolls in every Shop.`,
   'Orange Tabby': 'You start with 12 hearts, extra coins, and 6 Links on every floor, and hit much harder right away. In the Shop, tap Pay 1 beside a card to buy it with a heart instead of coins, keeping at least 4 hearts. Your first 3 paid hearts boost damage even more, and paid hearts stay gone all climb.',
   'Sly Fox': `Be quick! Watch the ring beside Sly Fox drain between Matches. Match under ${FAST_S} seconds (${FAST_4T_S}s on 4-trait floors; Match 1 counts) to fire all your weapons ${HERO.foxWeaponRepeats} times and add ${HERO.foxSeconds} seconds to the clock. You can gain up to 15 extra seconds per floor, and floors start shorter.`,
   Corgi: 'Look for the golden ball badge on one card. Match it for huge damage, and the ball bounces to another card. That card permanently turns Holo and Gold in your deck — or gains lasting card damage if already both. You start with extra coins and Luck.',
   'Ember Tiger': 'Look for Matches of 3 orange cards. Matching them starts 3 free Fires across the board, and every burned card comes back orange so the next orange Match is easy to spot! Other Matches hit a little less hard.',
-  'Chill Capybara': 'A bolt is the lightning shape on cards. Match 3 bolts to zap every other bolt on the board and permanently turn a deck card into a bolt. Fresh bolts return (sharing your highest refill count with Rally Horn or Overvolt Coil). Other Matches hit much less hard.',
+  'Chill Capybara': 'A bolt is the lightning shape on cards. Match 3 bolts to zap every other bolt on the board and permanently turn a deck card into a bolt. Fresh bolts return (sharing your highest refill count with Rally Horn, Overvolt Coil, or other bolt items). Other Matches hit much less hard.',
 };
 
 export type ItemHowKind = 'weapon' | 'relic' | 'craft' | 'dare' | 'hero';

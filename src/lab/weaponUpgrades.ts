@@ -52,8 +52,8 @@ export const WEAPON_UPGRADES = {
   'link-stone': {
     links: [2, 2, 3, 3, 5] as Five,
     popDmg: [48, 62, 82, 115, 175] as Five,
-    evoALinks: [2, 3, 4, 5, 7] as Five,
-    evoAChainDmg: [70, 90, 120, 170, 260] as Five,
+    evoALinks: [2, 3, 4, 5, 6] as Five,
+    evoAChainDmg: [70, 90, 120, 170, 280] as Five,
     evoBPopDmg: [110, 140, 185, 255, 380] as Five,
   },
   'blast-powder': {
@@ -80,7 +80,7 @@ export const WEAPON_UPGRADES = {
     dmgPerRow: [12, 16, 22, 32, 50] as Five,
     evoADmgPerRow: [24, 32, 44, 62, 95] as Five,
     evoACoins: [4, 6, 9, 14, 22] as Five,
-    evoBDmgPerRow: [22, 30, 44, 68, 110] as Five,
+    evoBDmgPerRow: [38, 50, 68, 96, 145] as Five,
   },
   'neat-freak': {
     touchDmg: [60, 80, 110, 155, 235] as Five,
@@ -382,7 +382,7 @@ export const buildWeaponBullets = (
     switch (id as LabWeaponId) {
       case 'link-stone': {
         const u = WEAPON_UPGRADES['link-stone'];
-        base = does([['links', `Links ${u.links[i]} cards every Match`], ['hit', `Match one and both pop for +${u.popDmg[i]}`]], { words: ['links'] });
+        base = does([['links', `Adds ${u.links[i]} Links every Match`], ['hit', `Match one and both pop for +${u.popDmg[i]}`]], { words: ['links'] });
         break;
       }
       case 'blast-powder': {
@@ -487,12 +487,18 @@ export const buildWeaponBullets = (
       }
       case 'crossbow-sight': {
         const u = WEAPON_UPGRADES['crossbow-sight'];
-        base = does([['marks', `Marks ${plural(u.marks[i], 'card', 'cards')} that always Crit`], ['crit', `Marked Crits deal +${u.critBonusDmg[i]} damage`]], { words: ['marks', 'crit'] });
+        base = does(
+          [
+            ['marks', u.marks[i] === 1 ? 'Marks 1 card that always Crits' : `Marks ${u.marks[i]} cards that always Crit`],
+            ['crit', `Marked Crits deal +${u.critBonusDmg[i]} damage`],
+          ],
+          { words: ['marks', 'crit'] }
+        );
         break;
       }
       case 'bowling-ball': {
         const u = WEAPON_UPGRADES['bowling-ball'];
-        base = does([['hit', 'Match 2 in a line to clear the line'], ['hit', `+${u.line3Dmg[i]} for all 3 in a line`]], { words: ['line'] });
+        base = does([['hit', `2 in a line clears it at ×${u.lineClearMult[i]}`], ['hit', `+${u.line3Dmg[i]} for all 3 in a line`]], { words: ['line'] });
         break;
       }
       case 'card-lasso': {
@@ -561,7 +567,7 @@ export const buildWeaponBullets = (
       case 'understudy': {
         const u = WEAPON_UPGRADES.understudy;
         const c = u.copies[i];
-        base = does([['copy', c === 1 ? 'Copies the weapon on its left' : `Copies left weapon ${c} times`], ['hit', `+${u.stageDmg[i]} bonus damage`]], {
+        base = does([['copy', c === 1 ? 'Copies left weapon 1 time' : `Copies left weapon ${c} times`], ['hit', `+${u.stageDmg[i]} bonus damage`]], {
           bad: ['mistake', 'Does nothing in the first slot'],
           words: ['weapon'],
         });
@@ -587,7 +593,7 @@ export const buildWeaponBullets = (
       }
       case 'blast-powder': {
         const u = WEAPON_UPGRADES['blast-powder'];
-        return does([['blast', `${u.blastPct[i]}% + 1 on 3 circles blasts column`], ['fire', `Then starts a ${u.evoAFirePct[i]}% Fire`]], { words: ['blast', 'fire'] });
+        return does([['blast', `${u.blastPct[i]}% + 1 on 3 circles blasts column`], ['fire', `Then starts a Fire at ${u.evoAFirePct[i]}% damage`]], { words: ['blast', 'fire'] });
       }
       case 'flint-spark': {
         const u = WEAPON_UPGRADES['flint-spark'];
@@ -603,7 +609,7 @@ export const buildWeaponBullets = (
       }
       case 'neat-freak': {
         const u = WEAPON_UPGRADES['neat-freak'];
-        return does([['hit', `+${u.evoATouchDmg[i]} damage`], ['slot_power', `+${u.evoASpotPower[i]} on those spots`]], { when: 'Your 3 cards touch', words: ['touch', 'slot_power'] });
+        return does([['slot_power', `+${u.evoATouchDmg[i]} damage and +${u.evoASpotPower[i]} on spots`], ['board', 'Keeps the board sorted']], { when: 'Your 3 cards touch', words: ['touch', 'slot_power'] });
       }
       case 'field-stone': {
         const u = WEAPON_UPGRADES['field-stone'];
@@ -615,7 +621,7 @@ export const buildWeaponBullets = (
       }
       case 'war-drum': {
         const u = WEAPON_UPGRADES['war-drum'];
-        return does([['ricochet', `+${u.evoABouncePct[i]}% Bounce this floor`], ['slot_power', `+${u.evoASpotPower[i]} damage on those spots`]], {
+        return does([['streak', `+${u.fastDmg[i]} in a row and +${u.evoASpotPower[i]} on spots`], ['ricochet', `+${u.evoABouncePct[i]}% Bounce chance this floor`]], {
           when: FAST,
           words: ['fast_set', 'ricochet', 'this_floor', 'slot_power'],
         });
@@ -634,11 +640,11 @@ export const buildWeaponBullets = (
       }
       case 'mirror-splitter': {
         const u = WEAPON_UPGRADES['mirror-splitter'];
-        return does([['laser', `Puts ${u.evoAMirrors[i]} Mirrors on the board`], ['laser', `Match one for ${u.evoALasers[i]} Lasers`]], { words: ['laser'] });
+        return does([['laser', `Puts ${u.evoAMirrors[i]} Mirrors on the board`], ['laser', `Match for ${u.evoALasers[i]} Lasers at +${u.laserBonusPct[i]}% damage`]], { words: ['laser'] });
       }
       case 'oil-canister': {
         const u = WEAPON_UPGRADES['oil-canister'];
-        return does([['fire', `Spills Oil on ${u.evoAOilCards[i]} cards`], ['paint', `+${u.oilFireBonusPct[i]}% Fire and returns orange`]], { words: ['oil', 'fire'] });
+        return does([['fire', `Spills Oil on ${u.evoAOilCards[i]} cards`], ['paint', `+${u.oilFireBonusPct[i]}% Oil Fire and returns orange`]], { words: ['oil', 'fire'] });
       }
       case 'mirror-shard': {
         const u = WEAPON_UPGRADES['mirror-shard'];
@@ -660,21 +666,21 @@ export const buildWeaponBullets = (
       }
       case 'pinata': {
         const u = WEAPON_UPGRADES.pinata;
-        return does([['holo', 'Turns up to 8 around it Holo'], ['coins', `Pays ×${u.evoAMult[i]} damage and coins`]], { when: 'Break the Piñata', words: ['pinata', 'holo'] });
+        return does([['holo', 'Turns up to 8 around it Holo'], ['coins', `Pays +${Math.round(u.bountyDmg[i] * u.evoAMult[i])} and +${Math.round(u.bountyCoins[i] * u.evoAMult[i])} coins`]], { when: 'Break the Piñata', words: ['pinata', 'holo'] });
       }
       case 'greedy-chest': {
         const u = WEAPON_UPGRADES['greedy-chest'];
-        return does([['chest', `${u.evoAReplants[i]} new Chests appear`], ['hit', `Grows +${u.growDmg[i]} and +${u.growCoins[i]} coins`]], { when: 'Match the Chest', words: ['growing'] });
+        return does([['coins', `${u.evoAReplants[i]} new Chests appear`], ['hit', `Grows +${u.growDmg[i]} and +${u.growCoins[i]} coins`]], { when: 'Match the Chest', words: ['growing'] });
       }
       case 'aegis-ward': {
         const u = WEAPON_UPGRADES['aegis-ward'];
         const g = u.evoAGainEvery3[i];
-        return does([['shields', `${u.evoAStartShields[i]} Shields and +${u.dmgPerShield[i]} each`], ['shields', `${g} more Shield every 3rd Match`]], { words: ['shields'] });
+        return does([['shields', `${u.evoAStartShields[i]} Shields and +${u.dmgPerShield[i]} each`], ['shields', `${plural(g, 'more Shield', 'more Shields')} every 3rd Match`]], { words: ['shields'] });
       }
       case 'trash-compactor': {
         const u = WEAPON_UPGRADES['trash-compactor'];
         const every = u.evoAWipeEvery[i] === 2 ? '2nd' : '3rd';
-        return does([['hit', `+${u.evoAFlatDmg[i]} damage every Match`], ['blast', `Every ${every} Match wipes the board`]], { bad: ['board', '−3 cards on the board'], words: ['board_wipe', 'board'] });
+        return does([['hit', `+${u.evoAFlatDmg[i]} damage and +${u.blastPct[i]}% Blast`], ['blast', `Every ${every} Match wipes the board`]], { bad: ['board', '−3 cards on the board'], words: ['blast', 'board_wipe', 'board'] });
       }
       case 'crossbow-sight': {
         const u = WEAPON_UPGRADES['crossbow-sight'];
@@ -682,7 +688,10 @@ export const buildWeaponBullets = (
       }
       case 'bowling-ball': {
         const u = WEAPON_UPGRADES['bowling-ball'];
-        return does([['slot_power', `+${u.evoASpotPower[i]} on every spot it clears`], ['hit', `+${u.line3Dmg[i]} for all 3 in a line`]], { words: ['slot_power', 'line'] });
+        return does([['slot_power', `+${u.evoASpotPower[i]} on every cleared spot`], ['hit', `×${u.lineClearMult[i]} clear and +${u.line3Dmg[i]} for all 3`]], {
+          when: 'Match 2 or 3 in a line',
+          words: ['slot_power', 'line'],
+        });
       }
       case 'card-lasso': {
         const u = WEAPON_UPGRADES['card-lasso'];
@@ -711,15 +720,18 @@ export const buildWeaponBullets = (
       }
       case 'bonsai-sapling': {
         const u = WEAPON_UPGRADES['bonsai-sapling'];
-        return does([['board', `Grows in 2 Matches for +${u.evoAHarvestPct[i]}%`], ['board', 'Then a new one appears']], { words: ['growing', 'all_climb'] });
+        return does([['hit', `Match for +${u.evoAHarvestPct[i]}% damage all climb`], ['board', 'Then a new one appears']], {
+          when: 'Grows in 2 Matches',
+          words: ['growing', 'all_climb'],
+        });
       }
       case 'wild-card': {
         const u = WEAPON_UPGRADES['wild-card'];
-        return does([['wild', `${u.evoASpawnPct[i]}% get a wild trait`], ['hit', `Full damage and +${u.useDmg[i]} when used`]], { words: ['wild', 'trait'] });
+        return does([['wild', `${u.evoASpawnPct[i]}% get a wild trait at full damage`], ['hourglass', `+${u.useDmg[i]} damage and +${u.useSec[i]}s when used`]], { words: ['wild', 'trait'] });
       }
       case 'echo-stone': {
         const u = WEAPON_UPGRADES['echo-stone'];
-        return does([['echo', `+${u.evoAEchoPct[i]}% Echo chance`], ['holo', `Every Echo turns ${u.evoAHoloCount[i]} cards Holo`]], { words: ['echo', 'holo'] });
+        return does([['echo', `+${u.evoAEchoPct[i]}% Echo chance and +${u.echoFlatDmg[i]} damage`], ['holo', `Every Echo turns ${u.evoAHoloCount[i]} cards Holo`]], { words: ['echo', 'holo'] });
       }
       case 'prism-compass': {
         const u = WEAPON_UPGRADES['prism-compass'];
@@ -730,7 +742,7 @@ export const buildWeaponBullets = (
       }
       case 'overvolt-coil': {
         const u = WEAPON_UPGRADES['overvolt-coil'];
-        return does([['bolts', `+${u.evoABoltDmg[i]} damage`], ['bolts', `Turns ${u.evoADeckBolts[i]} deck cards into bolts`]], { set: 'bolts', words: ['deck'] });
+        return does([['bolts', `+${u.evoABoltDmg[i]} damage and brings ${u.refillBolts[i]} bolts`], ['bolts', `Turns ${u.evoADeckBolts[i]} deck cards into bolts`]], { set: 'bolts', words: ['deck'] });
       }
       case 'sniper-lens': {
         const u = WEAPON_UPGRADES['sniper-lens'];
@@ -739,7 +751,7 @@ export const buildWeaponBullets = (
       case 'understudy': {
         const u = WEAPON_UPGRADES.understudy;
         const c = u.evoACopies[i];
-        return does([['copy', c === 1 ? 'Copies the weapons on both sides' : `Copies both neighbors ${c} times`], ['hit', `+${u.evoAStageDmg[i]} bonus damage`]], { words: ['weapon'] });
+        return does([['copy', c === 1 ? 'Copies both neighbors 1 time' : `Copies both neighbors ${c} times`], ['hit', `+${u.evoAStageDmg[i]} bonus damage`]], { words: ['weapon'] });
       }
       case 'world-brush': {
         const u = WEAPON_UPGRADES['world-brush'];
@@ -757,7 +769,7 @@ export const buildWeaponBullets = (
   switch (id as LabWeaponId) {
     case 'link-stone': {
       const u = WEAPON_UPGRADES['link-stone'];
-      return does([['links', `Links ${u.links[i]} cards every Match`], ['hit', `Every Link that pops deals +${u.evoBPopDmg[i]}`]], { words: ['links'] });
+      return does([['links', `Adds ${u.links[i]} Links every Match`], ['hit', `Every Link that pops deals +${u.evoBPopDmg[i]}`]], { words: ['links'] });
     }
     case 'blast-powder': {
       const u = WEAPON_UPGRADES['blast-powder'];
@@ -769,7 +781,7 @@ export const buildWeaponBullets = (
     }
     case 'paint-roller': {
       const u = WEAPON_UPGRADES['paint-roller'];
-      return does([['hit', `×${u.evoBColorMult[i]} damage`], ['holo', `Paints ${u.paintCount[i]} cards Holo`]], { when: 'All 3 the same color', words: ['holo'] });
+      return does([['paint', `Paints ${u.paintCount[i]} cards for +${u.paintDmg[i]} damage`], ['holo', `Same color hits ×${u.evoBColorMult[i]} and turns Holo`]], { words: ['holo'] });
     }
     case 'falling-tiles': {
       const u = WEAPON_UPGRADES['falling-tiles'];
@@ -781,11 +793,11 @@ export const buildWeaponBullets = (
     }
     case 'field-stone': {
       const u = WEAPON_UPGRADES['field-stone'];
-      return does([['board', 'Cards start Sticky for 2 Matches'], ['hit', `+${u.evoBPctPer3[i]}% all climb per 3 cleared`]], { words: ['sticky', 'all_climb'] });
+      return does([['board', `+${u.extraCards[i]} cards and all start Sticky`], ['hit', `+${u.evoBPctPer3[i]}% all climb per 3 cleared`]], { words: ['board', 'sticky', 'all_climb'] });
     }
     case 'magnet': {
       const u = WEAPON_UPGRADES.magnet;
-      return does([['hit', `+${u.evoBMarkDmg[i]} damage`], ['echo', `+${u.evoBEchoPct[i]}% Echo chance`]], { when: 'For each Marked card you match', words: ['marks', 'echo'] });
+      return does([['marks', `Marks ${u.marks[i]} cards for +${u.evoBMarkDmg[i]}`], ['echo', `Each Mark adds +${u.evoBEchoPct[i]}% Echo`]], { words: ['marks', 'echo'] });
     }
     case 'war-drum': {
       const u = WEAPON_UPGRADES['war-drum'];
@@ -805,12 +817,18 @@ export const buildWeaponBullets = (
     case 'mirror-splitter': {
       const u = WEAPON_UPGRADES['mirror-splitter'];
       const h = u.evoBHoloCount[i];
-      return does([['laser', `Mirror Lasers deal ×${u.evoBLaserMult[i]}`], ['holo', h === 1 ? 'They turn 1 card Holo' : `They turn ${h} cards Holo`]], { words: ['laser', 'holo'] });
+      return does([['laser', `Mirror Lasers deal ×${u.evoBLaserMult[i]}`], ['holo', h === 1 ? 'They turn 1 card Holo' : `They turn ${h} cards Holo`]], {
+        when: `Puts ${u.mirrors[i]} Mirrors on the board`,
+        words: ['laser', 'holo'],
+      });
     }
     case 'oil-canister': {
       const u = WEAPON_UPGRADES['oil-canister'];
       const b = u.evoBBlasts[i];
-      return does([['fire', `Oil Fires deal ×${u.evoBOilMult[i]}`], ['blast', `Then fire ${plural(b, 'free Blast', 'free Blasts')}`]], { words: ['oil', 'fire', 'blast'] });
+      return does([['fire', `Oil Fires deal ×${u.evoBOilMult[i]}`], ['blast', `Then fire ${plural(b, 'free Blast', 'free Blasts')}`]], {
+        when: `Spills Oil on ${u.oilCards[i]} cards`,
+        words: ['oil', 'fire', 'blast'],
+      });
     }
     case 'mirror-shard': {
       const u = WEAPON_UPGRADES['mirror-shard'];
@@ -827,15 +845,15 @@ export const buildWeaponBullets = (
     case 'rally-horn': {
       const u = WEAPON_UPGRADES['rally-horn'];
       const l = u.evoBLasers[i];
-      return does([['bolts', `Bolt damage ×${u.evoBBoltMult[i]}`], ['laser', `Fires ${plural(l, 'free Laser', 'free Lasers')}`]], { set: 'bolts', words: ['bolts', 'laser', 'all_climb'] });
+      return does([['bolts', `Bolt damage +${u.boltGrow[i]} and ×${u.evoBBoltMult[i]}`], ['laser', `Fires ${plural(l, 'free Laser', 'free Lasers')}`]], { set: 'bolts', words: ['bolts', 'laser', 'all_climb'] });
     }
     case 'pinata': {
       const u = WEAPON_UPGRADES.pinata;
-      return does([['blast', 'Match both to wipe the board'], ['hit', `Each pays +${u.bountyDmg[i]} damage`]], { when: 'Hangs 2 Piñatas on the board', words: ['pinata', 'board_wipe'] });
+      return does([['blast', 'Match both to wipe the board'], ['hit', `Each pays +${u.bountyDmg[i]} and +${u.bountyCoins[i]} coins`]], { when: 'Hangs 2 Piñatas on the board', words: ['pinata', 'board_wipe'] });
     }
     case 'greedy-chest': {
       const u = WEAPON_UPGRADES['greedy-chest'];
-      return does([['hit', `Starts at +${u.growDmg[i]} and doubles`], ['chest', 'Match it and a new one appears']], { when: 'Every Match you leave the Chest', words: ['growing'] });
+      return does([['hit', `Doubles from +${u.growDmg[i]} and +${u.growCoins[i]} coins`], ['coins', 'Match it and a new one appears']], { when: 'Every Match you leave the Chest', words: ['growing'] });
     }
     case 'aegis-ward': {
       const u = WEAPON_UPGRADES['aegis-ward'];
@@ -843,14 +861,17 @@ export const buildWeaponBullets = (
     }
     case 'trash-compactor': {
       const u = WEAPON_UPGRADES['trash-compactor'];
-      return does([['hit', `+${u.evoBDmgPct[i]}% damage`], ['board', 'Only 6 cards on the board']], { words: ['board'] });
+      return does([['hit', `+${u.flatDmg[i]} and +${u.evoBDmgPct[i]}% damage`], ['blast', `+${u.blastPct[i]}% Blast chance`]], {
+        bad: ['board', 'Only 6 cards on the board'],
+        words: ['blast', 'board'],
+      });
     }
     case 'crossbow-sight': {
       const u = WEAPON_UPGRADES['crossbow-sight'];
       const l = u.evoBLasers[i];
-      return does([['laser', `Fires ${plural(l, 'free Laser', 'free Lasers')}`], ['hit', `Deals +${u.critBonusDmg[i]} bonus damage`]], {
-        when: 'For each Marked card you match',
-        words: ['marks', 'laser'],
+      return does([['laser', `Each Mark fires ${plural(l, 'free Laser', 'free Lasers')}`], ['crit', `Marked Crits deal +${u.critBonusDmg[i]} damage`]], {
+        when: u.marks[i] === 1 ? 'Marks 1 card that always Crits' : `Marks ${u.marks[i]} cards that always Crit`,
+        words: ['marks', 'crit', 'laser'],
       });
     }
     case 'bowling-ball': {
@@ -875,7 +896,10 @@ export const buildWeaponBullets = (
     }
     case 'proximity-mine': {
       const u = WEAPON_UPGRADES['proximity-mine'];
-      return does([['blast', `Mines deal +${u.evoBMineBonusPct[i]}% damage`], ['slot_power', `+${u.evoBSpotPower[i]} on every spot they hit`]], { words: ['mine', 'blast', 'slot_power'] });
+      return does([['blast', `Mines blast for +${u.evoBMineBonusPct[i]}% damage`], ['slot_power', `+${u.evoBSpotPower[i]} on every spot they hit`]], {
+        when: `Puts ${u.mines[i]} Mines on the board`,
+        words: ['mine', 'blast', 'slot_power'],
+      });
     }
     case 'bonsai-sapling': {
       const u = WEAPON_UPGRADES['bonsai-sapling'];
@@ -883,15 +907,18 @@ export const buildWeaponBullets = (
     }
     case 'wild-card': {
       const u = WEAPON_UPGRADES['wild-card'];
-      return does([['coins', `+${u.evoBCoins[i]} coins`], ['hit', `×${u.evoBNextMult[i]} damage next non-Wild Match`]], {
-        when: 'Match a Wild card',
+      return does([['coins', `+${u.useDmg[i]} damage +${u.evoBCoins[i]} coins +${u.useSec[i]}s`], ['hit', `×${u.evoBNextMult[i]} next non-Wild Match`]], {
+        when: `${u.spawnPct[i]}% of new cards are Wild`,
         bad: ['hit', 'Wild Matches deal half damage'],
         words: ['wild'],
       });
     }
     case 'echo-stone': {
       const u = WEAPON_UPGRADES['echo-stone'];
-      return does([['echo', `Echoes deal ×${u.evoBEchoMult[i]} damage`], ['echo', `+${u.evoBGrowPct[i]}% Echo this floor every Match`]], { words: ['echo', 'this_floor'] });
+      return does([['echo', `Echoes deal +${u.echoFlatDmg[i]} and ×${u.evoBEchoMult[i]}`], ['echo', `+${u.evoBGrowPct[i]}% Echo this floor every Match`]], {
+        when: `+${u.echoPct[i]}% Echo chance`,
+        words: ['echo', 'this_floor'],
+      });
     }
     case 'prism-compass': {
       const u = WEAPON_UPGRADES['prism-compass'];
@@ -906,7 +933,7 @@ export const buildWeaponBullets = (
     }
     case 'sniper-lens': {
       const u = WEAPON_UPGRADES['sniper-lens'];
-      return does([['crit', `+${u.evoBCritPct[i]}% Crit chance`], ['crit', `Crits deal ×${u.evoBCritMult[i]} damage`]], { words: ['crit'] });
+      return does([['crit', `+${u.evoBCritPct[i]}% Crit and ×${u.evoBCritMult[i]} Crit damage`], ['slot_power', `Every Crit adds +${u.spotPower[i]} to a spot`]], { words: ['crit', 'slot_power'] });
     }
     case 'understudy': {
       const u = WEAPON_UPGRADES.understudy;

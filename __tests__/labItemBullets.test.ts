@@ -1,10 +1,14 @@
 /** What a card says: at most two good lines and one bad one, short, plain, with its own glossary words stored right on the card. */
-import { LAB_CRIMSON_DARES, LAB_FIGHTER_PASSIVES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } from '@/lab/catalog';
+import { LAB_CRIMSON_DARES, LAB_FIGHTER_PASSIVES, LAB_RELIC_MAP, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } from '@/lab/catalog';
+import { formatAutoBuyNote } from '@/lab/autoBuyNotes';
+import { createLabRunForFighter, LAB_MAX_ACTIVE_LINKS, LAB_MAX_SHIELDS, LAB_SHOP_SIZE } from '@/lab/engine';
 import {
   isLabLaneCard, LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_EXTRA_WORDS, LAB_HERO_BULLETS, LAB_LANE_CARDS, LAB_RELIC_BULLETS,
   LAB_SET_WORDS, LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS, LAB_WORD_MEANINGS, labBulletsText, labWeaponBullets,
 } from '@/lab/itemBullets';
+import { itemHow } from '@/lab/itemHow';
 import { labWordInfo, labWordsIn } from '@/lab/LabBullets';
+import { buildWeaponLevelTrack, WEAPON_UPGRADES } from '@/lab/weaponUpgrades';
 import type { LabBullets, LabWeaponLevel } from '@/lab/types';
 
 const WRITTEN: Readonly<Record<string, Readonly<Record<string, LabBullets>>>> = {
@@ -207,5 +211,113 @@ describe('Summit Peak item bullets', () => {
     expect(labWordsIn([LAB_CRAFT_BULLETS['craft-sticky-7']])).toEqual(['deck', 'sticky']);
     expect(labWordsIn([LAB_CRAFT_BULLETS['craft-retrigger']])).toEqual(['deck', 'replay']);
     expect(labWordsIn([LAB_DARE_BULLETS['guillotine_crown']])).toEqual(['timed_trap', 'all_climb', 'hint']);
+  });
+
+  it('enforces Round 7 Lv 1..5 evo dominance, Link cap, and buildWeaponLevelTrack column parity', () => {
+    // Meteor Slam (:B) must strictly beat Avalanche Drop (:A) damage-per-row at all 5 levels (since :A also grants coins)
+    const ft = WEAPON_UPGRADES['falling-tiles'];
+    for (let i = 0; i < 5; i++) {
+      expect(ft.evoBDmgPerRow[i]).toBeGreaterThan(ft.evoADmgPerRow[i]);
+    }
+    // Neural Web (link-stone:A) must never promise more Links than LAB_MAX_ACTIVE_LINKS
+    for (const n of WEAPON_UPGRADES['link-stone'].evoALinks) {
+      expect(n).toBeLessThanOrEqual(LAB_MAX_ACTIVE_LINKS);
+    }
+    // Every weapon Base / Evo A / Evo B keeps identical numeric-slot count across Lv 1..5 so track columns never shift
+    const numSlotRe = /[+×]?\d+(?:\.\d+)?(?:%|st|nd|rd|th|s(?!\w))?/g;
+    for (const w of LAB_WEAPONS) {
+      for (const [evolved, branch] of [[false, 'A'], [true, 'A'], [true, 'B']] as const) {
+        const counts = ([1, 2, 3, 4, 5] as const).map(lv => {
+          const b = labWeaponBullets(w.id, evolved, branch, lv)!;
+          const src = [b.when ?? '', ...b.good.map(g => g.text)].join(' · ');
+          return (src.match(numSlotRe) ?? []).length;
+        });
+        expect([`${w.id}:${evolved ? branch : 'base'}`, new Set(counts).size]).toEqual([`${w.id}:${evolved ? branch : 'base'}`, 1]);
+      }
+    }
+    // Understudy Base & Evo A stay aligned across Lv 1..5 (`1 · +6` -> `3 · +65`)
+    const baseTrack = buildWeaponLevelTrack('understudy', false);
+    expect(baseTrack[0].summary).toBe('1 · +6');
+    expect(baseTrack[4].summary).toBe('3 · +65');
+    const evoATrack = buildWeaponLevelTrack('understudy', true, 'A');
+    expect(evoATrack[0].summary).toBe('1 · +14');
+    expect(evoATrack[4].summary).toBe('3 · +110');
+  });
+
+  it('enforces Round 7 Shield cap, hero/weapon copy truth, icon alignment, catalog tags, and Auto-Buy notes', () => {
+    // LAB_MAX_SHIELDS (8) reflected in glossary & all Shield-capped itemHow entries (zero stale "up to 5")
+    expect(LAB_WORD_MEANINGS.shields).toContain(`up to ${LAB_MAX_SHIELDS} Shields`);
+    for (const [kind, id, branch] of [
+      ['weapon', 'aegis-ward', undefined],
+      ['weapon', 'aegis-ward', 'A'],
+      ['relic', 'shield-mint', undefined],
+      ['relic', 'aegis-nova', undefined],
+      ['relic', 'union-crushed-bulwark', undefined],
+    ] as const) {
+      const how = itemHow(kind, id, branch)!;
+      expect(how).toContain(`up to ${LAB_MAX_SHIELDS}`);
+      expect(how).not.toContain('up to 5');
+    }
+
+    // Hero & glossary icon/copy alignment
+    expect(LAB_HERO_BULLETS['Bandit Raccoon']?.good[0].text).toContain('+25% per level');
+    expect(itemHow('hero', 'Bandit Raccoon')).toContain('weapon level');
+    expect(LAB_HERO_BULLETS['March Hare']?.good[1].icon).toBe('replay');
+    expect(LAB_EXTRA_WORDS.hidden_chest.icon).toBe('lorc/locked-chest');
+    expect(LAB_WEAPON_EVO_BULLETS['greedy-chest'].good.every(g => g.icon !== 'chest')).toBe(true);
+    expect(LAB_WEAPON_EVO_B_BULLETS['greedy-chest'].good.every(g => g.icon !== 'chest')).toBe(true);
+
+    // Grammar & carried-over Lv 1..5 stat truth on weapons/evos
+    expect(labBulletsText(labWeaponBullets('blast-powder', true, 'A', 2)!)).toContain('starts a Fire at 85% damage');
+    expect(labBulletsText(labWeaponBullets('crossbow-sight', false, 'A', 1)!)).toContain('Marks 1 card that always Crits');
+    expect(labBulletsText(labWeaponBullets('crossbow-sight', false, 'A', 2)!)).toContain('Marks 2 cards that always Crit');
+    expect(labBulletsText(labWeaponBullets('aegis-ward', true, 'A', 1)!)).toContain('1 more Shield every 3rd Match');
+    expect(labBulletsText(labWeaponBullets('aegis-ward', true, 'A', 3)!)).toContain('2 more Shields every 3rd Match');
+    expect(labBulletsText(labWeaponBullets('oil-canister', true, 'A', 1)!)).toContain('+20% Oil Fire');
+    expect(itemHow('weapon', 'oil-canister', 'B')).toMatch(/strengthen their spots/);
+    expect(labBulletsText(labWeaponBullets('pinata', true, 'A', 1)!)).toContain('Pays +488 and +30 coins');
+    expect(labBulletsText(labWeaponBullets('pinata', true, 'A', 5)!)).toContain('Pays +4550 and +293 coins');
+    expect(labBulletsText(labWeaponBullets('pinata', true, 'B', 1)!)).toContain('+12 coins');
+    expect(labWeaponBullets('trash-compactor', true, 'B', 1)?.bad?.text).toBe('Only 6 cards on the board');
+    expect(labBulletsText(labWeaponBullets('trash-compactor', true, 'B', 1)!)).toContain('+34 and +25% damage');
+    expect(labBulletsText(labWeaponBullets('trash-compactor', true, 'B', 1)!)).toContain('+25% Blast chance');
+    expect(labBulletsText(labWeaponBullets('sniper-lens', true, 'B', 1)!)).toContain('adds +3 to a spot');
+    expect(labWeaponBullets('sniper-lens', true, 'B', 1)?.words).toContain('slot_power');
+    expect(labBulletsText(labWeaponBullets('echo-stone', true, 'B', 1)!)).toContain('+30% Echo chance');
+    expect(labBulletsText(labWeaponBullets('echo-stone', true, 'B', 1)!)).toContain('+45 and ×1.2');
+    expect(labBulletsText(labWeaponBullets('wild-card', true, 'B', 1)!)).toContain('5% of new cards are Wild');
+    expect(labBulletsText(labWeaponBullets('wild-card', true, 'B', 1)!)).toContain('+15 damage +15 coins +2s');
+    expect(labBulletsText(labWeaponBullets('bonsai-sapling', true, 'A', 1)!)).toContain('+22% damage all climb');
+
+    // Catalog tags, stacks & icon alignment
+    expect(LAB_RELIC_MAP.get('crit-shrapnel')?.to).toEqual(['crit', 'blast']);
+    expect(LAB_RELIC_MAP.get('crit-echo')?.to).toEqual(['crit', 'echo']);
+    expect(LAB_RELIC_MAP.get('mirror-echo')?.maxStacks).toBe(2);
+    expect(LAB_RELIC_MAP.get('union-frostbite-shiv')?.to).toEqual(['board']);
+    expect(LAB_RELIC_MAP.get('union-deadeye-scope')?.to).toEqual(['slot_power']);
+    expect(LAB_RELIC_MAP.get('union-gilded-dragon')?.from).toEqual(['holo']);
+    expect(LAB_RELIC_MAP.get('union-avalanche-peak')?.to).toEqual(['blast']);
+    expect(LAB_RELIC_MAP.get('union-dragon-forge')?.icon).toBe('lorc/anvil-impact');
+
+    // Auto-Buy notes: LAB_SHOP_SIZE (3) on roll_paid & heart cost on Bone Dice free rolls
+    const run = createLabRunForFighter('Corgi', 42);
+    for (let step = 0; step < 20; step++) {
+      const paidNote = formatAutoBuyNote({
+        run,
+        action: { type: 'roll', cost: 5, wasFree: false, meta: { reason: 'roll_paid', rollCost: 5 } },
+        itemName: 'Roll',
+        stepIndex: step,
+      });
+      expect(paidNote).not.toContain('4 new');
+      if (paidNote.includes('new ')) expect(paidNote).toContain(`${LAB_SHOP_SIZE} new`);
+    }
+    const boneRun = { ...run, relics: ['bone-dice'] };
+    const freeNote = formatAutoBuyNote({
+      run: boneRun,
+      action: { type: 'roll', cost: 0, wasFree: true, meta: { reason: 'roll_free', rollCost: 0 } },
+      itemName: 'Roll',
+      stepIndex: 0,
+    });
+    expect(freeNote).toMatch(/1 heart/i);
   });
 });

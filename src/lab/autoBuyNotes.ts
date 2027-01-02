@@ -15,6 +15,7 @@ import {
   type AutoBuyReasonKind,
   type AutoBuyReasonMeta,
 } from './autoBuy';
+import { LAB_SHOP_SIZE, labRollHearts } from './engine';
 import type { LabAttrId, LabRunState } from './types';
 
 interface NoteContext {
@@ -29,6 +30,7 @@ interface NoteContext {
   floor: number;
   fighter: string;
   rollCost: number;
+  rollHearts: number;
 }
 
 type NoteTemplate = (c: NoteContext) => string;
@@ -352,12 +354,18 @@ const REASON_TEMPLATES: Readonly<Record<AutoBuyReasonKind, readonly NoteTemplate
   roll_paid: [
     c => `Nothing screamed "${c.build.tag}" — rolling a fresh shelf!`,
     c => `Passing on off-build filler to hunt ${c.build.name} loot!`,
-    c => `Shuffling up 4 new picks for our ${c.build.tag}!`,
+    c => `Shuffling up ${LAB_SHOP_SIZE} new picks for our ${c.build.tag}!`,
     c => `Saving slots for better ${c.build.name} synergy — roll!`,
     c => `Meh shelf! Digging deeper for shiny ${c.build.name} gear!`,
-    c => `Let's peek at 4 new cards that love our ${c.build.tag}!`,
+    c => `Let's peek at ${LAB_SHOP_SIZE} new cards that love our ${c.build.tag}!`,
   ],
 };
+
+const BONE_DICE_FREE_ROLL_TEMPLATES: readonly NoteTemplate[] = [
+  c => `0 coins (costs ${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'}) — Bone Dice boosts our damage!`,
+  c => `Free coin Roll (−${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'}) to power up Bone Dice!`,
+  c => `Spending ${c.rollHearts} ${c.rollHearts === 1 ? 'heart' : 'hearts'} on a 0-coin Roll for Bone Dice power!`,
+];
 
 /**
  * Generates a short, fun, non-repeating rationale line for a single Auto Buy step.
@@ -388,9 +396,14 @@ export const formatAutoBuyNote = (params: {
     floor: run.floor,
     fighter: run.fighter,
     rollCost: meta.rollCost ?? 0,
+    rollHearts: labRollHearts(run),
   };
 
   const seedKey = `${run.seed}:${run.floor}:${stepIndex}:${itemName}:${meta.reason}`;
+
+  if (meta.reason === 'roll_free' && ctx.rollHearts > 0) {
+    return pickUnused('roll_free_bone_dice', BONE_DICE_FREE_ROLL_TEMPLATES, ctx, seedKey, usedKeys);
+  }
 
   // Use craft-specific cutesy templates whenever available (Glass, Gold, Retrigger, Bolt, Trim, etc.)
   if ((meta.reason === 'deck_craft' || meta.reason === 'tile_forge') && meta.craftId) {

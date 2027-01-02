@@ -229,7 +229,8 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
     expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['pinata'])).toMatch(/2 Piñatas/i);
     expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['pinata'])).toMatch(/(?:wipe|clear) the board/i);
     expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['pinata'])).toMatch(/8/);
-    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['pinata'])).toMatch(/×2\.5/i);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['pinata'])).toMatch(/\+488/);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['pinata'])).toMatch(/\+30 coins/);
     expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['crossbow-sight'])).toMatch(/3/);
     expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['magnet'])).toMatch(/3/);
     expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['magnet'])).toContain('+65');

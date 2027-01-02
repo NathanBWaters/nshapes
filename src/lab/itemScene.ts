@@ -8,7 +8,7 @@
  */
 import type { AttributeName, Card, CharacterName, Color, Shape } from '@/types';
 import {
-  CARD_MARK_IDS, CARD_MARKS, type CardMarkId, LINK_LOOK, type MarkLook,
+  CARD_MARK_IDS, CARD_MARKS, type CardMarkId, HIDDEN_CHEST_LOOK, LINK_LOOK, type MarkLook,
   POWER_LOOK, SPOT_MARKS, SPOT_STAMPS, type SpotMarkId,
 } from '@/components/cardMarks';
 import { activateCrimsonDare, armLethalDareTrap, resolveCrimsonDareOnMatch, type LabCrimsonDareRuntimeState } from './bigBrainEngine';
@@ -40,7 +40,6 @@ const FAST_S = HERO.foxFastMs / 1000;
 
 /** Local MarkLooks kept pure-Node (no `.tsx` imports) matching `cardMarks.ts` visuals. */
 const BOARD_LOOK: MarkLook = { icon: 'lorc/stone-block', bg: '#E2E8F0', border: '#334155', ink: '#1E293B' };
-const HIDDEN_CHEST_LOOK: MarkLook = { icon: 'skoll/open-treasure-chest', bg: '#FEF9C3', border: '#CA8A04', ink: '#854D0E' };
 const MIRROR_SEAM_LOOK: MarkLook = { icon: 'lorc/mirror-mirror', bg: '#F3E8FF', border: '#7C3AED', ink: '#5B21B6' };
 const TRAP_SPIKE_LOOK: MarkLook = { icon: 'lorc/claw-slashes', bg: '#FEE2E2', border: '#B42318', ink: '#991B1B' };
 
@@ -464,13 +463,13 @@ const isGift = (s: ChainStep): boolean => !s.bad;
 
 const slotKey = (slots: readonly number[]): string => [...slots].sort((a, b) => a - b).join(',');
 
-/** True duplicate beats (same text, effect, source, and board slots) collapse to one; distinct-slot barrages and replay boosts stay! */
+/** True duplicate beats (same text, effect, source, wave, and board slots) collapse to one; distinct waves, barrages and replay boosts stay! */
 const once = (steps: readonly ChainStep[]): ChainStep[] =>
   steps.filter((s, i) => steps.findIndex(x =>
     x.causeText === s.causeText &&
     x.vfx === s.vfx &&
     x.sourceRef === s.sourceRef &&
-    (x.kind === 'boost' || s.kind === 'boost' ? x.waveIndex === s.waveIndex : true) &&
+    (x.kind === 'boost' || s.kind === 'boost' || x.waveIndex !== undefined || s.waveIndex !== undefined ? x.waveIndex === s.waveIndex : true) &&
     slotKey(x.affectedSlots) === slotKey(s.affectedSlots)
   ) === i);
 
@@ -774,11 +773,11 @@ const SPECIAL_CHECK: Readonly<Record<string, (c: CheckCtx) => number>> = {
     if (n < 1 || !mine.some(s => /Twin/.test(s.causeText))) return -1;
     const poppedAny = poppedBadgedTwin(before, after, pick);
     const pickedTwins = pick.some(p => Boolean(before.board.find(c => c.id === p.id)?.twinOf));
-    if (!pickedTwins && !poppedAny) return -1;
+    if (!pickedTwins || !poppedAny) return -1;
     const beforeClean = before.board.every(c => !c.twinOf || hasBoardTwinPartner(before.board, c, before.activeAttributes));
     const afterClean = after.board.every(c => !c.twinOf || hasBoardTwinPartner(after.board, c, after.activeAttributes));
     const hasEcho = mine.some(s => s.kind === 'echo' && !/Twin/.test(s.causeText));
-    return (hasEcho ? 24 : 14) + (poppedAny ? 12 : 0) + (beforeClean ? 8 : 0) + (afterClean ? 8 : 0);
+    return (hasEcho ? 24 : 14) + 12 + (beforeClean ? 8 : 0) + (afterClean ? 8 : 0);
   },
   'weapon:twin-seed:B': ({ n, before, after, pick, mine }) => {
     if (n < 1 || !mine.some(s => s.damageDelta >= WEAPON_UPGRADES['twin-seed'].evoBTwinDmg[0])) return -1;
@@ -824,7 +823,11 @@ const SPECIAL_CHECK: Readonly<Record<string, (c: CheckCtx) => number>> = {
   'weapon:wild-card:B': ({ mine }) => (mine.some(s => /15 coins/.test(s.causeText)) ? 16 : -1),
   'weapon:echo-stone:A': ({ mine }) => (mine.some(s => /Holo/.test(s.causeText)) ? 18 : -1),
   'weapon:echo-stone:B': ({ mine }) => (mine.some(s => /1\.15|1\.2/.test(s.say ?? s.badge)) && mine.some(s => /More Echo|Echo chance/.test(s.causeText)) ? 18 : -1),
-  'weapon:prism-compass:A': ({ mine }) => (mine.some(s => s.kind === 'prism' && /Echo/.test(s.causeText)) ? 18 : -1),
+  'weapon:prism-compass:A': ({ mine, steps }) => (
+    mine.some(s => s.kind === 'prism' && /Echo/.test(s.causeText))
+      ? (steps.some(s => s.kind === 'echo') ? 26 : 18)
+      : -1
+  ),
   'weapon:prism-compass:B': ({ mine, steps }) => (hasKind(mine, 'prism') && steps.some(s => s.kind === 'laser') && steps.some(s => s.kind === 'blast') ? 22 : -1),
   'weapon:overvolt-coil:A': ({ mine }) => (mine.some(s => s.damageDelta >= WEAPON_UPGRADES['overvolt-coil'].evoABoltDmg[0]) ? 12 : -1),
   'weapon:overvolt-coil:B': ({ mine }) => (mine.some(s => s.damageDelta >= WEAPON_UPGRADES['overvolt-coil'].evoBBoltDmg[0]) ? 14 : -1),
@@ -1018,12 +1021,11 @@ const SPECIAL_CHECK: Readonly<Record<string, (c: CheckCtx) => number>> = {
   'relic:nine-lives': ({ mine }) => (mine.some(s => /double damage|100%/i.test(s.causeText)) ? 42 : -1),
 
   // Promoted standalone combo relics (`relic:union-*`)
-  'relic:union-nova-cannon': ({ steps, pick, mine }) => {
-    if (!mine.length || !steps.some(s => s.kind === 'laser')) return -1;
-    return 30 + (new Set(pick.map(c => c.color)).size === 3 ? 16 : 0);
-  },
+  'relic:union-nova-cannon': ({ steps, mine }) => (
+    mine.length > 0 && steps.filter(s => s.kind === 'laser').length === 1 ? 36 : -1
+  ),
   'relic:union-solar-refinery': ({ steps, mine }) => (
-    mine.length > 0 && steps.some(s => s.kind === 'laser') ? 36 : -1
+    mine.length > 0 && steps.filter(s => s.kind === 'laser').length === 1 ? 36 : -1
   ),
   'relic:union-streamer-pinata': ({ mine }) => (
     mine.some(s => s.damageDelta > 0) ? 36 : -1
@@ -1053,7 +1055,7 @@ const SPECIAL_CHECK: Readonly<Record<string, (c: CheckCtx) => number>> = {
     mine.length > 0 && steps.some(s => s.kind === 'blast' && s.sourceRef !== 'relic:union-chain-crater') ? 42 : -1
   ),
   'relic:union-dragon-forge': ({ steps, mine }) => (
-    mine.length > 0 && steps.some(s => s.kind === 'fire') ? 42 : -1
+    mine.length > 0 && steps.filter(s => s.kind === 'fire' && s.sourceRef !== 'relic:union-dragon-forge').length === 1 ? 42 : -1
   ),
   'relic:union-twin-joker': ({ mine }) => (
     mine.length > 0 ? (mine.some(s => /Wild/.test(s.causeText)) ? 46 : 24) : -1
@@ -1139,10 +1141,12 @@ const SPECIAL_CHECK: Readonly<Record<string, (c: CheckCtx) => number>> = {
     const rawLasers = steps.filter(s => s.kind === 'laser');
     const lasers = once(rawLasers);
     if (mine.length === 0 || after.timeLeftMs <= before.timeLeftMs || rawLasers.length < HERO.foxWeaponRepeats) return -1;
-    if (lasers.length === rawLasers.length && new Set(lasers.map(s => slotKey(s.affectedSlots))).size >= Math.min(3, HERO.foxWeaponRepeats)) {
-      return 44;
+    const exactBonus = rawLasers.length === HERO.foxWeaponRepeats ? 6 : 0;
+    const uniqueRows = new Set(lasers.map(s => slotKey(s.affectedSlots))).size;
+    if (lasers.length === rawLasers.length && uniqueRows >= Math.min(3, HERO.foxWeaponRepeats)) {
+      return 44 + exactBonus;
     }
-    return 32;
+    return 32 + exactBonus;
   },
   'hero:Corgi': ({ before, after, pick, mine }) => (
     pick.some(p => Boolean(before.board.find(c => c.id === p.id)?.isGoldenBall)) &&
@@ -1270,6 +1274,9 @@ const keepContextFor = (ref: SceneRef, told: readonly ChainStep[]): Set<string> 
   if (ref === 'weapon:magnet:A' || ref === 'weapon:rally-horn:A' || ref === 'weapon:rally-horn:B' || ref === 'weapon:crossbow-sight:B') {
     addFirst(s => s.kind === 'laser');
   }
+  if (ref === 'weapon:prism-compass:A') {
+    addFirst(s => s.kind === 'echo' && /Echo (?:Set|Match)/.test(s.sourceName));
+  }
   if (ref === 'weapon:prism-compass:B') {
     addFirst(s => s.kind === 'laser', 3);
     addFirst(s => s.kind === 'blast', 3);
@@ -1278,7 +1285,7 @@ const keepContextFor = (ref: SceneRef, told: readonly ChainStep[]): Set<string> 
     addFirst(s => s.sourceRef === 'weapon:blast-powder' && s.kind === 'blast', 1);
   }
   if (ref === 'weapon:understudy:B') {
-    addFirst(s => s.sourceRef === 'weapon:prismatic-ray' && s.kind === 'laser', 2);
+    addFirst(s => s.sourceRef === 'weapon:prismatic-ray' && s.kind === 'laser', 1);
   }
   if (ref === 'weapon:understudy:A') {
     addFirst(s => s.sourceRef === 'weapon:blast-powder' && s.kind === 'blast', 1);
@@ -1821,7 +1828,7 @@ export const sceneLook = ({ ref, before, run, pick }: Pick<ItemScene, 'ref' | 'b
     return { looks: [], inSet, first: `With ${run.coins} coins saved, every Match hits harder!`, picks };
   }
   if (ref === 'hero:Bandit Raccoon') {
-    return { looks: [], inSet, first: 'Each weapon on your belt boosts all your damage!', picks };
+    return { looks: [], inSet, first: 'Each weapon level on your belt boosts all your damage!', picks };
   }
   if (ref === 'hero:Orange Tabby') {
     const linkCount = before.connections.length;
@@ -1843,7 +1850,7 @@ export const sceneLook = ({ ref, before, run, pick }: Pick<ItemScene, 'ref' | 'b
     return { looks: [], inSet, first: `Match quickly under ${FAST_S} seconds to fire weapons ${HERO.foxWeaponRepeats} times!`, picks };
   }
   if (ref === 'hero:Corgi') {
-    return { looks: [], inSet, first: 'Look for the golden ball badge on one card!', picks: `${match} with the golden ball!` };
+    return { looks: [CARD_MARKS.golden_ball], inSet, first: 'Look for the golden ball badge on one card!', picks: `${match} with the golden ball!` };
   }
   if (ref === 'hero:Ember Tiger') {
     return { looks: [], inSet, first: 'Match 3 Orange cards to start 3 free Fires!', picks: 'You pick 3 Orange cards: a Match!' };
@@ -1959,6 +1966,62 @@ export const sceneLook = ({ ref, before, run, pick }: Pick<ItemScene, 'ref' | 'b
       picks,
     };
   }
+  if (ref === 'relic:union-crushed-bulwark') {
+    return {
+      looks: [],
+      inSet,
+      first: 'Every 3rd Match gives +1 Shield, and every Shield adds +35 damage!',
+      picks,
+    };
+  }
+  if (ref === 'relic:union-avalanche-peak') {
+    return {
+      looks: [],
+      inSet,
+      first: 'Every 2nd Match grows +8 damage all climb and fires a free Blast!',
+      picks,
+    };
+  }
+  if (ref === 'relic:union-ironwood-grove') {
+    return {
+      looks: [SPOT_MARKS.again, CARD_MARKS.tree],
+      inSet,
+      first: 'Reuse a spot marked Again while leaving the tree to grow it faster!',
+      picks: grows.length ? `You pick 3 cards using an Again spot and leave ${both(grows)}.` : picks,
+    };
+  }
+  if (ref === 'relic:union-nova-cannon') {
+    return {
+      looks: [],
+      inSet,
+      first: 'With Prismatic Ray beside it, any Laser triggers a free Blast!',
+      picks,
+    };
+  }
+  if (ref === 'weapon:understudy') {
+    return {
+      looks: [],
+      inSet,
+      first: 'Blast Powder sits to its left — Understudy copies it!',
+      picks,
+    };
+  }
+  if (ref === 'weapon:understudy:A') {
+    return {
+      looks: [],
+      inSet,
+      first: 'Blast Powder and Flint Spark sit on both sides — it copies both!',
+      picks,
+    };
+  }
+  if (ref === 'weapon:understudy:B') {
+    return {
+      looks: [],
+      inSet,
+      first: 'Prismatic Ray sits to its left — it copies it twice with extra Crit!',
+      picks,
+    };
+  }
   if (ref === 'relic:chain-bounty' || ref === 'relic:target-surge') {
     const markedPicked = pickedCards.filter(c => Boolean(c.marked || c.magnet)).length;
     return {
@@ -2040,7 +2103,10 @@ export const sceneLook = ({ ref, before, run, pick }: Pick<ItemScene, 'ref' | 'b
   if (ref === 'relic:unique-purist' || ref.startsWith('weapon:prism-compass') || ref === 'relic:union-zenith-prism') {
     return { looks: [], inSet, first: 'Look for 3 cards with nothing the same!', picks: 'You pick 3 cards with nothing the same!' };
   }
-  if (ref === 'relic:northern-lights' || ref === 'relic:rainbow-focus' || ref === 'relic:rainbow-mint' || ref === 'relic:chroma-supernova' || ref === 'relic:union-nova-cannon') {
+  if (
+    ref === 'relic:northern-lights' || ref === 'relic:rainbow-focus' || ref === 'relic:rainbow-mint' || ref === 'relic:chroma-supernova' ||
+    (ref.startsWith('weapon:prismatic-ray') && new Set(pickedCards.map(c => c.color)).size === 3)
+  ) {
     return { looks: [], inSet, first: 'Look for a Rainbow: 1 Orange, 1 Blue, and 1 Purple card!', picks: 'You pick a Rainbow Match!' };
   }
 
@@ -2330,6 +2396,9 @@ export const sayAfter = (scene: Pick<ItemScene, 'ref' | 'before' | 'after' | 'ru
   if (ref === 'relic:union-mural-master') {
     return 'The whole row was painted your color with extra spot damage!';
   }
+  if (ref === 'relic:union-avalanche-peak') {
+    return 'You gained +8 damage all climb, and the free Blast cleared nearby cards!';
+  }
 
   // Hero-specific `sayAfter`
   if (ref === 'hero:Cairn Turtle') {
@@ -2469,6 +2538,13 @@ export const sayAfter = (scene: Pick<ItemScene, 'ref' | 'before' | 'after' | 'ru
 
   // 7. New Links tied on the board (STRICTLY gated to Link-creating items; diff by endpoint card IDs so Neat-Freak shifts never miscount!)
   if (LINK_CREATOR_REFS(ref)) {
+    if (ref === 'relic:union-pinball-tether') {
+      const woveBeat = beats.find(b => b.sourceRef === ref && /Wove (\d+) new Links?/i.test(b.causeText));
+      const woveCount = woveBeat ? Number(/Wove (\d+) new Links?/i.exec(woveBeat.causeText)?.[1] ?? 0) : 0;
+      if (woveCount > 0) {
+        return woveCount === 1 ? 'A new Link line ties 2 cards on the board.' : `${woveCount} new Link lines tie cards on the board!`;
+      }
+    }
     const linkCardKey = (board: readonly LabCard[], l: { positionA: number; positionB: number }): string => {
       const a = board[l.positionA]?.id ?? `slot:${l.positionA}`;
       const b = board[l.positionB]?.id ?? `slot:${l.positionB}`;
@@ -2545,7 +2621,9 @@ export const sayAfter = (scene: Pick<ItemScene, 'ref' | 'before' | 'after' | 'ru
   // 13. Falling tiles / Card Lasso A card power & coins
   if (ref.startsWith('weapon:falling-tiles')) {
     const fellCoins = after.board.some(c => (c.bonusMoney ?? 0) > 0 && !beforeById.get(c.id)?.bonusMoney);
-    return fellCoins ? `Cards fell down with extra damage and +${ITEM.avalancheDrop.coins} coins!` : 'Cards fell down and gained extra damage!';
+    return fellCoins
+      ? `Cards fell down with extra damage and +${WEAPON_UPGRADES['falling-tiles'].evoACoins[0]} coins!`
+      : 'Cards fell down and gained extra damage!';
   }
   if (ref === 'weapon:card-lasso:A') {
     const caughtBoosted = after.board.filter(c => (c.bonusPoints ?? 0) >= (beforeById.get(c.id)?.bonusPoints ?? 0) + 16).length;
