@@ -25,23 +25,22 @@ import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getBigBrainHudPips } from './bigBrainEngine';
-import { getLabFighterPassive, LAB_CRIMSON_DARE_MAP, LAB_RARITIES, LAB_RELIC_MAP } from './catalog';
+import { getLabFighterPassive, LAB_CRIMSON_DARE_MAP, LAB_RARITIES } from './catalog';
 import { buildLabFloorDamageStory } from './damageStory';
-import * as engineMod from './engine';
 import {
   formatLabStatValue,
   getLabWeaponEvoBranch,
   getLabWeaponLevel,
-  getUnderstudyTargets,
   getVisibleLabAttributes,
-  hasNonBlastStickyPayoff,
   isLabStatOverflow,
-  isRelicBlockedByPureOptics,
+  isRelicFullyPausedByPureOptics,
   maxLabWeaponsFor,
   normalizeWeaponSlots,
   PURE_OPTICS_BLOCKED_WEAPONS,
   relicCount,
   summarizeLabBuild,
+  superCritMultOf,
+  understudyCopiedSlotIndices,
   understudyStatus,
   type LabFightRuntimeState,
   type LabRunRuntimeState,
@@ -68,51 +67,6 @@ import {
 import { cardTabs, LabCardTab } from './LabCardTab';
 import { explainHero, explainRelic, explainSlot, useItemExplain, type ExplainedItem } from './LabItemExplain';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabMatchRecord, LabRunState, LabWeaponSlot } from './types';
-
-const understudyCopiedSlotIndicesSafe = (run: LabRunState, slots: readonly LabWeaponSlot[]): Set<number> => {
-  const fn = (engineMod as { understudyCopiedSlotIndices?: (r: LabRunState) => Set<number> }).understudyCopiedSlotIndices;
-  if (typeof fn === 'function') return fn(run);
-  const targets = new Set(getUnderstudyTargets(run));
-  const out = new Set<number>();
-  slots.forEach((sl, idx) => {
-    if (targets.has(sl.id)) out.add(idx);
-  });
-  return out;
-};
-
-const understudyStatusSafe = (run: LabRunState, slotIdx: number): ReturnType<typeof understudyStatus> =>
-  (understudyStatus as (r: LabRunState, idx?: number) => ReturnType<typeof understudyStatus>)(run, slotIdx);
-
-const tellChainSafe = (steps: readonly ChainStep[], run: LabRunState): ChainStep[] =>
-  (tellChain as (s: readonly ChainStep[], r?: LabRunState) => ChainStep[])(steps, run);
-
-const isRelicFullyPausedByPureOpticsSafe = (run: LabRunState, id: string): boolean => {
-  const fn = (engineMod as { isRelicFullyPausedByPureOptics?: (r: LabRunState, relicId: string) => boolean })
-    .isRelicFullyPausedByPureOptics;
-  if (typeof fn === 'function') return fn(run, id);
-  if (relicCount(run, 'pure-optics-rig') <= 0) return false;
-  if (getPureOpticsPartialPauseLabel(run, 'relic', id) !== null) return false;
-  const def = LAB_RELIC_MAP.get(id);
-  if (!def) return false;
-  return isRelicBlockedByPureOptics(def) || (id === 'tar-detonator' && !hasNonBlastStickyPayoff(run));
-};
-
-const buildLabFloorDamageStorySafe = (
-  run: LabRunState,
-  history: readonly LabMatchRecord[],
-  floor?: number | null,
-  foe?: string | null,
-  sourceDamage?: Record<string, number>
-) =>
-  (
-    buildLabFloorDamageStory as (
-      r: LabRunState,
-      h: readonly LabMatchRecord[],
-      fl?: number | null,
-      en?: string | null,
-      sd?: Record<string, number>
-    ) => ReturnType<typeof buildLabFloorDamageStory>
-  )(run, history, floor, foe, sourceDamage);
 
 export type LabDrawerTab = 'build' | 'deck' | 'breakdown';
 
@@ -214,15 +168,9 @@ const stepRule = (step: ChainStep, run: LabRunState): Bullets | string => {
 
 const StepRule: React.FC<{ rule: Bullets | string }> = ({ rule }) => (typeof rule === 'string' ? <LabSentence text={rule} size={13.5} /> : <LabBullets bullets={rule} size={13.5} />);
 
-const superCritMultOfSafe = (critPct: number, critMult: number): number => {
-  const fn = (engineMod as { superCritMultOf?: (pct: number, mult: number) => number }).superCritMultOf;
-  if (typeof fn === 'function') return fn(critPct, critMult);
-  return critMult * (1.5 + Math.max(0, critPct - 200) / 200);
-};
-
 const formatBuildCritValue = (st: { critPct: number; critMult: number }): string => {
   const fmtX = (m: number) => `×${Math.round(m * 100) / 100}`;
-  if (st.critPct > 100) return `${st.critPct}% ${fmtX(superCritMultOfSafe(st.critPct, st.critMult))}!`;
+  if (st.critPct > 100) return `${st.critPct}% ${fmtX(superCritMultOf(st.critPct, st.critMult))}!`;
   if (st.critMult > 2.01) return `${st.critPct}% ${fmtX(st.critMult)}`;
   return `${st.critPct}%`;
 };
@@ -244,7 +192,7 @@ const BuildTab: React.FC<{
   const summary = useMemo(() => summarizeLabBuild(run, fight), [run, fight]);
   const attrs = useMemo(() => getVisibleLabAttributes(run, fight, summary.stats, null), [run, fight, summary.stats]);
   const gift = getLabFighterPassive(run.fighter);
-  const copiedSlotIndices = useMemo(() => understudyCopiedSlotIndicesSafe(run, slots), [run, slots]);
+  const copiedSlotIndices = useMemo(() => understudyCopiedSlotIndices(run), [run]);
   const hasIronBamboo = relicCount(run, 'iron-bamboo') > 0;
   const dareRt = (fight as LabFightRuntimeState | null)?.dareRuntime ?? (run as LabRunRuntimeState).dareRuntime;
   const glassVowActiveThisFloor = Boolean(dareRt?.glassVowActiveThisFloor);
@@ -295,7 +243,7 @@ const BuildTab: React.FC<{
   const relicPartialPause = (id: string): string | null =>
     pureOpticsLocked ? getPureOpticsPartialPauseLabel(run, 'relic', id) : null;
   const isRelicPaused = (id: string): boolean =>
-    pureOpticsLocked && isRelicFullyPausedByPureOpticsSafe(run, id);
+    pureOpticsLocked && isRelicFullyPausedByPureOptics(run, id);
   const laneMultPills = useMemo(() => {
     const out: { id: string; label: string; value: string; tone: 'good' | 'tradeoff' }[] = [];
     const check = (id: string, label: string, mult: number) => {
@@ -380,7 +328,7 @@ const BuildTab: React.FC<{
     seenWeaponIds.add(slot.id);
     const tid = firstOfId ? `lab-build-weapon-${slot.id}` : `lab-build-weapon-${slot.id}-${idx}`;
     const bambooDoubled = hasIronBamboo && idx < 2;
-    const slotUnderstudy = slot.id === 'understudy' ? understudyStatusSafe(run, idx) : null;
+    const slotUnderstudy = slot.id === 'understudy' ? understudyStatus(run, idx) : null;
     const understudyWarn = Boolean(slotUnderstudy?.warn);
     const pausedByOptics = isWeaponPaused(slot.id);
     const partialOptics = weaponPartialPause(slot.id, branch ?? null);
@@ -463,7 +411,7 @@ const BuildTab: React.FC<{
     if (!resolved) return null;
     const { item, evolved, branch, level } = resolved;
     const branchLabel = branch === 'B' ? 'Branch B' : branch === 'A' ? 'Branch A' : null;
-    const slotUnderstudy = slot.id === 'understudy' ? understudyStatusSafe(run, at) : null;
+    const slotUnderstudy = slot.id === 'understudy' ? understudyStatus(run, at) : null;
     const pausedByOptics = isWeaponPaused(slot.id);
     const partialOptics = weaponPartialPause(slot.id, branch ?? null);
     const snowballLiveDmg =
@@ -780,7 +728,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
   const [picked, setPicked] = useState(history.length - 1);
   const [openStep, setOpenStep] = useState<string | null>(null);
   const story = useMemo(
-    () => buildLabFloorDamageStorySafe(run, history, floor, foe, sourceDamage),
+    () => buildLabFloorDamageStory(run, history, floor, foe, sourceDamage),
     [run, history, floor, foe, sourceDamage]
   );
   const slots = useMemo(() => normalizeWeaponSlots(run), [run]);
@@ -869,7 +817,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
             {match.totalCoins > 0 && <View style={s.didPart}><CraftIcon name="coin" size={18} /><Text style={[s.didText, { fontSize: scaleText(15, textScale) }]}>+{match.totalCoins}</Text></View>}
           </View>
           <View style={s.table}>
-            {tellChainSafe(match.steps, run).map((step, i) => {
+            {tellChain(match.steps, run).map((step, i) => {
               const gain = stepGain(step);
               const on = openStep === step.id;
               const [kind, id] = [step.sourceRef.slice(0, step.sourceRef.indexOf(':')), step.sourceRef.slice(step.sourceRef.indexOf(':') + 1)];

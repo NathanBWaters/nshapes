@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E128",
-  "currentAppVersion": "0.1.543",
+  "currentEraId": "E129",
+  "currentAppVersion": "0.1.544",
   "eras": [
     {
       "id": "E0",
@@ -2328,17 +2328,30 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E129",
+      "minVersion": "0.1.544",
+      "date": "2027-01-02",
+      "commit": "09e9463a",
+      "summary": "Round 10 item clarity, Pure Optics partial-pause, hazard exclusion, story & dare fixes",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "ab6d9eb618c361c8",
+      "src/lab/engine.ts": "4abb30e7ad7d5847",
       "src/lab/signatures.ts": "a1b8d71b79f1f78a",
-      "src/lab/heroRules.ts": "76d56744fc5c0761",
+      "src/lab/heroRules.ts": "800559b96d0698ec",
       "src/lab/heroNumbers.ts": "e413e7ea1122ceab",
       "src/lab/prices.ts": "1e311c0babcc6307",
       "src/lab/difficulty.ts": "d9ec7d28d9120acf",
-      "src/lab/deckEngine.ts": "e0d909bcbec123e2",
+      "src/lab/deckEngine.ts": "7c1e525d7a7a126c",
       "src/lab/enemyEngine.ts": "4e9b9696e95431f7",
       "src/lab/balance/archetypeManifest.ts": "c4e4416073df548a"
     },
@@ -2544,7 +2557,7 @@
         "union-avalanche-peak": "ae1d96f64a5bae2a",
         "union-bounty-corral": "e9f150ab69c4b52d",
         "union-bulwark-anvil": "d4a937f8e6994eb5",
-        "union-chain-crater": "4ba005ad3988a9eb",
+        "union-chain-crater": "0a229bd08d04478a",
         "union-confetti-keg": "7b9b5de27e9781e5",
         "union-crushed-bulwark": "cb53ecd787451b86",
         "union-deadeye-scope": "badcc6ada8e0e568",
