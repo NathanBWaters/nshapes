@@ -13,7 +13,7 @@
  */
 import { HERO } from './heroNumbers';
 import { LAB_PRICES, type LabPrice, type PricedLane, type PricedSet } from './prices';
-import type { LabBullet, LabBulletIcon, LabBullets, LabSetPattern, LabWordId } from './types';
+import type { LabBullet, LabBulletIcon, LabBullets, LabSetPattern, LabShopOfferKind, LabWeaponSlot, LabWordId } from './types';
 
 export type LabWeaponLevel = 1 | 2 | 3 | 4 | 5;
 export const MAX_WEAPON_LEVEL: LabWeaponLevel = 5;
@@ -46,6 +46,45 @@ export type Five<T = number> = readonly [T, T, T, T, T];
 /** Read the value for `level` (`1..5`) from a 5-step tuple. */
 export const atLv = <T>(vals: Five<T>, level: number): T => vals[clampWeaponLevel(level) - 1];
 
+export const PURE_OPTICS_BLAST_PAUSED_LABEL = 'Blast paused · Pure Optics Rig';
+export const PURE_OPTICS_FIRE_PAUSED_LABEL = 'Fire paused · Pure Optics Rig';
+
+/** Relics Pure Optics Rig only half switches off: their Blast rests while the rest keeps working. */
+export const PARTIAL_PURE_OPTICS_RELICS: ReadonlySet<string> = new Set([
+  'union-avalanche-peak',
+  'crit-shrapnel',
+  'chroma-supernova',
+  'jackpot-crown',
+  'bolt-surge',
+]);
+
+const NON_BLAST_STICKY_PAYOFF_RELICS: ReadonlySet<string> = new Set([
+  'amber-hammer',
+  'candy-cannon',
+  'confetti-nova',
+  'double-dip-sap',
+  'union-painted-pinata',
+]);
+
+export interface PureOpticsRunLike {
+  relics: readonly string[];
+  weapons?: readonly string[];
+  evolvedWeapons?: readonly string[];
+  evolvedBranches?: Readonly<Record<string, 'A' | 'B'>>;
+  weaponSlots?: readonly LabWeaponSlot[];
+  attrs?: { smeltersEchoPct?: number };
+}
+
+const hasNonBlastStickyPayoffLike = (run: PureOpticsRunLike): boolean => {
+  if (run.relics.some(id => NON_BLAST_STICKY_PAYOFF_RELICS.has(id))) return true;
+  const hasFieldStone =
+    Boolean(run.weaponSlots?.some(sl => sl.id === 'field-stone')) ||
+    Boolean(run.weapons?.includes('field-stone'));
+  if (!hasFieldStone) return false;
+  const slotBranch = run.weaponSlots?.find(sl => sl.id === 'field-stone')?.evolvedBranch;
+  return (slotBranch ?? run.evolvedBranches?.['field-stone']) === 'B';
+};
+
 /**
  * Weapons whose Blasts Pure Optics Rig switches off while the rest of their work goes on (every `!pureOpticsLocked`
  * Blast in `engine.ts`): Trash Compactor, Prism Compass, Aegis Ward B and Snowball A. Build and Evolve show it.
@@ -55,6 +94,30 @@ export const isWeaponBlastPartlyPausedByPureOptics = (id: string, branch: 'A' | 
   id === 'prism-compass' ||
   (id === 'aegis-ward' && branch === 'B') ||
   (id === 'snowball' && branch === 'A');
+
+/**
+ * Single source of truth for compact Pure Optics Rig partial-pause labels across Shop, Chest, Evolve, and Build Drawer.
+ * Returns `null` when Pure Optics Rig is not owned, when the item is unaffected, or when it is completely paused.
+ */
+export const getPureOpticsPartialPauseLabel = (
+  run: PureOpticsRunLike | null | undefined,
+  kind: LabShopOfferKind,
+  id: string,
+  branch?: 'A' | 'B' | null
+): string | null => {
+  if (!run || !run.relics.includes('pure-optics-rig')) return null;
+  if (kind === 'weapon') {
+    return isWeaponBlastPartlyPausedByPureOptics(id, branch) ? PURE_OPTICS_BLAST_PAUSED_LABEL : null;
+  }
+  if (kind === 'relic') {
+    if (PARTIAL_PURE_OPTICS_RELICS.has(id)) return PURE_OPTICS_BLAST_PAUSED_LABEL;
+    // Tar Detonator still pays out through another Sticky payoff; only its Blast rests.
+    if (id === 'tar-detonator' && hasNonBlastStickyPayoffLike(run)) return PURE_OPTICS_BLAST_PAUSED_LABEL;
+    // Smelter's Echo keeps the Echo it already grew; only new Fire growth rests.
+    if (id === 'smelters-echo' && Math.round(run.attrs?.smeltersEchoPct ?? 0) > 0) return PURE_OPTICS_FIRE_PAUSED_LABEL;
+  }
+  return null;
+};
 
 // ─── Complete 36-Weapon Convex Lv 1 → Lv 5 Stat Table ────────────────────────
 

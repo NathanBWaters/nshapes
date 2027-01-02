@@ -52,7 +52,7 @@ import { LabBullets, labSourceCopy, labWordInfo } from './LabBullets';
 import { dealtBy } from './credit';
 import { TRAIT_NAME } from './setCheck';
 import { tellChain, whoIs } from './story';
-import { atLv, isWeaponBlastPartlyPausedByPureOptics, WEAPON_UPGRADES } from './weaponUpgrades';
+import { atLv, getPureOpticsPartialPauseLabel, WEAPON_UPGRADES } from './weaponUpgrades';
 import type { ChangedDeckCard } from './deckChanges';
 import { LabDeckReading } from './LabDeckCards';
 import { LabDeckTab } from './LabDeckTab';
@@ -85,6 +85,34 @@ const understudyStatusSafe = (run: LabRunState, slotIdx: number): ReturnType<typ
 
 const tellChainSafe = (steps: readonly ChainStep[], run: LabRunState): ChainStep[] =>
   (tellChain as (s: readonly ChainStep[], r?: LabRunState) => ChainStep[])(steps, run);
+
+const isRelicFullyPausedByPureOpticsSafe = (run: LabRunState, id: string): boolean => {
+  const fn = (engineMod as { isRelicFullyPausedByPureOptics?: (r: LabRunState, relicId: string) => boolean })
+    .isRelicFullyPausedByPureOptics;
+  if (typeof fn === 'function') return fn(run, id);
+  if (relicCount(run, 'pure-optics-rig') <= 0) return false;
+  if (getPureOpticsPartialPauseLabel(run, 'relic', id) !== null) return false;
+  const def = LAB_RELIC_MAP.get(id);
+  if (!def) return false;
+  return isRelicBlockedByPureOptics(def) || (id === 'tar-detonator' && !hasNonBlastStickyPayoff(run));
+};
+
+const buildLabFloorDamageStorySafe = (
+  run: LabRunState,
+  history: readonly LabMatchRecord[],
+  floor?: number | null,
+  foe?: string | null,
+  sourceDamage?: Record<string, number>
+) =>
+  (
+    buildLabFloorDamageStory as (
+      r: LabRunState,
+      h: readonly LabMatchRecord[],
+      fl?: number | null,
+      en?: string | null,
+      sd?: Record<string, number>
+    ) => ReturnType<typeof buildLabFloorDamageStory>
+  )(run, history, floor, foe, sourceDamage);
 
 export type LabDrawerTab = 'build' | 'deck' | 'breakdown';
 
@@ -199,21 +227,6 @@ const formatBuildCritValue = (st: { critPct: number; critMult: number }): string
   return `${st.critPct}%`;
 };
 
-/** Relics Pure Optics Rig only half switches off: their Blast (or Fire) rests, the rest of them keeps working. */
-const PARTIAL_PURE_OPTICS_RELICS: ReadonlySet<string> = new Set([
-  'union-avalanche-peak',
-  'crit-shrapnel',
-  'chroma-supernova',
-  'jackpot-crown',
-  'bolt-surge',
-]);
-
-/** Weapons whose Blasts Pure Optics Rig switches off, while their other work goes on (`engine.ts` `!pureOpticsLocked`). */
-const isWeaponBlastPartlyPaused = isWeaponBlastPartlyPausedByPureOptics;
-
-const BLAST_PAUSED = 'Blast paused · Pure Optics Rig';
-const FIRE_PAUSED = 'Fire paused · Pure Optics Rig';
-
 const BuildTab: React.FC<{
   run: LabRunState;
   fight: LabFightState | null;
@@ -275,24 +288,14 @@ const BuildTab: React.FC<{
   const isWeaponPaused = (id: string): boolean => pureOpticsLocked && PURE_OPTICS_BLOCKED_WEAPONS.has(id);
   /** The words of a half-paused item's pill (`null` when nothing of it rests). */
   const weaponPartialPause = (id: string, branch: 'A' | 'B' | null): string | null =>
-    pureOpticsLocked && !PURE_OPTICS_BLOCKED_WEAPONS.has(id) && isWeaponBlastPartlyPaused(id, branch) ? BLAST_PAUSED : null;
+    pureOpticsLocked && !PURE_OPTICS_BLOCKED_WEAPONS.has(id)
+      ? getPureOpticsPartialPauseLabel(run, 'weapon', id, branch)
+      : null;
   const smeltersEchoBanked = Math.round(run.attrs.smeltersEchoPct ?? 0);
-  const relicPartialPause = (id: string): string | null => {
-    if (!pureOpticsLocked) return null;
-    if (PARTIAL_PURE_OPTICS_RELICS.has(id)) return BLAST_PAUSED;
-    // Tar Detonator still pays out through another Sticky payoff; only its Blast rests.
-    if (id === 'tar-detonator' && hasNonBlastStickyPayoff(run)) return BLAST_PAUSED;
-    // Smelter's Echo keeps the Echo it already grew; only new Fire growth rests.
-    if (id === 'smelters-echo' && smeltersEchoBanked > 0) return FIRE_PAUSED;
-    return null;
-  };
-  const isRelicPartiallyPaused = (id: string): boolean => relicPartialPause(id) !== null;
-  const isRelicPaused = (id: string): boolean => {
-    if (!pureOpticsLocked || isRelicPartiallyPaused(id)) return false;
-    const def = LAB_RELIC_MAP.get(id);
-    if (!def) return false;
-    return isRelicBlockedByPureOptics(def) || (id === 'tar-detonator' && !hasNonBlastStickyPayoff(run));
-  };
+  const relicPartialPause = (id: string): string | null =>
+    pureOpticsLocked ? getPureOpticsPartialPauseLabel(run, 'relic', id) : null;
+  const isRelicPaused = (id: string): boolean =>
+    pureOpticsLocked && isRelicFullyPausedByPureOpticsSafe(run, id);
   const laneMultPills = useMemo(() => {
     const out: { id: string; label: string; value: string; tone: 'good' | 'tradeoff' }[] = [];
     const check = (id: string, label: string, mult: number) => {
@@ -390,7 +393,7 @@ const BuildTab: React.FC<{
           style={[s.pic, on && s.picOn, copiedSlotIndices.has(idx) && s.picCopied, pausedByOptics && s.picPaused]}
           accessibilityRole="button"
           accessibilityState={{ expanded: on }}
-          accessibilityLabel={`${item.name}, level ${level}${evolved ? `, evolved branch ${branch ?? 'A'}` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : partialOptics ? ', Blast paused by Pure Optics Rig' : ''}${understudyWarn ? ', needs a weapon to its left' : ''}${bambooDoubled ? ', doubled by Iron Bamboo' : ''}`}
+          accessibilityLabel={`${item.name}, level ${level}${evolved ? `, evolved branch ${branch ?? 'A'}` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : partialOptics ? `, ${partialOptics.replace(' · ', ' by ')}` : ''}${slotUnderstudy ? `, ${slotUnderstudy.text}` : ''}${bambooDoubled ? ', doubled by Iron Bamboo' : ''}`}
         >
           <LabItemArt item={item} size={46} evolved={evolved} />
           {understudyWarn ? (
@@ -431,7 +434,7 @@ const BuildTab: React.FC<{
       <View key={ref} style={s.cell}>
         <TactilePressable testID={`lab-build-relic-${id}`} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setOpen(on ? null : ref); }}
           style={[s.pic, on && s.picOn, pausedByOptics && s.picPaused]} accessibilityRole="button" accessibilityState={{ expanded: on }}
-          accessibilityLabel={`${item.name}${count > 1 ? `, ${count} of them` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : partialOptics === FIRE_PAUSED ? ', Fire paused by Pure Optics Rig' : partialOptics ? ', Blast paused by Pure Optics Rig' : ''}`}>
+          accessibilityLabel={`${item.name}${count > 1 ? `, ${count} of them` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : partialOptics ? `, ${partialOptics.replace(' · ', ' by ')}` : ''}`}>
           <LabItemArt item={item} size={46} />
           {count > 1 && <View style={s.count}><Text style={[s.countText, { fontSize: scaleText(12, textScale) }]}>×{count}</Text></View>}
         </TactilePressable>
@@ -474,7 +477,18 @@ const BuildTab: React.FC<{
       slot.id === 'field-stone' && branch === 'B'
         ? Math.max(0, (run as LabRunRuntimeState).horizonStickyCleared ?? 0, (fight as LabFightRuntimeState | null)?.horizonStickyCleared ?? 0)
         : null;
-    const horizonPct = horizonCleared !== null ? Math.floor(horizonCleared / 3) * atLv(WEAPON_UPGRADES['field-stone'].evoBPctPer3, level) : 0;
+    const runHorizonPct = (run as LabRunRuntimeState & { horizonStickyDmgPct?: number }).horizonStickyDmgPct;
+    const fightHorizonPct = (fight as (LabFightRuntimeState & { horizonStickyDmgPct?: number }) | null)?.horizonStickyDmgPct;
+    const horizonTrackedPct =
+      runHorizonPct !== undefined || fightHorizonPct !== undefined
+        ? Math.max(0, runHorizonPct ?? 0, fightHorizonPct ?? 0)
+        : undefined;
+    const horizonPct =
+      horizonCleared !== null
+        ? horizonTrackedPct !== undefined
+          ? Math.round(horizonTrackedPct)
+          : Math.floor(horizonCleared / 3) * atLv(WEAPON_UPGRADES['field-stone'].evoBPctPer3, level)
+        : 0;
     // Joker's Deal: a Wild Match primes the next non-Wild Match.
     const jokerPrimed = slot.id === 'wild-card' && branch === 'B' && Boolean((fight as LabFightRuntimeState | null)?.wildJokerNextDouble);
     return withInfo(explainSlot(run, slot),
@@ -761,14 +775,17 @@ const BuildTab: React.FC<{
   );
 };
 
-const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; history: LabMatchRecord[]; floor?: number; foe?: string; onExplain: (item: ExplainedItem) => void }> = ({ run, fight, history, floor, foe, onExplain }) => {
+const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; history: LabMatchRecord[]; sourceDamage?: Record<string, number>; floor?: number; foe?: string; onExplain: (item: ExplainedItem) => void }> = ({ run, fight, history, sourceDamage, floor, foe, onExplain }) => {
   const textScale = useTextScale();
   const [picked, setPicked] = useState(history.length - 1);
   const [openStep, setOpenStep] = useState<string | null>(null);
-  const story = useMemo(() => buildLabFloorDamageStory(run, history, floor, foe), [run, history, floor, foe]);
+  const story = useMemo(
+    () => buildLabFloorDamageStorySafe(run, history, floor, foe, sourceDamage),
+    [run, history, floor, foe, sourceDamage]
+  );
   const slots = useMemo(() => normalizeWeaponSlots(run), [run]);
   const match = history[Math.max(0, Math.min(history.length - 1, picked))];
-  if (!match) {
+  if (!match && story.totalDamage <= 0) {
     return (
       <View style={s.none}>
         <CraftIcon name="target" size={56} />
@@ -776,7 +793,17 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
       </View>
     );
   }
-  const special = match.isAllSameEverything ? '3 identical cards' : match.isAllUnique ? 'All different' : match.isRainbow ? 'Rainbow' : match.isAllBolts ? 'All Bolts' : null;
+  const special = match
+    ? match.isAllSameEverything
+      ? '3 identical cards'
+      : match.isAllUnique
+        ? 'All different'
+        : match.isRainbow
+          ? 'Rainbow'
+          : match.isAllBolts
+            ? 'All Bolts'
+            : null
+    : null;
   const stepExplain = (sourceRef: string): ExplainedItem | undefined => {
     const colon = sourceRef.indexOf(':');
     if (colon < 0) return undefined;
@@ -801,6 +828,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
         <BattleDamageStory story={story} defaultExpanded title={floor ? `Floor ${floor} damage` : 'This floor'} slotBonus={fight?.slotPower ?? run.slotPower}
           resolveSourceCopy={labSourceCopy(run)} testID="lab-damage-story" muted />
       )}
+      {match && (
       <View style={s.section} testID="lab-match-receipt">
         <Heading text="Your Matches" note={`${history.length}`} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.setRow}>
@@ -886,6 +914,7 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
           </View>
         </View>
       </View>
+      )}
     </>
   );
 };
@@ -898,7 +927,10 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const [picked, setPicked] = useState<ChangedDeckCard | null>(null);
   const [readingH, setReadingH] = useState(0);
   const modal = useModalMotion(visible);
-  const live = fight && fight.matchHistory.length > 0 ? fight : null;
+  const liveHasReactiveDamage = Boolean(
+    fight && ((fight.damageDealt ?? 0) > 0 || Object.values(fight.sourceDamage ?? {}).some(v => v > 0))
+  );
+  const live = fight && (fight.matchHistory.length > 0 || liveHasReactiveDamage) ? fight : null;
   const history = live?.matchHistory ?? run.lastFloorHistory ?? [];
   const damage = live ? dealtBy(run, live) : run.lastFloorSourceDamage ?? {};
   const coins = live?.sourceCoins ?? run.lastFloorSourceCoins ?? {};
@@ -957,7 +989,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
               : tab === 'deck'
               ? <LabDeckTab deck={run.deck ?? []} drawPile={fight && run.phase === 'fight' ? (fight as LabFightRuntimeState).deckState?.drawPile : undefined}
                   picked={picked} onPick={setPicked} />
-              : <DamageTab run={run} fight={fight} history={history} floor={(live ? live.floor : run.lastFloorNumber) ?? undefined} foe={(live ? live.enemy.name : run.lastFloorEnemyName) ?? undefined} onExplain={explain} />}
+              : <DamageTab run={run} fight={fight} history={history} sourceDamage={damage} floor={(live ? live.floor : run.lastFloorNumber) ?? undefined} foe={(live ? live.enemy.name : run.lastFloorEnemyName) ?? undefined} onExplain={explain} />}
           </ScrollView>
           {tab === 'deck' && <LabDeckReading of={picked} maxHeight={Math.round(sheetHeight * 0.48)} onClose={() => setPicked(null)} onHeight={setReadingH} />}
         </Animated.View>

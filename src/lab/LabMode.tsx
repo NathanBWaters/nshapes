@@ -116,6 +116,7 @@ import {
   LAB_VOICE_MAP,
   pickLabHintSet,
   prepareRetryLabFloorRun,
+  PURE_OPTICS_BLOCKED_WEAPONS,
   reorderLabWeapon,
   rerollLabShop,
   resolveLabMatch,
@@ -123,6 +124,7 @@ import {
   startLabFloor,
   tickLabFightEnemy,
   toggleLabShopLock,
+  unevolvedOwnedWeaponIds,
   type LabFightRuntimeState,
   type LabRunRuntimeState,
   type ResolveLabMatchResult,
@@ -2873,10 +2875,11 @@ export const LabMode: React.FC<LabModeProps> = ({
     measure: () => measureLabSlotRect(hiddenChestSlotIdx),
   });
 
-  const unevolvedShopWeapons = useMemo(
-    () => (run ? [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id)) : []),
-    [run]
-  );
+  const unevolvedShopWeapons = useMemo(() => {
+    if (!run) return [];
+    const opticsOn = run.relics.includes('pure-optics-rig');
+    return unevolvedOwnedWeaponIds(run).filter(id => !(opticsOn && PURE_OPTICS_BLOCKED_WEAPONS.has(id)));
+  }, [run]);
   const showEvoWindow = Boolean(
     run &&
       run.phase === 'shop' &&

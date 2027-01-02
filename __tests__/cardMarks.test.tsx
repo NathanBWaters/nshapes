@@ -228,6 +228,21 @@ describe('what the engine puts on a card', () => {
       expect(maskedView.getByTestId('card-oval-red-1-solid').props.accessibilityLabel).not.toContain('twin');
       maskedView.unmount();
     }
+
+    // Orchards never match CARD_MARKS.sticky.on or isCardSticky (even with residual legacy sticky stamps/charges).
+    for (const orchard of [
+      { ...PLAIN, orchardKind: 'greedy_chest' as const, stamps: ['sticky' as const] },
+      { ...PLAIN, orchardKind: 'piggy_nest' as const, stamps: ['sticky' as const] },
+      { ...PLAIN, orchardKind: 'chrysalis' as const, stickyCharges: 2, health: 2, stamps: ['sticky' as const] },
+      { ...PLAIN, orchardKind: 'bonsai' as const, stickyCharges: 1, stamps: ['sticky' as const] },
+      { ...PLAIN, goldenEgg: true, stamps: ['sticky' as const] },
+    ]) {
+      expect(CARD_MARKS.sticky.on(orchard)).toBe(false);
+      expect(isCardSticky(orchard)).toBe(false);
+      const ov = render(wrap(<Card card={orchard} onClick={() => {}} />));
+      expect(ov.queryByTestId('card-sticky-badge')).toBeNull();
+      ov.unmount();
+    }
   });
 });
 

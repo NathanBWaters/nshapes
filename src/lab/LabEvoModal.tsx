@@ -18,13 +18,13 @@ import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { getLabWeaponLevel, PURE_OPTICS_BLOCKED_WEAPONS } from './engine';
+import { getLabWeaponLevel, PURE_OPTICS_BLOCKED_WEAPONS, unevolvedOwnedWeaponIds } from './engine';
 import { cardTabs, LabCardTab } from './LabCardTab';
 import { useItemExplain } from './LabItemExplain';
 import { LabItemArt, LabItemCard, labItemInfo } from './LabItemCard';
 import { LabPlace, LabSign } from './LabPlace';
 import { useFitDensity } from './useFitDensity';
-import { isWeaponBlastPartlyPausedByPureOptics } from './weaponUpgrades';
+import { getPureOpticsPartialPauseLabel } from './weaponUpgrades';
 import type { LabRunState } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -57,12 +57,11 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
   const short = roomH < 700;
   const { density, fit } = useFitDensity(roomH < 600 ? 'tight' : short ? 'snug' : 'roomy', `${winW}x${roomH}`);
   const tight = density === 'tight';
-  const opticsOn = run.relics.includes('pure-optics-rig');
   // A weapon Pure Optics Rig has paused never takes a free Evolution: it would do nothing.
-  const weapons = useMemo(
-    () => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id) && !(opticsOn && PURE_OPTICS_BLOCKED_WEAPONS.has(id))),
-    [run.weapons, run.evolvedWeapons, opticsOn]
-  );
+  const weapons = useMemo(() => {
+    const opticsOn = run.relics.includes('pure-optics-rig');
+    return unevolvedOwnedWeaponIds(run).filter(id => !(opticsOn && PURE_OPTICS_BLOCKED_WEAPONS.has(id)));
+  }, [run]);
   const [picked, setPicked] = useState<string | null>(null);
   const weapon = picked && weapons.includes(picked) ? picked : weapons[0];
   const { explain, page: explainPage } = useItemExplain({ topInset, bottomInset });
@@ -129,7 +128,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
               <Rises key={weapon} tight={tight}>
                 {(['A', 'B'] as const).map(branch => {
                   const item = labItemInfo('weapon', weapon, true, branch, weaponLv);
-                  const blastPaused = opticsOn && isWeaponBlastPartlyPausedByPureOptics(weapon, branch);
+                  const partialPauseLabel = getPureOpticsPartialPauseLabel(run, 'weapon', weapon, branch);
                   return item ? (
                     <View key={branch} style={cardTabs.row}>
                       <View style={cardTabs.card}>
@@ -140,13 +139,13 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
                           density={density}
                           evolved
                           level={weaponLv}
-                          footer={blastPaused ? (
+                          footer={partialPauseLabel ? (
                             <View testID={`lab-evolve-partial-paused-${weapon}-${branch}`} style={st.pausedPill}>
-                              <Text style={[st.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>Blast paused · Pure Optics Rig</Text>
+                              <Text style={[st.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>{partialPauseLabel}</Text>
                             </View>
                           ) : undefined}
                           onPress={() => onPickBranch(weapon, branch)}
-                          accessibilityLabel={`Make ${plain.name} into ${item.name} at level ${weaponLv}, for free${blastPaused ? '. Its Blast is paused by Pure Optics Rig' : ''}`}
+                          accessibilityLabel={`Make ${plain.name} into ${item.name} at level ${weaponLv}, for free${partialPauseLabel ? `. ${partialPauseLabel.replace(' · ', ' by ')}` : ''}`}
                         />
                       </View>
                       <View style={[cardTabs.column, short && cardTabs.slim]}>

@@ -81,6 +81,7 @@ import {
   relicCount,
   resolveFloorBaseAttributes,
   targetLabBoardSize,
+  unevolvedOwnedWeaponIds,
   type LabRunRuntimeState,
 } from './engine';
 import { HERO } from './heroRules';
@@ -95,6 +96,7 @@ import { useFitDensity } from './useFitDensity';
 import { LabPlace, LabTag } from './LabPlace';
 import { LabStallNote, StallShelf, StallSign, StallWall } from './LabStall';
 import { getSummitOnboardingStage, loadSummitProgress } from './progress';
+import { getPureOpticsPartialPauseLabel } from './weaponUpgrades';
 import type { LabRunState, LabShopOffer, LabWeaponLevel } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -462,10 +464,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   /** Weapons a free Evolution can still make better (never one Pure Optics Rig has paused). */
   const unevolvedWeapons = useMemo(() => {
     const opticsOn = run.relics.includes('pure-optics-rig');
-    return [...new Set(weaponSlots.map(sl => sl.id))].filter(
-      id => !run.evolvedWeapons.includes(id) && !(opticsOn && PURE_OPTICS_BLOCKED_WEAPONS.has(id))
-    );
-  }, [weaponSlots, run.evolvedWeapons, run.relics]);
+    return unevolvedOwnedWeaponIds(run).filter(id => !(opticsOn && PURE_OPTICS_BLOCKED_WEAPONS.has(id)));
+  }, [run]);
 
   // An open tile picker closes when its card is rolled away or sold.
   useEffect(() => {
@@ -795,6 +795,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     const beltFull = isWeapon && !ownedWeapon && beltFullNow;
     const heartsShort = !offer.sold && !canPayHearts(run, offer.kind, offer.itemId);
     const canBuy = !offer.sold && canAfford && !beltFull && !isMaxedWeapon && !heartsShort && !pausedByOptics && !deadCraft && !noUnevolvedAnvil;
+    const offerUsable = !offer.sold && !pausedByOptics && !deadCraft && !noUnevolvedAnvil && !isMaxedWeapon && !beltFull && !heartsShort;
+    const partialPauseLabel = offerUsable
+      ? getPureOpticsPartialPauseLabel(run, offer.kind, offer.itemId, evoBranch)
+      : null;
+    const partialPauseA11y = partialPauseLabel ? `. ${partialPauseLabel.replace(' · ', ' by ')}` : '';
     const stampAsUpgrade = isUpgradeOffer || isDupNewWeapon;
     const weaponBuyStampLabel = stampAsUpgrade
       ? previewLv >= MAX_WEAPON_LEVEL
@@ -889,6 +894,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           dimmed={!offer.sold && !canBuy && !heartPays}
           disabled={!canBuy}
           corner={cardCorner}
+          footer={partialPauseLabel ? (
+            <View testID={`lab-shop-partial-paused-${idx}`} style={[st.pausedPill, tight && st.pausedPillTight]}>
+              <Text style={[st.pausedPillText, { fontSize: scaleText(tight ? 10.5 : 11.5, textScale) }]} numberOfLines={1}>
+                {partialPauseLabel}
+              </Text>
+            </View>
+          ) : undefined}
           price={
             <LabPriceTag
               testID={`lab-shop-price-${idx}`}
@@ -940,10 +952,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                         : heartsShort
                           ? `${item.name}, low hearts`
                           : isUpgradeOffer
-                            ? `Upgrade ${item.name} from level ${curWeaponLv} to level ${previewLv} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
+                            ? `Upgrade ${item.name} from level ${curWeaponLv} to level ${previewLv} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}${partialPauseA11y}`
                             : isFreeGift
-                              ? `Take ${item.name} for free${offerHeartCost > 0 ? ` (costs ${offerHeartCost} max ${offerHeartCost === 1 ? 'heart' : 'hearts'})` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
-                              : `Buy ${item.name} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
+                              ? `Take ${item.name} for free${offerHeartCost > 0 ? ` (costs ${offerHeartCost} max ${offerHeartCost === 1 ? 'heart' : 'hearts'})` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}${partialPauseA11y}`
+                              : `Buy ${item.name} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}${partialPauseA11y}`
           }
         />
       </ShopOfferMotion>
@@ -1003,8 +1015,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 }}
                 accessibilityLabel={
                   isUpgradeOffer
-                    ? `Upgrade ${item.name} to level ${previewLv} for ${totalBloodHearts} ${totalBloodHearts === 1 ? 'heart' : 'hearts'}${canDuplicateOffer ? ', duplicated times 2' : ''}`
-                    : `Buy ${item.name} for ${totalBloodHearts} ${totalBloodHearts === 1 ? 'heart' : 'hearts'}${canDuplicateOffer ? ', duplicated times 2' : ''}`
+                    ? `Upgrade ${item.name} to level ${previewLv} for ${totalBloodHearts} ${totalBloodHearts === 1 ? 'heart' : 'hearts'}${canDuplicateOffer ? ', duplicated times 2' : ''}${partialPauseA11y}`
+                    : `Buy ${item.name} for ${totalBloodHearts} ${totalBloodHearts === 1 ? 'heart' : 'hearts'}${canDuplicateOffer ? ', duplicated times 2' : ''}${partialPauseA11y}`
                 } />
             )}
           </View>
@@ -1309,6 +1321,9 @@ const st = StyleSheet.create({
   hookPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
   dupPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: '#4338CA', borderWidth: 1.25, borderColor: '#C7D2FE' },
   dupPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  pausedPill: { alignSelf: 'flex-start', marginTop: 3, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#F3ECE0', borderWidth: 1, borderColor: '#C9B390' },
+  pausedPillTight: { marginTop: 2, paddingHorizontal: 6, paddingVertical: 1 },
+  pausedPillText: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
   shopBanners: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },
   statusPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5 },
   statusPillPrism: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED' },

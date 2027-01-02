@@ -9,7 +9,9 @@
 import React from 'react';
 import { BackHandler, Platform, StyleSheet } from 'react-native';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
+import * as damageStoryMod from '@/lab/damageStory';
 import { advanceAfterLabFloorWin, createLabRunForFighter, startLabFloor } from '@/lab/engine';
+import { getPureOpticsPartialPauseLabel } from '@/lab/weaponUpgrades';
 import { boardViewOf } from '@/lab/boardView';
 import { foeNowLabel } from '@/lab/foeNow';
 import { EntryThumb, type AutoBuyLedgerEntry } from '@/lab/LabAutoBuyLedger';
@@ -1153,6 +1155,250 @@ describe('Round 9 UI, landscape Shop, Pure Optics parity, Back handlers & BoardV
     } finally {
       (Platform as { OS: string }).OS = origOS;
       backSpy.mockRestore();
+    }
+  });
+});
+
+describe('Round 10 UI, Pure Optics partial-pause offers, Evo guard & Build Drawer fixes', () => {
+  const shopRunWith = (seed: number, over: Partial<LabRunState>, offers: NonNullable<LabRunState['shop']>['offers']): LabRunState => {
+    const started = startLabFloor({ ...createLabRunForFighter('Corgi', seed), floor: 3, hearts: 6, maxHearts: 6, coins: 80 });
+    const won = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+    return { ...won, pendingTreasure: null, hearts: 6, maxHearts: 6, coins: 80, ...over, shop: { ...won.shop!, offers } };
+  };
+
+  it('1. LabMode, LabShopView & LabEvoModal never open a blank Evo modal when only Pure-Optics-paused weapons are unevolved', () => {
+    const pausedOnlyRun = shopRunWith(10101, {
+      relics: ['pure-optics-rig'],
+      weapons: ['blast-powder', 'flint-spark'],
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 2 },
+        { uid: 'w1', id: 'flint-spark', level: 2 },
+      ],
+      evolvedWeapons: [],
+      evolvedBranches: {},
+      freeEvoTokens: 1,
+    }, [
+      { id: 'o0', kind: 'weapon', itemId: 'prismatic-ray', rarity: 2, price: 20, sold: false },
+      { id: 'o1', kind: 'relic', itemId: 'hot-spot', rarity: 2, price: 20, sold: false },
+      { id: 'o2', kind: 'relic', itemId: 'optic-focus', rarity: 2, price: 24, sold: false },
+    ]);
+
+    const mode = render(wrap(<LabMode onExit={noop} devBoot={{ run: pausedOnlyRun, fight: null }} />));
+    expect(mode.queryByTestId('lab-evo-window')).toBeNull();
+    expect(mode.getByTestId('lab-shop-view')).toBeTruthy();
+    expect(mode.queryByTestId('lab-shop-open-evo')).toBeNull();
+    mode.unmount();
+
+    // With one non-paused unevolved weapon (snowball), LabMode opens LabEvoModal showing only snowball
+    const mixedRun: LabRunState = {
+      ...pausedOnlyRun,
+      weapons: ['blast-powder', 'snowball'],
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 2 },
+        { uid: 'w1', id: 'snowball', level: 2 },
+      ],
+    };
+    const mixedMode = render(wrap(<LabMode onExit={noop} devBoot={{ run: mixedRun, fight: null }} />));
+    expect(mixedMode.getByTestId('lab-evo-window')).toBeTruthy();
+    expect(mixedMode.queryByTestId('lab-evo-weapon-blast-powder')).toBeNull();
+    expect(mixedMode.getByTestId('lab-evolve-snowball')).toBeTruthy();
+    expect(collectText(mixedMode.getByTestId('lab-evolve-partial-paused-snowball-A'))).toBe('Blast paused · Pure Optics Rig');
+    mixedMode.unmount();
+  });
+
+  it('2. getPureOpticsPartialPauseLabel & LabShopView render compact partial-pause pills and a11y notes on buyable offers', () => {
+    const base = createLabRunForFighter('Corgi', 10102);
+    const noOptics: LabRunState = { ...base, relics: [] };
+    expect(getPureOpticsPartialPauseLabel(noOptics, 'weapon', 'trash-compactor', null)).toBeNull();
+
+    const opticsRun: LabRunState = {
+      ...base,
+      relics: ['pure-optics-rig', 'amber-hammer'],
+      attrs: { ...base.attrs, smeltersEchoPct: 12 },
+    };
+    expect(getPureOpticsPartialPauseLabel(opticsRun, 'weapon', 'snowball', 'A')).toBe('Blast paused · Pure Optics Rig');
+    expect(getPureOpticsPartialPauseLabel(opticsRun, 'weapon', 'snowball', 'B')).toBeNull();
+    expect(getPureOpticsPartialPauseLabel(opticsRun, 'weapon', 'aegis-ward', 'B')).toBe('Blast paused · Pure Optics Rig');
+    expect(getPureOpticsPartialPauseLabel(opticsRun, 'weapon', 'aegis-ward', 'A')).toBeNull();
+    expect(getPureOpticsPartialPauseLabel(opticsRun, 'weapon', 'trash-compactor', null)).toBe('Blast paused · Pure Optics Rig');
+    expect(getPureOpticsPartialPauseLabel(opticsRun, 'weapon', 'prism-compass', null)).toBe('Blast paused · Pure Optics Rig');
+    for (const id of ['union-avalanche-peak', 'crit-shrapnel', 'chroma-supernova', 'jackpot-crown', 'bolt-surge', 'tar-detonator']) {
+      expect(getPureOpticsPartialPauseLabel(opticsRun, 'relic', id)).toBe('Blast paused · Pure Optics Rig');
+    }
+    expect(getPureOpticsPartialPauseLabel(opticsRun, 'relic', 'smelters-echo')).toBe('Fire paused · Pure Optics Rig');
+    expect(getPureOpticsPartialPauseLabel({ ...opticsRun, relics: ['pure-optics-rig'], attrs: { ...base.attrs, smeltersEchoPct: 0 } }, 'relic', 'tar-detonator')).toBeNull();
+    expect(getPureOpticsPartialPauseLabel({ ...opticsRun, relics: ['pure-optics-rig'], attrs: { ...base.attrs, smeltersEchoPct: 0 } }, 'relic', 'smelters-echo')).toBeNull();
+
+    // Live Shop offers for Snowball A upgrade, Trash Compactor, and active Tar Detonator / Bolt Surge / Jackpot Crown show partial-pause pill
+    const shopRun = shopRunWith(10103, {
+      hearts: 6,
+      maxHearts: 6,
+      relics: ['pure-optics-rig', 'amber-hammer'],
+      weapons: ['snowball', 'aegis-ward'],
+      weaponSlots: [
+        { uid: 'w0', id: 'snowball', level: 2, evolvedBranch: 'A' },
+        { uid: 'w1', id: 'aegis-ward', level: 2, evolvedBranch: 'B' },
+      ],
+      evolvedWeapons: ['snowball', 'aegis-ward'],
+      evolvedBranches: { snowball: 'A', 'aegis-ward': 'B' },
+    }, [
+      { id: 's0', kind: 'weapon', itemId: 'snowball', rarity: 2, price: 20, sold: false },
+      { id: 's1', kind: 'weapon', itemId: 'trash-compactor', rarity: 2, price: 22, sold: false },
+      { id: 's2', kind: 'relic', itemId: 'tar-detonator', rarity: 2, price: 24, sold: false },
+      { id: 's3', kind: 'relic', itemId: 'bolt-surge', rarity: 2, price: 24, sold: false },
+    ]);
+    const view = render(
+      wrap(
+        <LabShopView
+          run={shopRun}
+          onboardingStage={3}
+          onBuyOffer={noop}
+          onToggleLock={noop}
+          onReroll={noop}
+          onOpenBuild={noop}
+          onNextFloor={noop}
+          onExit={noop}
+        />
+      )
+    );
+    for (const i of [0, 1, 2, 3]) {
+      expect(collectText(view.getByTestId(`lab-shop-partial-paused-${i}`))).toBe('Blast paused · Pure Optics Rig');
+      expect(view.getByTestId(`lab-shop-offer-${i}`).props.accessibilityLabel).toContain('Blast paused by Pure Optics Rig');
+    }
+    view.unmount();
+
+    // Fully paused (blast-powder), sold, or unaffected (prismatic-ray) offers never show the partial-pause pill
+    const cleanRun = shopRunWith(10104, {
+      relics: ['pure-optics-rig', 'amber-hammer'],
+    }, [
+      { id: 'c0', kind: 'weapon', itemId: 'blast-powder', rarity: 2, price: 20, sold: false },
+      { id: 'c1', kind: 'weapon', itemId: 'prismatic-ray', rarity: 2, price: 20, sold: false },
+      { id: 'c2', kind: 'relic', itemId: 'chroma-supernova', rarity: 3, price: 28, sold: true },
+    ]);
+    const cleanView = render(
+      wrap(
+        <LabShopView
+          run={cleanRun}
+          onboardingStage={3}
+          onBuyOffer={noop}
+          onToggleLock={noop}
+          onReroll={noop}
+          onOpenBuild={noop}
+          onNextFloor={noop}
+          onExit={noop}
+        />
+      )
+    );
+    for (const i of [0, 1, 2]) {
+      expect(cleanView.queryByTestId(`lab-shop-partial-paused-${i}`)).toBeNull();
+    }
+    cleanView.unmount();
+  });
+
+  it('3. LabBuildDrawer wires slotUnderstudy.text to a11y, reads exact horizonStickyDmgPct, and renders Match-0 reactive DamageStory', () => {
+    const base = createLabRunForFighter('Panda', 10105);
+    // (a) Understudy a11y reflects slotUnderstudy.text both when warning in slot 0 and when copying a neighbor
+    const usWarnRun: LabRunState = {
+      ...base,
+      weapons: ['understudy', 'prismatic-ray'],
+      weaponSlots: [
+        { uid: 'w0', id: 'understudy', level: 1 },
+        { uid: 'w1', id: 'prismatic-ray', level: 1 },
+      ],
+    };
+    const warnDrawer = render(wrap(<LabBuildDrawer visible initialTab="build" run={usWarnRun} fight={null} onClose={noop} />));
+    expect(warnDrawer.getByTestId('lab-build-weapon-understudy').props.accessibilityLabel).toContain('MOVE RIGHT TO COPY A WEAPON');
+    warnDrawer.unmount();
+
+    const usCopyRun: LabRunState = {
+      ...base,
+      weapons: ['prismatic-ray', 'understudy'],
+      weaponSlots: [
+        { uid: 'w0', id: 'prismatic-ray', level: 1 },
+        { uid: 'w1', id: 'understudy', level: 1 },
+      ],
+    };
+    const copyDrawer = render(wrap(<LabBuildDrawer visible initialTab="build" run={usCopyRun} fight={null} onClose={noop} />));
+    expect(copyDrawer.getByTestId('lab-build-weapon-understudy').props.accessibilityLabel).toContain('COPIES Prismatic Ray');
+    copyDrawer.unmount();
+
+    // (b) Horizon Monolith reads exact banked horizonStickyDmgPct (10% banked at Lv 1 w/ Iron Bamboo, now Lv 5) instead of recomputing 28%
+    const horizonRun = {
+      ...base,
+      weapons: ['field-stone'],
+      weaponSlots: [{ uid: 'w0', id: 'field-stone', level: 5, evolvedBranch: 'B' as const }],
+      evolvedWeapons: ['field-stone'],
+      evolvedBranches: { 'field-stone': 'B' as const },
+      horizonStickyCleared: 4,
+      horizonStickyDmgPct: 10,
+    } as LabRunState;
+    const hDrawer = render(wrap(<LabBuildDrawer visible initialTab="build" run={horizonRun} fight={null} onClose={noop} />));
+    expect(collectText(hDrawer.getByTestId('lab-horizon-status'))).toBe('1/3 Sticky cleared (+10% gained all climb)');
+    hDrawer.unmount();
+
+    // (c) DamageTab passes sourceDamage to buildLabFloorDamageStory and renders <BattleDamageStory> even on Match-0 reactive Phoenix kills
+    const phoenixStart = startLabFloor({ ...base, relics: ['phoenix-feather'] });
+    const reactiveFight = {
+      ...phoenixStart.fight,
+      matchHistory: [],
+      damageDealt: 108,
+      sourceDamage: { 'relic:phoenix-feather': 108 },
+    };
+    const storySpy = jest.spyOn(damageStoryMod, 'buildLabFloorDamageStory').mockReturnValue({
+      totalDamage: 108,
+      durationMs: 4000,
+      xAxisMode: 'time',
+      sources: [
+        {
+          id: 'lab_relic:phoenix-feather',
+          name: 'Phoenix Feather',
+          kind: 'bonus',
+          icon: 'lorc/feather',
+          color: '#EF4444',
+          totalDamage: 108,
+          share: 1,
+          hits: 1,
+          biggestHit: 108,
+          cumulative: [0, 108],
+        },
+      ],
+      chartSources: [
+        {
+          id: 'lab_relic:phoenix-feather',
+          name: 'Phoenix Feather',
+          kind: 'bonus',
+          icon: 'lorc/feather',
+          color: '#EF4444',
+          totalDamage: 108,
+          share: 1,
+          hits: 1,
+          biggestHit: 108,
+          cumulative: [0, 108],
+        },
+      ],
+      points: [
+        { tMs: 0, label: 'Start', totalCumulative: 0, stepDamage: 0, peakSourceId: null },
+        { tMs: 4000, label: 'Reactive', totalCumulative: 108, stepDamage: 108, peakSourceId: 'lab_relic:phoenix-feather' },
+      ],
+      headline: 'Phoenix Feather did the most: 100% of your damage.',
+      crescendoBeats: [],
+    });
+    try {
+      const dmgDrawer = render(
+        wrap(<LabBuildDrawer visible initialTab="breakdown" run={phoenixStart.run} fight={reactiveFight} onClose={noop} />)
+      );
+      expect(storySpy).toHaveBeenCalledWith(
+        phoenixStart.run,
+        [],
+        reactiveFight.floor,
+        reactiveFight.enemy.name,
+        { 'relic:phoenix-feather': 108 }
+      );
+      expect(dmgDrawer.getByTestId('lab-damage-story')).toBeTruthy();
+      expect(dmgDrawer.queryByTestId('lab-match-receipt')).toBeNull();
+      dmgDrawer.unmount();
+    } finally {
+      storySpy.mockRestore();
     }
   });
 });

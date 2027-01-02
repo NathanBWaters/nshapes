@@ -36,7 +36,7 @@ export const CARD_MARKS: Readonly<Record<CardMarkId, CardMark>> = {
   clock: { name: 'Clock', one: 'a Clock', icon: 'lorc/hourglass', bg: '#ECFEFF', border: '#0E7490', ink: '#155E75', on: stamped('time_crystal') },
   replay: { name: 'Replay', one: 'a Replay', icon: 'lorc/cycle', bg: '#EEF2FF', border: '#4F46E5', ink: '#312E81', on: c => (c.retriggerCount ?? 0) > 0 || stamped('retrigger')(c) },
   target: { name: 'Marked', one: 'a Mark', icon: 'lorc/archery-target', bg: '#C93B36', border: '#FECACA', ink: '#FFFFFF', on: c => Boolean(c.marked || c.magnet) },
-  sticky: { name: 'Sticky', one: 'a Sticky card', icon: 'trioevo/honey-drop', bg: '#FEF3C7', border: '#D97706', ink: '#78350F', on: c => ((c.stickyCharges ?? c.health ?? 1) > 1 || c.stickyCharges === 1 || (c.stickyCharges === undefined && c.health === undefined && Boolean(c.stamps?.includes('sticky')))) && !(c.bounty ?? 0) },
+  sticky: { name: 'Sticky', one: 'a Sticky card', icon: 'trioevo/honey-drop', bg: '#FEF3C7', border: '#D97706', ink: '#78350F', on: c => !c.orchardKind && !c.goldenEgg && !(c.bounty ?? 0) && ((c.stickyCharges ?? c.health ?? 1) > 1 || c.stickyCharges === 1 || (c.stickyCharges === undefined && c.health === undefined && Boolean(c.stamps?.includes('sticky')))) },
   glass: { name: 'Glass', one: 'a Glass card', icon: 'lorc/crystal-shine', bg: '#CCFBF1', border: '#0F766E', ink: '#115E59', on: c => c.material === 'glass' },
   steel: { name: 'Steel', one: 'a Steel card', icon: 'lorc/anvil', bg: '#CBD5E1', border: '#475569', ink: '#1E293B', on: c => c.material === 'steel' },
   gold: { name: 'Gold', one: 'a Gold card', icon: 'delapouite/two-coins', bg: '#B45309', border: '#FDE68A', ink: '#FFFBEB', on: c => c.material === 'gold' },

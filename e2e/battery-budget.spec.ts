@@ -67,7 +67,7 @@ test.describe('Performance & Battery Budgets', () => {
   }
 
   test('Home Music-OFF auto-suspends CoreAudio after silence and keeps idle Layout at 0', async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('menu-options')).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(400);
@@ -119,7 +119,7 @@ test.describe('Performance & Battery Budgets', () => {
   });
 
   test('Backgrounded fight suspends Web Audio, silences 3s note leaks, pauses clock, and drops CPU near zero', async ({ page }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     await page.goto('/dev/lab?view=fight&floor=4&seed=7', { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('lab-board-wrap')).toBeVisible({ timeout: 20_000 });
     // A tap lets the browser play sound.

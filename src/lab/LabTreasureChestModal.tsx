@@ -69,6 +69,7 @@ import { useItemExplain, type ExplainedItem } from './LabItemExplain';
 import { BurstMote, type BurstMoteSpec } from './LabBurstMote';
 import { canPayHearts, heartPrice } from './prices';
 import { useFitDensity, type CardDensity } from './useFitDensity';
+import { getPureOpticsPartialPauseLabel } from './weaponUpgrades';
 import type { LabPendingTreasureChest, LabRarity, LabRunState, LabTreasureChestChoice, LabWeaponLevel } from './types';
 
 type ChestRunLike = Pick<LabRunState, 'relics'> & Partial<Omit<LabRunState, 'relics'>>;
@@ -246,6 +247,7 @@ const TreasureChoiceCard: React.FC<{
   onClaim: () => void;
   onExplain: (item: ExplainedItem) => void;
 }> = memo(function TreasureChoiceCard({ choice, run, index, visible, blockReason, claimingState, explainOpen, reduced, compact, smallTab, density, onClaim, onExplain }) {
+  const textScale = useTextScale();
   const prog = useSharedValue(visible ? 1 : 0);
   const op = useSharedValue(visible ? 1 : 0);
   const claimScale = useSharedValue(1);
@@ -316,6 +318,10 @@ const TreasureChoiceCard: React.FC<{
   const { resolved, isWeapon, isUpgrade, curLv, previewLv, evolved, prevBullets } = meta;
   const { item } = resolved;
   const canPay = blockReason === null;
+  const partialPauseLabel = canPay
+    ? getPureOpticsPartialPauseLabel(run, choice.kind, choice.itemId, resolved.branch ?? null)
+    : null;
+  const partialPauseA11y = partialPauseLabel ? `. ${partialPauseLabel.replace(' · ', ' by ')}` : '';
   const choiceHeartCost = Math.max(0, heartPrice(choice.kind, choice.itemId));
   const locked = !visible || claimingState !== 'idle' || explainOpen;
   const cardDisabled = locked || !canPay;
@@ -350,6 +356,13 @@ const TreasureChoiceCard: React.FC<{
         upgradeFromBullets={prevBullets}
         borderColor={claimingState === 'chosen' ? '#FACC15' : undefined}
         dimmed={!canPay}
+        footer={partialPauseLabel ? (
+          <View testID={`lab-treasure-partial-paused-${index}`} style={[st.pausedPill, density === 'tight' && st.pausedPillTight]}>
+            <Text style={[st.pausedPillText, { fontSize: scaleText(density === 'tight' ? 10.5 : 11.5, textScale) }]} numberOfLines={1}>
+              {partialPauseLabel}
+            </Text>
+          </View>
+        ) : undefined}
         price={
           <LabPriceTag
             testID={`lab-treasure-price-${index}`}
@@ -365,8 +378,8 @@ const TreasureChoiceCard: React.FC<{
           !canPay
             ? blockedA11y
             : isUpgrade
-              ? `Upgrade ${item.name} from level ${curLv} to level ${previewLv} for free`
-              : `Take ${item.name} for free${choiceHeartCost > 0 ? ` (costs ${choiceHeartCost} max ${choiceHeartCost === 1 ? 'heart' : 'hearts'})` : ''}`
+              ? `Upgrade ${item.name} from level ${curLv} to level ${previewLv} for free${partialPauseA11y}`
+              : `Take ${item.name} for free${choiceHeartCost > 0 ? ` (costs ${choiceHeartCost} max ${choiceHeartCost === 1 ? 'heart' : 'hearts'})` : ''}${partialPauseA11y}`
         }
       />
       </View>
@@ -1187,6 +1200,26 @@ const st = StyleSheet.create({
   choiceTall: { flex: 1 },
   choiceCardWrapFull: {
     width: '100%',
+  },
+  pausedPill: {
+    alignSelf: 'flex-start',
+    marginTop: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: '#F3ECE0',
+    borderWidth: 1,
+    borderColor: '#C9B390',
+  },
+  pausedPillTight: {
+    marginTop: 2,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  pausedPillText: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '800',
+    color: '#6B5744',
   },
   skipWrap: {
     alignItems: 'center',

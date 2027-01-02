@@ -62,8 +62,11 @@ export type VisualCard = CardType & {
 
 const CARD_TEST_ID = (c: CardType) => `card-${c.shape}-${c.color}-${c.number}-${c.shading}`;
 
+const isOrchardCard = (card: VisualCard): boolean => Boolean(card.orchardKind || card.goldenEgg);
+
 /** Remaining Sticky hits: explicit `stickyCharges` (or `health`) overrides the `'sticky'` deck stamp so Match 1 drops 2 → 1. */
 const stickyHitsOf = (card: VisualCard): number => {
+  if (isOrchardCard(card)) return 1;
   if (card.stickyCharges !== undefined) return Math.max(0, Math.round(card.stickyCharges));
   if (card.health !== undefined) return Math.max(0, Math.round(card.health));
   return card.stamps?.includes('sticky') ? 2 : 1;
@@ -1044,8 +1047,9 @@ const Card: React.FC<CardProps> = ({
   const totalMarkCount = markCountOf(card);
   const isPinata = (card.bounty ?? 0) > 0;
   const pinataHits = isPinata ? Math.max(1, card.stickyCharges ?? card.health ?? 1) : 0;
-  // Exclude Piñatas from the honey-drop Sticky chip (matching `CARD_MARKS.sticky.on` — Piñatas show their own hit count / cracked cue!).
-  const isSticky = !hasLockedCover && !isPinata && (isCardSticky(card) || card.stickyCharges === 1);
+  const isOrchard = isOrchardCard(card);
+  // Exclude Piñatas and Orchards from the honey-drop Sticky chip (matching `CARD_MARKS.sticky.on` — Piñatas show their own hit count and Orchards always harvest on Match 1!).
+  const isSticky = !hasLockedCover && !isPinata && !isOrchard && (isCardSticky(card) || card.stickyCharges === 1);
   const stickyHits = stickyHitsOf(card);
   const isTwin = !hasLockedCover && !isWildFace && Boolean(card.twinOf);
   const pictureMarks = hasLockedCover ? [] : pictureMarksOf(card, isOiled);

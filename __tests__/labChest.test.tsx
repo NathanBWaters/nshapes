@@ -425,6 +425,62 @@ describe('the chest, on screen', () => {
       backSpy.mockRestore();
     }
   });
+
+  it('shows compact Pure Optics partial-pause pill & a11y note on claimable chest choices and omits it on blocked/unaffected choices', () => {
+    const opticsRun: LabRunState = {
+      ...createLabRunForFighter('Corgi', 10201),
+      floor: 4,
+      hearts: 6,
+      maxHearts: 6,
+      weapons: ['snowball'],
+      weaponSlots: [{ uid: 'w0', id: 'snowball', level: 2, evolvedBranch: 'A' }],
+      evolvedWeapons: ['snowball'],
+      evolvedBranches: { snowball: 'A' },
+      relics: ['pure-optics-rig', 'amber-hammer'],
+    };
+    const partialChest: LabPendingTreasureChest = {
+      id: 'chest-r10-partial-optics',
+      floor: 4,
+      slotIndex: 2,
+      peakRarity: 4,
+      skipCoins: 24,
+      choices: [
+        { id: 'p0', kind: 'weapon', itemId: 'snowball', rarity: 2 },
+        { id: 'p1', kind: 'weapon', itemId: 'prism-compass', rarity: 3 },
+        { id: 'p2', kind: 'relic', itemId: 'jackpot-crown', rarity: 4 },
+      ],
+    };
+    const s1 = render(wrap(<LabTreasureChestModal chest={partialChest} run={opticsRun} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+    for (const i of [0, 1, 2]) {
+      expect(collectText(s1.getByTestId(`lab-treasure-partial-paused-${i}`))).toBe('Blast paused · Pure Optics Rig');
+      expect(s1.getByTestId(`lab-treasure-choice-${i}`).props.accessibilityLabel).toContain('Blast paused by Pure Optics Rig');
+    }
+    s1.unmount();
+
+    // Active Tar Detonator & Chroma Supernova show pill; fully paused Blast Powder & unaffected Prismatic Ray do not
+    const mixChest: LabPendingTreasureChest = {
+      ...partialChest,
+      id: 'chest-r10-partial-mix',
+      choices: [
+        { id: 'm0', kind: 'relic', itemId: 'tar-detonator', rarity: 2 },
+        { id: 'm1', kind: 'weapon', itemId: 'blast-powder', rarity: 2 },
+        { id: 'm2', kind: 'weapon', itemId: 'prismatic-ray', rarity: 2 },
+      ],
+    };
+    const s2 = render(wrap(<LabTreasureChestModal chest={mixChest} run={opticsRun} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+    expect(collectText(s2.getByTestId('lab-treasure-partial-paused-0'))).toBe('Blast paused · Pure Optics Rig');
+    expect(s2.getByTestId('lab-treasure-choice-0').props.accessibilityLabel).toContain('Blast paused by Pure Optics Rig');
+    expect(s2.queryByTestId('lab-treasure-partial-paused-1')).toBeNull();
+    expect(s2.queryByTestId('lab-treasure-partial-paused-2')).toBeNull();
+    s2.unmount();
+
+    // Low-heart blocked Jackpot Crown (2 hearts <= 2♥ price) omits partial-pause pill
+    const lowHeartView = render(
+      wrap(<LabTreasureChestModal chest={partialChest} run={{ ...opticsRun, hearts: 2 }} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />)
+    );
+    expect(lowHeartView.queryByTestId('lab-treasure-partial-paused-2')).toBeNull();
+    lowHeartView.unmount();
+  });
 });
 
 describe('YOU WIN!', () => {

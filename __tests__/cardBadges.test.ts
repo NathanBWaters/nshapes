@@ -579,4 +579,21 @@ describe('Round 3 sole-chip & Greedy Chest B overflow regression + Best spot mat
     expect(liveMarked.getByTestId('card-marked-badge')).toBeTruthy();
     liveMarked.unmount();
   });
+
+  it('never renders a ghost Sticky badge or sticky a11y text on Orchard cards even with legacy stamps:["sticky"] or stickyCharges', () => {
+    const orchards: Partial<VisualCard>[] = [
+      { orchardKind: 'greedy_chest', chest: 76, chestCoins: 7, stamps: ['sticky'] },
+      { orchardKind: 'chrysalis', orchardStacks: 1, stickyCharges: 2, health: 2, stamps: ['sticky'] },
+      { orchardKind: 'bonsai', orchardStacks: 2, stickyCharges: 1, stamps: ['sticky'] },
+      { orchardKind: 'piggy_nest', orchardStacks: 1, stamps: ['sticky'] },
+      { orchardKind: 'golden_egg', goldenEgg: true, stamps: ['sticky'] },
+      { goldenEgg: true, stamps: ['sticky'], stickyCharges: 2 },
+    ];
+    for (const [idx, extra] of orchards.entries()) {
+      const view = render(React.createElement(Card, { card: mkCard(`orchard-no-sticky-${idx}`, extra), onClick: jest.fn() }));
+      expect(view.queryByTestId('card-sticky-badge')).toBeNull();
+      expect(view.getByTestId('card-oval-red-2-solid').props.accessibilityLabel).not.toMatch(/sticky/i);
+      view.unmount();
+    }
+  });
 });
