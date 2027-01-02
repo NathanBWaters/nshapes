@@ -109,9 +109,14 @@ export const landsOf = (step: Pick<ChainStep, 'damageDelta' | 'lands'>): number 
 
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const NON_DMG_UNIT_SUFFIX =
+  '[\\d.,¢%⚡♥]|s\\b|\\s*(?:coins?\\b|bolts?\\b|cards?\\b|shields?\\b|links?\\b|marks?\\b|spots?\\b|all\\s+climb\\b|for\\s+good\\b|damage\\s+(?:all\\s+climb\\b|for\\s+good\\b))';
+
 /**
  * Replaces the damage amount in a step's `causeText` or `badge` without corrupting
- * coin (`+10 coins`, `+10¢`), Bolt (`+6 Bolt`), clock (`+8s`), or prefix (`+100`) numbers.
+ * coin (`+10 coins`, `+10¢`), Bolt (`+6 Bolt`), Spot (`+8 Spot`), permanent growth
+ * (`+8 all climb`, `+8 for good`), clock (`+8s`), multiplier (`×2`), or prefix (`+100`) numbers.
+ * Uses zero regex lookbehinds for strict Hermes portability.
  */
 export const replaceStepDamageText = (
   text: string,
@@ -125,23 +130,26 @@ export const replaceStepDamageText = (
     [String(oldDmg), String(newDmg)],
   ];
   for (const [oldStr, newStr] of pairs) {
-    const anchored = new RegExp(`(\\+?)${escapeRegExp(oldStr)}(?=\\s+damage\\b)`, 'gi');
-    if (anchored.test(text)) return text.replace(anchored, `$1${newStr}`);
-  }
-  for (const [oldStr, newStr] of pairs) {
-    const unitSafe = new RegExp(
-      `\\+${escapeRegExp(oldStr)}(?![\\d.,¢%⚡♥]|s\\b|\\s*(?:coins?\\b|bolts?\\b|cards?\\b|shields?\\b|links?\\b|marks?\\b))`,
+    const anchored = new RegExp(
+      `(^|[^\\d.,×])(\\+?)${escapeRegExp(oldStr)}(?=\\s+damage\\b(?!\\s+(?:all\\s+climb\\b|for\\s+good\\b)))`,
       'gi'
     );
-    if (unitSafe.test(text)) return text.replace(unitSafe, `+${newStr}`);
+    const next = text.replace(anchored, `$1$2${newStr}`);
+    if (next !== text) return next;
+  }
+  for (const [oldStr, newStr] of pairs) {
+    const unitSafe = new RegExp(`\\+${escapeRegExp(oldStr)}(?!${NON_DMG_UNIT_SUFFIX})`, 'gi');
+    const next = text.replace(unitSafe, `+${newStr}`);
+    if (next !== text) return next;
   }
   if (opts?.allowBare) {
     for (const [oldStr, newStr] of pairs) {
       const bareSafe = new RegExp(
-        `(?<![\\d.+])${escapeRegExp(oldStr)}(?![\\d.,¢%⚡♥]|s\\b|\\s*(?:coins?\\b|bolts?\\b|cards?\\b|shields?\\b|links?\\b|marks?\\b))`,
+        `(^|[^\\d.,+×])${escapeRegExp(oldStr)}(?!${NON_DMG_UNIT_SUFFIX})`,
         'gi'
       );
-      if (bareSafe.test(text)) return text.replace(bareSafe, newStr);
+      const next = text.replace(bareSafe, `$1${newStr}`);
+      if (next !== text) return next;
     }
   }
   return text;

@@ -126,7 +126,8 @@ export const buildLabFloorDamageStory = (
   matchHistory: readonly LabMatchRecord[],
   floorNumber?: number | null,
   enemyName?: string | null,
-  sourceDamage?: Readonly<Record<string, number>> | null
+  sourceDamage?: Readonly<Record<string, number>> | null,
+  opts?: { credited?: boolean }
 ): DamageStory => {
   const positiveSourceDamage: Record<string, number> = {};
   let sourceDamageTotal = 0;
@@ -218,7 +219,8 @@ export const buildLabFloorDamageStory = (
   }
 
   // Reconcile reactive non-match damage (mistake/tick Phoenix Feather wipes, reactive Money Cannon, or compacted history).
-  // Works seamlessly whether `sourceDamage` is raw `fight.sourceDamage` OR credited `dealtBy(run, fight)` / `run.lastFloorSourceDamage`.
+  // Prefer the credited `dealtBy` baseline first so reactive/compacted owner surplus never double-counts helper credit,
+  // while preserving backward compatibility if an external caller passes raw `fight.sourceDamage`.
   const nonMatchTotal = sourceDamageTotal - runningTotal;
   if (nonMatchTotal > 0.5) {
     const fitsBaseline = (baseline: Record<string, number>): boolean => {
@@ -230,11 +232,15 @@ export const buildLabFloorDamageStory = (
     const baseline =
       matchHistory.length === 0
         ? {}
-        : fitsBaseline(rawMatchByRef)
-          ? rawMatchByRef
-          : fitsBaseline(creditedMatchByRef)
-            ? creditedMatchByRef
-            : creditedMatchByRef;
+        : opts?.credited === true
+          ? creditedMatchByRef
+          : opts?.credited === false
+            ? rawMatchByRef
+            : fitsBaseline(creditedMatchByRef)
+              ? creditedMatchByRef
+              : fitsBaseline(rawMatchByRef)
+                ? rawMatchByRef
+                : creditedMatchByRef;
     const reactiveDeltaBySource: Record<string, number> = {};
     let reactiveStepDmg = 0;
     for (const [ref, totalAmt] of Object.entries(positiveSourceDamage)) {
@@ -373,15 +379,20 @@ export const buildLabClimbDamageStory = (
     });
   }
   if (entries.length <= 1) {
-    const history = activeFight?.matchHistory.length ? activeFight.matchHistory : run.lastFloorHistory;
-    const singleSourceDamage =
-      activeFight?.sourceDamage ?? entries[0]?.bySource ?? run.lastFloorSourceDamage;
+    const useActiveFight = Boolean(
+      activeFight && (activeFight.matchHistory.length > 0 || activeFight.damageDealt > 0)
+    );
+    const history = useActiveFight ? activeFight!.matchHistory : run.lastFloorHistory;
+    const singleSourceDamage = useActiveFight
+      ? dealtBy(run, activeFight!)
+      : (entries[0]?.bySource ?? run.lastFloorSourceDamage);
     return buildLabFloorDamageStory(
       run,
       history,
-      activeFight?.floor ?? run.lastFloorNumber,
-      activeFight?.enemy.name ?? run.lastFloorEnemyName,
-      singleSourceDamage
+      useActiveFight ? activeFight!.floor : run.lastFloorNumber,
+      useActiveFight ? activeFight!.enemy.name : run.lastFloorEnemyName,
+      singleSourceDamage,
+      { credited: true }
     );
   }
 
@@ -477,7 +488,17 @@ export const buildLabCoopDamageBreakdown = (
   run: LabRunState,
   fight: Pick<LabFightState, 'matchHistory' | 'floor' | 'enemy'> & Partial<Pick<LabFightState, 'sourceDamage'>>
 ): CoopPlayerDamageBreakdown => {
-  const story = buildLabFloorDamageStory(run, fight.matchHistory, fight.floor, fight.enemy.name, fight.sourceDamage);
+  const creditedSourceDamage = fight.sourceDamage
+    ? dealtBy(run, { sourceDamage: fight.sourceDamage, matchHistory: fight.matchHistory })
+    : undefined;
+  const story = buildLabFloorDamageStory(
+    run,
+    fight.matchHistory,
+    fight.floor,
+    fight.enemy.name,
+    creditedSourceDamage,
+    { credited: true }
+  );
   return {
     totalDamage: Math.round(story.totalDamage),
     durationMs: Math.round(story.durationMs),

@@ -91,6 +91,7 @@ import {
   createFightDeckState,
   createInitialRunDeck,
   DECK_MIN_CARDS,
+  deckCardToBoardCard,
   discardDeckCard,
   drawDeckCard,
   getDeckSummary,
@@ -240,9 +241,9 @@ const projectCardTraits = <T extends LabCard>(
 const isCardUnmatchable = (card: LabCard | undefined): boolean =>
   Boolean(!card || card.material === 'steel' || card.locked || (card.frozen ?? 0) > 0 || card.isCrystalLocked);
 
-/** Live Mirror Splitter card: a Crystal/Frost-locked or Steel card hides its badge, so it must never bend Lasers. */
+/** Live Mirror Splitter card: a Crystal/Frost-locked, Steel, or hazard/Brain card hides its badge, so it must never bend Lasers. */
 const isMirrorSplitterCard = (card: LabCard | undefined): boolean =>
-  Boolean(card?.isMirrorSplitter) && !isCardUnmatchable(card);
+  Boolean(card?.isMirrorSplitter) && !isCardUnmatchable(card) && !isBoardHazardOrBrain(card);
 
 /** True when a card is Wild on at least one trait (Trait Weaver). */
 const hasLabWildMask = (card: LabCard | undefined): boolean =>
@@ -255,6 +256,7 @@ const isLiveOilCard = (card: LabCard | undefined): boolean =>
       !isCardUnmatchable(card) &&
       !card.isTrapSpike &&
       !card.isTrapBomb &&
+      !card.isBombedChest &&
       !card.isBrainCard
   );
 
@@ -265,6 +267,7 @@ const isLiveMineCard = (card: LabCard | undefined): boolean =>
       !isCardUnmatchable(card) &&
       !card.isTrapSpike &&
       !card.isTrapBomb &&
+      !card.isBombedChest &&
       !card.isBrainCard
   );
 
@@ -2122,6 +2125,22 @@ const makeRandomCard = (
       projectedWildMask = fb ? { [fb]: true } : undefined;
     }
   }
+  const stripDcSticky = Boolean(
+    dc &&
+      (dc.isChrysalis ||
+        dc.material === 'steel' ||
+        dc.isTrapSpike ||
+        dc.isCursedChest ||
+        dc.isBombedChest)
+  );
+  const dcStamps = dc?.stamps
+    ? (stripDcSticky ? dc.stamps.filter(s => s !== 'sticky') : [...dc.stamps])
+    : undefined;
+  const dcSticky =
+    dc && !stripDcSticky
+      ? (dc.stickyCharges ?? (dc.stamps?.includes('sticky') ? 2 : undefined))
+      : undefined;
+  const totalBonusMoney = (dc?.material === 'steel' ? 0 : (opts?.bonusMoney ?? 0)) + (dc?.bonusMoney ?? 0);
   return {
     id: `lab-c-${seq}`,
     ...(dc ? { deckCardId: dc.id } : {}),
@@ -2141,30 +2160,18 @@ const makeRandomCard = (
       : 'solid',
     selected: false,
     ...(dc?.material ? { material: dc.material } : {}),
-    ...(() => {
-      const dcStamps = dc?.stamps
-        ? (dc.isChrysalis ? dc.stamps.filter(s => s !== 'sticky') : [...dc.stamps])
-        : undefined;
-      return dcStamps && dcStamps.length > 0 ? { stamps: dcStamps } : {};
-    })(),
+    ...(dcStamps && dcStamps.length > 0 ? { stamps: dcStamps } : {}),
     ...(projectedWildMask ? { wildMask: projectedWildMask } : {}),
     ...(dc?.retriggerCount ? { retriggerCount: dc.retriggerCount } : {}),
-    ...(() => {
-      const dcSticky = dc && !dc.isChrysalis
-        ? (dc.stickyCharges ?? (dc.stamps?.includes('sticky') ? 2 : undefined))
-        : undefined;
-      return dcSticky && dcSticky > 1 ? { stickyCharges: dcSticky, health: dcSticky } : {};
-    })(),
-    ...(opts?.holo || dc?.holo ? { holo: true } : {}),
+    ...(dcSticky && dcSticky > 1 ? { stickyCharges: dcSticky, health: dcSticky } : {}),
+    ...(dc?.holo || (opts?.holo && !stripDcSticky) ? { holo: true } : {}),
     ...(opts?.marked || dc?.marked ? { marked: true, magnet: true } : {}),
     ...(dc?.isChrysalis ? { orchardKind: 'chrysalis' as const, orchardStacks: 0 } : {}),
     ...(dc?.isMirrorSplitter ? { isMirrorSplitter: true } : {}),
     ...(dc?.isTrapSpike ? { isTrapSpike: true } : {}),
     ...(dc?.isCursedChest ? { isCursedChest: true } : {}),
     ...(dc?.isBombedChest ? { isBombedChest: true, isTrapBomb: true } : {}),
-    ...((opts?.bonusMoney ?? 0) + (dc?.bonusMoney ?? 0) > 0
-      ? { bonusMoney: (opts?.bonusMoney ?? 0) + (dc?.bonusMoney ?? 0) }
-      : {}),
+    ...(totalBonusMoney > 0 ? { bonusMoney: totalBonusMoney } : {}),
     ...((opts?.bonusPoints ?? 0) + (dc?.bonusPoints ?? 0) > 0
       ? { bonusPoints: (opts?.bonusPoints ?? 0) + (dc?.bonusPoints ?? 0) }
       : {}),
@@ -2219,15 +2226,22 @@ const adaptBoardForTraits = (
   return ensureLabBoardHasSet(adapted, [...nextAttrs], rng, seqRef);
 };
 
-/** Guarantee `board` has at least 1 valid Orchard-free SET under `activeAttrs` without breaking badges, Steel, or Orchard cards! */
+/** Guarantee `board` has at least 1 valid Orchard-free SET under `activeAttrs` without breaking badges, card IDs, Steel, or Orchard cards! */
 export const ensureLabBoardHasSet = (
   board: LabCard[],
   activeAttrs: AttributeName[],
   rng: () => number,
-  seqRef: { cardSeq: number }
+  _seqRef: { cardSeq: number }
 ): LabCard[] => {
   if (board.length < 3) return board;
   if (findValidLabSets(board, activeAttrs, { avoidOrchard: true, limit: 1 }).length > 0) return board;
+  const pickRepairTriple = (cards: readonly LabCard[], pool: readonly number[]): [number, number, number] => {
+    const shuffled = shuffle(pool, rng);
+    const nonTrap = shuffled.filter(idx => !isBoardHazardOrBrain(cards[idx]));
+    const k = nonTrap[0] ?? shuffled[2];
+    const rest = shuffled.filter(idx => idx !== k);
+    return [rest[0], rest[1], k];
+  };
   if (findValidLabSets(board, activeAttrs, { limit: 1 }).length > 0) {
     // Only Orchard-involving Sets exist — try to make 1 Orchard-free Set if >=3 plain Class M cards exist
     const plain = board
@@ -2235,15 +2249,14 @@ export const ensureLabBoardHasSet = (
       .filter(idx => idx >= 0);
     if (plain.length < 3) return board;
     const out = [...board];
-    const picked = shuffle(plain, rng);
-    const [i, j, k] = picked;
+    const [i, j, k] = pickRepairTriple(out, plain);
     const a = out[i];
     const b = out[j];
     const prev = out[k];
+    // Preserve `prev.id` so active trap/bomb runtime pointers (`lethalTrap`, `bombedChest`, `activeBombs`) stay intact!
     out[k] = projectCardTraits(
       {
         ...prev,
-        id: `lab-c-${++seqRef.cardSeq}`,
         shape: activeAttrs.includes('shape') ? thirdValue(a.shape, b.shape, SHAPES) : 'oval',
         color: activeAttrs.includes('color') ? thirdValue(a.color, b.color, COLORS) : 'red',
         number: activeAttrs.includes('number') ? thirdValue(a.number, b.number, NUMBERS) : 1,
@@ -2278,17 +2291,14 @@ export const ensureLabBoardHasSet = (
       }
     }
   }
-  const picked = shuffle(selectable, rng);
-  const i = picked[0];
-  const j = picked[1];
-  const k = picked[2];
+  const [i, j, k] = pickRepairTriple(out, selectable);
   const a = out[i];
   const b = out[j];
   const prev = out[k];
+  // Preserve `prev.id` so active trap/bomb runtime pointers (`lethalTrap`, `bombedChest`, `activeBombs`) stay intact!
   out[k] = projectCardTraits(
     {
       ...prev,
-      id: `lab-c-${++seqRef.cardSeq}`,
       shape: activeAttrs.includes('shape') ? thirdValue(a.shape, b.shape, SHAPES) : 'oval',
       color: activeAttrs.includes('color') ? thirdValue(a.color, b.color, COLORS) : 'red',
       number: activeAttrs.includes('number') ? thirdValue(a.number, b.number, NUMBERS) : 1,
@@ -3598,9 +3608,10 @@ export const startLabFloor = (
 
   const sapCount = relicCount(nextRun, 'double-dip-sap');
 
-  // Opening Holo cards from high Holo %
+  // Opening Holo cards from high Holo % (canonical guard skips Steel, Orchards, hazards/Brains, and already-Holo cards!)
   const openingHoloCount = Math.min(3, Math.floor(openingStats.holoPct / 35));
-  for (const s of shuffle(Array.from({ length: boardSize }, (_, i) => i), rng).slice(0, openingHoloCount)) {
+  const openingHoloPool = Array.from({ length: boardSize }, (_, i) => i).filter(i => canStampBoardHolo(board[i]));
+  for (const s of shuffle(openingHoloPool, rng).slice(0, openingHoloCount)) {
     board[s] = { ...board[s], holo: true };
   }
 
@@ -3684,6 +3695,7 @@ export const startLabFloor = (
           !board[i].wildMask?.shape &&
           !isSlotOrchard(board[i]) &&
           !isCardUnmatchable(board[i]) &&
+          !isBoardHazardOrBrain(board[i]) &&
           board[i].material !== 'steel'
       ),
       rng
@@ -4374,29 +4386,33 @@ const applyReactiveDefenseEffects = (
       const drawn = drawDeckCard(nextDeckState, rng, LAB_MAX_DECK_RESHUFFLES_PER_SET);
       nextDeckState = drawn.deckState;
       const dc = drawn.deckCard;
-      const reviveSticky = dc?.stickyCharges ? dc.stickyCharges + sapBonusRevive : undefined;
-      // Keep `deckCardId` so wiped-in cards return to the discard pile and permanent deck upgrades still find them.
-      const rawCard: LabCard = dc
-        ? {
-            ...dc,
-            id: `c-${nextCardSeq++}`,
-            deckCardId: dc.id,
-            selected: false,
-            ...(reviveSticky ? { stickyCharges: reviveSticky, health: reviveSticky } : {}),
-            ...(dc.stamps ? { stamps: [...dc.stamps] } : {}),
-            ...(dc.wildMask ? { wildMask: { ...dc.wildMask } } : {}),
-            ...(dc.isChrysalis ? { orchardKind: 'chrysalis' as const, orchardStacks: 0 } : {}),
-          }
-        : {
-            id: `c-${nextCardSeq++}`,
-            selected: false,
-            ephemeral: true,
-            shape: pickOne(SHAPES, rng),
-            color: pickOne(COLORS, rng),
-            number: pickOne(NUMBERS, rng),
-            shading: nextFight.activeAttributes.includes('shading') ? pickOne(SHADINGS, rng) : 'solid',
-          } as LabCard;
-      nextBoard[s] = projectCardTraits(rawCard, nextFight.activeAttributes, nextFight.simplifiedTrait);
+      // Materialize via canonical `deckCardToBoardCard` so Chrysalis/hazards strip Sticky, stamp-only Sticky
+      // materializes charges + `sapBonusRevive`, `dc.marked` sets `magnet`, and `dc.isBombedChest` sets `isTrapBomb`.
+      if (dc) {
+        let materialized: LabBoardCard = deckCardToBoardCard(dc, `c-${nextCardSeq++}`, {
+          activeTraits: nextFight.activeAttributes,
+          simplifiedTrait: nextFight.simplifiedTrait,
+        });
+        if (sapBonusRevive > 0 && (materialized.stickyCharges ?? 0) > 1) {
+          const boosted = (materialized.stickyCharges ?? 2) + sapBonusRevive;
+          materialized = { ...materialized, stickyCharges: boosted, health: boosted };
+        }
+        if (drawn.usedEphemeralProxy) {
+          materialized = { ...materialized, ephemeral: true };
+        }
+        nextBoard[s] = materialized;
+      } else {
+        const rawCard: LabCard = {
+          id: `c-${nextCardSeq++}`,
+          selected: false,
+          ephemeral: true,
+          shape: pickOne(SHAPES, rng),
+          color: pickOne(COLORS, rng),
+          number: pickOne(NUMBERS, rng),
+          shading: nextFight.activeAttributes.includes('shading') ? pickOne(SHADINGS, rng) : 'solid',
+        } as LabCard;
+        nextBoard[s] = projectCardTraits(rawCard, nextFight.activeAttributes, nextFight.simplifiedTrait);
+      }
     }
     let nextGoldenBallSlot = nextFight.goldenBallSlot;
     if (needBounceBall) {
@@ -4841,7 +4857,9 @@ export const tickLabFightEnemy = (
 
   // Tick Crimson Dare timers (Bombed Chest & Guillotine Crown / Clockwork Snare fuses; 0 on Standard!)
   const dareRt = nextFight.dareRuntime ?? nextRun.dareRuntime ?? createCrimsonDareRuntimeState();
+  const prevCaged = Boolean(nextFight.caged);
   const bombedSlotBeforeTick = dareRt.bombedChest?.slot;
+  const lethalSlotBeforeTick = dareRt.lethalTrap?.slot;
   const dareTick = tickCrimsonDareTimers(
     nextRun,
     nextFight,
@@ -4854,7 +4872,7 @@ export const tickLabFightEnemy = (
   nextFight = { ...nextFight, ...dareTick.fight, dareRuntime: dareTick.dareRuntime };
 
   const tickEvents = [...enemyTick.events];
-  if (dareTick.heartsLost > 0 || dareTick.shieldsBroken > 0) {
+  if (dareTick.expiredDare === 'bombed_chest' && (dareTick.heartsLost > 0 || dareTick.shieldsBroken > 0)) {
     const dareNineLives = !prevNineLivesUsed && Boolean(nextFight.nineLivesUsedThisFight);
     const darePhoenix = !prevPhoenixUsed && Boolean(nextFight.phoenixUsedThisFight);
     tickEvents.push({
@@ -4868,6 +4886,30 @@ export const tickLabFightEnemy = (
             : `Bombed Chest blew up! −${dareTick.heartsLost} heart${dareTick.heartsLost === 1 ? '' : 's'}!`,
       heartsDelta: -dareTick.heartsLost,
       ...(bombedSlotBeforeTick !== undefined ? { affectedSlots: [bombedSlotBeforeTick] } : null),
+    });
+  } else if (dareTick.expiredDare === 'guillotine_crown' || dareTick.expiredDare === 'clockwork_snare') {
+    const trapName = LAB_CRIMSON_DARE_MAP.get(dareTick.expiredDare)?.name ?? 'Lethal Trap';
+    if (dareTick.caged && !prevCaged) {
+      // Emit a non-Shield-blocked news event (`clock_thief`) so Co-Op UI shows the cage message instead of "Shield blocked!".
+      tickEvents.push({
+        type: 'clock_thief',
+        message: `${trapName} triggered — caged!`,
+        heartsDelta: 0,
+        ...(lethalSlotBeforeTick !== undefined ? { affectedSlots: [lethalSlotBeforeTick] } : null),
+      });
+    } else if (dareTick.instantDefeat || dareTick.heartsLost > 0) {
+      tickEvents.push({
+        type: 'bomb_explode',
+        message: `${trapName} triggered! Instant defeat!`,
+        heartsDelta: -dareTick.heartsLost,
+        ...(lethalSlotBeforeTick !== undefined ? { affectedSlots: [lethalSlotBeforeTick] } : null),
+      });
+    }
+  } else if (dareTick.expiredDare === 'hourglass_hoard' && dareTick.caged && !prevCaged) {
+    tickEvents.push({
+      type: 'clock_thief',
+      message: 'Hourglass Hoard sandbar ran out — caged!',
+      heartsDelta: 0,
     });
   }
 
@@ -5010,12 +5052,15 @@ export const applyCoopLabGift = (
   }
   if (gift === 'wild_card') {
     const board: LabCard[] = [...fight.board];
-    const targetIdx = board.findIndex(c => !c.holo && !isSlotOrchard(c) && !isCardUnmatchable(c));
-    const idx = targetIdx >= 0 ? targetIdx : 0;
+    const preferredIdx = board.findIndex(c => canStampBoardHolo(c));
+    const idx =
+      preferredIdx >= 0
+        ? preferredIdx
+        : board.findIndex(c => !isSlotOrchard(c) && !isCardUnmatchable(c) && !isBoardHazardOrBrain(c));
     const activeWildTrait = fight.activeAttributes.includes('color')
       ? 'color'
       : (fight.activeAttributes[0] ?? 'color');
-    if (board[idx]) {
+    if (idx >= 0 && board[idx]) {
       board[idx] = {
         ...board[idx],
         holo: true,
@@ -6337,7 +6382,7 @@ export const resolveLabMatch = (
           sourceName: 'Frostbite Shiv',
           icon: 'lorc/shard-sword',
           accent: '#0284C7',
-          causeText: `Crit: +8 damage all climb & Frostbite strike (+${shivDmg})!`,
+          causeText: `Crit: +8 all climb & Frostbite strike for +${shivDmg} damage!`,
           badge: `SHIV +${shivDmg}`,
           damageDelta: shivDmg,
           coinsDelta: 0,
@@ -8134,7 +8179,7 @@ export const resolveLabMatch = (
           badge: 'Holo + Gold!',
           damageDelta: 0,
           coinsDelta: 0,
-          affectedSlots: [upgradedMatchedSlot ?? matchedSlots[0]],
+          affectedSlots: [upgradedMatchedSlot ?? (mirrorIdx >= 0 ? mirrorIdx : matchedSlots[0])],
           vfx: 'sparkle',
           highlightAttr: 'holo',
           sound: 'holo',
@@ -8724,8 +8769,9 @@ export const resolveLabMatch = (
     }
 
     // Amber Detonator (`tar-detonator`): Every 2nd Match -> makes 2 × stacks cards Sticky (stamped post-Phase-E!)
+    // Under Pure Optics Rig (Blast = 0%), Tar Detonator stays paused unless the build has a non-Blast Sticky payoff.
     const tarTrigCnt = relicCount(run, 'tar-detonator');
-    if (!isEcho && tarTrigCnt > 0 && fight.matches % 2 === 0) {
+    if (!isEcho && tarTrigCnt > 0 && fight.matches % 2 === 0 && (!pureOpticsLocked || hasNonBlastStickyPayoff(run))) {
       pendingTarDetonatorSticky += 2 * tarTrigCnt;
     }
 
@@ -8953,7 +8999,7 @@ export const resolveLabMatch = (
       }
 
       // Oil Slick / Proximity Mine / Prism Splitter on manually matched cards (Lv 1..5 upgraded!)
-      if (card.stamps?.includes('oil') && !triggeredCardIdsThisSet.has(card.id) && !pureOpticsLocked) {
+      if (isLiveOilCard(card) && !triggeredCardIdsThisSet.has(card.id) && !pureOpticsLocked) {
         triggeredCardIdsThisSet.add(card.id);
         const ownsOil = hasLabWeapon(run, 'oil-canister');
         const oilBranch = ownsOil ? getLabWeaponEvoBranch(run, 'oil-canister') : null;
@@ -8977,7 +9023,7 @@ export const resolveLabMatch = (
           sourceNameOverride: ownsOil ? weaponStepName(run, 'oil-canister') : 'Oil Slick',
         });
       }
-      if (card.stamps?.includes('powder') && !triggeredCardIdsThisSet.has(card.id) && !pureOpticsLocked) {
+      if (isLiveMineCard(card) && !triggeredCardIdsThisSet.has(card.id) && !pureOpticsLocked) {
         triggeredCardIdsThisSet.add(card.id);
         const ownsMine = hasLabWeapon(run, 'proximity-mine');
         const mineBranch = ownsMine ? getLabWeaponEvoBranch(run, 'proximity-mine') : null;
@@ -10841,7 +10887,12 @@ export const resolveLabMatch = (
     for (const replant of orchardReplants) {
       if (curBoardOrchards >= maxBoardOrchards) break;
       const eligible = Array.from({ length: fight.board.length }, (_, i) => i).filter(
-        i => !isSlotOrchard(fight.board[i]) && !isCardUnmatchable(fight.board[i]) && !fight.board[i].isGoldenBall && !fight.board[i].bounty
+        i =>
+          !isSlotOrchard(fight.board[i]) &&
+          !isCardUnmatchable(fight.board[i]) &&
+          !isBoardHazardOrBrain(fight.board[i]) &&
+          !fight.board[i].isGoldenBall &&
+          !fight.board[i].bounty
       );
       const isCleanReplant = (c: LabCard) =>
         !c.isWild &&
@@ -10917,8 +10968,8 @@ export const resolveLabMatch = (
       for (const s of hitSlots) {
         const c = fight.board[s];
         if (!c || isCardUnmatchable(c) || triggeredCardIdsThisSet.has(c.id)) continue;
-        const hasOil = !popOpts?.skipOil && Boolean(c.stamps?.includes('oil'));
-        const hasPowder = Boolean(c.stamps?.includes('powder'));
+        const hasOil = !popOpts?.skipOil && isLiveOilCard(c);
+        const hasPowder = isLiveMineCard(c);
         const hasPrism = Boolean(c.stamps?.includes('prism'));
         if (!hasOil && !hasPowder && !hasPrism) continue;
 
@@ -11599,12 +11650,17 @@ export const resolveLabMatch = (
           : (() => {
               // Oil first: a non-oiled hidden chest must never steal a Fire away from a live Oil Slick.
               const isOilSlot = (s: number) =>
-                isLiveOilCard(fight.board[s]) || Boolean(fight.oiledSlots?.includes(s) && !isCardUnmatchable(fight.board[s]));
+                isLiveOilCard(fight.board[s]) ||
+                Boolean(fight.oiledSlots?.includes(s) && !isCardUnmatchable(fight.board[s]) && !isBoardHazardOrBrain(fight.board[s]));
               for (let i = 0; i < fight.board.length; i++) if (isOilSlot(i)) return i;
               return chooseTargetOrigin(wave.originSlot, isOilSlot);
             })();
 
-        const hitOil = Boolean(wave.hitOil || isLiveOilCard(fight.board[origin]) || (fight.oiledSlots?.includes(origin) && !isCardUnmatchable(fight.board[origin])));
+        const hitOil = Boolean(
+          wave.hitOil ||
+            isLiveOilCard(fight.board[origin]) ||
+            (fight.oiledSlots?.includes(origin) && !isCardUnmatchable(fight.board[origin]) && !isBoardHazardOrBrain(fight.board[origin]))
+        );
         let rawTargets: number[];
         if (wave.wholeBoard || eternalBoardFire) {
           rawTargets = Array.from({ length: fight.board.length }, (_, i) => i);
@@ -11612,7 +11668,10 @@ export const resolveLabMatch = (
           // Oil Slick ignites whole row AND chains to every other Oil Slick on the board!
           const oilAll = new Set<number>(rowSlotsOf(origin, fight.board.length));
           for (let i = 0; i < fight.board.length; i++) {
-            if (isLiveOilCard(fight.board[i]) || (fight.oiledSlots?.includes(i) && !isCardUnmatchable(fight.board[i]))) {
+            if (
+              isLiveOilCard(fight.board[i]) ||
+              (fight.oiledSlots?.includes(i) && !isCardUnmatchable(fight.board[i]) && !isBoardHazardOrBrain(fight.board[i]))
+            ) {
               oilAll.add(i);
             }
           }
@@ -12852,6 +12911,7 @@ export const resolveLabMatch = (
               !fight.board[i].isWild &&
               !fight.board[i].wildMask?.shape &&
               !isCardUnmatchable(fight.board[i]) &&
+              !isBoardHazardOrBrain(fight.board[i]) &&
               fight.board[i].shape !== 'squiggle';
             // Shared Phase-E Math.max refill pool (Capybara 2 / Rally Horn 2 / Overvolt Coil 3+):
             // Ensure at least `pendingBoltRefillPool` of the refilled matched spots hold fresh bolts
@@ -12859,7 +12919,11 @@ export const resolveLabMatch = (
             // falling back to other eligible board spots if a matched spot is unmatchable/orchard.
             // Only matchable, visible bolts count toward the promise (same eligibility as the refill targets).
             const alreadyBoltsInMatched = matchedSlots.filter(
-              i => isVisibleBoltCard(fight.board[i]) && !isSlotOrchard(fight.board[i]) && fight.board[i].material !== 'steel'
+              i =>
+                isVisibleBoltCard(fight.board[i]) &&
+                !isSlotOrchard(fight.board[i]) &&
+                !isBoardHazardOrBrain(fight.board[i]) &&
+                fight.board[i].material !== 'steel'
             ).length;
             const needBolts = Math.max(0, pendingBoltRefillPool - alreadyBoltsInMatched);
             if (needBolts > 0) {
@@ -13111,7 +13175,7 @@ export const resolveLabMatch = (
               !fight.board[i].isWild &&
               !hasLabWildMask(fight.board[i]) &&
               !isCardUnmatchable(fight.board[i]) &&
-              !isTwinHazard(fight.board[i])
+              !isBoardHazardOrBrain(fight.board[i])
           );
           // Prefer slots not already in a Twin pair so Twin Kaleidoscope never breaks an existing pair.
           const tkFresh = shuffle(tkPool.filter(i => !fight.board[i].twinOf), rng);
@@ -13126,7 +13190,7 @@ export const resolveLabMatch = (
                     !c.isWild &&
                     !hasLabWildMask(c) &&
                     !isCardUnmatchable(c) &&
-                    !isTwinHazard(c) &&
+                    !isBoardHazardOrBrain(c) &&
                     !isSlotAoEImmune(c, false) &&
                     fight.activeAttributes.every(attr => c[attr] === tkAnchor[attr])
                 )?.id
@@ -14254,7 +14318,9 @@ const hasStickyBuild = (run: LabRunState): boolean => {
     hasLabWeapon(run, 'pinata') ||
     (hasLabWeapon(run, 'field-stone') && getLabWeaponEvoBranch(run, 'field-stone') === 'B') ||
     run.relics.some(
-      rid => STICKY_GENERATOR_RELIC_IDS.has(rid) && !(pureOpticsOwned && rid === 'union-confetti-keg')
+      rid =>
+        STICKY_GENERATOR_RELIC_IDS.has(rid) &&
+        !(pureOpticsOwned && (rid === 'union-confetti-keg' || (rid === 'tar-detonator' && !hasNonBlastStickyPayoff(run))))
     ) ||
     Boolean(run.deck?.some(c => (c.stickyCharges ?? 0) > 0 || Boolean(c.stamps?.includes('sticky'))))
   );
