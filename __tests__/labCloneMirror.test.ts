@@ -30,7 +30,7 @@ const makeCleanBoard = (
   overrides: Partial<Record<number, Partial<LabBoardCard>>> = {},
   deck?: readonly LabDeckCard[]
 ): LabBoardCard[] => {
-  const specs: Array<[LabBoardCard['shape'], LabBoardCard['color'], 1 | 2 | 3, LabBoardCard['shading']]> = [
+  const specs: [LabBoardCard['shape'], LabBoardCard['color'], 1 | 2 | 3, LabBoardCard['shading']][] = [
     ['oval', 'red', 1, 'solid'],
     ['oval', 'red', 1, 'solid'],
     ['oval', 'red', 1, 'solid'],
@@ -245,8 +245,9 @@ describe('Clone Mirror permanent deck-duplication rework', () => {
     expect(template.bonusMoney).toBe(20);
     expect(template.isChrysalis).toBe(true);
     expect(template.isMirrorSplitter).toBe(true);
-    expect(template.isTrapSpike).toBe(true);
-    expect(template.isCursedChest).toBe(true);
+    // Board-only Spike (canonical has none) and finite Dare chests are fight hazards: never cloned.
+    expect(template.isTrapSpike).toBeUndefined();
+    expect(template.isCursedChest).toBeUndefined();
     expect(template.stamps).toEqual(
       expect.arrayContaining(['prism', 'powder', 'time_crystal', 'mirror', 'oil', 'retrigger'])
     );
@@ -257,7 +258,8 @@ describe('Clone Mirror permanent deck-duplication rework', () => {
       'selected', 'ephemeral', 'phantomWildOverlay', 'phantomWildTrait', 'twinOf',
       'bounty', 'chest', 'chestCoins', 'goldenEgg', 'isGoldenBall', 'orchardKind',
       'orchardStacks', 'isGleam', 'isGleamCard', 'isBrainCard', 'isCrystalLocked',
-      'crystalHitsLeft', 'frozen', 'locked', 'thawed', 'isTrapBomb', 'isBombedChest', 'health',
+      'crystalHitsLeft', 'frozen', 'locked', 'thawed', 'isTrapBomb', 'isBombedChest', 'isCursedChest',
+      'isTrapSpike', 'health',
     ]) {
       expect(raw[forbidden]).toBeUndefined();
     }

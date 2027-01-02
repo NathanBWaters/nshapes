@@ -42,6 +42,10 @@ import type {
 
 export type ColorPatternKey = 'orange' | 'blue' | 'purple' | 'rainbow' | 'mixed';
 
+/** Chest already waiting: a Dare chest pays the same fallback as any other chest (`+25¢`, `+20¢` per Treasure Map). */
+export const dareChestFallbackCoins = (run: Pick<LabRunState, 'relics'>): number =>
+  25 + run.relics.filter(id => id === 'treasure-map').length * 20;
+
 const getColorPatternFromCards = (cards: readonly LabCard[]): ColorPatternKey => {
   if (cards.length !== 3) return 'mixed';
   const [a, b, c] = cards;
@@ -1189,9 +1193,10 @@ export const resolveCrimsonDareOnMatch = (
 
       rt.hourglassChestsMatched += 1;
       if (!treasureSlotAvailable) {
-        // Pending Treasure Chest already waiting: pay +25¢ fallback and do NOT drain 15s for 0 reward!
-        nextRun.coins += 25;
-        nextRun.attrs.totalCoinsEarned += 25;
+        // Pending Treasure Chest already waiting: pay the chest fallback (+25¢, +20¢ per Treasure Map) and do NOT drain 15s for 0 reward!
+        const fallbackCoins = dareChestFallbackCoins(nextRun);
+        nextRun.coins += fallbackCoins;
+        nextRun.attrs.totalCoinsEarned += fallbackCoins;
         continue;
       }
 
@@ -1263,9 +1268,10 @@ export const resolveCrimsonDareOnMatch = (
       rt.bombedChest = null;
       rt.bombedChestDefused = true;
       if (nextRun.pendingTreasure || treasuresGranted > 0) {
-        // Pending Treasure Chest already waiting: disarm cleanly and pay +25¢ fallback instead of draining 1 heart for 0 reward!
-        nextRun.coins += 25;
-        nextRun.attrs.totalCoinsEarned += 25;
+        // Pending Treasure Chest already waiting: disarm cleanly and pay the chest fallback instead of draining 1 heart for 0 reward!
+        const fallbackCoins = dareChestFallbackCoins(nextRun);
+        nextRun.coins += fallbackCoins;
+        nextRun.attrs.totalCoinsEarned += fallbackCoins;
       } else {
         treasuresGranted += 1;
         rt.treasuresEarned += 1;

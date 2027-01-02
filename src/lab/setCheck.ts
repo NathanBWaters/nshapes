@@ -18,7 +18,18 @@ export const TRAIT_VALUES: Readonly<Record<SetTrait, readonly [string, string, s
 const ONE: Readonly<Record<string, string>> = { oval: 'circle', diamond: 'triangle', squiggle: 'bolt', open: 'empty' };
 const MANY: Readonly<Record<string, string>> = { oval: 'circles', diamond: 'triangles', squiggle: 'bolts', open: 'empty' };
 
-type CardLook = Pick<Card, 'color' | 'shape' | 'number' | 'shading' | 'isWild'>;
+type CardLook = Pick<Card, 'color' | 'shape' | 'number' | 'shading' | 'isWild'> & {
+  /** Single-Trait Wild: wild on these traits only. */
+  wildMask?: Partial<Record<SetTrait, boolean | undefined>>;
+  /** A fight-only wild look; on one trait when `phantomWildTrait` is set, else on all. */
+  phantomWildOverlay?: boolean;
+  phantomWildTrait?: string;
+};
+
+const isWildOn = (c: CardLook, trait: SetTrait): boolean =>
+  Boolean(c.isWild) ||
+  Boolean(c.wildMask?.[trait]) ||
+  Boolean(c.phantomWildOverlay && (!c.phantomWildTrait || c.phantomWildTrait === trait));
 /** `open`: fewer than three cards so far. `broken`: two alike and one odd. */
 export type SetVerdict = 'open' | 'same' | 'different' | 'broken';
 export interface SetLine {
@@ -33,7 +44,7 @@ export interface SetLine {
 }
 
 function lineFor(trait: SetTrait, cards: readonly CardLook[]): SetLine {
-  const values = cards.slice(0, 3).map(c => (c.isWild ? null : String(c[trait])));
+  const values = cards.slice(0, 3).map(c => (isWildOn(c, trait) ? null : String(c[trait])));
   const seen = values.filter((v): v is string => v !== null);
   const kinds = new Set(seen).size;
   const line: SetLine = { trait, values, verdict: 'open', needs: null, odd: -1 };

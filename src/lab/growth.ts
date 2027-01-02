@@ -6,6 +6,7 @@ import type { IconName } from '@/components/Icon';
 import { LAB_ATTR_MAP } from './catalog';
 import type { LabLiveStats } from './engine';
 import type { LabAttrId, LabFightState, LabGain, LabGrowth, LabGrowthId, LabRunState } from './types';
+import { atLv, clampWeaponLevel, WEAPON_UPGRADES } from './weaponUpgrades';
 
 interface Grows {
   id: LabGrowthId;
@@ -27,6 +28,21 @@ interface Grows {
   instant?: true;
 }
 
+/**
+ * Snowball `:B` (Avalanche) hits for `evoBHitMult` × its grown damage (engine `snowHitMult`), so the told growth matches
+ * the hit. Kept local (no engine import) because engine.ts imports this file.
+ */
+const snowballHitMult = (run: LabRunState): number => {
+  if (run.evolvedBranches?.snowball !== 'B') return 1;
+  const fromMap = run.weaponLevels?.snowball;
+  const slot = run.weaponSlots?.find(s => s.id === 'snowball');
+  const lv =
+    fromMap !== undefined || slot?.level !== undefined
+      ? clampWeaponLevel(Math.max(fromMap ?? 1, slot?.level ?? 1))
+      : clampWeaponLevel(Math.max(1, run.weapons.filter(id => id === 'snowball').length));
+  return atLv(WEAPON_UPGRADES.snowball.evoBHitMult, lv);
+};
+
 export const LAB_GROWS: readonly Grows[] = [
   { id: 'crit', label: 'Crit', look: 'crit', unit: '%', kept: r => r.attrs.bonusCritPct ?? 0, floor: f => f.tempCritBonusPct, live: s => s.critPct },
   { id: 'crit_damage', label: 'Crit damage', look: 'crit', unit: '%', kept: r => r.attrs.bonusCritMultPct ?? 0, live: s => s.critMult * 100 },
@@ -38,7 +54,7 @@ export const LAB_GROWS: readonly Grows[] = [
   { id: 'ricochet', label: 'Bounce', look: 'ricochet', unit: '%', kept: r => r.attrs.bonusRicochetPct, floor: f => f.tempRicochetBonusPct, live: s => s.ricochetPct },
   { id: 'bounce_damage', label: 'Bounce damage', look: 'ricochet', unit: '%', kept: r => r.attrs.bonusRicochetDmgPct ?? 0, live: s => s.bounceDamageMult * 100 },
   { id: 'echo', label: 'Echo', look: 'echo', unit: '%', kept: r => r.attrs.bonusEchoPct + (r.attrs.smeltersEchoPct ?? 0) + (r.attrs.chainReactionEchoPct ?? 0) + (r.axolotlEchoBonus ?? 0), floor: f => f.tempEchoBonusPct, live: s => s.echoPct },
-  { id: 'damage', label: 'Damage', look: 'slot_power', icon: 'lorc/fist', unit: '', kept: r => (r.attrs.bonusBaseDmg ?? 0) + (r.attrs.snowballDmg ?? 0) + (r.attrs.frostbiteShivDmg ?? 0), live: s => s.bonusBaseDmg + s.snowballDmg + s.frostbiteShivDmg },
+  { id: 'damage', label: 'Damage', look: 'slot_power', icon: 'lorc/fist', unit: '', kept: r => (r.attrs.bonusBaseDmg ?? 0) + Math.round((r.attrs.snowballDmg ?? 0) * snowballHitMult(r)) + (r.attrs.frostbiteShivDmg ?? 0), live: (s, r) => s.bonusBaseDmg + Math.round(s.snowballDmg * snowballHitMult(r)) + s.frostbiteShivDmg },
   { id: 'effects', label: 'Bonus damage', look: 'blast', unit: '%', kept: r => (r.attrs.bonusChainPct ?? 0) + (r.attrs.bonusMatchDmgPct ?? 0), live: (_, r) => (r.attrs.bonusChainPct ?? 0) + (r.attrs.bonusMatchDmgPct ?? 0) },
   { id: 'luck', label: 'Luck', look: 'luck', unit: '', kept: r => r.attrs.luck, live: s => s.luck },
   { id: 'coins_a_set', label: 'Coins a Match', look: 'coins', unit: '', kept: r => r.attrs.bonusCoinPerMatch ?? 0, live: (_, r) => r.attrs.bonusCoinPerMatch ?? 0 },

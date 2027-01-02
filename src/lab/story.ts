@@ -132,8 +132,16 @@ export const tellChain = (
     const { from, boosts } = step.story;
     const { story: _story, isCrit: _crit, isSuperCrit: _super, ...plain } = step;
     const crits = boosts.some(b => b.say.includes('CRIT'));
+    // Beat 1 shows only the damage before the boosts: swap the post-boost total out of its words too (engine.ts does the same).
+    const sayFrom = (text: string): string => {
+      if (from === step.damageDelta) return text;
+      const total = step.damageDelta;
+      return text
+        .split(`+${total.toLocaleString('en-US')}`).join(`+${from.toLocaleString('en-US')}`)
+        .split(`+${total}`).join(`+${from}`);
+    };
     return [
-      { ...plain, ...(crits ? {} : { isCrit: step.isCrit, isSuperCrit: step.isSuperCrit }), kind: step.kind === 'crit' ? 'match' : step.kind, damageDelta: from, lands: 0 },
+      { ...plain, causeText: sayFrom(plain.causeText), badge: sayFrom(plain.badge), ...(crits ? {} : { isCrit: step.isCrit, isSuperCrit: step.isSuperCrit }), kind: step.kind === 'crit' ? 'match' : step.kind, damageDelta: from, lands: 0 },
       ...boosts.map((b, i): ChainStep => {
         const who = whoIs(b.ref, run) ?? { name: step.sourceName, icon: step.icon, accent: step.accent };
         const last = i === boosts.length - 1;
@@ -231,7 +239,7 @@ export const giverOf = (
       if (id === 'smelters-echo' && effect === 'echo' && (run.attrs.smeltersEchoPct ?? 0) <= 0) return false;
       if (id === 'crit-echo' && effect === 'echo' && (fight.critEchoBonusPct ?? fight.tempEchoBonusPct) <= 0) return false;
       if (id === 'union-mirage-chorus' && effect === 'echo' && (fight.mirageChorusEchoPct ?? 0) <= 0) return false;
-      if (id === 'union-zenith-prism' && effect === 'laser' && (run.attrs.bonusLaserPct <= 0 || run.attrs.rainbowCount <= 0)) return false;
+      if (id === 'union-zenith-prism' && effect === 'laser' && (run.attrs.bonusLaserPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
     }
     return run.relics.includes(id);
   };
