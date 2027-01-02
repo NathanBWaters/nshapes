@@ -107,6 +107,46 @@ export const storyOf = (base: number, parts: readonly StoryPart[], end: number):
 /** The damage that reaches the foe on this beat. While a hit is still being added up, that is nothing. */
 export const landsOf = (step: Pick<ChainStep, 'damageDelta' | 'lands'>): number => step.lands ?? step.damageDelta;
 
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Replaces the damage amount in a step's `causeText` or `badge` without corrupting
+ * coin (`+10 coins`, `+10¢`), Bolt (`+6 Bolt`), clock (`+8s`), or prefix (`+100`) numbers.
+ */
+export const replaceStepDamageText = (
+  text: string,
+  oldDmg: number,
+  newDmg: number,
+  opts?: { allowBare?: boolean }
+): string => {
+  if (oldDmg === newDmg) return text;
+  const pairs: readonly [string, string][] = [
+    [oldDmg.toLocaleString('en-US'), newDmg.toLocaleString('en-US')],
+    [String(oldDmg), String(newDmg)],
+  ];
+  for (const [oldStr, newStr] of pairs) {
+    const anchored = new RegExp(`(\\+?)${escapeRegExp(oldStr)}(?=\\s+damage\\b)`, 'gi');
+    if (anchored.test(text)) return text.replace(anchored, `$1${newStr}`);
+  }
+  for (const [oldStr, newStr] of pairs) {
+    const unitSafe = new RegExp(
+      `\\+${escapeRegExp(oldStr)}(?![\\d.,¢%⚡♥]|s\\b|\\s*(?:coins?\\b|bolts?\\b|cards?\\b|shields?\\b|links?\\b|marks?\\b))`,
+      'gi'
+    );
+    if (unitSafe.test(text)) return text.replace(unitSafe, `+${newStr}`);
+  }
+  if (opts?.allowBare) {
+    for (const [oldStr, newStr] of pairs) {
+      const bareSafe = new RegExp(
+        `(?<![\\d.+])${escapeRegExp(oldStr)}(?![\\d.,¢%⚡♥]|s\\b|\\s*(?:coins?\\b|bolts?\\b|cards?\\b|shields?\\b|links?\\b|marks?\\b))`,
+        'gi'
+      );
+      if (bareSafe.test(text)) return text.replace(bareSafe, newStr);
+    }
+  }
+  return text;
+};
+
 /** Every hit that has a story, told beat by beat. Repeated identical AoE-wave stories stay collapsed in the live feed while keeping `step.story` intact for `credit.ts:dealtBy`. */
 export const tellChain = (
   steps: readonly ChainStep[],
@@ -133,13 +173,7 @@ export const tellChain = (
     const { story: _story, isCrit: _crit, isSuperCrit: _super, ...plain } = step;
     const crits = boosts.some(b => b.say.includes('CRIT'));
     // Beat 1 shows only the damage before the boosts: swap the post-boost total out of its words too (engine.ts does the same).
-    const sayFrom = (text: string): string => {
-      if (from === step.damageDelta) return text;
-      const total = step.damageDelta;
-      return text
-        .split(`+${total.toLocaleString('en-US')}`).join(`+${from.toLocaleString('en-US')}`)
-        .split(`+${total}`).join(`+${from}`);
-    };
+    const sayFrom = (text: string): string => replaceStepDamageText(text, step.damageDelta, from);
     return [
       { ...plain, causeText: sayFrom(plain.causeText), badge: sayFrom(plain.badge), ...(crits ? {} : { isCrit: step.isCrit, isSuperCrit: step.isSuperCrit }), kind: step.kind === 'crit' ? 'match' : step.kind, damageDelta: from, lands: 0 },
       ...boosts.map((b, i): ChainStep => {
@@ -217,7 +251,7 @@ export const giverOf = (
       if (!owns(id) || (branch && weaponBranchOf(run, id) !== branch)) return false;
       if (strict) {
         if (id === 'prism-compass' && effect === 'blast' && (run.attrs.bonusBlastPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
-        if (id === 'prism-compass' && effect === 'laser' && (run.attrs.bonusLaserPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
+        if (id === 'prism-compass' && effect === 'laser' && (Math.max(0, run.attrs.bonusLaserPct - (run.attrs.zenithPrismLaserPct ?? 0)) <= 0 || run.attrs.uniqueCount <= 0)) return false;
         if (id === 'prism-compass' && effect === 'echo' && (run.attrs.bonusEchoPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
         if (id === 'war-drum' && branch === 'A' && effect === 'bounce' && fight.tempRicochetBonusPct <= 0) return false;
         if (id === 'war-drum' && branch === 'B' && effect === 'crit' && fight.tempCritBonusPct <= 0) return false;
@@ -239,7 +273,13 @@ export const giverOf = (
       if (id === 'smelters-echo' && effect === 'echo' && (run.attrs.smeltersEchoPct ?? 0) <= 0) return false;
       if (id === 'crit-echo' && effect === 'echo' && (fight.critEchoBonusPct ?? fight.tempEchoBonusPct) <= 0) return false;
       if (id === 'union-mirage-chorus' && effect === 'echo' && (fight.mirageChorusEchoPct ?? 0) <= 0) return false;
-      if (id === 'union-zenith-prism' && effect === 'laser' && (run.attrs.bonusLaserPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
+      if (id === 'union-zenith-prism' && effect === 'laser') {
+        if (run.attrs.zenithPrismLaserPct !== undefined) {
+          if (run.attrs.zenithPrismLaserPct <= 0 || run.attrs.uniqueCount <= 0) return false;
+        } else if (owns('prism-compass') || run.attrs.bonusLaserPct <= 0 || run.attrs.uniqueCount <= 0) {
+          return false;
+        }
+      }
     }
     return run.relics.includes(id);
   };

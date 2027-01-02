@@ -2717,7 +2717,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     price: 56,
     scope: 'wave',
     from: ['blast'],
-    to: ['blast'],
+    to: ['blast', 'marks'],
     maxStacks: 1,
   },
   {

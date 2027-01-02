@@ -3,6 +3,7 @@
  * copying ALL card effects, 25% Lv1 base, Lv 1..5 convex scaling, Evo A Infinite Hall, Evo B Prism Reflection).
  */
 import {
+  applyMirrorStampCopy,
   buildClonedDeckCardTemplate,
   canAddCardWithDna,
   createFightDeckState,
@@ -194,7 +195,6 @@ describe('Clone Mirror permanent deck-duplication rework', () => {
       health: 1,
       bonusPoints: 25,
       bonusMoney: 20,
-      orchardKind: 'chrysalis',
       orchardStacks: 2,
       isMirrorSplitter: true,
       isTrapSpike: true,
@@ -243,8 +243,16 @@ describe('Clone Mirror permanent deck-duplication rework', () => {
     expect(template.stickyCharges).toBe(2); // Restored from 1 to 2, not inflated by sapBonus!
     expect(template.bonusPoints).toBe(25);
     expect(template.bonusMoney).toBe(20);
-    expect(template.isChrysalis).toBe(true);
     expect(template.isMirrorSplitter).toBe(true);
+    // Separate Chrysalis card preserves `isChrysalis` cleanly without Sticky (Orchard × Sticky exclusion):
+    const chrysTemplate = buildClonedDeckCardTemplate({
+      boardCard: { ...boardCard, orchardKind: 'chrysalis', stickyCharges: undefined, health: undefined },
+      canonical,
+      activeAttributes: ['color', 'shape'],
+      simplifiedTrait: null,
+    });
+    expect(chrysTemplate.isChrysalis).toBe(true);
+    expect(chrysTemplate.stickyCharges).toBeUndefined();
     // Board-only Spike (canonical has none) and finite Dare chests are fight hazards: never cloned.
     expect(template.isTrapSpike).toBeUndefined();
     expect(template.isCursedChest).toBeUndefined();
@@ -264,15 +272,15 @@ describe('Clone Mirror permanent deck-duplication rework', () => {
       expect(raw[forbidden]).toBeUndefined();
     }
 
-    // Materializing back onto a live board restores Mirror Splitter, Chrysalis, Marks, Sticky, Holo, Gold, Stamps, etc.
+    // Materializing back onto a live board restores Mirror Splitter, Marks, Sticky, Holo, Gold, Stamps, etc. (and Chrysalis without Sticky).
     const materialized = deckCardToBoardCard({ ...template, id: 'deck-clone-f1-m1-1' });
     expect(materialized.isMirrorSplitter).toBe(true);
-    expect(materialized.orchardKind).toBe('chrysalis');
     expect(materialized.marked).toBe(true);
     expect(materialized.magnet).toBe(true);
     expect(materialized.stickyCharges).toBe(2);
     expect(materialized.holo).toBe(true);
     expect(materialized.material).toBe('gold');
+    expect(deckCardToBoardCard({ ...chrysTemplate, id: 'deck-clone-chrys' }).orchardKind).toBe('chrysalis');
     expect(deckCardChanges({ ...template, id: 'deck-clone-f1-m1-1' }).some(ch => ch.id === 'mirror_splitter')).toBe(true);
   });
 
@@ -524,5 +532,119 @@ describe('Clone Mirror permanent deck-duplication rework', () => {
     expect(addedCounts.has(0)).toBe(true);
     expect(addedCounts.has(3)).toBe(true);
     expect(addedCounts.has(6)).toBe(true);
+  });
+
+  it('R10: preserves canonical Sticky under Piñata tokens, blocks Chrysalis+Sticky hybrids, and strips Sticky/Chrysalis in applyMirrorStampCopy over hazards', () => {
+    const canonicalSticky: LabDeckCard = {
+      id: 'dk-sticky',
+      shape: 'oval',
+      color: 'red',
+      number: 1,
+      shading: 'solid',
+      material: 'paper',
+      stickyCharges: 2,
+      stamps: ['sticky'],
+    };
+    const pinataOnSticky: LabBoardCard = {
+      id: 'b-pin',
+      deckCardId: 'dk-sticky',
+      shape: 'oval',
+      color: 'red',
+      number: 1,
+      shading: 'solid',
+      selected: false,
+      material: 'paper',
+      bounty: 200,
+      stickyCharges: 2,
+      health: 2,
+      stamps: ['sticky'],
+    };
+    const clonedFromPinata = buildClonedDeckCardTemplate({
+      boardCard: pinataOnSticky,
+      canonical: canonicalSticky,
+      activeAttributes: ['shape', 'color'],
+    });
+    expect(clonedFromPinata.stickyCharges).toBe(2);
+    expect(clonedFromPinata.stamps?.includes('sticky')).toBe(true);
+
+    // Chrysalis NEVER inherits Sticky even if board/canonical carries legacy 'sticky' stamp!
+    const chrysalisBoard: LabBoardCard = {
+      id: 'b-chrys',
+      shape: 'diamond',
+      color: 'green',
+      number: 2,
+      shading: 'striped',
+      selected: false,
+      material: 'paper',
+      orchardKind: 'chrysalis',
+      stamps: ['sticky'],
+    };
+    const clonedChrys = buildClonedDeckCardTemplate({
+      boardCard: chrysalisBoard,
+      canonical: undefined,
+      activeAttributes: ['shape', 'color'],
+    });
+    expect(clonedChrys.isChrysalis).toBe(true);
+    expect(clonedChrys.stickyCharges).toBeUndefined();
+    expect(clonedChrys.stamps?.includes('sticky')).toBeFalsy();
+
+    // deckCardToBoardCard never materializes Sticky onto a Chrysalis card.
+    const materialized = deckCardToBoardCard({
+      id: 'dk-legacy-chrys',
+      shape: 'oval',
+      color: 'red',
+      number: 1,
+      shading: 'solid',
+      isChrysalis: true,
+      stickyCharges: 2,
+      stamps: ['sticky', 'oil'],
+    });
+    expect(materialized.orchardKind).toBe('chrysalis');
+    expect(materialized.stickyCharges).toBeUndefined();
+    expect(materialized.stamps?.includes('sticky')).toBeFalsy();
+    expect(materialized.stamps?.includes('oil')).toBe(true);
+
+    // applyMirrorStampCopy over a Spike Trap strips Sticky and Chrysalis while preserving Spike.
+    const deck: LabDeckCard[] = [
+      { id: 'src-sticky', shape: 'oval', color: 'red', number: 1, shading: 'solid', stickyCharges: 2, stamps: ['sticky', 'mirror'] },
+      { id: 'src-chrys', shape: 'diamond', color: 'green', number: 2, shading: 'striped', isChrysalis: true, stamps: ['mirror'] },
+      { id: 'tgt-spike', shape: 'squiggle', color: 'purple', number: 3, shading: 'open', isTrapSpike: true },
+      ...createInitialRunDeck(() => 0.42).slice(0, 20),
+    ];
+    const copyStickyOverSpike = applyMirrorStampCopy(deck, 'src-sticky', 'tgt-spike');
+    expect(copyStickyOverSpike.copied).toBe(true);
+    const out1 = copyStickyOverSpike.deck.find(c => c.id === 'tgt-spike')!;
+    expect(out1.isTrapSpike).toBe(true);
+    expect(out1.stickyCharges).toBeUndefined();
+    expect(out1.stamps?.includes('sticky')).toBeFalsy();
+
+    const copyChrysOverSpike = applyMirrorStampCopy(deck, 'src-chrys', 'tgt-spike');
+    expect(copyChrysOverSpike.copied).toBe(true);
+    const out2 = copyChrysOverSpike.deck.find(c => c.id === 'tgt-spike')!;
+    expect(out2.isTrapSpike).toBe(true);
+    expect(out2.isChrysalis).toBeUndefined();
+
+    // Wave-0 Copy Stamp prefers clean non-hazard matched partner over Spike Trap!
+    const base = createLabRunForFighter('Corgi', 10050);
+    const copyStart = startLabFloor({ ...base, weapons: [], weaponSlots: undefined, relics: [] }, { foeMaxHpOverride: 99999 });
+    const d0 = copyStart.run.deck![0].id;
+    const d1 = copyStart.run.deck![1].id;
+    const d2 = copyStart.run.deck![2].id;
+    copyStart.run.deck![0] = { ...copyStart.run.deck![0], stamps: ['mirror'], stickyCharges: 2 };
+    copyStart.run.deck![1] = { ...copyStart.run.deck![1], isTrapSpike: true };
+    (copyStart.fight as LabFightRuntimeState).deckState!.deck = [...copyStart.run.deck!];
+    const cBoard = makeCleanBoard({
+      0: { deckCardId: d0, stamps: ['mirror'], stickyCharges: 2, health: 2 },
+      1: { deckCardId: d1, isTrapSpike: true },
+      2: { deckCardId: d2 },
+    });
+    const copyRes = resolveLabMatch(
+      copyStart.run,
+      { ...copyStart.fight, board: cBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [cBoard[0], cBoard[1], cBoard[2]]
+    );
+    // Clean partner d2 should receive the copy, NOT Spike Trap d1!
+    expect(copyRes.run.deck!.find(d => d.id === d2)?.stickyCharges).toBe(2);
+    expect(copyRes.run.deck!.find(d => d.id === d1)?.stickyCharges).toBeUndefined();
   });
 });

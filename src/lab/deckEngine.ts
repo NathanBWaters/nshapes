@@ -350,24 +350,36 @@ export const buildClonedDeckCardTemplate = (
   for (const s of boardCard.stamps ?? []) stampSet.add(s);
   if (opts.wasOiledSlot) stampSet.add('oil');
 
-  // Sticky: restore full charges (never copy decremented `1`, never inflate Double-Dip Sap, never copy Piñata `bounty` armor!).
+  // Only a PERMANENT deck Spike survives cloning; transient board-only Spikes (Tardigrade Shell etc.) are stripped.
+  const isTrapSpike = Boolean(canonical?.isTrapSpike);
+  const isChrysalis = !isTrapSpike && Boolean(canonical?.isChrysalis || boardCard.orchardKind === 'chrysalis');
+
+  // Sticky: restore full charges (never copy decremented `1`, never inflate Double-Dip Sap, never copy Piñata `bounty` armor,
+  // never coat Chrysalis/Spike, and ALWAYS preserve canonical Sticky sitting underneath a temporary Piñata token!).
   const isPinataToken = Boolean(boardCard.bounty);
-  const isStickyCard =
+  const hasCanonicalSticky = Boolean(
+    (canonical?.stickyCharges && canonical.stickyCharges > 1) ||
+      canonical?.stamps?.includes('sticky')
+  );
+  const hasBoardSticky =
     !isPinataToken &&
-    (Boolean(canonical?.stickyCharges && canonical.stickyCharges > 1) ||
-      Boolean(canonical?.stamps?.includes('sticky')) ||
-      Boolean(boardCard.stamps?.includes('sticky')) ||
+    (Boolean(boardCard.stamps?.includes('sticky')) ||
       (boardCard.stickyCharges ?? 0) >= 1 ||
       (boardCard.health ?? 1) > 1);
+  const isStickyCard = !isChrysalis && !isTrapSpike && (hasCanonicalSticky || hasBoardSticky);
   let stickyCharges: number | undefined;
   if (isStickyCard) {
     if (canonical?.stickyCharges && canonical.stickyCharges > 1) {
       stickyCharges = canonical.stickyCharges;
+    } else if (hasCanonicalSticky) {
+      stickyCharges = 2;
     } else {
       const sap = Math.max(0, opts.sapBonus ?? 0);
       const rawBoardSticky = Math.max(boardCard.stickyCharges ?? 0, boardCard.health ?? 0);
       stickyCharges = Math.max(2, rawBoardSticky - sap);
     }
+  } else {
+    stampSet.delete('sticky');
   }
 
   // Single-Trait Wild: prefer canonical un-remapped wildMask, else board-dealt wildMask (NEVER phantomWildOverlay!).
@@ -392,10 +404,7 @@ export const buildClonedDeckCardTemplate = (
   const baseBonusPoints = Math.max(canonical?.bonusPoints ?? 0, boardCard.bonusPoints ?? 0);
   const bonusPoints = baseBonusPoints + Math.max(0, opts.addBonusPoints ?? 0);
   const bonusMoney = Math.max(canonical?.bonusMoney ?? 0, boardCard.bonusMoney ?? 0);
-  const isChrysalis = Boolean(canonical?.isChrysalis || boardCard.orchardKind === 'chrysalis');
   const isMirrorSplitter = Boolean(canonical?.isMirrorSplitter || boardCard.isMirrorSplitter);
-  // Only a PERMANENT deck Spike survives cloning; transient board-only Spikes (Tardigrade Shell etc.) are stripped.
-  const isTrapSpike = Boolean(canonical?.isTrapSpike);
   // Dare chests (`isCursedChest`, like `isBombedChest`/`isTrapBomb`) are finite fight hazards: never cloned.
 
   const stamps = stampSet.size > 0 ? [...stampSet] : undefined;
@@ -589,7 +598,12 @@ export const deckCardToBoardCard = (
   boardCardId?: string,
   opts?: { activeTraits?: readonly AttributeName[]; simplifiedTrait?: AttributeName | null }
 ): LabBoardCard => {
-  const sticky = deckCard.stickyCharges ?? (deckCard.stamps?.includes('sticky') ? 2 : undefined);
+  const sticky = deckCard.isChrysalis
+    ? undefined
+    : (deckCard.stickyCharges ?? (deckCard.stamps?.includes('sticky') ? 2 : undefined));
+  const materializedStamps = deckCard.stamps
+    ? (deckCard.isChrysalis ? deckCard.stamps.filter(s => s !== 'sticky') : [...deckCard.stamps])
+    : undefined;
   const base: LabBoardCard = {
     id: boardCardId ?? `live-${deckCard.id}`,
     deckCardId: deckCard.id,
@@ -599,7 +613,7 @@ export const deckCardToBoardCard = (
     shading: deckCard.shading,
     selected: false,
     material: deckCard.material ?? 'paper',
-    ...(deckCard.stamps && deckCard.stamps.length > 0 ? { stamps: [...deckCard.stamps] } : null),
+    ...(materializedStamps && materializedStamps.length > 0 ? { stamps: materializedStamps } : null),
     ...(deckCard.wildMask ? { wildMask: { ...deckCard.wildMask } } : null),
     ...(deckCard.retriggerCount ? { retriggerCount: deckCard.retriggerCount } : null),
     ...(sticky && sticky > 1 ? { stickyCharges: sticky, health: sticky } : null),
@@ -2932,9 +2946,25 @@ export const applyMirrorStampCopy = (
   // Hazards belong to the card slot, not the look: keep the target's own Spike / Dare-chest flags, never the source's.
   const raw = copied as LabDeckCard & Record<string, unknown>;
   const targetRaw = target as LabDeckCard & Record<string, unknown>;
+  let targetHasHazard = false;
   for (const flag of DECK_HAZARD_FLAGS) {
-    if (targetRaw[flag]) raw[flag] = true;
-    else delete raw[flag];
+    if (targetRaw[flag]) {
+      raw[flag] = true;
+      targetHasHazard = true;
+    } else {
+      delete raw[flag];
+    }
+  }
+  // Hazards never carry Sticky or Chrysalis, and Chrysalis never carries Sticky.
+  if (targetHasHazard) {
+    delete copied.isChrysalis;
+  }
+  if (targetHasHazard || copied.isChrysalis) {
+    delete copied.stickyCharges;
+    if (copied.stamps) {
+      const stripped = copied.stamps.filter(s => s !== 'sticky');
+      copied.stamps = stripped.length > 0 ? stripped : undefined;
+    }
   }
   nextDeck[targetIdx] = copied;
   return { deck: nextDeck, copied: true };

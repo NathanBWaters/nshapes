@@ -125,9 +125,22 @@ export const buildLabFloorDamageStory = (
   run: LabRunState,
   matchHistory: readonly LabMatchRecord[],
   floorNumber?: number | null,
-  enemyName?: string | null
+  enemyName?: string | null,
+  sourceDamage?: Readonly<Record<string, number>> | null
 ): DamageStory => {
-  if (matchHistory.length === 0) {
+  const positiveSourceDamage: Record<string, number> = {};
+  let sourceDamageTotal = 0;
+  if (sourceDamage) {
+    for (const [ref, amt] of Object.entries(sourceDamage)) {
+      if (typeof amt === 'number' && Number.isFinite(amt) && amt > 0) {
+        const seated = seatRef(run, ref);
+        positiveSourceDamage[seated] = (positiveSourceDamage[seated] ?? 0) + amt;
+        sourceDamageTotal += amt;
+      }
+    }
+  }
+
+  if (matchHistory.length === 0 && sourceDamageTotal <= 0) {
     return {
       totalDamage: 0,
       durationMs: 0,
@@ -142,6 +155,8 @@ export const buildLabFloorDamageStory = (
 
   const metaById = new Map<string, SourceMeta>();
   const totalsById = new Map<string, { total: number; hits: number; biggestHit: number }>();
+  const rawMatchByRef: Record<string, number> = {};
+  const creditedMatchByRef: Record<string, number> = {};
   const stepDeltas: Record<string, number>[] = [{}];
   const points: DamageTimelinePoint[] = [
     { tMs: 0, label: 'Start', totalCumulative: 0, stepDamage: 0, peakSourceId: null },
@@ -154,8 +169,14 @@ export const buildLabFloorDamageStory = (
     const rec = matchHistory[i];
     const deltaBySource: Record<string, number> = {};
     for (const step of rec.steps) {
+      if (step.damageDelta > 0) {
+        const rawSeated = seatRef(run, step.sourceRef);
+        rawMatchByRef[rawSeated] = (rawMatchByRef[rawSeated] ?? 0) + step.damageDelta;
+      }
       for (const { ref, damage } of creditsOf(step)) {
-        const meta = resolveLabSourceMeta(seatRef(run, ref), run);
+        const seated = seatRef(run, ref);
+        creditedMatchByRef[seated] = (creditedMatchByRef[seated] ?? 0) + damage;
+        const meta = resolveLabSourceMeta(seated, run);
         if (!metaById.has(meta.id)) metaById.set(meta.id, meta);
         deltaBySource[meta.id] = (deltaBySource[meta.id] ?? 0) + damage;
         const prev = totalsById.get(meta.id) ?? { total: 0, hits: 0, biggestHit: 0 };
@@ -194,6 +215,65 @@ export const buildLabFloorDamageStory = (
           ? `${peakMeta.name} spiked +${Math.round(peakAmt)}!`
           : undefined,
     });
+  }
+
+  // Reconcile reactive non-match damage (mistake/tick Phoenix Feather wipes, reactive Money Cannon, or compacted history).
+  // Works seamlessly whether `sourceDamage` is raw `fight.sourceDamage` OR credited `dealtBy(run, fight)` / `run.lastFloorSourceDamage`.
+  const nonMatchTotal = sourceDamageTotal - runningTotal;
+  if (nonMatchTotal > 0.5) {
+    const fitsBaseline = (baseline: Record<string, number>): boolean => {
+      for (const [ref, amt] of Object.entries(baseline)) {
+        if ((positiveSourceDamage[ref] ?? 0) + 0.5 < amt) return false;
+      }
+      return true;
+    };
+    const baseline =
+      matchHistory.length === 0
+        ? {}
+        : fitsBaseline(rawMatchByRef)
+          ? rawMatchByRef
+          : fitsBaseline(creditedMatchByRef)
+            ? creditedMatchByRef
+            : creditedMatchByRef;
+    const reactiveDeltaBySource: Record<string, number> = {};
+    let reactiveStepDmg = 0;
+    for (const [ref, totalAmt] of Object.entries(positiveSourceDamage)) {
+      const surplus = Math.round((totalAmt - (baseline[ref] ?? 0)) * 100) / 100;
+      if (surplus <= 0) continue;
+      const meta = resolveLabSourceMeta(ref, run);
+      if (!metaById.has(meta.id)) metaById.set(meta.id, meta);
+      reactiveDeltaBySource[meta.id] = (reactiveDeltaBySource[meta.id] ?? 0) + surplus;
+      reactiveStepDmg += surplus;
+      const prev = totalsById.get(meta.id) ?? { total: 0, hits: 0, biggestHit: 0 };
+      prev.total += surplus;
+      prev.hits += 1;
+      prev.biggestHit = Math.max(prev.biggestHit, surplus);
+      totalsById.set(meta.id, prev);
+    }
+    if (reactiveStepDmg > 0) {
+      runningTotal += reactiveStepDmg;
+      lastElapsedMs += 4000;
+      let peakSourceId: string | null = null;
+      let peakAmt = -1;
+      for (const [id, amt] of Object.entries(reactiveDeltaBySource)) {
+        if (amt > peakAmt) {
+          peakAmt = amt;
+          peakSourceId = id;
+        }
+      }
+      const peakMeta = peakSourceId ? metaById.get(peakSourceId) : undefined;
+      stepDeltas.push(reactiveDeltaBySource);
+      points.push({
+        tMs: lastElapsedMs,
+        label: 'Reactive',
+        totalCumulative: runningTotal,
+        stepDamage: reactiveStepDmg,
+        peakSourceId,
+        callout: peakMeta
+          ? `${peakMeta.name} dealt +${Math.round(peakAmt)}!`
+          : `Reactive hit dealt +${Math.round(reactiveStepDmg)}!`,
+      });
+    }
   }
 
   const orderedEntries = [...totalsById.entries()].sort((a, b) => b[1].total - a[1].total);
@@ -294,11 +374,14 @@ export const buildLabClimbDamageStory = (
   }
   if (entries.length <= 1) {
     const history = activeFight?.matchHistory.length ? activeFight.matchHistory : run.lastFloorHistory;
+    const singleSourceDamage =
+      activeFight?.sourceDamage ?? entries[0]?.bySource ?? run.lastFloorSourceDamage;
     return buildLabFloorDamageStory(
       run,
       history,
       activeFight?.floor ?? run.lastFloorNumber,
-      activeFight?.enemy.name ?? run.lastFloorEnemyName
+      activeFight?.enemy.name ?? run.lastFloorEnemyName,
+      singleSourceDamage
     );
   }
 
@@ -392,9 +475,9 @@ export const buildLabClimbDamageStory = (
 /** Serialize Summit Peak floor damage for Co-Op `<CoopDamageComparisonCard>`! */
 export const buildLabCoopDamageBreakdown = (
   run: LabRunState,
-  fight: Pick<LabFightState, 'matchHistory' | 'floor' | 'enemy'>
+  fight: Pick<LabFightState, 'matchHistory' | 'floor' | 'enemy'> & Partial<Pick<LabFightState, 'sourceDamage'>>
 ): CoopPlayerDamageBreakdown => {
-  const story = buildLabFloorDamageStory(run, fight.matchHistory, fight.floor, fight.enemy.name);
+  const story = buildLabFloorDamageStory(run, fight.matchHistory, fight.floor, fight.enemy.name, fight.sourceDamage);
   return {
     totalDamage: Math.round(story.totalDamage),
     durationMs: Math.round(story.durationMs),

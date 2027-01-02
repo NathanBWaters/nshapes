@@ -484,6 +484,12 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
   clean.sourceDamage = sanitizeNumberRecord(raw.sourceDamage);
   clean.sourceCoins = sanitizeNumberRecord(raw.sourceCoins);
   clean.sourceTriggers = sanitizeNumberRecord(raw.sourceTriggers, { integer: true });
+  if (raw.horizonStickyCleared !== undefined) {
+    clean.horizonStickyCleared = clampInt(raw.horizonStickyCleared, 0, 0, 1_000_000);
+  }
+  if (raw.horizonStickyDmgPct !== undefined) {
+    clean.horizonStickyDmgPct = clampFinite(raw.horizonStickyDmgPct, 0, 0, 1_000_000);
+  }
   clean.lastChain = Array.isArray(raw.lastChain) ? clean.lastChain : [];
   clean.matchHistory = Array.isArray(raw.matchHistory) ? clean.matchHistory : [];
   clean.findTimesMs = Array.isArray(raw.findTimesMs)
@@ -645,6 +651,21 @@ export function sanitizeLabRun(raw: unknown): SavedLabRun | null {
 
   cleanRun.attrs = sanitizeRunAttrs(r.attrs);
   cleanRun.stats = sanitizeRunStats(r.stats);
+  if (r.horizonStickyCleared !== undefined) {
+    cleanRun.horizonStickyCleared = clampInt(r.horizonStickyCleared, 0, 0, 1_000_000);
+  }
+  if (r.horizonStickyDmgPct !== undefined) {
+    cleanRun.horizonStickyDmgPct = clampFinite(r.horizonStickyDmgPct, 0, 0, 1_000_000);
+  }
+  if (isObject(cleanRun.floorEntrySnapshot)) {
+    const rawSnap = cleanRun.floorEntrySnapshot as unknown as Record<string, unknown>;
+    if (rawSnap.horizonStickyCleared !== undefined) {
+      cleanRun.floorEntrySnapshot.horizonStickyCleared = clampInt(rawSnap.horizonStickyCleared, 0, 0, 1_000_000);
+    }
+    if (rawSnap.horizonStickyDmgPct !== undefined) {
+      cleanRun.floorEntrySnapshot.horizonStickyDmgPct = clampFinite(rawSnap.horizonStickyDmgPct, 0, 0, 1_000_000);
+    }
+  }
   if (isObject(r.lastFloorSourceDamage)) cleanRun.lastFloorSourceDamage = sanitizeNumberRecord(r.lastFloorSourceDamage);
   if (isObject(r.lastFloorSourceCoins)) cleanRun.lastFloorSourceCoins = sanitizeNumberRecord(r.lastFloorSourceCoins);
   if (isObject(r.lastFloorSourceTriggers)) cleanRun.lastFloorSourceTriggers = sanitizeNumberRecord(r.lastFloorSourceTriggers, { integer: true });
