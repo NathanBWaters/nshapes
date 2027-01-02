@@ -4073,7 +4073,7 @@ describe('Round 7 Engine, AutoBuy, Deck, Enemy, BigBrain & Story Truth Fixes', (
     expect(tsRes.fight.board.some(c => c.id === tsBoard[3].id && Boolean(c.isCursedChest))).toBe(true);
     expect(tsRes.fight.board.some(c => c.id === tsBoard[4].id && Boolean(c.isTrapSpike))).toBe(true);
 
-    // 5. clone-mirror:B skips already-Holo targets when computing Holo spill budget
+    // 5. clone-mirror:B (v0.1.540 deck-duplication rework) guarantees permanent deck copies on Identical Match
     const cmRun: LabRunState = {
       ...createLabRunForFighter('Corgi', 8854),
       weapons: ['clone-mirror'],
@@ -4083,22 +4083,20 @@ describe('Round 7 Engine, AutoBuy, Deck, Enemy, BigBrain & Story Truth Fixes', (
       relics: [],
     };
     const cmStart = startLabFloor(cmRun, { foeMaxHpOverride: 99999 });
-    // Identical Match on [0, 1, 2] triggers Clone Mirror :B Holo spill; 3 existing Holos stay Holo + 7 new Holos = 10 total!
+    const cmDeckBefore = cmStart.run.deck?.length ?? 81;
     const cmBoard = makeCleanBoard({
       0: { shape: 'oval', color: 'red', number: 1 },
       1: { shape: 'oval', color: 'red', number: 1 },
-      2: { shape: 'oval', color: 'red', number: 1 },
-      3: { holo: true },
-      4: { holo: true },
-      5: { holo: true },
+      2: { shape: 'oval', color: 'red', number: 1, holo: true, bonusPoints: 15 },
     });
     const cmRes = resolveLabMatch(
       cmStart.run,
       { ...cmStart.fight, board: cmBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
       [cmBoard[0], cmBoard[1], cmBoard[2]]
     );
-    const totalHolosAfter = cmRes.fight.board.filter(c => Boolean(c.holo)).length;
-    expect(totalHolosAfter).toBeGreaterThanOrEqual(8);
+    expect((cmRes.run.deck?.length ?? 0) - cmDeckBefore).toBeGreaterThanOrEqual(3);
+    const addedClones = (cmRes.run.deck ?? []).slice(cmDeckBefore);
+    expect(addedClones.every(c => c.holo === true && c.bonusPoints === 15)).toBe(true);
 
     // 6. understudy remaps non-CRIT target boosts so dealtBy credits understudy
     const usRun: LabRunState = {

@@ -11829,6 +11829,7 @@ export const resolveLabMatch = (
       }
 
       // Paint Roller (Lv 1..5 upgraded; KO-gated, prefers orthogonal neighbors first then spills to eligible board cards; prioritizes !holo & narrates newly Holo!)
+      const foeAlivePostC = squadBehindFloor + Math.max(0, currentTargetHpBefore - totalDamage) > 0;
       const paintCopies = effectiveWeaponTriggers(run, 'paint-roller', weaponTrigOpts);
       if (foeAlivePostC && paintCopies > 0) {
         const paintBranch = getLabWeaponEvoBranch(run, 'paint-roller');

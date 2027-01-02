@@ -40,7 +40,7 @@ export const HERO = {
   axolotlOwn: 0.99,
 
   // 4. Monkey: left and right wings mirror each other; the middle column never does
-  monkeyMirrorMult: 1.8,
+  monkeyMirrorMult: 2.1,
   monkeySet: 1.0,
 
   // 5. Panda: few Weapon slots, all damage up

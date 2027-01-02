@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E126",
-  "currentAppVersion": "0.1.540",
+  "currentEraId": "E127",
+  "currentAppVersion": "0.1.542",
   "eras": [
     {
       "id": "E0",
@@ -2302,18 +2302,31 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E127",
+      "minVersion": "0.1.542",
+      "date": "2027-01-02",
+      "commit": "51c64bc9",
+      "summary": "Round 8 homeostasis fixes: Boss Phase-2 floor, Pure Optics unity, Crit/Understudy attribution, Dare/Twin/Hidden-Chest edge cases, RN-Web & mobile chest polish, Monkey x2.1 parity",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "c5a7b00e646ec750",
+      "src/lab/engine.ts": "d2b34c408ffcfdda",
       "src/lab/signatures.ts": "a1b8d71b79f1f78a",
       "src/lab/heroRules.ts": "76d56744fc5c0761",
-      "src/lab/heroNumbers.ts": "3b171a915ae92245",
+      "src/lab/heroNumbers.ts": "e413e7ea1122ceab",
       "src/lab/prices.ts": "1e311c0babcc6307",
       "src/lab/difficulty.ts": "d9ec7d28d9120acf",
-      "src/lab/deckEngine.ts": "58a2136196311f32",
-      "src/lab/enemyEngine.ts": "945e710c07d088e5",
+      "src/lab/deckEngine.ts": "5f5bc27c7de00c94",
+      "src/lab/enemyEngine.ts": "4e9b9696e95431f7",
       "src/lab/balance/archetypeManifest.ts": "c4e4416073df548a"
     },
     "items": {
@@ -2321,7 +2334,7 @@
         "aegis-ward": "0087a2c73e9c10b6",
         "blast-powder": "d357b448d2d9ae49",
         "bonsai-sapling": "9187723ae30b71b5",
-        "bowling-ball": "1ad91f2aaea67d1a",
+        "bowling-ball": "ce895ca1cbc5bc4d",
         "card-lasso": "174fe56e7efe15ba",
         "chaos-shard": "a4f9c06fed383749",
         "clone-mirror": "de722d7bcc58dff5",
