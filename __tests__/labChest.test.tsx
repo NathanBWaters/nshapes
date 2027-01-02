@@ -100,6 +100,7 @@ describe('the chest, on screen', () => {
     const before = clock();
     act(() => { jest.advanceTimersByTime(3000); });
     expect(clock()).toBeLessThan(before);
+    s.unmount();
   });
 
   it('is opened before the Shop, and the Shop opens after it', () => {
@@ -109,6 +110,7 @@ describe('the chest, on screen', () => {
     fireEvent.press(s.getByTestId('lab-treasure-choice-0'));
     expect(s.queryByTestId('lab-treasure-modal')).toBeNull();
     expect(s.getByTestId('lab-shop-view')).toBeTruthy();
+    s.unmount();
   });
 
   it('opens ? Info above the chest for every choice kind (weapon, relic, craft, dare, evo, Lv 1..5 upgrade) without claiming or dismissing the chest', () => {
@@ -174,6 +176,7 @@ describe('the chest, on screen', () => {
     fireEvent.press(s.getByTestId('lab-treasure-why-2'));
     expect(collectText(s.getByTestId('lab-item-explain'))).toContain('Nova Cannon');
     expect(onClaim).not.toHaveBeenCalled();
+    s.unmount();
   });
 
   it('displays the Treasure Map +20¢/copy bonus pill and adds it to the skip-for-coins readout', () => {
@@ -312,11 +315,13 @@ describe('YOU WIN!', () => {
     act(() => { jest.advanceTimersByTime(600); });
     fireEvent.press(s.getByTestId('kill-cam-skip'));
     expect(onSkip).toHaveBeenCalledTimes(1);
+    s.unmount();
   });
 
   it('says it without movement too', () => {
     const s = render(overlay({ reduced: true, heartsLeft: 1 }));
     act(() => { jest.advanceTimersByTime(50); });
     expect(s.getByTestId('lab-you-win-line').props.children).toBe('With 1 heart left!');
+    s.unmount();
   });
 });
