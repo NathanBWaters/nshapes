@@ -17,6 +17,7 @@ import { useModalMotion } from '@/components/ScreenTransition';
 import { ModeBackButton } from '@/components/ModeChrome';
 import { TactilePressable } from '@/components/ui';
 import { useAppActive } from '@/hooks/useAppActive';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { getEmoteById } from '@/rig/emotes';
 import type { RigEmotionId } from '@/rig/types';
@@ -144,6 +145,11 @@ export const LabGroupPhoto: React.FC<{
   };
   const save = () => { if (photo?.blob) { sfx('confirm'); setNote(savePhoto(photo.blob, words)); } };
   const close = () => { sfx('back'); setPhoto(null); setNote(null); onClose(); };
+  // Android Back closes the photo, never the summit screen behind it.
+  useAndroidBackHandler(() => {
+    if (!modal.closing) close();
+    return true;
+  }, visible);
 
   if (!modal.rendered) return null;
   return (

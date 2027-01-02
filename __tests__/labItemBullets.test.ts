@@ -338,4 +338,16 @@ describe('Summit Peak item bullets', () => {
       expect(labBulletsText(labWeaponBullets('bowling-ball', true, 'B', lv)!)).toContain(`+${expectedStrikes[idx]} for all 3 in a line`);
     }
   });
+  it('Round 9: Clone Mirror Base & Infinite Hall drop the stale Identical Matches word (Prism Reflection keeps it); Color Waltz stays off the Rainbow lane', () => {
+    for (const lv of [1, 2, 3, 4, 5] as const) {
+      expect(labWeaponBullets('clone-mirror', false, 'A', lv)!.words ?? []).not.toContain('clones');
+      expect(labWeaponBullets('clone-mirror', true, 'A', lv)!.words ?? []).not.toContain('clones');
+      expect(labWeaponBullets('clone-mirror', true, 'B', lv)!.words ?? []).toContain('clones');
+    }
+    // Color Waltz wants 3 same-color Matches in a row: Rainbows only pause it, so it never baits a Rainbow build
+    const waltz = LAB_RELIC_MAP.get('color-waltz')!;
+    expect(waltz.from).toEqual(['board']);
+    expect(waltz.to).toEqual(['board']);
+    expect(LAB_RELICS.filter(r => r.id !== 'color-waltz' && (r.from?.includes('rainbow') || r.to?.includes('rainbow'))).length).toBeGreaterThanOrEqual(3);
+  });
 });

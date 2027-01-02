@@ -7,7 +7,7 @@
  *  E. LabBuildDrawer hides Blast/Fire lane multipliers under Pure Optics Rig and resolves labOwnedInfo cleanly.
  */
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { BackHandler, Platform, StyleSheet } from 'react-native';
 import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { advanceAfterLabFloorWin, createLabRunForFighter, startLabFloor } from '@/lab/engine';
 import { boardViewOf } from '@/lab/boardView';
@@ -16,6 +16,8 @@ import { EntryThumb, type AutoBuyLedgerEntry } from '@/lab/LabAutoBuyLedger';
 import { LabBoardForgeModal } from '@/lab/LabBoardForgeModal';
 import { labWordInfo } from '@/lab/LabBullets';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
+import { LabEvoModal } from '@/lab/LabEvoModal';
+import { LabGroupPhoto } from '@/lab/LabGroupPhoto';
 import { LabFightHud } from '@/lab/LabFightHud';
 import { labItemInfo, labOwnedInfo } from '@/lab/LabItemCard';
 import { explainHero, explainSlot, useItemExplain, type ExplainedItem } from '@/lab/LabItemExplain';
@@ -855,6 +857,302 @@ describe('Round 8 UI, Chrome visual, Shop, Drawer, LabMode & BoardView fixes', (
       mode.unmount();
     } finally {
       jest.useRealTimers();
+    }
+  });
+});
+
+describe('Round 9 UI, landscape Shop, Pure Optics parity, Back handlers & BoardView fixes', () => {
+  const shopRunWith = (seed: number, over: Partial<LabRunState>, offers: NonNullable<LabRunState['shop']>['offers']): LabRunState => {
+    const started = startLabFloor({ ...createLabRunForFighter('Corgi', seed), floor: 3, hearts: 6, maxHearts: 6, coins: 40 });
+    const won = advanceAfterLabFloorWin(started.run, { ...started.fight, foeHp: 0, status: 'won' });
+    return { ...won, pendingTreasure: null, hearts: 6, maxHearts: 6, coins: 40, ...over, shop: { ...won.shop!, offers } };
+  };
+  const shopView = (run: LabRunState, extra: Partial<React.ComponentProps<typeof LabShopView>> = {}) =>
+    render(
+      wrap(
+        <LabShopView run={run} onboardingStage={3} onBuyOffer={noop} onToggleLock={noop} onReroll={noop} onOpenBuild={noop} onNextFloor={noop} onExit={noop} {...extra} />
+      )
+    );
+
+  it('1. LabShopView lays landscape-phone offers out two by two (never 4 crushed columns) with room under Roll', () => {
+    const dimSpy = jest.spyOn(require('react-native'), 'useWindowDimensions').mockReturnValue({ width: 667, height: 375, scale: 2, fontScale: 1 });
+    try {
+      const run = shopRunWith(9101, {}, [
+        { id: 'l0', kind: 'weapon', itemId: 'prismatic-ray', rarity: 2, price: 18, sold: false },
+        { id: 'l1', kind: 'weapon', itemId: 'blast-powder', rarity: 2, price: 18, sold: false },
+        { id: 'l2', kind: 'relic', itemId: 'gilded-ember', rarity: 2, price: 24, sold: false },
+        { id: 'l3', kind: 'craft', itemId: 'craft-powder-3', rarity: 2, price: 25, sold: false },
+      ]);
+      const view = shopView(run);
+      for (const i of [0, 1, 2, 3]) {
+        const slot = StyleSheet.flatten(view.getByTestId(`lab-shop-offer-slot-${i}`).props.style);
+        expect(slot.width).toBe('48.5%');
+        expect(slot.flexGrow).toBe(0);
+        expect(slot.flex).toBeUndefined();
+        expect(view.getByTestId(`lab-shop-offer-${i}`)).toBeTruthy();
+      }
+      expect(view.getByTestId('lab-shop-reroll')).toBeTruthy();
+      view.unmount();
+    } finally {
+      dimSpy.mockRestore();
+    }
+  });
+
+  it('2. LabShopView pauses dead Tar Detonator, hides Lock on paused/dead/maxed offers, aligns Master Anvil, and never shows a heart price with Low hearts', () => {
+    const offers: NonNullable<LabRunState['shop']>['offers'] = [
+      { id: 't0', kind: 'relic', itemId: 'tar-detonator', rarity: 2, price: 99, sold: false },
+      { id: 't1', kind: 'relic', itemId: 'master-anvil', rarity: 3, price: 99, sold: false },
+      { id: 't2', kind: 'weapon', itemId: 'prismatic-ray', rarity: 2, price: 99, sold: false },
+    ];
+    const run = shopRunWith(9102, {
+      relics: ['pure-optics-rig'],
+      weapons: ['magnet'],
+      weaponSlots: [{ uid: 'w0', id: 'magnet', level: 2 }],
+      evolvedWeapons: [],
+      evolvedBranches: {},
+      freeEvoTokens: 1,
+    }, offers);
+    const view = shopView(run);
+    // Tar Detonator without a non-Blast Sticky payoff is as dead as the Build Drawer says
+    expect(collectText(view.getByTestId('lab-shop-price-0'))).toBe('Paused');
+    expect(view.queryByTestId('lab-shop-lock-0')).toBeNull();
+    // 1 unevolved weapon and 1 free Evolution already waiting: Master's Anvil would be an unspendable spark
+    expect(collectText(view.getByTestId('lab-shop-price-1'))).toBe('Evolve first');
+    expect(view.getByTestId('lab-shop-offer-1').props.accessibilityLabel).toContain('use your free Evolution first');
+    expect(view.queryByTestId('lab-shop-lock-1')).toBeNull();
+    // A healthy offer can still be locked, and the Lock Spotlight points at it (not at the paused ones before it)
+    expect(view.getByTestId('lab-shop-lock-2')).toBeTruthy();
+    view.unmount();
+
+    // A Sticky payoff wakes Tar Detonator back up
+    const woke = shopView({ ...run, relics: ['pure-optics-rig', 'amber-hammer'] });
+    expect(collectText(woke.getByTestId('lab-shop-price-0'))).not.toBe('Paused');
+    expect(woke.getByTestId('lab-shop-lock-0')).toBeTruthy();
+    woke.unmount();
+
+    // Locked offers can always be unlocked, even once paused
+    const lockedRun = { ...run, shop: { ...run.shop!, offers: run.shop!.offers.map((o, i) => (i === 0 ? { ...o, locked: true } : o)) } };
+    const lockedView = shopView(lockedRun);
+    expect(lockedView.getByTestId('lab-shop-lock-0')).toBeTruthy();
+    lockedView.unmount();
+
+    // Black Market 0¢ heart-priced gift at low hearts: only the "Low hearts" word, never a clipped heart price beside it
+    const giftRun = shopRunWith(9103, { hearts: 1, maxHearts: 1, relics: ['black-market'] }, [
+      { id: 'g0', kind: 'relic', itemId: 'loaded-dice', rarity: 3, price: 0, gift: true, sold: false },
+      { id: 'g1', kind: 'craft', itemId: 'craft-oil-3', rarity: 2, price: 35, sold: false },
+      { id: 'g2', kind: 'craft', itemId: 'craft-powder-3', rarity: 2, price: 35, sold: false },
+    ]);
+    const giftView = shopView(giftRun);
+    const giftPrice = collectText(giftView.getByTestId('lab-shop-price-0'));
+    expect(giftPrice).toContain('Low hearts');
+    expect(giftPrice).not.toContain('♥');
+    giftView.unmount();
+  });
+
+  it('3. LabShopView notes page and LabTreasureChestModal share Android Back parity; Chest pauses Pure Optics choices and aligns Master Anvil', () => {
+    const origOS = Platform.OS;
+    const listeners: (() => boolean | null | undefined)[] = [];
+    const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_evt, cb) => {
+      listeners.push(cb);
+      return { remove: jest.fn() };
+    });
+    jest.useFakeTimers();
+    try {
+      (Platform as { OS: string }).OS = 'android';
+      const run = shopRunWith(9104, { coins: 80, relics: [] }, [
+        { id: 'n0', kind: 'weapon', itemId: 'prismatic-ray', rarity: 1, price: 10, sold: false },
+        { id: 'n1', kind: 'craft', itemId: 'craft-oil-3', rarity: 2, price: 10, sold: false },
+        { id: 'n2', kind: 'craft', itemId: 'craft-powder-3', rarity: 2, price: 10, sold: false },
+      ]);
+      const onBuy = jest.fn();
+      const view = shopView(run, { onBuyOffer: onBuy });
+      fireEvent.press(view.getByTestId('lab-shop-auto-buy'));
+      act(() => { jest.advanceTimersByTime(10000); });
+      const before = listeners.length;
+      fireEvent.press(view.getByTestId('lab-stall-note-open'));
+      // The notes page owns Android Back now: it closes the page instead of leaving the climb
+      expect(listeners.length).toBeGreaterThan(before);
+      let handled: boolean | null | undefined;
+      act(() => { handled = listeners[listeners.length - 1](); });
+      expect(handled).toBe(true);
+      view.unmount();
+    } finally {
+      jest.useRealTimers();
+      (Platform as { OS: string }).OS = origOS;
+      backSpy.mockRestore();
+    }
+
+    const chest: LabPendingTreasureChest = {
+      id: 'r9-optics',
+      floor: 4,
+      slotIndex: 2,
+      peakRarity: 3,
+      skipCoins: 25,
+      choices: [
+        { id: 'c0', kind: 'weapon', itemId: 'blast-powder', rarity: 2 },
+        { id: 'c1', kind: 'relic', itemId: 'master-anvil', rarity: 3 },
+        { id: 'c2', kind: 'relic', itemId: 'tar-detonator', rarity: 2 },
+      ],
+    };
+    const chestRun: LabRunState = {
+      ...createLabRunForFighter('Panda', 9105),
+      floor: 4,
+      relics: ['pure-optics-rig'],
+      weapons: ['magnet'],
+      weaponSlots: [{ uid: 'w0', id: 'magnet', level: 2 }],
+      evolvedWeapons: [],
+      evolvedBranches: {},
+      freeEvoTokens: 1,
+    };
+    const onClaim = jest.fn();
+    const c = render(wrap(<LabTreasureChestModal chest={chest} run={chestRun} onClaimChoice={onClaim} onSkipForCoins={noop} />));
+    for (const i of [0, 1, 2]) fireEvent.press(c.getByTestId(`lab-treasure-choice-${i}`));
+    expect(onClaim).not.toHaveBeenCalled();
+    const text = collectText(c.getByTestId('lab-treasure-choice-0'));
+    expect(text).toContain('Paused');
+    expect(c.getByTestId('lab-treasure-choice-0').props.accessibilityLabel).toContain('paused by Pure Optics Rig');
+    expect(collectText(c.getByTestId('lab-treasure-choice-1'))).toContain('Evolve first');
+    expect(collectText(c.getByTestId('lab-treasure-choice-2'))).toContain('Paused');
+    c.unmount();
+  });
+
+  it('4. LabBuildDrawer shows partial Pure Optics pills on Blast-hybrid relics, live Tar Detonator, banked Smelter\'s Echo and half-paused weapons', () => {
+    const base = createLabRunForFighter('Panda', 9106);
+    const run: LabRunState = {
+      ...base,
+      weapons: ['snowball'],
+      weaponSlots: [{ uid: 'w0', id: 'snowball', level: 3, evolvedBranch: 'A' }],
+      evolvedWeapons: ['snowball'],
+      evolvedBranches: { snowball: 'A' },
+      relics: ['pure-optics-rig', 'chroma-supernova', 'jackpot-crown', 'bolt-surge', 'tar-detonator', 'amber-hammer', 'smelters-echo'],
+      attrs: { ...base.attrs, smeltersEchoPct: 15 },
+    };
+    const drawer = render(wrap(<LabBuildDrawer visible initialTab="build" run={run} fight={null} onClose={noop} />));
+    // Snowball A: its Blast rests, the rest of it keeps working (non-dimmed pill)
+    expect(collectText(drawer.getByTestId('lab-build-weapon-partial-paused-snowball'))).toBe('Blast paused · Pure Optics Rig');
+    expect(drawer.getByTestId('lab-build-weapon-snowball').props.accessibilityLabel).toContain('Blast paused by Pure Optics Rig');
+    for (const id of ['chroma-supernova', 'jackpot-crown', 'bolt-surge', 'tar-detonator']) {
+      expect(StyleSheet.flatten(drawer.getByTestId(`lab-build-relic-${id}`).props.style).opacity).toBeUndefined();
+      fireEvent.press(drawer.getByTestId(`lab-build-relic-${id}`));
+      expect(collectText(drawer.getByTestId(`lab-build-relic-paused-${id}`))).toBe('Blast paused · Pure Optics Rig');
+    }
+    expect(StyleSheet.flatten(drawer.getByTestId('lab-build-relic-smelters-echo').props.style).opacity).toBeUndefined();
+    fireEvent.press(drawer.getByTestId('lab-build-relic-smelters-echo'));
+    expect(collectText(drawer.getByTestId('lab-build-relic-paused-smelters-echo'))).toBe('Fire paused · Pure Optics Rig');
+    expect(collectText(drawer.getByTestId('lab-smelters-echo-status'))).toBe('Grown all climb: +15% Echo');
+    drawer.unmount();
+
+    // Without a Sticky payoff or a banked Echo, both stay fully paused (dimmed)
+    const deadRun: LabRunState = { ...run, relics: ['pure-optics-rig', 'tar-detonator', 'smelters-echo'], attrs: { ...base.attrs, smeltersEchoPct: 0 } };
+    const dead = render(wrap(<LabBuildDrawer visible initialTab="build" run={deadRun} fight={null} onClose={noop} />));
+    for (const id of ['tar-detonator', 'smelters-echo']) {
+      expect(StyleSheet.flatten(dead.getByTestId(`lab-build-relic-${id}`).props.style).opacity).toBeLessThan(1);
+      fireEvent.press(dead.getByTestId(`lab-build-relic-${id}`));
+      expect(collectText(dead.getByTestId(`lab-build-relic-paused-${id}`))).toBe('Paused · Pure Optics Rig');
+    }
+    dead.unmount();
+  });
+
+  it('5. LabBuildDrawer surfaces Horizon Monolith Sticky progress and a primed Joker\'s Deal', () => {
+    const base = createLabRunForFighter('Panda', 9107);
+    const horizonRun = {
+      ...base,
+      weapons: ['field-stone'],
+      weaponSlots: [{ uid: 'w0', id: 'field-stone', level: 2, evolvedBranch: 'B' as const }],
+      evolvedWeapons: ['field-stone'],
+      evolvedBranches: { 'field-stone': 'B' as const },
+      horizonStickyCleared: 7,
+    } as LabRunState;
+    const h = render(wrap(<LabBuildDrawer visible initialTab="build" run={horizonRun} fight={null} onClose={noop} />));
+    // 7 cleared: 1 on the way to the next 3, two rewards of Lv 2's +8% already gained
+    expect(collectText(h.getByTestId('lab-horizon-status'))).toBe('1/3 Sticky cleared (+16% gained all climb)');
+    h.unmount();
+
+    const jokerRun: LabRunState = {
+      ...base,
+      weapons: ['wild-card'],
+      weaponSlots: [{ uid: 'w0', id: 'wild-card', level: 3, evolvedBranch: 'B' }],
+      evolvedWeapons: ['wild-card'],
+      evolvedBranches: { 'wild-card': 'B' },
+    };
+    const started = startLabFloor(jokerRun);
+    const idle = render(wrap(<LabBuildDrawer visible initialTab="build" run={started.run} fight={started.fight} onClose={noop} />));
+    expect(idle.queryByTestId('lab-joker-primed')).toBeNull();
+    idle.unmount();
+    const primedFight = { ...started.fight, wildJokerNextDouble: true } as typeof started.fight;
+    const primed = render(wrap(<LabBuildDrawer visible initialTab="build" run={started.run} fight={primedFight} onClose={noop} />));
+    expect(collectText(primed.getByTestId('lab-joker-primed'))).toBe('Ready: ×2.7 on your next non-Wild Match!');
+    primed.unmount();
+  });
+
+  it('6. LabEvoModal never offers a Pure-Optics-paused weapon and flags half-paused branches', () => {
+    const base = createLabRunForFighter('Panda', 9108);
+    const run: LabRunState = {
+      ...base,
+      weapons: ['blast-powder', 'snowball'],
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 2 },
+        { uid: 'w1', id: 'snowball', level: 2 },
+      ],
+      evolvedWeapons: [],
+      evolvedBranches: {},
+      relics: ['pure-optics-rig'],
+      freeEvoTokens: 1,
+    };
+    const onPick = jest.fn();
+    const evo = render(wrap(<LabEvoModal run={run} onPickBranch={onPick} onDismiss={noop} />));
+    expect(evo.queryByTestId('lab-evo-weapon-blast-powder')).toBeNull();
+    expect(evo.queryByTestId('lab-evolve-blast-powder')).toBeNull();
+    expect(evo.getByTestId('lab-evolve-snowball')).toBeTruthy();
+    expect(collectText(evo.getByTestId('lab-evolve-partial-paused-snowball-A'))).toBe('Blast paused · Pure Optics Rig');
+    expect(evo.queryByTestId('lab-evolve-partial-paused-snowball-B')).toBeNull();
+    evo.unmount();
+  });
+
+  it('7. boardViewOf hides deck Oil stamps under pure-optics-rig (same board, same cards) while Powder Mines keep their picture', () => {
+    const started = startLabFloor(createLabRunForFighter('Corgi', 9109));
+    const board = started.fight.board.map((c, i) => (i === 0 ? { ...c, stamps: ['oil' as const, 'powder' as const] } : i === 1 ? { ...c, stamps: ['oil' as const] } : c));
+    const fight = { ...started.fight, board };
+    expect(boardViewOf(started.run, fight).cards).toBe(board);
+    const opticsRun = { ...started.run, relics: ['pure-optics-rig'] };
+    const view = boardViewOf(opticsRun, fight);
+    expect(view.cards?.[0].stamps).toEqual(['powder']);
+    expect(view.cards?.[1].stamps).toEqual([]);
+    expect(view.cards?.[2]).toBe(board[2]);
+    // The same board never makes new cards twice
+    expect(boardViewOf(opticsRun, fight).cards).toBe(view.cards);
+  });
+
+  it('8. LabGroupPhoto registers Android Back handler to close the photo without leaving the summit', () => {
+    const origOS = Platform.OS;
+    const listeners: (() => boolean | null | undefined)[] = [];
+    const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_evt, cb) => {
+      listeners.push(cb);
+      return { remove: jest.fn() };
+    });
+    const onClose = jest.fn();
+    try {
+      (Platform as { OS: string }).OS = 'android';
+      const photo = render(
+        wrap(
+          <LabGroupPhoto
+            visible
+            won
+            subtitle="Floor 6"
+            topInset={0}
+            bottomInset={0}
+            onClose={onClose}
+            stories={[{ id: 'p1', name: 'Panda', hero: 'Panda', isLocal: true, color: '#F59E0B', stats: { totalDamage: 500, mistakes: 0 }, titleId: 't1', title: 'Top Climber', icon: 'lorc/crown', accent: '#F59E0B', line: 'Carried the team' }]}
+          />
+        )
+      );
+      expect(listeners.length).toBeGreaterThan(0);
+      act(() => { expect(listeners[listeners.length - 1]()).toBe(true); });
+      expect(onClose).toHaveBeenCalledTimes(1);
+      photo.unmount();
+    } finally {
+      (Platform as { OS: string }).OS = origOS;
+      backSpy.mockRestore();
     }
   });
 });

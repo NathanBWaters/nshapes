@@ -46,6 +46,16 @@ export type Five<T = number> = readonly [T, T, T, T, T];
 /** Read the value for `level` (`1..5`) from a 5-step tuple. */
 export const atLv = <T>(vals: Five<T>, level: number): T => vals[clampWeaponLevel(level) - 1];
 
+/**
+ * Weapons whose Blasts Pure Optics Rig switches off while the rest of their work goes on (every `!pureOpticsLocked`
+ * Blast in `engine.ts`): Trash Compactor, Prism Compass, Aegis Ward B and Snowball A. Build and Evolve show it.
+ */
+export const isWeaponBlastPartlyPausedByPureOptics = (id: string, branch: 'A' | 'B' | null | undefined): boolean =>
+  id === 'trash-compactor' ||
+  id === 'prism-compass' ||
+  (id === 'aegis-ward' && branch === 'B') ||
+  (id === 'snowball' && branch === 'A');
+
 // ─── Complete 36-Weapon Convex Lv 1 → Lv 5 Stat Table ────────────────────────
 
 export const WEAPON_UPGRADES = {
@@ -525,7 +535,7 @@ export const buildWeaponBullets = (
         const u = WEAPON_UPGRADES['clone-mirror'];
         base = does(
           [['clones', `Add ${u.copies[i]} copies of 3rd card to deck`], ['copy', 'Copies keep all its effects']],
-          { when: `${u.chancePct[i]}% chance every Match`, words: ['clones', 'deck'] }
+          { when: `${u.chancePct[i]}% chance every Match`, words: ['deck'] }
         );
         break;
       }
@@ -717,7 +727,7 @@ export const buildWeaponBullets = (
         const u = WEAPON_UPGRADES['clone-mirror'];
         return does(
           [['clones', `Add ${u.evoACopies[i]} copies keeping all effects`], ['holo', `Each gets Holo and +${u.evoACopyDmg[i]} damage`]],
-          { when: `${u.evoAChancePct[i]}% to copy 3rd card to deck`, words: ['clones', 'deck', 'holo'] }
+          { when: `${u.evoAChancePct[i]}% to copy 3rd card to deck`, words: ['deck', 'holo'] }
         );
       }
       case 'proximity-mine': {

@@ -33,6 +33,7 @@ import { EnemyAvatar } from '@/components/enemies';
 import { FighterAvatar } from '@/components/fighters';
 import { useModalMotion } from '@/components/ScreenTransition';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { SpotlightTarget } from '@/spotlight';
 import { useAppActive } from '@/hooks/useAppActive';
 import { PAPER } from '@/utils/colors';
@@ -72,6 +73,7 @@ import {
   getLabWeaponEvoBranch,
   getLabWeaponLevel,
   hasLabWeapon,
+  hasNonBlastStickyPayoff,
   isRelicBlockedByPureOptics,
   labRollHearts,
   maxLabWeaponsFor,
@@ -109,10 +111,12 @@ const engineHelpers = engineMod as {
 };
 
 const isOfferPausedByPureOpticsSafe = (run: LabRunState, kind: LabShopOffer['kind'], itemId: string): boolean => {
+  if (relicCount(run, 'pure-optics-rig') <= 0) return false;
+  // Tar Detonator only Blasts Sticky cards: with Blast paused it needs another Sticky payoff (matches `isRelicDeadForBuild`).
+  if (kind === 'relic' && itemId === 'tar-detonator' && !hasNonBlastStickyPayoff(run)) return true;
   if (typeof engineHelpers.isOfferPausedByPureOptics === 'function') {
     return engineHelpers.isOfferPausedByPureOptics(run, kind, itemId);
   }
-  if (relicCount(run, 'pure-optics-rig') <= 0) return false;
   if (kind === 'weapon') return PURE_OPTICS_BLOCKED_WEAPONS.has(itemId);
   if (kind === 'craft') return PURE_OPTICS_BLOCKED_CRAFTS.has(itemId);
   if (kind === 'relic') {
@@ -354,6 +358,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const { explain: explainItem, forget: forgetExplain, page: explainPage } = useItemExplain({ topInset, bottomInset });
   const { explain: explainNoteItem, isOpen: notesExplainOpen, forget: forgetNoteExplain, page: notesExplainPage } = useItemExplain({ topInset, bottomInset });
   const notesModal = useModalMotion(notesOpen);
+  // Android Back closes the Shop notes page (its own Info page handles Back first), never the whole climb.
+  useAndroidBackHandler(() => {
+    if (!notesModal.closing) setNotesOpen(false);
+    return true;
+  }, notesOpen && !notesExplainOpen);
   const latestRunRef = useRef(run);
   const autoBuyActiveRef = useRef(false);
   const autoBuyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -450,10 +459,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const glassVowActiveThisFloor = Boolean((run as LabRunRuntimeState).dareRuntime?.glassVowActiveThisFloor);
   const hasShopBanners = !first && (prismVeilActive || dupCharges > 0 || activeDareDefs.length > 0);
   const weaponSlots = useMemo(() => normalizeWeaponSlots(run), [run]);
-  const unevolvedWeapons = useMemo(
-    () => weaponSlots.map(sl => sl.id).filter(id => !run.evolvedWeapons.includes(id)),
-    [weaponSlots, run.evolvedWeapons]
-  );
+  /** Weapons a free Evolution can still make better (never one Pure Optics Rig has paused). */
+  const unevolvedWeapons = useMemo(() => {
+    const opticsOn = run.relics.includes('pure-optics-rig');
+    return [...new Set(weaponSlots.map(sl => sl.id))].filter(
+      id => !run.evolvedWeapons.includes(id) && !(opticsOn && PURE_OPTICS_BLOCKED_WEAPONS.has(id))
+    );
+  }, [weaponSlots, run.evolvedWeapons, run.relics]);
 
   // An open tile picker closes when its card is rolled away or sold.
   useEffect(() => {
@@ -694,7 +706,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const knowsShop = stage >= 2;
   /** What is left between the notch and the home bar. */
   const roomH = winH - topInset - bottomInset;
-  /** A phone on its side: three small cards beside each other. Everywhere else they stand one above the other. */
+  /** A phone on its side: the cards stand two by two (wide enough to read). Everywhere else they stand one above the other. */
   const across = winW > winH && roomH < 560;
   /** Tabs beside the cards (Info, Lock, a heart) take room from the words. */
   const reach = roomH - (knowsShop || canPayBloodHeart ? 50 : 0);
@@ -725,8 +737,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   /** A craft on the shelf that can no longer do anything (re-checked after every purchase on this shelf). */
   const isDeadCraft = (o: (typeof shop.offers)[number]): boolean =>
     o.kind === 'craft' && !o.sold && !labCraftHasEffectSafe(run, o.itemId);
+  /** Master's Anvil only helps while a weapon is left that no free Evolution you hold can already reach. */
   const isMasterAnvilBlocked = (o: (typeof shop.offers)[number]): boolean =>
-    o.kind === 'relic' && !o.sold && o.itemId === 'master-anvil' && unevolvedWeapons.length === 0;
+    o.kind === 'relic' && !o.sold && o.itemId === 'master-anvil' && unevolvedWeapons.length <= (run.freeEvoTokens ?? 0);
+  const anvilWord = unevolvedWeapons.length === 0 ? 'All evolved' : 'Evolve first';
 
   /**
    * Somebody new buys one card a Shop and fights on with a full purse. Who has bought fewer than two a Shop is told that
@@ -744,7 +758,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     });
 
   /** The card the Lock guide points at: the first one that costs too much. */
-  const firstTooDear = shop.offers.findIndex(o => !o.sold && !o.locked && o.price > run.coins);
+  const firstTooDear = shop.offers.findIndex(
+    o => !o.sold && !o.locked && o.price > run.coins && !isPausedByOptics(o) && !isDeadCraft(o) && !isMasterAnvilBlocked(o)
+  );
 
   const offerCard = (offer: (typeof shop.offers)[number], idx: number) => {
     const isWeapon = offer.kind === 'weapon';
@@ -801,7 +817,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       canPayTabbyBloodShopSafe(run, offer);
 
     const locked = Boolean(offer.locked) && !offer.sold;
-    const canLock = knowsShop && !offer.sold;
+    // Locking keeps a card for the next Shop: never offered on a card nobody could use there (unlocking always works).
+    const canLock = knowsShop && !offer.sold && (locked || (!pausedByOptics && !deadCraft && !isMaxedWeapon && !noUnevolvedAnvil));
     const isFreeGift = Boolean(offer.gift) && offer.price === 0;
     const hasHookDiscount =
       !offer.gift && locked && Boolean(offer.lockedFromPrevShop) && offer.preLockPrice !== undefined && offer.preLockPrice > offer.price;
@@ -881,7 +898,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               lockedTestID={locked ? `lab-shop-held-${idx}` : undefined}
               coins={!pausedByOptics && !deadCraft && !noUnevolvedAnvil && offer.price > 0 ? offer.price : undefined}
               strikeCoins={!pausedByOptics && !deadCraft && !noUnevolvedAnvil && hasHookDiscount ? offer.preLockPrice : undefined}
-              heartCost={!pausedByOptics && !deadCraft && !noUnevolvedAnvil && isFreeGift && offerHeartCost > 0 ? offerHeartCost : undefined}
+              heartCost={!pausedByOptics && !deadCraft && !noUnevolvedAnvil && !heartsShort && isFreeGift && offerHeartCost > 0 ? offerHeartCost : undefined}
               word={
                 offer.sold
                   ? 'Yours'
@@ -890,7 +907,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                     : deadCraft
                       ? 'Full'
                       : noUnevolvedAnvil
-                        ? 'All evolved'
+                        ? anvilWord
                         : isMaxedWeapon
                           ? 'Max Lv 5'
                           : beltFull
@@ -913,7 +930,9 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 : deadCraft
                   ? `${item.name}, already full`
                   : noUnevolvedAnvil
-                    ? `${item.name}, all weapons already evolved`
+                    ? unevolvedWeapons.length === 0
+                      ? `${item.name}, all weapons already evolved`
+                      : `${item.name}, use your free Evolution first`
                     : isMaxedWeapon
                       ? `${item.name}, already at max level ${MAX_WEAPON_LEVEL}`
                       : beltFull
@@ -963,7 +982,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     );
 
     return (
-      <View key={`slot-${idx}`} style={[st.offer, grand && st.offerGrand, across && st.offerAcross]}>
+      <View key={`slot-${idx}`} testID={`lab-shop-offer-slot-${idx}`} style={[st.offer, grand && st.offerGrand, across && st.offerAcross]}>
         <View style={st.offerCard}>
         <SpotlightTarget id={first && idx === boughtAt ? 'lab:shop-bought' : null} style={st.offerFill}>{card}</SpotlightTarget>
           <View style={[cardTabs.column, smallTabs && cardTabs.slim, shareRow && cardTabs.wide]}>
@@ -1272,15 +1291,17 @@ const st = StyleSheet.create({
   contentCompact: { paddingHorizontal: 11, paddingTop: 11, paddingBottom: 9, gap: 9 },
   contentTiny: { paddingHorizontal: 9, paddingTop: 4, paddingBottom: 3, gap: 4 },
   contentGrand: { maxWidth: 740, paddingTop: 22, paddingBottom: 18, gap: 18 },
-  contentAcross: { maxWidth: 1000, paddingHorizontal: 14, paddingTop: 12, gap: 9 },
+  /** Room under Roll, so the last row always scrolls clear of the dock. */
+  contentAcross: { maxWidth: 1000, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 20, gap: 9 },
   /** Three shelves share the room there is. On a very tall screen they stop growing and stand further apart. */
   offers: { flexGrow: 1, justifyContent: 'space-evenly', gap: 11 },
   offersCompact: { gap: 8 },
   offersTiny: { gap: 4 },
-  offersAcross: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'center', gap: 16 },
+  /** Two cards in each row: wide enough for their words to read as lines, never letter by letter. */
+  offersAcross: { flexGrow: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'stretch', justifyContent: 'center', columnGap: 10, rowGap: 9 },
   offer: { flexGrow: 1, maxHeight: 186 },
   offerGrand: { maxHeight: 268 },
-  offerAcross: { flex: 1, minWidth: 0, maxHeight: 200 },
+  offerAcross: { flexGrow: 0, flexShrink: 0, width: '48.5%', minWidth: 0, maxHeight: 240 },
   offerCard: { flexGrow: 1, flexDirection: 'row', alignItems: 'stretch' },
   offerFill: { flex: 1, minWidth: 0, zIndex: 2 },
   offerCornerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },

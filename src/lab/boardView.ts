@@ -18,7 +18,7 @@ import {
 } from './engine';
 import { HERO_CAIRN_SLOT } from './heroNumbers';
 import { atLv, WEAPON_UPGRADES } from './weaponUpgrades';
-import type { LabFightState, LabRunState } from './types';
+import type { LabCard, LabFightState, LabRunState } from './types';
 
 export type BoardView = Pick<GameBoardProps,
   | 'cards' | 'columns' | 'activeAttributes' | 'connections' | 'linkMaxHops' | 'lethalTrap' | 'slotPower' | 'slotStamps' | 'cairnSlot' | 'oiledSlots' | 'gleamSlot' | 'mirrorSeamActive'
@@ -28,12 +28,29 @@ export type BoardView = Pick<GameBoardProps,
 export type LaidOut = Pick<LabFightState, 'board' | 'activeAttributes' | 'slotPower'>
   & Partial<Pick<LabFightState, 'connections' | 'boardSlotStamps' | 'cairnSlot' | 'oiledSlots' | 'lastMatchedSlots' | 'bingoStampedSlots' | 'hiddenChestSlot'>>;
 
+/** One stripped copy per board, so the same board never makes new cards twice. */
+const oilFreeBoards = new WeakMap<readonly LabCard[], LabCard[]>();
+
+/**
+ * Pure Optics Rig switches Fire off, so Oil a deck card already carries (a Clone Mirror copy, say) can never burn: the
+ * board does not show it. Powder Mines keep their picture.
+ */
+const withoutOilStamps = (board: LabCard[]): LabCard[] => {
+  if (!board.some(c => c.stamps?.includes('oil'))) return board;
+  const known = oilFreeBoards.get(board);
+  if (known) return known;
+  const out = board.map(c => (c.stamps?.includes('oil') ? { ...c, stamps: c.stamps.filter(st => st !== 'oil') } : c));
+  oilFreeBoards.set(board, out);
+  return out;
+};
+
 export const boardViewOf = (run: LabRunState, fight: LaidOut): BoardView => {
   const gleam = fight.board.findIndex(c => Boolean(c.isGleam || c.isGleamCard));
   const dareRt = (fight as Partial<LabFightRuntimeState>).dareRuntime ?? (run as Partial<LabRunRuntimeState>).dareRuntime;
   const lethal = dareRt?.lethalTrap ?? null;
+  const pureOptics = relicCount(run, 'pure-optics-rig') > 0;
   return {
-    cards: fight.board,
+    cards: pureOptics ? withoutOilStamps(fight.board) : fight.board,
     columns: LAB_GRID_COLS,
     activeAttributes: fight.activeAttributes,
     connections: fight.connections,
@@ -42,7 +59,7 @@ export const boardViewOf = (run: LabRunState, fight: LaidOut): BoardView => {
     slotPower: fight.slotPower,
     slotStamps: fight.boardSlotStamps,
     cairnSlot: fight.cairnSlot ?? (run.fighter === 'Cairn Turtle' ? (run.cairnSlot ?? HERO_CAIRN_SLOT) : null),
-    oiledSlots: relicCount(run, 'pure-optics-rig') > 0 ? undefined : fight.oiledSlots,
+    oiledSlots: pureOptics ? undefined : fight.oiledSlots,
     gleamSlot: gleam >= 0 ? gleam : null,
     mirrorSeamActive: run.fighter === 'Monkey' || Boolean(run.mirrorBoard) || relicCount(run, 'top-banana') > 0,
     // The spots that an item you own waits for. Nobody who does not own it sees them.

@@ -54,8 +54,11 @@ import {
   getLabWeaponEvoBranch,
   getLabWeaponLevel,
   hasLabWeapon,
+  hasNonBlastStickyPayoff,
+  isOfferPausedByPureOptics,
   maxLabWeaponsFor,
   MAX_WEAPON_LEVEL,
+  PURE_OPTICS_BLOCKED_WEAPONS,
   relicCount,
   unevolvedOwnedWeaponIds,
 } from './engine';
@@ -162,7 +165,22 @@ const BURST_MOTES: readonly BurstMoteSpec[] = [
   { id: 13, dx: 0, dy: -56, arcLift: 138, spinDeg: 180, delayMs: 32, size: 16, kind: 'coin', color: '#FACC15' },
 ];
 
-type ChoiceBlockReason = 'hearts' | 'maxed' | 'belt_full' | 'all_evolved' | 'max_stacks' | 'unavailable';
+type ChoiceBlockReason = 'hearts' | 'paused' | 'maxed' | 'belt_full' | 'all_evolved' | 'evolve_first' | 'max_stacks' | 'unavailable';
+
+/** Same pause as the Shop's: a Chest never hands out something Pure Optics Rig has switched off. */
+const isChoicePausedByPureOptics = (choice: LabTreasureChestChoice, run: ChestRunLike): boolean => {
+  if (relicCount(run as LabRunState, 'pure-optics-rig') <= 0) return false;
+  if (choice.kind === 'relic' && choice.itemId === 'tar-detonator' && run.weapons && !hasNonBlastStickyPayoff(run as LabRunState)) {
+    return true;
+  }
+  return isOfferPausedByPureOptics(run, choice.kind, choice.itemId);
+};
+
+/** Weapons a free Evolution can still make better (never one Pure Optics Rig has paused). */
+const evolvableWeaponCount = (run: LabRunState): number => {
+  const opticsOn = relicCount(run, 'pure-optics-rig') > 0;
+  return unevolvedOwnedWeaponIds(run).filter(id => !(opticsOn && PURE_OPTICS_BLOCKED_WEAPONS.has(id))).length;
+};
 
 const choiceBlockReason = (
   choice: LabTreasureChestChoice | undefined,
@@ -174,6 +192,7 @@ const choiceBlockReason = (
       return 'hearts';
     }
   }
+  if (run && isChoicePausedByPureOptics(choice, run)) return 'paused';
   if (choice.kind === 'weapon' && run?.weapons) {
     const fullRun = run as LabRunState;
     if (hasLabWeapon(fullRun, choice.itemId)) {
@@ -190,7 +209,11 @@ const choiceBlockReason = (
     }
     if (choice.itemId === 'master-anvil') {
       if (run.floor !== undefined && run.floor < 3) return 'unavailable';
-      if (run.weapons && unevolvedOwnedWeaponIds(run as LabRunState).length === 0) return 'all_evolved';
+      if (run.weapons) {
+        const evolvable = evolvableWeaponCount(run as LabRunState);
+        if (evolvable === 0) return 'all_evolved';
+        if (evolvable <= (run.freeEvoTokens ?? 0)) return 'evolve_first';
+      }
     }
   }
   return null;
@@ -198,9 +221,11 @@ const choiceBlockReason = (
 
 const BLOCK_WORD: Readonly<Record<ChoiceBlockReason, string>> = {
   hearts: 'Low hearts',
+  paused: 'Paused',
   maxed: 'Max Lv 5',
   belt_full: 'Belt full',
   all_evolved: 'All evolved',
+  evolve_first: 'Evolve first',
   max_stacks: 'Yours',
   unavailable: 'Unavailable',
 };
@@ -303,9 +328,13 @@ const TreasureChoiceCard: React.FC<{
           ? `${item.name}, weapon belt full`
           : blockReason === 'all_evolved'
             ? `${item.name}, all weapons already evolved`
-            : blockReason === 'max_stacks'
-              ? `${item.name}, already owned`
-              : `${item.name}, unavailable`;
+            : blockReason === 'evolve_first'
+              ? `${item.name}, use your free Evolution first`
+              : blockReason === 'paused'
+                ? `${item.name}, paused by Pure Optics Rig`
+                : blockReason === 'max_stacks'
+                  ? `${item.name}, already owned`
+                  : `${item.name}, unavailable`;
   return (
     <Animated.View style={[compact ? st.choiceCardWrapFull : st.choiceCardWrapThird, cardTabs.row, animStyle]}>
       <View style={cardTabs.card}>

@@ -18,12 +18,13 @@ import { PAPER } from '@/utils/colors';
 import { DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS, EASE, MS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { getLabWeaponLevel } from './engine';
+import { getLabWeaponLevel, PURE_OPTICS_BLOCKED_WEAPONS } from './engine';
 import { cardTabs, LabCardTab } from './LabCardTab';
 import { useItemExplain } from './LabItemExplain';
 import { LabItemArt, LabItemCard, labItemInfo } from './LabItemCard';
 import { LabPlace, LabSign } from './LabPlace';
 import { useFitDensity } from './useFitDensity';
+import { isWeaponBlastPartlyPausedByPureOptics } from './weaponUpgrades';
 import type { LabRunState } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -56,7 +57,12 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
   const short = roomH < 700;
   const { density, fit } = useFitDensity(roomH < 600 ? 'tight' : short ? 'snug' : 'roomy', `${winW}x${roomH}`);
   const tight = density === 'tight';
-  const weapons = useMemo(() => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id)), [run.weapons, run.evolvedWeapons]);
+  const opticsOn = run.relics.includes('pure-optics-rig');
+  // A weapon Pure Optics Rig has paused never takes a free Evolution: it would do nothing.
+  const weapons = useMemo(
+    () => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id) && !(opticsOn && PURE_OPTICS_BLOCKED_WEAPONS.has(id))),
+    [run.weapons, run.evolvedWeapons, opticsOn]
+  );
   const [picked, setPicked] = useState<string | null>(null);
   const weapon = picked && weapons.includes(picked) ? picked : weapons[0];
   const { explain, page: explainPage } = useItemExplain({ topInset, bottomInset });
@@ -123,6 +129,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
               <Rises key={weapon} tight={tight}>
                 {(['A', 'B'] as const).map(branch => {
                   const item = labItemInfo('weapon', weapon, true, branch, weaponLv);
+                  const blastPaused = opticsOn && isWeaponBlastPartlyPausedByPureOptics(weapon, branch);
                   return item ? (
                     <View key={branch} style={cardTabs.row}>
                       <View style={cardTabs.card}>
@@ -133,8 +140,13 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
                           density={density}
                           evolved
                           level={weaponLv}
+                          footer={blastPaused ? (
+                            <View testID={`lab-evolve-partial-paused-${weapon}-${branch}`} style={st.pausedPill}>
+                              <Text style={[st.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>Blast paused · Pure Optics Rig</Text>
+                            </View>
+                          ) : undefined}
                           onPress={() => onPickBranch(weapon, branch)}
-                          accessibilityLabel={`Make ${plain.name} into ${item.name} at level ${weaponLv}, for free`}
+                          accessibilityLabel={`Make ${plain.name} into ${item.name} at level ${weaponLv}, for free${blastPaused ? '. Its Blast is paused by Pure Optics Rig' : ''}`}
                         />
                       </View>
                       <View style={[cardTabs.column, short && cardTabs.slim]}>
@@ -187,5 +199,7 @@ const st = StyleSheet.create({
   baseWhyText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#14485A' },
   cards: { gap: 14 },
   cardsTight: { gap: 8 },
+  pausedPill: { alignSelf: 'flex-start', marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#F3ECE0', borderWidth: 1, borderColor: '#C9B390' },
+  pausedPillText: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
   later: { maxWidth: 420 },
 });

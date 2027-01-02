@@ -52,7 +52,7 @@ import { LabBullets, labSourceCopy, labWordInfo } from './LabBullets';
 import { dealtBy } from './credit';
 import { TRAIT_NAME } from './setCheck';
 import { tellChain, whoIs } from './story';
-import { atLv, WEAPON_UPGRADES } from './weaponUpgrades';
+import { atLv, isWeaponBlastPartlyPausedByPureOptics, WEAPON_UPGRADES } from './weaponUpgrades';
 import type { ChangedDeckCard } from './deckChanges';
 import { LabDeckReading } from './LabDeckCards';
 import { LabDeckTab } from './LabDeckTab';
@@ -199,10 +199,20 @@ const formatBuildCritValue = (st: { critPct: number; critMult: number }): string
   return `${st.critPct}%`;
 };
 
+/** Relics Pure Optics Rig only half switches off: their Blast (or Fire) rests, the rest of them keeps working. */
 const PARTIAL_PURE_OPTICS_RELICS: ReadonlySet<string> = new Set([
   'union-avalanche-peak',
   'crit-shrapnel',
+  'chroma-supernova',
+  'jackpot-crown',
+  'bolt-surge',
 ]);
+
+/** Weapons whose Blasts Pure Optics Rig switches off, while their other work goes on (`engine.ts` `!pureOpticsLocked`). */
+const isWeaponBlastPartlyPaused = isWeaponBlastPartlyPausedByPureOptics;
+
+const BLAST_PAUSED = 'Blast paused · Pure Optics Rig';
+const FIRE_PAUSED = 'Fire paused · Pure Optics Rig';
 
 const BuildTab: React.FC<{
   run: LabRunState;
@@ -263,9 +273,22 @@ const BuildTab: React.FC<{
   const pureOpticsLocked = Boolean(summary.stats.pureOpticsLocked || relicCount(run, 'pure-optics-rig') > 0);
   const heroPausedByPureOptics = pureOpticsLocked && run.fighter === 'Ember Tiger';
   const isWeaponPaused = (id: string): boolean => pureOpticsLocked && PURE_OPTICS_BLOCKED_WEAPONS.has(id);
-  const isRelicPartiallyPaused = (id: string): boolean => pureOpticsLocked && PARTIAL_PURE_OPTICS_RELICS.has(id);
+  /** The words of a half-paused item's pill (`null` when nothing of it rests). */
+  const weaponPartialPause = (id: string, branch: 'A' | 'B' | null): string | null =>
+    pureOpticsLocked && !PURE_OPTICS_BLOCKED_WEAPONS.has(id) && isWeaponBlastPartlyPaused(id, branch) ? BLAST_PAUSED : null;
+  const smeltersEchoBanked = Math.round(run.attrs.smeltersEchoPct ?? 0);
+  const relicPartialPause = (id: string): string | null => {
+    if (!pureOpticsLocked) return null;
+    if (PARTIAL_PURE_OPTICS_RELICS.has(id)) return BLAST_PAUSED;
+    // Tar Detonator still pays out through another Sticky payoff; only its Blast rests.
+    if (id === 'tar-detonator' && hasNonBlastStickyPayoff(run)) return BLAST_PAUSED;
+    // Smelter's Echo keeps the Echo it already grew; only new Fire growth rests.
+    if (id === 'smelters-echo' && smeltersEchoBanked > 0) return FIRE_PAUSED;
+    return null;
+  };
+  const isRelicPartiallyPaused = (id: string): boolean => relicPartialPause(id) !== null;
   const isRelicPaused = (id: string): boolean => {
-    if (!pureOpticsLocked || PARTIAL_PURE_OPTICS_RELICS.has(id)) return false;
+    if (!pureOpticsLocked || isRelicPartiallyPaused(id)) return false;
     const def = LAB_RELIC_MAP.get(id);
     if (!def) return false;
     return isRelicBlockedByPureOptics(def) || (id === 'tar-detonator' && !hasNonBlastStickyPayoff(run));
@@ -357,6 +380,7 @@ const BuildTab: React.FC<{
     const slotUnderstudy = slot.id === 'understudy' ? understudyStatusSafe(run, idx) : null;
     const understudyWarn = Boolean(slotUnderstudy?.warn);
     const pausedByOptics = isWeaponPaused(slot.id);
+    const partialOptics = weaponPartialPause(slot.id, branch ?? null);
     return (
       <View key={slot.uid} style={weaponCellStyle}>
         <TactilePressable
@@ -366,7 +390,7 @@ const BuildTab: React.FC<{
           style={[s.pic, on && s.picOn, copiedSlotIndices.has(idx) && s.picCopied, pausedByOptics && s.picPaused]}
           accessibilityRole="button"
           accessibilityState={{ expanded: on }}
-          accessibilityLabel={`${item.name}, level ${level}${evolved ? `, evolved branch ${branch ?? 'A'}` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : ''}${understudyWarn ? ', needs a weapon to its left' : ''}${bambooDoubled ? ', doubled by Iron Bamboo' : ''}`}
+          accessibilityLabel={`${item.name}, level ${level}${evolved ? `, evolved branch ${branch ?? 'A'}` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : partialOptics ? ', Blast paused by Pure Optics Rig' : ''}${understudyWarn ? ', needs a weapon to its left' : ''}${bambooDoubled ? ', doubled by Iron Bamboo' : ''}`}
         >
           <LabItemArt item={item} size={46} evolved={evolved} />
           {understudyWarn ? (
@@ -402,12 +426,12 @@ const BuildTab: React.FC<{
     const ref = `relic:${id}`;
     const on = open === ref;
     const pausedByOptics = isRelicPaused(id);
-    const partialOptics = isRelicPartiallyPaused(id);
+    const partialOptics = relicPartialPause(id);
     return (
       <View key={ref} style={s.cell}>
         <TactilePressable testID={`lab-build-relic-${id}`} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setOpen(on ? null : ref); }}
           style={[s.pic, on && s.picOn, pausedByOptics && s.picPaused]} accessibilityRole="button" accessibilityState={{ expanded: on }}
-          accessibilityLabel={`${item.name}${count > 1 ? `, ${count} of them` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : partialOptics ? ', Blast paused by Pure Optics Rig' : ''}`}>
+          accessibilityLabel={`${item.name}${count > 1 ? `, ${count} of them` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : partialOptics === FIRE_PAUSED ? ', Fire paused by Pure Optics Rig' : partialOptics ? ', Blast paused by Pure Optics Rig' : ''}`}>
           <LabItemArt item={item} size={46} />
           {count > 1 && <View style={s.count}><Text style={[s.countText, { fontSize: scaleText(12, textScale) }]}>×{count}</Text></View>}
         </TactilePressable>
@@ -438,12 +462,21 @@ const BuildTab: React.FC<{
     const branchLabel = branch === 'B' ? 'Branch B' : branch === 'A' ? 'Branch A' : null;
     const slotUnderstudy = slot.id === 'understudy' ? understudyStatusSafe(run, at) : null;
     const pausedByOptics = isWeaponPaused(slot.id);
+    const partialOptics = weaponPartialPause(slot.id, branch ?? null);
     const snowballLiveDmg =
       slot.id === 'snowball' && (run.attrs.snowballDmg ?? 0) > 0
         ? branch === 'B'
           ? Math.round((run.attrs.snowballDmg ?? 0) * atLv(WEAPON_UPGRADES.snowball.evoBHitMult, level))
           : Math.round(run.attrs.snowballDmg ?? 0)
         : 0;
+    // Horizon Monolith: every 3 Sticky cards cleared grow Match damage for the whole climb.
+    const horizonCleared =
+      slot.id === 'field-stone' && branch === 'B'
+        ? Math.max(0, (run as LabRunRuntimeState).horizonStickyCleared ?? 0, (fight as LabFightRuntimeState | null)?.horizonStickyCleared ?? 0)
+        : null;
+    const horizonPct = horizonCleared !== null ? Math.floor(horizonCleared / 3) * atLv(WEAPON_UPGRADES['field-stone'].evoBPctPer3, level) : 0;
+    // Joker's Deal: a Wild Match primes the next non-Wild Match.
+    const jokerPrimed = slot.id === 'wild-card' && branch === 'B' && Boolean((fight as LabFightRuntimeState | null)?.wildJokerNextDouble);
     return withInfo(explainSlot(run, slot),
       <LabItemCard
         item={item}
@@ -463,6 +496,21 @@ const BuildTab: React.FC<{
               <View testID={`lab-build-weapon-paused-${slot.id}`} style={s.pausedPill}>
                 <Text style={[s.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>Paused · Pure Optics Rig</Text>
               </View>
+            )}
+            {!pausedByOptics && partialOptics && (
+              <View testID={`lab-build-weapon-partial-paused-${slot.id}`} style={s.pausedPill}>
+                <Text style={[s.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>{partialOptics}</Text>
+              </View>
+            )}
+            {horizonCleared !== null && (
+              <Text testID="lab-horizon-status" style={[s.copies, { fontSize: scaleText(12.5, textScale) }]}>
+                {`${horizonCleared % 3}/3 Sticky cleared (+${horizonPct}% gained all climb)`}
+              </Text>
+            )}
+            {jokerPrimed && (
+              <Text testID="lab-joker-primed" style={[s.copies, { fontSize: scaleText(12.5, textScale) }]}>
+                {`Ready: ×${atLv(WEAPON_UPGRADES['wild-card'].evoBNextMult, level)} on your next non-Wild Match!`}
+              </Text>
             )}
             {slotUnderstudy && (
               <Text testID="lab-understudy-status" style={[s.copies, slotUnderstudy.warn && s.copiesWarn, { fontSize: scaleText(12.5, textScale) }]}>{slotUnderstudy.text}</Text>
@@ -500,9 +548,10 @@ const BuildTab: React.FC<{
     const item = labItemInfo('relic', id, false);
     if (!item) return null;
     const pausedByOptics = isRelicPaused(id);
-    const partialOptics = isRelicPartiallyPaused(id);
+    const partialOptics = relicPartialPause(id);
     const avalanchePeakDmg =
       id === 'union-avalanche-peak' ? Math.round(run.attrs.bonusBaseDmg ?? 0) : 0;
+    const smeltersEcho = id === 'smelters-echo' ? smeltersEchoBanked : 0;
     return withInfo({ item },
       <LabItemCard item={item} layout="row" dimmed={pausedByOptics} testID="lab-build-reading"
         footer={
@@ -510,13 +559,18 @@ const BuildTab: React.FC<{
             {(pausedByOptics || partialOptics) && (
               <View testID={`lab-build-relic-paused-${id}`} style={s.pausedPill}>
                 <Text style={[s.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>
-                  {partialOptics ? 'Blast paused · Pure Optics Rig' : 'Paused · Pure Optics Rig'}
+                  {partialOptics ?? 'Paused · Pure Optics Rig'}
                 </Text>
               </View>
             )}
             {avalanchePeakDmg > 0 && (
               <Text testID="lab-avalanche-peak-status" style={[s.copies, { fontSize: scaleText(12.5, textScale) }]}>
                 {`Grown all climb: +${avalanchePeakDmg.toLocaleString('en-US')} damage`}
+              </Text>
+            )}
+            {smeltersEcho > 0 && (
+              <Text testID="lab-smelters-echo-status" style={[s.copies, { fontSize: scaleText(12.5, textScale) }]}>
+                {`Grown all climb: +${smeltersEcho}% Echo`}
               </Text>
             )}
             <DidLine did={didOf(open)} when={when} />

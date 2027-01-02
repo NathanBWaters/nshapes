@@ -192,7 +192,7 @@
   "weapon:bonsai-sapling:B": [0,0,1,6,0],
   "weapon:bowling-ball": [0,0,1,0,0],
   "weapon:bowling-ball:A": [0,0,1,0,0],
-  "weapon:bowling-ball:B": [0,0,1,0,9],
+  "weapon:bowling-ball:B": [0,0,6,6,0],
   "weapon:card-lasso": [0,0,1,0,0],
   "weapon:card-lasso:A": [0,0,1,0,0],
   "weapon:card-lasso:B": [0,0,1,0,0],

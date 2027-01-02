@@ -1563,8 +1563,9 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     rarity: 2,
     price: 24,
     scope: 'run_grow',
-    from: ['rainbow'],
-    to: ['rainbow'],
+    // Three same-color Matches in a row: Rainbows only pause it, so it never feeds a Rainbow build.
+    from: ['board'],
+    to: ['board'],
     maxStacks: 1,
     bigBrainId: 'color_waltz',
     earnsHint: false,

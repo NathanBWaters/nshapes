@@ -499,3 +499,18 @@ describe('a wrong pick', () => {
     expect(MissSheetStorage.get()).toBe(true);
   });
 });
+
+describe('Round 9 demo copy', () => {
+  it('shows the exact Turkey Strike number, says what Top Banana did, and words Nova Cannon plainly', () => {
+    const strike = itemScene('weapon:bowling-ball:B')!;
+    const said = strike.beats.map(sayBeat).join(' | ');
+    expect(said).toContain('+120');
+    expect(said).not.toContain('+122');
+
+    const banana = itemScene('relic:top-banana')!;
+    expect(sayAfter(banana)).not.toBe('New cards come in.');
+    expect(sayAfter(banana)).toMatch(/mirror line/);
+
+    expect(sceneLook(itemScene('relic:union-nova-cannon')!).first).toBe('With Prismatic Ray on your belt, any Laser fires a free Blast!');
+  });
+});

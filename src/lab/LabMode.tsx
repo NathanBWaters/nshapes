@@ -1226,9 +1226,11 @@ export const LabMode: React.FC<LabModeProps> = ({
   /** The page about your hero opened from the tapped hero inspect card. Alone, the clock waits for it. */
   const itemExplain = useItemExplain({ topInset: insets.top, bottomInset: insets.bottom, clockRuns: coop.isCoop });
   const { forget: forgetItemExplain } = itemExplain;
+  // The hero page closes when the fight ends, and when a finisher (kill cam or defeat freeze) takes the screen.
+  const finisherOn = Boolean(killCam) || Boolean(defeatFreeze);
   useEffect(() => {
-    if (run?.phase !== 'fight') forgetItemExplain();
-  }, [run?.phase, forgetItemExplain]);
+    if (run?.phase !== 'fight' || finisherOn) forgetItemExplain();
+  }, [run?.phase, finisherOn, forgetItemExplain]);
   const coopRef = useRef(coop);
   coopRef.current = coop;
 

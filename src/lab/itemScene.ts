@@ -767,7 +767,13 @@ const SPECIAL_CHECK: Readonly<Record<string, (c: CheckCtx) => number>> = {
   },
   'weapon:crossbow-sight:B': ({ mine, steps }) => (hasKind(mine, 'boost') && (hasKind(mine, 'laser') || steps.some(s => s.kind === 'laser')) ? 18 : -1),
   'weapon:bowling-ball:A': ({ mine, before, after }) => (mine.length > 0 && slotsBoosted(before, after).length >= 3 ? 16 : -1),
-  'weapon:bowling-ball:B': ({ mine }) => (mine.some(s => s.damageDelta >= WEAPON_UPGRADES['bowling-ball'].line3Dmg[0] * 2) ? 20 : mine.some(s => s.damageDelta >= 70) ? 8 : -1),
+  'weapon:bowling-ball:B': ({ mine }) => {
+    const strike = WEAPON_UPGRADES['bowling-ball'].line3Dmg[0] * 2;
+    // The exact Lv 1 Strike first (a 3-card row), so the demo shows the very number on the card. A 4-card column
+    // Strike pays a little more (its floor guard) and out-weighs it in `weigh`: it is only a fallback.
+    if (mine.some(s => s.damageDelta === strike)) return 60;
+    return mine.some(s => s.damageDelta >= strike) ? 8 : mine.some(s => s.damageDelta >= 70) ? 4 : -1;
+  },
   'weapon:card-lasso:A': ({ mine, after }) => (mine.length > 0 && after.board.some(c => (c.bonusPoints ?? 0) >= 16) ? 16 : -1),
   'weapon:card-lasso:B': ({ mine }) => (mine.some(s => s.damageDelta >= WEAPON_UPGRADES['card-lasso'].evoBCaughtDmg[0]) ? 12 : -1),
   'weapon:twin-seed:A': ({ n, before, after, pick, mine }) => {
@@ -1521,7 +1527,8 @@ const play = (
 
       let score = -1;
       if (asked.in) {
-        score = pick.filter(asked.in).length === 1 && (ref !== 'craft:craft-wild-2' || missOf(pick, now.activeAttributes)) ? GOOD_ENOUGH : 0;
+        // Wild Stamp shows a pick that would miss WITHOUT the stamped wild trait (the rule coach honours `wildMask`).
+        score = pick.filter(asked.in).length === 1 && (ref !== 'craft:craft-wild-2' || missOf(pick.map(c => ({ ...c, wildMask: undefined })), now.activeAttributes)) ? GOOD_ENOUGH : 0;
       } else if (asked.all) {
         score = asked.all(pick, now.board) ? GOOD_ENOUGH : 0;
       } else if (specialCheck) {
@@ -2008,7 +2015,7 @@ export const sceneLook = ({ ref, before, run, pick }: Pick<ItemScene, 'ref' | 'b
     return {
       looks: [],
       inSet,
-      first: 'With Prismatic Ray beside it, any Laser triggers a free Blast!',
+      first: 'With Prismatic Ray on your belt, any Laser fires a free Blast!',
       picks,
     };
   }
@@ -2434,8 +2441,10 @@ export const sayAfter = (scene: Pick<ItemScene, 'ref' | 'before' | 'after' | 'ru
   if (ref === 'hero:Chill Capybara') {
     return 'Fresh bolt cards dealt in, and 1 deck card turned into a bolt!';
   }
-  if (ref === 'hero:Monkey') {
-    const popped = beats.filter(b => b.sourceRef === 'fighter:Monkey' && b.damageDelta > 0).reduce((n, b) => n + b.affectedSlots.length, 0);
+  if (ref === 'hero:Monkey' || ref === 'relic:top-banana') {
+    const popped = beats
+      .filter(b => (b.sourceRef === 'fighter:Monkey' || b.sourceRef === 'relic:top-banana') && b.damageDelta > 0)
+      .reduce((n, b) => n + b.affectedSlots.length, 0);
     return popped === 1
       ? 'The opposite card popped across the purple mirror line!'
       : 'Opposite cards popped across the purple mirror line!';
