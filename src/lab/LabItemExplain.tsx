@@ -250,7 +250,7 @@ const ExplainPage: React.FC<ExplainPageProps> = ({
   ) : null;
 
   return (
-    <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onClose} accessibilityLabel={`${item.name}: how it works`} testID="lab-item-explain">
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onBack && backLabel ? onBack : onClose} accessibilityLabel={`${item.name}: how it works`} testID="lab-item-explain">
       <View style={[s.over, { paddingTop: topInset + 10, paddingBottom: bottomInset + 10 }]} pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.dark, modal.backdropStyle]} />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} testID="lab-item-explain-away" />
@@ -285,7 +285,7 @@ const ExplainPage: React.FC<ExplainPageProps> = ({
               ) : null}
               {levelTrack.length > 0 && (
                 <View style={s.track} testID="lab-item-explain-levels">
-                  <Text style={[s.wordsTitle, title]}>Upgrades (Lv 1 → Lv 5)</Text>
+                  <Text style={[s.wordsTitle, title]}>Upgrades (Lv 1–5)</Text>
                   <View style={s.trackRows}>
                     {levelTrack.map(row => {
                       const isTarget = activeLv === row.level;

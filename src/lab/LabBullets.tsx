@@ -111,7 +111,7 @@ const PLAIN_ICONS: Readonly<Record<Exclude<LabBulletIcon, LabAttrId>, readonly [
   hit: ['lorc/fist', '#9A3412'], roll: ['delapouite/rolling-dices', '#4A3826'], shading: ['delapouite/stamper', '#6D28D9'],
   paint: ['delapouite/paint-roller', '#C026D3'], eye: ['lorc/sheikah-eye', '#0284C7'], mistake: ['lorc/cross-mark', '#B42318'],
   hourglass: ['lorc/hourglass', '#8A5A0B'], copy: ['lorc/body-swapping', '#0E7490'], wild: ['delapouite/card-joker', '#7C3AED'],
-  circle: ['delapouite/plain-circle', '#C2410C'], chest: ['skoll/open-treasure-chest', '#A16207'], foe: ['lorc/daemon-skull', '#4A3826'],
+  circle: ['delapouite/plain-circle', '#C2410C'], chest: ['lorc/locked-chest', '#A16207'], foe: ['lorc/daemon-skull', '#4A3826'],
   lock: ['lorc/padlock', '#8A5A0B'], evolve: ['delapouite/sparkles', '#7C3AED'], replay: ['lorc/cycle', '#4F46E5'],
 };
 const isAttr = (id: LabBulletIcon): id is LabAttrId => id in LAB_ATTR_MAP;
@@ -332,7 +332,7 @@ const TEXT_WORD_MATCHERS: readonly (readonly [LabExplainWordId, RegExp])[] = [
   ['prism', /\bUnique\b|\ball[- ]different\b|\bevery (?:active )?trait is different\b|\bnothing is the same\b/i],
   ['prism_stamp', /\bPrisms?\b(?!\s+(?:Veil|Chrysalis|Compass|Lens|Lattice|Focus|Reflection|Pinball)\b)/],
   ['shields', /\bShields?\b/],
-  ['slot_power', /\bSlot Power\b|\bSpot Power\b|\b[Ss]pot damage\b|\bnumber above (?:a |the )?spot\b|\bhow strong (?:a )?spot is\b|\bspots? (?:of the board )?gets? stronger\b|\bstrongest spot\b|\bmiddle spot\b|\bstrengthens? (?:its |their |every |all 3 )?spots?\b|\bleaves? a stronger spot\b|\bpowers? up (?:it|its 3 board spots|all 3 spots)\b/i],
+  ['slot_power', /\bSlot Power\b|\bSpot Power\b|\b[Ss]pot damage\b|\bnumber above (?:a |the )?spot\b|\bhow strong (?:a )?spot is\b|\bspots? (?:of the board )?gets? stronger\b|\bstrongest spot\b|\bmiddle spot\b|\bstrengthen(?:s|ing)? (?:its |their |every |all 3 )?spots?\b|\bmakes? (?:one|a|all 3) spots?(?: you matched)? stronger\b|\bleaves? a stronger spot\b|\bpowers? up (?:it|its 3 board spots|all 3 spots)\b/i],
   ['hint', /\bHints?\b/],
   ['luck', /\bLuck\b/],
   ['blast', /\bBlasts?\b|\bblow(?:s|ing)? (?:(?:every |all |nearby |the )?cards? )?up\b|\bblow(?:s|ing)? up\b/],

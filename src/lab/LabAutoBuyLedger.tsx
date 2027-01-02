@@ -114,7 +114,7 @@ const LedgerRowMotion: React.FC<{
 export const EntryThumb: React.FC<{ entry: AutoBuyLedgerEntry; latest: boolean }> = ({ entry, latest }) => {
   const boxSize = latest ? 38 : 34;
   if (entry.item) {
-    return <LabItemArt item={entry.item} size={boxSize} evolved={entry.kind === 'upgrade'} />;
+    return <LabItemArt item={entry.item} size={boxSize} evolved={Boolean(entry.explain?.branch)} />;
   }
   return (
     <View

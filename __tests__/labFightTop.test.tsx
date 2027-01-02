@@ -103,6 +103,19 @@ describe('the break', () => {
     expect(ui.getByText('Paused')).toBeTruthy();
   });
 
+  it('does not stack Pause over Hero ? Info when backgrounding the app', () => {
+    const { ui } = openFight();
+    fireEvent.press(ui.getByTestId('lab-fighter-stage-btn'));
+    fireEvent.press(ui.getByTestId('lab-inspect-hero-why'));
+    expect(ui.getByTestId('lab-item-explain')).toBeTruthy();
+
+    act(() => { __setAppActiveForTests(false); });
+    act(() => { __setAppActiveForTests(true); });
+    expect(ui.queryByTestId('lab-pause-page')).toBeNull();
+    expect(ui.getByTestId('lab-item-explain')).toBeTruthy();
+    ui.unmount();
+  });
+
   it('keeps the speed somebody picked', () => {
     const { ui } = openFight();
     fireEvent.press(ui.getByTestId('lab-pause'));

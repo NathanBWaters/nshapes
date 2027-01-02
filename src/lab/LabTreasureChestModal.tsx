@@ -47,7 +47,17 @@ import {
 } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { getLabWeaponEvoBranch, getLabWeaponLevel, hasLabWeapon, MAX_WEAPON_LEVEL, relicCount } from './engine';
+import { LAB_RELIC_MAP } from './catalog';
+import {
+  canUpgradeLabWeapon,
+  getLabWeaponEvoBranch,
+  getLabWeaponLevel,
+  hasLabWeapon,
+  maxLabWeaponsFor,
+  MAX_WEAPON_LEVEL,
+  relicCount,
+  unevolvedOwnedWeaponIds,
+} from './engine';
 import { labWeaponBullets } from './itemBullets';
 import { cardTabs, LabCardTab } from './LabCardTab';
 import { LabItemCard, LabPriceTag, labItemInfo } from './LabItemCard';
@@ -82,7 +92,7 @@ const resolveChestChoice = (
     ? (ownedWeapon && fullRun ? getLabWeaponEvoBranch(fullRun, choice.itemId) : null) ?? choice.branch ?? undefined
     : undefined;
   const evolved = Boolean(evoBranch);
-  const previewLv = (isUpgrade ? curLv + 1 : 1) as LabWeaponLevel;
+  const previewLv = (isUpgrade ? curLv + 1 : ownedWeapon ? curLv : 1) as LabWeaponLevel;
   const item = labItemInfo(choice.kind, choice.itemId, evolved, evoBranch ?? 'A', previewLv);
   if (!item) return null;
   const prevBullets = isUpgrade ? labWeaponBullets(choice.itemId, evolved, evoBranch ?? 'A', curLv) : undefined;
@@ -151,13 +161,56 @@ const BURST_MOTES: readonly BurstMoteSpec[] = [
   { id: 13, dx: 0, dy: -56, arcLift: 138, spinDeg: 180, delayMs: 32, size: 16, kind: 'coin', color: '#FACC15' },
 ];
 
+type ChoiceBlockReason = 'hearts' | 'maxed' | 'belt_full' | 'all_evolved' | 'max_stacks' | 'unavailable';
+
+const choiceBlockReason = (
+  choice: LabTreasureChestChoice | undefined,
+  run?: ChestRunLike
+): ChoiceBlockReason | null => {
+  if (!choice) return 'unavailable';
+  if (run && run.hearts !== undefined && run.maxHearts !== undefined) {
+    if (!canPayHearts({ hearts: run.hearts, maxHearts: run.maxHearts }, choice.kind, choice.itemId)) {
+      return 'hearts';
+    }
+  }
+  if (choice.kind === 'weapon' && run?.weapons) {
+    const fullRun = run as LabRunState;
+    if (hasLabWeapon(fullRun, choice.itemId)) {
+      if (!canUpgradeLabWeapon(fullRun, choice.itemId)) return 'maxed';
+    } else if (fullRun.fighter && fullRun.weapons.length >= maxLabWeaponsFor(fullRun)) {
+      return 'belt_full';
+    }
+  }
+  if (choice.kind === 'relic' && run) {
+    const def = LAB_RELIC_MAP.get(choice.itemId);
+    if (!def) return 'unavailable';
+    if (def.maxStacks !== undefined && relicCount(run as LabRunState, choice.itemId) >= def.maxStacks) {
+      return 'max_stacks';
+    }
+    if (choice.itemId === 'master-anvil') {
+      if (run.floor !== undefined && run.floor < 3) return 'unavailable';
+      if (run.weapons && unevolvedOwnedWeaponIds(run as LabRunState).length === 0) return 'all_evolved';
+    }
+  }
+  return null;
+};
+
+const BLOCK_WORD: Readonly<Record<ChoiceBlockReason, string>> = {
+  hearts: 'Low hearts',
+  maxed: 'Max Lv 5',
+  belt_full: 'Belt full',
+  all_evolved: 'All evolved',
+  max_stacks: 'Yours',
+  unavailable: 'Unavailable',
+};
+
 /** Staggered rarity-colored draft card emerging straight out of the chest's golden glow. */
 const TreasureChoiceCard: React.FC<{
   choice: LabPendingTreasureChest['choices'][number];
   run?: ChestRunLike;
   index: number;
   visible: boolean;
-  canPay: boolean;
+  blockReason: ChoiceBlockReason | null;
   claimingState: 'idle' | 'chosen' | 'dismissed';
   explainOpen: boolean;
   reduced: boolean;
@@ -166,7 +219,7 @@ const TreasureChoiceCard: React.FC<{
   density: CardDensity;
   onClaim: () => void;
   onExplain: (item: ExplainedItem) => void;
-}> = memo(function TreasureChoiceCard({ choice, run, index, visible, canPay, claimingState, explainOpen, reduced, compact, smallTab, density, onClaim, onExplain }) {
+}> = memo(function TreasureChoiceCard({ choice, run, index, visible, blockReason, claimingState, explainOpen, reduced, compact, smallTab, density, onClaim, onExplain }) {
   const prog = useSharedValue(visible ? 1 : 0);
   const op = useSharedValue(visible ? 1 : 0);
   const claimScale = useSharedValue(1);
@@ -236,9 +289,22 @@ const TreasureChoiceCard: React.FC<{
   if (!meta) return null;
   const { resolved, isWeapon, isUpgrade, curLv, previewLv, evolved, prevBullets } = meta;
   const { item } = resolved;
+  const canPay = blockReason === null;
   const choiceHeartCost = Math.max(0, heartPrice(choice.kind, choice.itemId));
   const locked = !visible || claimingState !== 'idle' || explainOpen;
   const cardDisabled = locked || !canPay;
+  const blockedA11y =
+    blockReason === 'hearts'
+      ? `${item.name}, low hearts${choiceHeartCost > 0 ? ` (needs more than ${choiceHeartCost} ${choiceHeartCost === 1 ? 'heart' : 'hearts'})` : ''}`
+      : blockReason === 'maxed'
+        ? `${item.name}, already at max level ${MAX_WEAPON_LEVEL}`
+        : blockReason === 'belt_full'
+          ? `${item.name}, weapon belt full`
+          : blockReason === 'all_evolved'
+            ? `${item.name}, all weapons already evolved`
+            : blockReason === 'max_stacks'
+              ? `${item.name}, already owned`
+              : `${item.name}, unavailable`;
   return (
     <Animated.View style={[compact ? st.choiceCardWrapFull : st.choiceCardWrapThird, cardTabs.row, animStyle]}>
       <View style={cardTabs.card}>
@@ -256,17 +322,17 @@ const TreasureChoiceCard: React.FC<{
         dimmed={!canPay}
         price={
           <LabPriceTag
-            word={canPay ? 'FREE' : 'Low hearts'}
+            word={blockReason ? BLOCK_WORD[blockReason] : 'FREE'}
             tone={canPay ? 'free' : 'quiet'}
             slim={density === 'tight'}
-            heartCost={choiceHeartCost > 0 ? choiceHeartCost : undefined}
+            heartCost={(canPay || blockReason === 'hearts') && choiceHeartCost > 0 ? choiceHeartCost : undefined}
           />
         }
         onPress={onClaim}
         disabled={cardDisabled}
         accessibilityLabel={
           !canPay
-            ? `${item.name}, low hearts${choiceHeartCost > 0 ? ` (needs more than ${choiceHeartCost} ${choiceHeartCost === 1 ? 'heart' : 'hearts'})` : ''}`
+            ? blockedA11y
             : isUpgrade
               ? `Upgrade ${item.name} from level ${curLv} to level ${previewLv} for free`
               : `Take ${item.name} for free${choiceHeartCost > 0 ? ` (costs ${choiceHeartCost} max ${choiceHeartCost === 1 ? 'heart' : 'hearts'})` : ''}`
@@ -393,11 +459,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
   ]);
 
   const canPayChoice = useCallback(
-    (choice: LabTreasureChestChoice | undefined): boolean => {
-      if (!choice) return false;
-      if (!run || run.hearts === undefined || run.maxHearts === undefined) return true;
-      return canPayHearts({ hearts: run.hearts, maxHearts: run.maxHearts }, choice.kind, choice.itemId);
-    },
+    (choice: LabTreasureChestChoice | undefined): boolean => choiceBlockReason(choice, run) === null,
     [run]
   );
 
@@ -845,7 +907,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
           {/* Celebratory Ribbon & Subtitle */}
           <Animated.View style={[st.titleBlock, titleStyle]}>
             <View style={[st.ribbonPill, PAPER_SHADOW.md, { backgroundColor: aura.badgeBg }]}>
-              <Icon name="skoll/open-treasure-chest" size={14} color="#FEF08A" noShadow />
+              <Icon name="lorc/locked-chest" size={14} color="#FEF08A" noShadow />
               <Text style={[st.ribbonText, { fontSize: scaleText(14, textScale) }]}>{aura.label}</Text>
             </View>
             <Text style={[st.subtitle, { fontSize: scaleText(12.5, textScale) }]}>Pick one</Text>
@@ -868,7 +930,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
                 run={run}
                 index={idx}
                 visible={cardsReady}
-                canPay={canPayChoice(choice)}
+                blockReason={choiceBlockReason(choice, run)}
                 claimingState={
                   claiming === null ? 'idle' : claiming === idx ? 'chosen' : 'dismissed'
                 }

@@ -8,6 +8,8 @@ import type { GameBoardProps } from '@/components/GameBoard';
 import {
   centerSlotForBoard,
   getLabWeaponEvoBranch,
+  getLabWeaponLevel,
+  hasLabWeapon,
   labWeaponCount,
   LAB_GRID_COLS,
   relicCount,
@@ -15,6 +17,7 @@ import {
   type LabRunRuntimeState,
 } from './engine';
 import { HERO_CAIRN_SLOT } from './heroNumbers';
+import { atLv, WEAPON_UPGRADES } from './weaponUpgrades';
 import type { LabFightState, LabRunState } from './types';
 
 export type BoardView = Pick<GameBoardProps,
@@ -44,10 +47,13 @@ export const boardViewOf = (run: LabRunState, fight: LaidOut): BoardView => {
     mirrorSeamActive: run.fighter === 'Monkey' || Boolean(run.mirrorBoard) || relicCount(run, 'top-banana') > 0,
     // The spots that an item you own waits for. Nobody who does not own it sees them.
     hotSlot: relicCount(run, 'hot-spot') > 0 ? centerSlotForBoard(fight.board.length) : null,
-    againSlots: labWeaponCount(run, 'mirror-shard') > 0 ? fight.lastMatchedSlots : undefined,
+    againSlots: labWeaponCount(run, 'mirror-shard') > 0 || relicCount(run, 'union-ironwood-grove') > 0 ? fight.lastMatchedSlots : undefined,
     usedSlots: relicCount(run, 'bingo-card') + labWeaponCount(run, 'bingo-card') > 0 ? fight.bingoStampedSlots : undefined,
     showBestSpot: relicCount(run, 'living-mountain') > 0,
     treeSets: getLabWeaponEvoBranch(run, 'bonsai-sapling') === 'A' ? 2 : 3,
-    eggStoredStep: getLabWeaponEvoBranch(run, 'golden-goose') === 'B' ? 110 : 0,
+    eggStoredStep:
+      hasLabWeapon(run, 'golden-goose') && getLabWeaponEvoBranch(run, 'golden-goose') === 'B'
+        ? atLv(WEAPON_UPGRADES['golden-goose'].evoBStoreDmg, getLabWeaponLevel(run, 'golden-goose'))
+        : 0,
   };
 };

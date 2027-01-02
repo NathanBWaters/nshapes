@@ -420,15 +420,28 @@ const CardSurfaceLayers: React.FC<{
   );
 };
 
+const formatCompactOrchardNum = (n: number): string => {
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (abs >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  return `${Math.round(n)}`;
+};
+
 const markChipMeta = (flavor: MarkFlavor, card: VisualCard, markCount: number): { icon: IconName; label?: string; cracked?: boolean } => {
   const multi = markCount > 1 ? `×${markCount}` : undefined;
   switch (flavor) {
     case 'pinata': {
       const hits = Math.max(1, card.stickyCharges ?? card.health ?? 1);
-      const b = hits > 1 ? `+${Math.round(card.bounty ?? 0)} (${hits})` : `+${Math.round(card.bounty ?? 0)}!`;
+      const bountyNum = Math.round(card.bounty ?? 0);
+      const bountyStr = bountyNum >= 1000 ? formatCompactOrchardNum(bountyNum) : `${bountyNum}`;
+      const b = hits > 1 ? `+${bountyStr} (${hits})` : `+${bountyStr}!`;
       return { icon: 'delapouite/pinata', label: multi ? `${b} · ${multi}` : b, cracked: hits <= 1 };
     }
-    case 'chest': { const b = `+${Math.round(card.chest ?? 0)}`; return { icon: 'delapouite/mimic-chest', label: multi ? `${b} · ${multi}` : b }; }
+    case 'chest': {
+      const chestNum = Math.round(card.chest ?? 0);
+      const b = `+${chestNum >= 1000 ? formatCompactOrchardNum(chestNum) : chestNum}`;
+      return { icon: 'delapouite/mimic-chest', label: multi ? `${b} · ${multi}` : b };
+    }
     default: return { icon: 'lorc/archery-target', label: multi };
   }
 };
@@ -631,13 +644,6 @@ const CrystalLockFace: React.FC<{ hits: number; compact: boolean; textScale: num
 // ─── Corner Anchor Builders (Shared by Card & StaticCardFace) ───────────────
 
 interface PrioritizedChip { key: string; priority: number; summary: string; width: number; node: React.ReactNode; }
-
-const formatCompactOrchardNum = (n: number): string => {
-  const abs = Math.abs(n);
-  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-  if (abs >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
-  return `${Math.round(n)}`;
-};
 
 const buildOrchardChip = (
   card: VisualCard,

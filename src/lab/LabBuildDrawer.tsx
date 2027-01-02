@@ -19,13 +19,13 @@ import { AnimatedDisclosure, INK, TactilePressable } from '@/components/ui';
 import { sfx } from '@/audio';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
-import type { Card as CardType } from '@/types';
+import type { AttributeName, Card as CardType } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getBigBrainHudPips } from './bigBrainEngine';
-import { getLabFighterPassive, LAB_CRIMSON_DARE_MAP, LAB_RARITIES } from './catalog';
+import { getLabFighterPassive, LAB_CRIMSON_DARE_MAP, LAB_RARITIES, LAB_RELIC_MAP } from './catalog';
 import { buildLabFloorDamageStory } from './damageStory';
 import * as engineMod from './engine';
 import {
@@ -34,9 +34,12 @@ import {
   getLabWeaponLevel,
   getUnderstudyTargets,
   getVisibleLabAttributes,
+  hasNonBlastStickyPayoff,
   isLabStatOverflow,
+  isRelicBlockedByPureOptics,
   maxLabWeaponsFor,
   normalizeWeaponSlots,
+  PURE_OPTICS_BLOCKED_WEAPONS,
   relicCount,
   summarizeLabBuild,
   understudyStatus,
@@ -47,7 +50,9 @@ import { labHeroBullets } from './itemBullets';
 import { gainWords } from './growth';
 import { LabBullets, labSourceCopy, labWordInfo } from './LabBullets';
 import { dealtBy } from './credit';
+import { TRAIT_NAME } from './setCheck';
 import { tellChain, whoIs } from './story';
+import { atLv, WEAPON_UPGRADES } from './weaponUpgrades';
 import type { ChangedDeckCard } from './deckChanges';
 import { LabDeckReading } from './LabDeckCards';
 import { LabDeckTab } from './LabDeckTab';
@@ -227,10 +232,32 @@ const BuildTab: React.FC<{
     const echoCards =
       highTideCount +
       run.weapons.filter(id => id === 'echo-stone').length +
-      run.relics.filter(id => ['echo-mint', 'crit-echo', 'mirror-echo', 'chain-reaction', 'smelters-echo', 'golden-catalyst', 'aegis-nova', 'immortal-bloom', 'union-mirage-chorus'].includes(id)).length;
+      run.relics.filter(id =>
+        [
+          'echo-mint',
+          'crit-echo',
+          'mirror-echo',
+          'chain-reaction',
+          'smelters-echo',
+          'golden-catalyst',
+          'aegis-nova',
+          'immortal-bloom',
+          'union-mirage-chorus',
+          'union-accordion-grid',
+          'union-sonic-boom',
+        ].includes(id)
+      ).length;
     return (1 + highTideCount * 0.2 * Math.max(1, echoCards)) * echoPenalty;
   }, [summary, slots, run]);
   const pureOpticsLocked = Boolean(summary.stats.pureOpticsLocked || relicCount(run, 'pure-optics-rig') > 0);
+  const heroPausedByPureOptics = pureOpticsLocked && run.fighter === 'Ember Tiger';
+  const isWeaponPaused = (id: string): boolean => pureOpticsLocked && PURE_OPTICS_BLOCKED_WEAPONS.has(id);
+  const isRelicPaused = (id: string): boolean => {
+    if (!pureOpticsLocked) return false;
+    const def = LAB_RELIC_MAP.get(id);
+    if (!def) return false;
+    return isRelicBlockedByPureOptics(def) || (id === 'tar-detonator' && !hasNonBlastStickyPayoff(run));
+  };
   const laneMultPills = useMemo(() => {
     const out: { id: string; label: string; value: string; tone: 'good' | 'tradeoff' }[] = [];
     const check = (id: string, label: string, mult: number) => {
@@ -308,16 +335,17 @@ const BuildTab: React.FC<{
     const bambooDoubled = hasIronBamboo && idx < 2;
     const slotUnderstudy = slot.id === 'understudy' ? understudyStatusSafe(run, idx) : null;
     const understudyWarn = Boolean(slotUnderstudy?.warn);
+    const pausedByOptics = isWeaponPaused(slot.id);
     return (
       <View key={slot.uid} style={weaponCellStyle}>
         <TactilePressable
           testID={tid}
           translateY={BTN_PRESS.smallTranslateY}
           onPress={() => { sfx('click'); setOpen(on ? null : ref); }}
-          style={[s.pic, on && s.picOn, copiedSlotIndices.has(idx) && s.picCopied]}
+          style={[s.pic, on && s.picOn, copiedSlotIndices.has(idx) && s.picCopied, pausedByOptics && s.picPaused]}
           accessibilityRole="button"
           accessibilityState={{ expanded: on }}
-          accessibilityLabel={`${item.name}, level ${level}${evolved ? `, evolved branch ${branch ?? 'A'}` : ''}${understudyWarn ? ', needs a weapon to its left' : ''}${bambooDoubled ? ', doubled by Iron Bamboo' : ''}`}
+          accessibilityLabel={`${item.name}, level ${level}${evolved ? `, evolved branch ${branch ?? 'A'}` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : ''}${understudyWarn ? ', needs a weapon to its left' : ''}${bambooDoubled ? ', doubled by Iron Bamboo' : ''}`}
         >
           <LabItemArt item={item} size={46} evolved={evolved} />
           {understudyWarn ? (
@@ -349,11 +377,12 @@ const BuildTab: React.FC<{
     if (!item) return null;
     const ref = `relic:${id}`;
     const on = open === ref;
+    const pausedByOptics = isRelicPaused(id);
     return (
       <View key={ref} style={s.cell}>
         <TactilePressable testID={`lab-build-relic-${id}`} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setOpen(on ? null : ref); }}
-          style={[s.pic, on && s.picOn]} accessibilityRole="button" accessibilityState={{ expanded: on }}
-          accessibilityLabel={`${item.name}${count > 1 ? `, ${count} of them` : ''}`}>
+          style={[s.pic, on && s.picOn, pausedByOptics && s.picPaused]} accessibilityRole="button" accessibilityState={{ expanded: on }}
+          accessibilityLabel={`${item.name}${count > 1 ? `, ${count} of them` : ''}${pausedByOptics ? ', paused by Pure Optics Rig' : ''}`}>
           <LabItemArt item={item} size={46} />
           {count > 1 && <View style={s.count}><Text style={[s.countText, { fontSize: scaleText(12, textScale) }]}>×{count}</Text></View>}
         </TactilePressable>
@@ -383,12 +412,20 @@ const BuildTab: React.FC<{
     const { item, evolved, branch, level } = resolved;
     const branchLabel = branch === 'B' ? 'Branch B' : branch === 'A' ? 'Branch A' : null;
     const slotUnderstudy = slot.id === 'understudy' ? understudyStatusSafe(run, at) : null;
+    const pausedByOptics = isWeaponPaused(slot.id);
+    const snowballLiveDmg =
+      slot.id === 'snowball' && (run.attrs.snowballDmg ?? 0) > 0
+        ? branch === 'B'
+          ? Math.round((run.attrs.snowballDmg ?? 0) * atLv(WEAPON_UPGRADES.snowball.evoBHitMult, level))
+          : Math.round(run.attrs.snowballDmg ?? 0)
+        : 0;
     return withInfo(explainSlot(run, slot),
       <LabItemCard
         item={item}
         layout="row"
         evolved={evolved}
         level={level}
+        dimmed={pausedByOptics}
         testID="lab-build-reading"
         corner={branchLabel ? (
           <View style={s.branchPill}>
@@ -397,8 +434,18 @@ const BuildTab: React.FC<{
         ) : undefined}
         footer={
           <>
+            {pausedByOptics && (
+              <View testID={`lab-build-weapon-paused-${slot.id}`} style={s.pausedPill}>
+                <Text style={[s.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>Paused · Pure Optics Rig</Text>
+              </View>
+            )}
             {slotUnderstudy && (
               <Text testID="lab-understudy-status" style={[s.copies, slotUnderstudy.warn && s.copiesWarn, { fontSize: scaleText(12.5, textScale) }]}>{slotUnderstudy.text}</Text>
+            )}
+            {snowballLiveDmg > 0 && (
+              <Text testID="lab-snowball-status" style={[s.copies, { fontSize: scaleText(12.5, textScale) }]}>
+                {`Grown all climb: +${snowballLiveDmg.toLocaleString('en-US')} damage`}
+              </Text>
             )}
             <DidLine did={didOf(`weapon:${slot.id}`)} when={when} />
             {canReorder && (
@@ -427,10 +474,16 @@ const BuildTab: React.FC<{
     if (!run.relics.includes(id)) return null;
     const item = labItemInfo('relic', id, false);
     if (!item) return null;
+    const pausedByOptics = isRelicPaused(id);
     return withInfo({ item },
-      <LabItemCard item={item} layout="row" testID="lab-build-reading"
+      <LabItemCard item={item} layout="row" dimmed={pausedByOptics} testID="lab-build-reading"
         footer={
           <>
+            {pausedByOptics && (
+              <View testID={`lab-build-relic-paused-${id}`} style={s.pausedPill}>
+                <Text style={[s.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>Paused · Pure Optics Rig</Text>
+              </View>
+            )}
             <DidLine did={didOf(open)} when={when} />
           </>
         }
@@ -438,8 +491,16 @@ const BuildTab: React.FC<{
     );
   };
 
+  const boardStatText = (): string => {
+    const base = `${summary.stats.boardSize} cards`;
+    if (!fight?.simplifiedTrait) return base;
+    const traitLabel = (TRAIT_NAME as Partial<Record<AttributeName, string>>)[fight.simplifiedTrait] ?? fight.simplifiedTrait;
+    const left = fight.clarityMatchesLeft ?? 0;
+    return left > 0 ? `${base} · ${traitLabel} off (${left})` : `${base} · ${traitLabel} off`;
+  };
+
   const stats = (when_: 'run' | 'wave') => attrs.filter(a => a.persistence === when_).map(a => (
-    <StatChip key={a.id} attr={a} value={a.id === 'board' ? `${summary.stats.boardSize} cards` : a.id === 'crit' ? formatBuildCritValue(summary.stats) : formatLabStatValue(a.id, summary.stats, fight, Boolean(fight))} hot={isLabStatOverflow(a.id, summary.stats)}
+    <StatChip key={a.id} attr={a} value={a.id === 'board' ? boardStatText() : a.id === 'crit' ? formatBuildCritValue(summary.stats) : formatLabStatValue(a.id, summary.stats, fight, Boolean(fight))} hot={isLabStatOverflow(a.id, summary.stats)}
       on={word === a.id} onPress={() => { sfx('click'); setWord(w => (w === a.id ? null : a.id)); }} />
   ));
   const waveStats = stats('wave');
@@ -451,6 +512,11 @@ const BuildTab: React.FC<{
           <FighterAvatar character={run.fighter} size={76} mood="idle" lightweight paperCutout showStandeeBase />
           <View style={s.heroText}>
             <Text style={[s.heroName, { fontSize: scaleText(17, textScale) }]}>{gift.title}</Text>
+            {heroPausedByPureOptics && (
+              <View testID="lab-build-hero-paused" style={s.pausedPill}>
+                <Text style={[s.pausedPillText, { fontSize: scaleText(11.5, textScale) }]}>Paused · Pure Optics Rig</Text>
+              </View>
+            )}
             <LabBullets bullets={labHeroBullets(run.fighter)} size={14} />
             <DidLine did={didOf(`fighter:${run.fighter}`)} when={when} />
           </View>
@@ -480,7 +546,14 @@ const BuildTab: React.FC<{
         {/* Items that want one Match after another: which one is next. */}
         {fight && getBigBrainHudPips(run, fight).map(want => {
           const item = labItemInfo('relic', want.relicId, false);
-          const says = want.status === 'complete' ? 'Done!' : want.status === 'missed_floor' ? 'Not on this floor any more' : `Next: ${want.nextLabel}`;
+          const says =
+            want.status === 'complete'
+              ? 'Done!'
+              : want.status === 'missed_floor'
+                ? 'Not on this floor any more'
+                : want.status === 'paused'
+                  ? want.nextLabel
+                  : `Next: ${want.nextLabel}`;
           return (
             <View key={want.id} style={s.want} testID={`lab-build-next-${want.id}`} accessible accessibilityLabel={`${want.name}. ${says}. ${want.progress} of ${want.target}`}>
               {item && <LabItemArt item={item} size={28} />}
@@ -758,7 +831,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   if (!modal.rendered) return null;
 
   return (
-    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={onClose} accessibilityLabel="Your Build">
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} transparent onRequestClose={() => { if (!explainOpen) onClose(); }} accessibilityLabel="Your Build">
       <View
         style={[
           s.overlay,
@@ -834,7 +907,6 @@ const s = StyleSheet.create({
   wantText: { flex: 1, minWidth: 0, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   quiet: { fontFamily: BODY_FONT, fontWeight: '700', color: SOFT },
 
-  fuse: { gap: 4 },
   odds: { flexDirection: 'row', gap: 5 },
   oddsPart: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 4, borderRadius: 10 },
   oddsText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
@@ -845,7 +917,9 @@ const s = StyleSheet.create({
   pic: { padding: 2, borderRadius: 15, borderWidth: 2.5, borderColor: 'transparent' },
   picOn: { borderColor: INK, backgroundColor: PAPER.goldLight },
   picCopied: { borderColor: '#7C3AED' },
-  picUnion: { borderColor: '#B45309', backgroundColor: '#FEF3C7' },
+  picPaused: { opacity: 0.62 },
+  pausedPill: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#F3ECE0', borderWidth: 1, borderColor: '#C9B390' },
+  pausedPillText: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#6B5744' },
   empty: { width: 46, height: 46, margin: 4.5, borderRadius: 12, borderWidth: 1.75, borderStyle: 'dashed', borderColor: '#B59B78' },
   count: { position: 'absolute', right: -3, bottom: -4, paddingHorizontal: 5, borderRadius: 9, backgroundColor: INK },
   bambooBadge: { position: 'absolute', left: -4, top: -4, paddingHorizontal: 4, borderRadius: 8, backgroundColor: '#15803D', borderWidth: 1, borderColor: '#DCFCE7' },

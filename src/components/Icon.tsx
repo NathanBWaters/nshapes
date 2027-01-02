@@ -120,7 +120,6 @@ const ART_PASSIVES_CRUCIBLE_BLAZE = require('../../assets/papercraft/passives/cr
 const ART_PASSIVES_DEEP_FREEZE = require('../../assets/papercraft/passives/deep_freeze.webp') as ImageSourcePropType;
 const ART_PASSIVES_FETCH = require('../../assets/papercraft/passives/fetch.webp') as ImageSourcePropType;
 const ART_PASSIVES_FOUR_FOUR_POCKET = require('../../assets/papercraft/passives/four_four_pocket.webp') as ImageSourcePropType;
-const ART_PASSIVES_FOX_PHANTOM_HEIST = require('../../assets/papercraft/passives/fox_phantom_heist.webp') as ImageSourcePropType;
 const ART_PASSIVES_FROG_SPECTRUM_CASCADE = require('../../assets/papercraft/passives/frog_spectrum_cascade.webp') as ImageSourcePropType;
 const ART_PASSIVES_LIVING_MONUMENT = require('../../assets/papercraft/passives/living_monument.webp') as ImageSourcePropType;
 const ART_PASSIVES_THICK_HIDE = require('../../assets/papercraft/passives/thick_hide.webp') as ImageSourcePropType;
@@ -137,6 +136,7 @@ const ART_WEAPONS_CATALYST_PRISM = require('../../assets/papercraft/weapons/cata
 const ART_WEAPONS_CHAIN_GANG = require('../../assets/papercraft/weapons/chain-gang.webp') as ImageSourcePropType;
 const ART_WEAPONS_CHAOS_SHARD = require('../../assets/papercraft/weapons/chaos-shard.webp') as ImageSourcePropType;
 const ART_WEAPONS_CLARITY_LENS = require('../../assets/papercraft/weapons/clarity-lens.webp') as ImageSourcePropType;
+const ART_WEAPONS_CLONE_MIRROR = require('../../assets/papercraft/weapons/clone-mirror.webp') as ImageSourcePropType;
 const ART_WEAPONS_COLLECTORS_ALBUM = require('../../assets/papercraft/weapons/collectors-album.webp') as ImageSourcePropType;
 const ART_WEAPONS_CONNECTOR = require('../../assets/papercraft/weapons/connector.webp') as ImageSourcePropType;
 const ART_WEAPONS_CRYSTAL_ORB = require('../../assets/papercraft/weapons/crystal-orb.webp') as ImageSourcePropType;
@@ -158,10 +158,12 @@ const ART_WEAPONS_LIFE_VESSEL = require('../../assets/papercraft/weapons/life-ve
 const ART_WEAPONS_LONG_FUSE = require('../../assets/papercraft/weapons/long-fuse.webp') as ImageSourcePropType;
 const ART_WEAPONS_MAGNET = require('../../assets/papercraft/weapons/magnet.webp') as ImageSourcePropType;
 const ART_WEAPONS_MIRROR_SHARD = require('../../assets/papercraft/weapons/mirror-shard.webp') as ImageSourcePropType;
+const ART_WEAPONS_MIRROR_SPLITTER = require('../../assets/papercraft/weapons/mirror-splitter.webp') as ImageSourcePropType;
 const ART_WEAPONS_NEURAL_NETWORK = require('../../assets/papercraft/weapons/neural-network.webp') as ImageSourcePropType;
 const ART_WEAPONS_ODD_ONE_OUT = require('../../assets/papercraft/weapons/odd-one-out.webp') as ImageSourcePropType;
 const ART_WEAPONS_PINATA = require('../../assets/papercraft/weapons/pinata.webp') as ImageSourcePropType;
 const ART_WEAPONS_PRISMATIC_RAY = require('../../assets/papercraft/weapons/prismatic-ray.webp') as ImageSourcePropType;
+const ART_WEAPONS_PROXIMITY_MINE = require('../../assets/papercraft/weapons/proximity-mine.webp') as ImageSourcePropType;
 const ART_WEAPONS_RAINBOW_CHARM = require('../../assets/papercraft/weapons/rainbow-charm.webp') as ImageSourcePropType;
 const ART_WEAPONS_RALLY_HORN = require('../../assets/papercraft/weapons/rally-horn.webp') as ImageSourcePropType;
 const ART_WEAPONS_REVENGE_LINKER = require('../../assets/papercraft/weapons/revenge-linker.webp') as ImageSourcePropType;
@@ -265,7 +267,7 @@ const ICON_REGISTRY = {
   'delapouite/stone-pile': ART_ICONS_UI_STONE_PILE,
   'lorc/claw-slashes': ART_ICONS_UI_CLAW_SLASHES,
   'lorc/field': ART_WEAPONS_FIELD_STONE,
-  'lorc/mirror-mirror': ART_WEAPONS_MIRROR_SHARD,
+  'lorc/mirror-mirror': ART_WEAPONS_MIRROR_SPLITTER,
   'lorc/light-bulb': ART_ICONS_UPGRADE_SHARP_EYES,
   'lorc/clover': ART_ICONS_UPGRADE_SECOND_WIND,
   'lorc/snowflake-1': ART_ICONS_UI_SNOWFLAKE,
@@ -325,6 +327,7 @@ const ICON_REGISTRY = {
   'discord-symbol': DiscordSymbol,
   'trioevo/honey-drop': ART_ICONS_UI_HONEY_DROP,
   'trioevo/oil-spill': ART_ICONS_UI_OIL_SPILL,
+  'trioevo/proximity-mine': ART_WEAPONS_PROXIMITY_MINE,
   'trioevo/twin-seed': ART_WEAPONS_TWIN_SEED,
   'lorc/sword-clash': ART_ICONS_UI_SWORD_CLASH,
   'lorc/checked-shield': ART_ICONS_UI_SHIELD_CHECK,
@@ -503,7 +506,7 @@ const ICON_REGISTRY = {
   'lorc/snowing': ART_ICONS_UI_SNOWFLAKE,
   'delapouite/notebook': ART_WEAPONS_COLLECTORS_ALBUM,
   'delapouite/jester-hat': ART_WEAPONS_WILD_CARD,
-  'lorc/twin-shell': ART_PASSIVES_FOX_PHANTOM_HEIST,
+  'lorc/twin-shell': ART_WEAPONS_CLONE_MIRROR,
   'lorc/anvil-impact': ART_ICONS_UI_ANVIL,
   'delapouite/fog-light': ART_WEAPONS_FOG_LANTERN,
   'delapouite/theater': ART_WEAPONS_ENCORE_MASK,

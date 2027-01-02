@@ -10,7 +10,8 @@ import { CARD_MARKS } from '@/components/cardMarks';
 import { ALL_ITEM_HOWS, itemHow } from '@/lab/itemHow';
 import { itemScene, sayAfter, sayBeat, sceneFrom, sceneLook, type SceneRecipe } from '@/lab/itemScene';
 import scenes from '@/lab/itemScenes.json';
-import { labExplainWordInfo, labWordInfo, labWordsInTexts, sanitizeSetWord } from '@/lab/LabBullets';
+import { LabBullets, labExplainWordInfo, labWordInfo, labWordsInTexts, sanitizeSetWord } from '@/lab/LabBullets';
+import { SPOTLIGHT_BY_ID } from '@/spotlight/catalog';
 import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from '@/lab/LabAutoBuyLedger';
 import { LabBoardForgeModal } from '@/lab/LabBoardForgeModal';
 import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
@@ -176,7 +177,8 @@ describe('the page', () => {
     const about = explainSlot(run, { uid: 'w1', id: 'blast-powder', level: 3 })!;
     const upgraded = render(wrap(<Host about={about} />));
     expect(upgraded.getByTestId('lab-item-explain-levels')).toBeTruthy();
-    expect(collectText(upgraded.getByTestId('lab-item-explain-levels'))).toContain('Lv 5');
+    expect(collectText(upgraded.getByTestId('lab-item-explain-levels'))).toContain('Upgrades (Lv 1–5)');
+    expect(collectText(upgraded.getByTestId('lab-item-explain-levels'))).toContain('★5');
     const evolved = render(wrap(<Host about={{ item: labItemInfo('weapon', 'blast-powder', true, 'A', 4)!, branch: 'A', level: 4 }} />));
     expect(collectText(evolved.getByTestId('lab-item-explain-how'))).toBe(sanitizeSetWord(itemHow('weapon', 'blast-powder', 'A')!));
     expect(evolved.getByTestId('lab-item-explain-levels')).toBeTruthy();
@@ -270,7 +272,15 @@ describe('the page', () => {
     // Positive glossary detection for real mechanics
     expect(labWordsInTexts([], ['Turns 4 cards into Gold cards in your deck.'], { kind: 'relic' })).toContain('gold');
     expect(labWordsInTexts([], ['Strengthens a board spot with Spot Power.'], { kind: 'relic' })).toContain('slot_power');
+    expect(labWordsInTexts([], ['Burns brighter while strengthening spots underneath.'], { kind: 'weapon' })).toContain('slot_power');
+    expect(labWordsInTexts([], ['Every Crit makes one spot stronger for the rest of the climb.'], { kind: 'weapon' })).toContain('slot_power');
     expect(labWordsInTexts([labItemInfo('relic', 'master-anvil')!.bullets], [itemHow('relic', 'master-anvil')], { kind: 'relic' })).toContain('evolve');
+
+    // Hidden Treasure Chest visual unity: LabBullets chest icon and spotlight catalog both use locked-chest
+    const chestBullets = render(wrap(<LabBullets bullets={{ good: [{ icon: 'chest', text: 'Hidden Chest on floor' }] }} />));
+    expect(collectText(chestBullets.toJSON())).toContain('lorc/locked-chest');
+    chestBullets.unmount();
+    expect(SPOTLIGHT_BY_ID.lab_hidden_chest.steps[0].icon).toBe('lorc/locked-chest');
   });
 
   it('uses 2-column side-by-side layout on 667x375 landscape phones, handles words-only items, and opens all 15 heroes with starter drill-down', () => {

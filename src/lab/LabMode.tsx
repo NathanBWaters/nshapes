@@ -1993,7 +1993,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     setPaused(true);
   }, [settleChainImmediately]);
   // Somebody who looks away from the app comes back to a page that waits, not to a clock that runs.
-  const breaksByItself = Boolean(!coop.isCoop && !demo && run?.phase === 'fight' && fight?.status === 'playing' && !isKillCamActive && !defeatFreeze && !drawerTab && !miss && !spotlightFrozen);
+  const breaksByItself = Boolean(!coop.isCoop && !demo && run?.phase === 'fight' && fight?.status === 'playing' && !isKillCamActive && !defeatFreeze && !drawerTab && !miss && !itemExplain.isOpen && !spotlightFrozen);
   const breaksRef = useRef(breaksByItself);
   breaksRef.current = breaksByItself;
   useEffect(() => {
@@ -2877,7 +2877,7 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   useEffect(() => {
     if (!triggerSpotlightTour || demoRef.current || phase !== 'fight' || fightStatus !== 'playing') return;
-    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || miss || paused || spotlightActive) return;
+    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || miss || paused || itemExplain.isOpen || spotlightActive) return;
     // First the rule, then the extras.
     if (newcomer && fightMatches < 2) return;
     const seen = (id: string) => Boolean(seenSpotlightIds?.includes(id)) || SpotlightStorage.hasSeen(id);
@@ -2904,7 +2904,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
   }, [
     triggerSpotlightTour, seenSpotlightIds, phase, fightStatus, fightFloor, fightMatches,
-    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, miss, paused, spotlightActive,
+    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, miss, paused, itemExplain.isOpen, spotlightActive,
     hiddenChestSlotIdx, pinataSlotIdx, markedSlotIdx, anchors, spotlightSpeaker, coop.isCoop, newcomer,
   ]);
 
@@ -3023,13 +3023,13 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
     askToLeaveRef.current();
     return true;
-  }, drawerTab === null && !miss && !paused && !teamOpen && !leaveAsk);
+  }, drawerTab === null && !miss && !paused && !itemExplain.isOpen && !(run?.phase === 'shop' && Boolean(run.pendingTreasure)) && !teamOpen && !leaveAsk);
 
   const askToLeaveRef = useRef<() => void>(() => {});
   /** Filled in by the board: picks the card on a spot. */
   const tapRef = useRef<((slot: number) => void) | null>(null);
   useKeyboardNav({
-    enabled: inFight && fight?.status === 'playing' && drawerTab === null && !miss && !paused && !teamOpen && !leaveAsk && !isKillCamActive && !defeatFreeze && !spotlightFrozen,
+    enabled: inFight && fight?.status === 'playing' && drawerTab === null && !miss && !paused && !itemExplain.isOpen && !teamOpen && !leaveAsk && !isKillCamActive && !defeatFreeze && !spotlightFrozen,
     priority: KEY_PRIORITY.SCREEN,
     onCancel: () => { if (hudInspect) setHudInspect(null); else pauseFight(); },
     onHint: () => { if (!demo) handleUseHint(); },
