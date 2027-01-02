@@ -936,7 +936,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 const st = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   stall: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8, paddingTop: 2, paddingBottom: 8, width: '100%', maxWidth: 560, alignSelf: 'center' },
-  stallShort: { paddingTop: 0, paddingBottom: 5 },
+  stallShort: { paddingTop: 0, paddingBottom: 2 },
   /** Both sides are as wide, so the sign stays in the middle with or without a foe. */
   stallSide: { width: 96, alignItems: 'center' },
   stallSideShort: { width: 70 },
@@ -949,13 +949,13 @@ const st = StyleSheet.create({
   scroll: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 13, paddingTop: 14, paddingBottom: 11, gap: 12, maxWidth: 560, width: '100%', alignSelf: 'center' },
   contentCompact: { paddingHorizontal: 11, paddingTop: 11, paddingBottom: 9, gap: 9 },
-  contentTiny: { paddingHorizontal: 9, paddingTop: 6, paddingBottom: 5, gap: 5 },
+  contentTiny: { paddingHorizontal: 9, paddingTop: 4, paddingBottom: 3, gap: 4 },
   contentGrand: { maxWidth: 740, paddingTop: 22, paddingBottom: 18, gap: 18 },
   contentAcross: { maxWidth: 1000, paddingHorizontal: 14, paddingTop: 12, gap: 9 },
   /** Three shelves share the room there is. On a very tall screen they stop growing and stand further apart. */
   offers: { flexGrow: 1, justifyContent: 'space-evenly', gap: 11 },
   offersCompact: { gap: 8 },
-  offersTiny: { gap: 5 },
+  offersTiny: { gap: 4 },
   offersAcross: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'center', gap: 16 },
   offer: { flexGrow: 1, maxHeight: 186 },
   offerGrand: { maxHeight: 268 },

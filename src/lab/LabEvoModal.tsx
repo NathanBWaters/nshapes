@@ -23,6 +23,7 @@ import { cardTabs, LabCardTab } from './LabCardTab';
 import { useItemExplain } from './LabItemExplain';
 import { LabItemArt, LabItemCard, labItemInfo } from './LabItemCard';
 import { LabPlace, LabSign } from './LabPlace';
+import { useFitDensity } from './useFitDensity';
 import type { LabRunState } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
@@ -36,7 +37,7 @@ export interface LabEvoModalProps {
 }
 
 /** The two cards of the weapon you tapped come up into place. */
-const Rises: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+const Rises: React.FC<{ tight?: boolean; children: React.ReactNode }> = ({ tight = false, children }) => {
   const reduced = useReducedMotion();
   const at = useSharedValue(IS_TEST || reduced ? 1 : 0);
   useEffect(() => {
@@ -45,13 +46,16 @@ const Rises: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     return () => cancelAnimation(at);
   }, [at, reduced]);
   const style = useAnimatedStyle(() => ({ opacity: at.value, transform: [{ translateY: (1 - at.value) * 14 }] }));
-  return <Animated.View style={[st.cards, style]}>{children}</Animated.View>;
+  return <Animated.View style={[st.cards, tight && st.cardsTight, style]}>{children}</Animated.View>;
 };
 
 export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onDismiss, topInset = 0, bottomInset = 0 }) => {
   const { width: winW, height: winH } = useWindowDimensions();
   const textScale = useTextScale();
-  const short = winH - topInset - bottomInset < 700;
+  const roomH = winH - topInset - bottomInset;
+  const short = roomH < 700;
+  const { density, fit } = useFitDensity(roomH < 600 ? 'tight' : short ? 'snug' : 'roomy', `${winW}x${roomH}`);
+  const tight = density === 'tight';
   const weapons = useMemo(() => [...new Set(run.weapons)].filter(id => !run.evolvedWeapons.includes(id)), [run.weapons, run.evolvedWeapons]);
   const [picked, setPicked] = useState<string | null>(null);
   const weapon = picked && weapons.includes(picked) ? picked : weapons[0];
@@ -70,8 +74,8 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
         </View>
       </LabPlace>
 
-      <ScrollView style={st.root} bounces={false} contentContainerStyle={[st.content, short && st.contentShort]} showsVerticalScrollIndicator={false}>
-        <SpotlightTarget id="lab:evo-choices" style={st.choices}>
+      <ScrollView style={st.root} {...fit} bounces={false} contentContainerStyle={[st.content, short && st.contentShort, tight && st.contentTight]} showsVerticalScrollIndicator={false}>
+        <SpotlightTarget id="lab:evo-choices" style={[st.choices, tight && st.choicesTight]}>
           {weapons.length > 1 && (
             <View style={st.belt} accessibilityRole="tablist">
               {weapons.map(id => {
@@ -105,7 +109,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
                   </View>
                 )}
               </View>
-              <Rises key={weapon}>
+              <Rises key={weapon} tight={tight}>
                 {(['A', 'B'] as const).map(branch => {
                   const item = labItemInfo('weapon', weapon, true, branch, weaponLv);
                   return item ? (
@@ -115,7 +119,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
                           testID={`lab-evolve-${weapon}${branch === 'B' ? '-B' : ''}`}
                           item={item}
                           layout="row"
-                          density={short ? 'snug' : 'roomy'}
+                          density={density}
                           evolved
                           level={weaponLv}
                           onPress={() => onPickBranch(weapon, branch)}
@@ -155,7 +159,9 @@ const st = StyleSheet.create({
   head: { alignItems: 'center', gap: 6, paddingBottom: 8 },
   content: { flexGrow: 1, padding: 12, paddingTop: 24, maxWidth: 560, width: '100%', alignSelf: 'center' },
   contentShort: { paddingTop: 12, paddingBottom: 8 },
+  contentTight: { paddingTop: 8, paddingBottom: 6 },
   choices: { gap: 14 },
+  choicesTight: { gap: 8 },
   belt: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
   picture: { position: 'relative', padding: 3, borderRadius: 15, backgroundColor: PAPER.creamDeep },
   pictureOn: { backgroundColor: '#FFC93C' },
@@ -167,5 +173,6 @@ const st = StyleSheet.create({
   keepsPill: { paddingHorizontal: 9, paddingVertical: 2.5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 1.25, borderColor: '#14532D' },
   keepsText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
   cards: { gap: 14 },
+  cardsTight: { gap: 8 },
   later: { maxWidth: 420 },
 });

@@ -107,8 +107,9 @@ export const WeaponLevelPips: React.FC<{
   upgradeFrom?: number;
   evolved?: boolean;
   slim?: boolean;
+  hidePips?: boolean;
   testID?: string;
-}> = memo(function WeaponLevelPips({ level, upgradeFrom, evolved = false, slim = false, testID }) {
+}> = memo(function WeaponLevelPips({ level, upgradeFrom, evolved = false, slim = false, hidePips = false, testID }) {
   const textScale = useTextScale();
   const cur = clampWeaponLevel(level);
   const from = upgradeFrom !== undefined ? clampWeaponLevel(upgradeFrom) : undefined;
@@ -143,30 +144,32 @@ export const WeaponLevelPips: React.FC<{
       >
         {label}
       </Text>
-      <View style={s.lvPips}>
-        {[1, 2, 3, 4, 5].map(n => {
-          const isNewPip = isUpgrade && n > from! && n <= cur;
-          const isFilled = n <= (isUpgrade ? from! : cur);
-          return (
-            <View
-              key={n}
-              style={[
-                s.lvPip,
-                { width: pipSize, height: pipSize, borderRadius: pipSize / 2 },
-                isNewPip
-                  ? s.lvPipNew
-                  : isFilled
-                    ? isUpgrade || isMax || evolved
-                      ? s.lvPipFilledLight
-                      : s.lvPipFilled
-                    : isUpgrade || isMax || evolved
-                      ? s.lvPipEmptyLight
-                      : s.lvPipEmpty,
-              ]}
-            />
-          );
-        })}
-      </View>
+      {!hidePips && (
+        <View style={s.lvPips}>
+          {[1, 2, 3, 4, 5].map(n => {
+            const isNewPip = isUpgrade && n > from! && n <= cur;
+            const isFilled = n <= (isUpgrade ? from! : cur);
+            return (
+              <View
+                key={n}
+                style={[
+                  s.lvPip,
+                  { width: pipSize, height: pipSize, borderRadius: pipSize / 2 },
+                  isNewPip
+                    ? s.lvPipNew
+                    : isFilled
+                      ? isUpgrade || isMax || evolved
+                        ? s.lvPipFilledLight
+                        : s.lvPipFilled
+                      : isUpgrade || isMax || evolved
+                        ? s.lvPipEmptyLight
+                        : s.lvPipEmpty,
+                ]}
+              />
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 });
@@ -205,7 +208,7 @@ const DENSITY = {
   roomy: { panel: 94, name: 17.5, line: 15 },
   compact: { panel: 82, name: 16.5, line: 14 },
   snug: { panel: 78, name: 15.5, line: 13.25 },
-  tight: { panel: 58, name: 14, line: 12.5 },
+  tight: { panel: 54, name: 13.5, line: 12 },
 } as const satisfies Record<CardDensity, { panel: number; name: number; line: number }>;
 
 /** Only the picture. In fixed steps, so CI can check that it is sharp at each one. */
@@ -364,18 +367,19 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
             {formerName ? <Text style={[s.former, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>{formerName} becomes</Text> : null}
             <View style={s.nameLine}>
               <Text style={[s.name, { fontSize: scaleText(size.name, textScale) }]} numberOfLines={2}>{item.name}</Text>
+              {showLevelBadge ? (
+                <WeaponLevelPips
+                  level={level!}
+                  upgradeFrom={upgradeFromLevel}
+                  evolved={evolved}
+                  slim={tight || density === 'snug'}
+                  hidePips={tight}
+                  testID={testID ? `${testID}-level` : undefined}
+                />
+              ) : null}
               {when ? <LabWhen when={when} prevWhen={prevWhen} size={size.line - 0.5} /> : null}
             </View>
           </View>
-          {showLevelBadge ? (
-            <WeaponLevelPips
-              level={level!}
-              upgradeFrom={upgradeFromLevel}
-              evolved={evolved}
-              slim={tight || density === 'snug'}
-              testID={testID ? `${testID}-level` : undefined}
-            />
-          ) : null}
           {corner}
         </View>
         <LabBullets bullets={item.bullets} upgradeFrom={upgradeFromBullets} size={size.line} tight={tight} withoutWhen={Boolean(when)} />
@@ -472,7 +476,7 @@ const s = StyleSheet.create({
 
   show: { position: 'relative', overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 9, paddingHorizontal: 4, flexShrink: 0, borderRightWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(92, 68, 44, 0.34)' },
   showTile: { width: '100%', paddingVertical: 12, borderRightWidth: 0, borderBottomWidth: 1.5 },
-  showTight: { gap: 3, paddingVertical: 5, paddingHorizontal: 2 },
+  showTight: { gap: 2, paddingVertical: 4, paddingHorizontal: 2 },
   showPaper: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   showArt: { alignItems: 'center', justifyContent: 'center' },
   showLight: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
@@ -483,12 +487,12 @@ const s = StyleSheet.create({
   copy: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 7, paddingVertical: 11, paddingHorizontal: 12 },
   copyGrand: { gap: 11, paddingVertical: 16, paddingHorizontal: 20 },
   copyCompact: { gap: 5, paddingVertical: 8, paddingHorizontal: 10 },
-  copyTight: { gap: 3, paddingVertical: 5, paddingHorizontal: 7 },
+  copyTight: { gap: 2, paddingVertical: 4, paddingHorizontal: 6 },
   copyTile: { flexGrow: 1, flexBasis: 'auto', justifyContent: 'flex-start' },
 
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   nameCol: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
-  nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8 },
+  nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 },
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, flexShrink: 1 },
   former: { fontFamily: BODY_FONT, fontWeight: '700', color: '#5C4A3A', flexShrink: 1 },
   lockBadge: { marginRight: 1 },
@@ -539,7 +543,7 @@ const s = StyleSheet.create({
   tool: { flex: 1, minWidth: 0, minHeight: 70, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 6, paddingHorizontal: 3, backgroundColor: PAPER.stickerWhite, borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#BCA380' },
   toolTight: { paddingHorizontal: 2, minHeight: 66 },
   toolRow: { flexDirection: 'row', minHeight: 56, gap: 8, paddingVertical: 6, borderRadius: 15, backgroundColor: '#FFF8E8' },
-  toolRowTight: { minHeight: 42, paddingVertical: 4, gap: 6 },
+  toolRowTight: { minHeight: 38, paddingVertical: 3, gap: 6 },
   toolStitch: { position: 'absolute', top: 3, right: 3, bottom: 3, left: 3, borderRadius: 11, borderWidth: 1.25, borderStyle: 'dashed', borderColor: 'rgba(92, 68, 44, 0.34)' },
   toolStitchLight: { borderColor: 'rgba(255, 250, 238, 0.6)' },
   toolWords: { flexShrink: 1, minWidth: 0, alignItems: 'flex-start' },

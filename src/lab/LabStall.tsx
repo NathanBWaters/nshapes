@@ -74,7 +74,7 @@ export const LabStallNote: React.FC<{
   const line = scaleText(small ? 12 : 12.5, textScale);
   const note = { fontSize: line, lineHeight: Math.round(line * 1.28) };
   return (
-    <Animated.View style={[s.note, style]} testID="lab-stall-note">
+    <Animated.View style={[s.note, small && s.noteSmall, style]} testID="lab-stall-note">
       <View style={s.noteTail} />
       <TactilePressable testID="lab-stall-note-open" translateY={0} disabled={active} onPress={onOpen} style={[s.noteInside, small && s.noteInsideSmall, !active && s.noteInsideDone]}
         accessibilityRole="button" accessibilityLabel={done ? `${doneLine} See all ${count} shop notes` : `${entry.title}. ${entry.note}`}>
@@ -131,9 +131,10 @@ const s = StyleSheet.create({
   signText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFF6E2', textAlign: 'center', letterSpacing: 0.5, textShadowColor: 'rgba(58, 32, 12, 0.85)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 1, zIndex: 2 },
 
   note: { flex: 1, minWidth: 0, backgroundColor: '#FFFDF7', borderRadius: 16, borderWidth: 1.75, borderBottomWidth: 4, borderColor: '#CBB28B', marginBottom: 6, transformOrigin: 'left bottom' },
+  noteSmall: { marginBottom: 2 },
   noteTail: { position: 'absolute', left: -8, bottom: 16, width: 14, height: 14, backgroundColor: '#FFFDF7', borderLeftWidth: 1.75, borderBottomWidth: 1.75, borderColor: '#CBB28B', transform: [{ rotate: '45deg' }] },
   noteInside: { minHeight: 62, justifyContent: 'center', paddingVertical: 7, paddingHorizontal: 10 },
-  noteInsideSmall: { minHeight: 50, paddingVertical: 4, paddingHorizontal: 8 },
+  noteInsideSmall: { minHeight: 46, paddingVertical: 3, paddingHorizontal: 8 },
   /** The cross stands on its corner. */
   noteInsideDone: { paddingRight: 22 },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
