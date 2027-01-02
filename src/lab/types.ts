@@ -608,6 +608,8 @@ export interface LabRunAttributes {
   smeltersEchoPct?: number;
   /** Independent Chain Reaction Echo % contribution so story attribution never bleeds from Prism Compass:A. */
   chainReactionEchoPct?: number;
+  /** Independent Zenith Prism Laser % share of `bonusLaserPct` so story attribution never bleeds with Prism Compass. */
+  zenithPrismLaserPct?: number;
   /** Pending Shop Mirror relic duplications (each duplicates the next Shop Relic bought for free!). */
   nextRelicDuplicate: number;
   /** Cumulative run counters that fuel cross-floor converters. */
@@ -654,6 +656,7 @@ export interface LabFloorEntrySnapshot {
   attrs: LabRunAttributes;
   burnedCardsCarry?: number;
   horizonStickyCleared?: number;
+  horizonStickyDmgPct?: number;
   stats: LabRunState['stats'];
   floorDamageHistoryLen: number;
   rngState: number;
@@ -850,6 +853,9 @@ export interface LabRunState {
   lastFloorSourceTriggers: Record<string, number>;
   /** Full-climb floor-by-floor damage history for multi-floor Climb Damage Story graph. */
   floorDamageHistory?: LabFloorDamageEntry[];
+  /** Cumulative Sticky cards cleared & permanent Match damage % banked by Horizon Monolith (`field-stone:B`). */
+  horizonStickyCleared?: number;
+  horizonStickyDmgPct?: number;
   /** Run-wide telemetry for the victory/defeat recap & PostHog. */
   stats: {
     floorsCleared: number;
@@ -1293,6 +1299,9 @@ export interface LabFightState {
   burnedCardsCarry: number;
   ricochetBounceCarry: number;
   critTriggerCarry: number;
+  /** Cumulative Sticky cards cleared & permanent Match damage % banked by Horizon Monolith (`field-stone:B`). */
+  horizonStickyCleared?: number;
+  horizonStickyDmgPct?: number;
   /** Per-wave once-per-battle flags (Phoenix Feather, Link Mender). */
   phoenixUsedThisFight?: boolean;
   nineLivesUsedThisFight?: boolean;

@@ -22,12 +22,14 @@ import {
   hasNonBlastStickyPayoff,
   isOfferPausedByPureOptics,
   isRelicBlockedByPureOptics,
+  isRelicFullyPausedByPureOptics,
   LAB_FAST_MATCH_MS,
   LAB_MAX_SHIELDS,
   LAB_UNION_GRANTED_LANES,
   labCraftHasEffect,
   laneCardCount,
   maxEffectiveStartingLinks,
+  PARTIAL_PURE_OPTICS_RELIC_IDS,
   prepareRetryLabFloorRun,
   resolveLabMatch,
   SELF_ENABLING_RELIC_IDS,
@@ -35,18 +37,21 @@ import {
   summarizeLabBuild,
   superCritMultOf,
   tabbyBloodShopHeartCost,
+  targetLabBoardSize,
   tickLabFightEnemy,
   toggleLabShopLock,
   understudyCopiedSlotIndices,
   understudyStatus,
   unevolvedOwnedWeaponIds,
+  type LabFightRuntimeState,
 } from '@/lab/engine';
+import { heroSetWorth } from '@/lab/heroRules';
 import { formatAutoBuyNote } from '@/lab/autoBuyNotes';
 import { LAB_RELIC_MAP, LAB_WEAPON_MAP, getLabFighterPassive } from '@/lab/catalog';
 import { gainsBetween, raisedNow } from '@/lab/growth';
 import { parseClientMessage } from '@/coop/protocol';
 import { resolveLabCoopVfxSource } from '@/lab/useCoopLab';
-import { comboAt, sayStep } from '@/lab/combo';
+import { comboAt, LAB_CHEST_BADGE, sayStep } from '@/lab/combo';
 import { dealtBy } from '@/lab/credit';
 import { deckCardChanges } from '@/lab/deckChanges';
 import {
@@ -60,13 +65,19 @@ import {
 import { createEnemyRuntimeState, tickEnemyAbilities } from '@/lab/enemyEngine';
 import { sanitizeLabRun } from '@/lab/runSave';
 import { giverOf, tellChain } from '@/lab/story';
-import { buildLabFloorDamageStory, describeLabDamageSource } from '@/lab/damageStory';
+import {
+  buildLabClimbDamageStory,
+  buildLabCoopDamageBreakdown,
+  buildLabFloorDamageStory,
+  describeLabDamageSource,
+} from '@/lab/damageStory';
 import { chooseNextAutoBuyAction, getAutoBuyBuildIdentity, scoreAutoBuyOffer } from '@/lab/autoBuy';
 import { HERO } from '@/lab/heroNumbers';
 import { ITEM } from '@/lab/itemNumbers';
 import {
   activateCrimsonDare,
   advanceBigBrainChallenges,
+  applyClockworkSnareRetriggersToDeckState,
   armBombedChestDare,
   armLethalDareTrap,
   completeCrimsonDaresOnFloorClear,
@@ -2217,7 +2228,9 @@ describe('Round 5 Engine, AutoBuy, Co-Op & Catalog Truth Regressions', () => {
     for (let s = 1; s <= 25; s++) {
       const started = startLabFloor({ ...fsRun, seed: 5100 + s, rngState: 5100 + s });
       for (const c of started.fight.board) {
-        if (!c.orchardKind && c.material !== 'steel' && !c.isCrystalLocked) {
+        if (c.isBombedChest || c.isTrapBomb) {
+          expect(c.stickyCharges).toBeUndefined();
+        } else if (!c.orchardKind && c.material !== 'steel' && !c.isCrystalLocked) {
           expect(c.stickyCharges ?? 0).toBeGreaterThanOrEqual(3);
         }
       }
@@ -5088,5 +5101,579 @@ describe('Round 9 engine fixes', () => {
     const jStart = startLabFloor(jokerRun, { foeMaxHpOverride: 99999 });
     const jSummary = summarizeLabBuild(jStart.run, { ...jStart.fight, wildJokerNextDouble: true } as LabFightState);
     expect(jSummary.modifiers.some(m => m.id === 'wild-joker-primed')).toBe(true);
+  });
+});
+
+describe('Round 10 Engine, BigBrain, HeroRules, AutoBuy, DamageStory & Catalog Fixes', () => {
+  it('R10 #1: Pure Optics partial-vs-full pause, board size, laneCardCount, Ember Tiger & Understudy unity', () => {
+    const base = createLabRunForFighter('Corgi', 10001, { difficulty: 'standard' });
+    expect(PARTIAL_PURE_OPTICS_RELIC_IDS.has('crit-shrapnel')).toBe(true);
+    expect(PARTIAL_PURE_OPTICS_RELIC_IDS.has('union-avalanche-peak')).toBe(true);
+
+    // Partial relics stay unpaused for prices & summarizeLabBuild while still blocked as offers.
+    const partialRun: LabRunState = {
+      ...base,
+      weapons: ['prismatic-ray'],
+      weaponSlots: [{ uid: 'w-ray', id: 'prismatic-ray', level: 1 }],
+      relics: ['pure-optics-rig', 'crit-shrapnel', 'union-avalanche-peak'],
+    };
+    expect(isOfferPausedByPureOptics(partialRun, 'relic', 'crit-shrapnel')).toBe(true);
+    expect(isRelicFullyPausedByPureOptics(partialRun, 'crit-shrapnel')).toBe(false);
+    expect(isRelicFullyPausedByPureOptics(partialRun, 'union-avalanche-peak')).toBe(false);
+    const partialStats = computeLabLiveStats(partialRun, null);
+    expect(partialStats.critPct).toBeGreaterThanOrEqual(15);
+    expect(partialStats.bounceDamageMult).toBeCloseTo(0.5, 4);
+    expect(partialStats.laserDamageMult).toBeCloseTo(2.05 * 0.5, 4);
+    const partialSummary = summarizeLabBuild(partialRun, null);
+    expect(partialSummary.modifiers.some(m => m.id === 'to-r-crit-shrapnel')).toBe(true);
+    expect(partialSummary.modifiers.some(m => m.id === 'to-r-union-avalanche-peak')).toBe(true);
+
+    // Fully paused board shrinkers (`cramped-dynamite`, `unique-snowball`) do NOT shrink board under Pure Optics.
+    expect(targetLabBoardSize({ ...base, relics: ['cramped-dynamite', 'pure-optics-rig'] })).toBe(12);
+    expect(targetLabBoardSize({ ...base, relics: ['unique-snowball', 'pure-optics-rig'] })).toBe(12);
+    expect(targetLabBoardSize({ ...base, relics: ['cramped-dynamite'] })).toBe(9);
+    expect(targetLabBoardSize({ ...base, relics: ['unique-snowball'] })).toBe(10);
+
+    // `laneCardCount` skips paused weapons and fully paused relics (`union-nova-cannon`, `union-solar-refinery`, `pinball-bombs`).
+    const laneRun: LabRunState = {
+      ...base,
+      weapons: ['prismatic-ray', 'blast-powder'],
+      weaponSlots: [
+        { uid: 'w0', id: 'prismatic-ray', level: 1 },
+        { uid: 'w1', id: 'blast-powder', level: 1 },
+      ],
+      relics: ['pure-optics-rig', 'union-nova-cannon', 'union-solar-refinery', 'pinball-bombs'],
+    };
+    expect(laneCardCount(laneRun, 'laser')).toBe(2); // prismatic-ray + pure-optics-rig only
+    expect(laneCardCount(laneRun, 'ricochet')).toBe(0); // pinball-bombs skipped
+
+    // Banked Smelter's Echo & active Tar Detonator are NOT fully paused.
+    expect(isRelicFullyPausedByPureOptics({ ...base, relics: ['pure-optics-rig', 'smelters-echo'], attrs: { ...base.attrs, smeltersEchoPct: 12 } }, 'smelters-echo')).toBe(false);
+    expect(isRelicFullyPausedByPureOptics({ ...base, relics: ['pure-optics-rig', 'smelters-echo'], attrs: { ...base.attrs, smeltersEchoPct: 0 } }, 'smelters-echo')).toBe(true);
+    expect(isRelicFullyPausedByPureOptics({ ...base, relics: ['pure-optics-rig', 'tar-detonator', 'amber-hammer'] }, 'tar-detonator')).toBe(false);
+    expect(isRelicFullyPausedByPureOptics({ ...base, relics: ['pure-optics-rig', 'tar-detonator'] }, 'tar-detonator')).toBe(true);
+
+    // Ember Tiger × Pure Optics Rig: no -10% non-Orange penalty, no Auto-Buy Fire bias, no dead 'fire'/'blast' matchedLane!
+    expect(
+      heroSetWorth('Ember Tiger', { isEcho: false, nth: 1, waitedMs: 1000, rainbow: true, bolts: false, orange: false, bonusCard: false, middle: false, pureOpticsLocked: true })
+    ).toEqual({ mult: 1 });
+    const tigerOptics: LabRunState = {
+      ...createLabRunForFighter('Ember Tiger', 10002),
+      weapons: ['prismatic-ray'],
+      weaponSlots: [{ uid: 'w0', id: 'prismatic-ray', level: 1 }],
+      relics: ['pure-optics-rig', 'amber-hammer'],
+    };
+    const repaintScore = scoreAutoBuyOffer(tigerOptics, { id: 'o-rep', kind: 'craft', itemId: 'craft-repaint-8', rarity: 1, price: 20, sold: false });
+    expect(repaintScore.meta?.matchedLane).not.toBe('fire');
+    expect(repaintScore.meta?.matchedLane).not.toBe('blast');
+    const waltzScore = scoreAutoBuyOffer(tigerOptics, { id: 'o-cw', kind: 'relic', itemId: 'color-waltz', rarity: 2, price: 20, sold: false });
+    expect(waltzScore.rejectReason).not.toBe('purist_clash');
+    const tarScore = scoreAutoBuyOffer(tigerOptics, { id: 'o-tar', kind: 'relic', itemId: 'tar-detonator', rarity: 2, price: 0, gift: true, sold: false });
+    expect(tarScore.meta?.matchedLane).not.toBe('blast');
+    expect(tarScore.meta?.matchedLane).not.toBe('fire');
+
+    // Understudy × Pure Optics Rig: skips paused weapons in copied indices, warns in status, and rejects Auto-Buy on 0 active weapons!
+    const pausedUnderstudy: LabRunState = {
+      ...base,
+      weapons: ['blast-powder', 'understudy', 'flint-spark'],
+      evolvedWeapons: ['understudy'],
+      evolvedBranches: { understudy: 'A' },
+      weaponSlots: [
+        { uid: 'w0', id: 'blast-powder', level: 1 },
+        { uid: 'w1', id: 'understudy', evolvedBranch: 'A', level: 1 },
+        { uid: 'w2', id: 'flint-spark', level: 1 },
+      ],
+      relics: ['pure-optics-rig'],
+    };
+    expect([...understudyCopiedSlotIndices(pausedUnderstudy)]).toEqual([]);
+    expect(understudyStatus(pausedUnderstudy)?.warn).toBe(true);
+    const deadBeltOptics: LabRunState = {
+      ...base,
+      weapons: ['flint-spark', 'oil-canister'],
+      weaponSlots: [
+        { uid: 'w0', id: 'flint-spark', level: 1 },
+        { uid: 'w1', id: 'oil-canister', level: 1 },
+      ],
+      relics: ['pure-optics-rig'],
+    };
+    expect(
+      scoreAutoBuyOffer(deadBeltOptics, { id: 'o-und', kind: 'weapon', itemId: 'understudy', rarity: 3, price: 40, sold: false }).rejectReason
+    ).toBe('understudy_slot0');
+  });
+
+  it('R10 #2: Dual Sticky strip on Orchards, unified Board Hazard/Brain exclusion (Links, Sticky, Oil/Mine, Paint, Gold, Goose, Bone, Rally, Echoes, BigBrain)', () => {
+    const base = createLabRunForFighter('Corgi', 10010, { difficulty: 'big_brain' });
+
+    // 1. Orchard planted onto Sticky-stamped card strips stickyCharges, health AND 'sticky' stamp!
+    const stickyDeck = createInitialRunDeck(() => 0.11).map(c => ({ ...c, stickyCharges: 2, stamps: ['sticky' as const] }));
+    const orchStart = startLabFloor(
+      { ...base, difficulty: 'standard', deck: stickyDeck, weapons: ['greedy-chest', 'golden-goose', 'bonsai-sapling'], relics: ['piggy-nest'] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const orchards = orchStart.fight.board.filter(c => Boolean(c.orchardKind || c.goldenEgg || c.chest));
+    expect(orchards.length).toBeGreaterThanOrEqual(3);
+    for (const oc of orchards) {
+      expect(oc.stickyCharges).toBeUndefined();
+      expect(oc.health).toBeUndefined();
+      expect(oc.stamps?.includes('sticky')).toBeFalsy();
+    }
+
+    // 2. Opening Links NEVER bind Brain cards, Bombed Chests, Cursed Chests, or Spike Traps!
+    const linkRun: LabRunState = {
+      ...base,
+      floor: 6,
+      selectedBossSlug: 'brain-emperor',
+      activeDares: ['bombed_chest'],
+      weapons: ['link-stone'],
+      relics: ['tardigrade-shell'],
+      attrs: { ...base.attrs, startingLinks: 6 },
+    };
+    for (let s = 0; s < 10; s++) {
+      const started = startLabFloor({ ...linkRun, seed: 10020 + s, rngState: 10020 + s }, { foeMaxHpOverride: 99999 });
+      for (const conn of started.fight.connections) {
+        const a = started.fight.board[conn.positionA];
+        const b = started.fight.board[conn.positionB];
+        for (const c of [a, b]) {
+          expect(c.isTrapSpike).toBeFalsy();
+          expect(c.isTrapBomb).toBeFalsy();
+          expect(c.isBombedChest).toBeFalsy();
+          expect(c.isCursedChest).toBeFalsy();
+          expect(c.isBrainCard).toBeFalsy();
+        }
+      }
+    }
+
+    // 3. Oil/Mine/Sticky/Gold/Paint/Pinata/Mirror skip hazards & Brains; Spike with oil/powder is NOT live!
+    const hazRun: LabRunState = {
+      ...base,
+      difficulty: 'standard',
+      weapons: ['paint-roller', 'world-brush', 'golden-goose', 'proximity-mine', 'oil-canister', 'mirror-splitter', 'pinata'],
+      evolvedWeapons: ['paint-roller', 'world-brush', 'golden-goose'],
+      evolvedBranches: { 'paint-roller': 'A', 'world-brush': 'B', 'golden-goose': 'A' },
+      weaponSlots: [
+        { uid: 'w0', id: 'paint-roller', evolvedBranch: 'A', level: 5 },
+        { uid: 'w1', id: 'world-brush', evolvedBranch: 'B', level: 3 },
+        { uid: 'w2', id: 'golden-goose', evolvedBranch: 'A', level: 3 },
+        { uid: 'w3', id: 'proximity-mine', level: 3 },
+        { uid: 'w4', id: 'oil-canister', level: 3 },
+        { uid: 'w5', id: 'mirror-splitter', level: 3 },
+        { uid: 'w6', id: 'pinata', level: 1 },
+      ],
+      relics: ['union-solar-refinery', 'union-chain-crater', 'union-confetti-keg', 'union-gilded-canvas', 'union-mural-master'],
+    };
+    const hazStart = startLabFloor(hazRun, { foeMaxHpOverride: 99999 });
+    const hazBoard = makeCleanBoard({
+      3: { isTrapSpike: true, stamps: ['oil', 'powder'] },
+      4: { isTrapBomb: true },
+      5: { isBrainCard: true },
+      6: { isCursedChest: true },
+      7: { isBombedChest: true, isTrapBomb: true },
+      8: { orchardKind: 'golden_egg', goldenEgg: true, orchardStacks: 0 },
+      9: { color: 'red', twinOf: 'c10' },
+      10: { color: 'red', twinOf: 'c9' },
+      11: { holo: true, material: 'gold' },
+    });
+    expect(isLabCardMarked(hazBoard[3])).toBe(false); // Spike + powder is NOT a live Mark!
+    const hazRes = resolveLabMatch(
+      hazStart.run,
+      { ...hazStart.fight, board: hazBoard, goldenEggSlot: 8, goldenEggCardId: hazBoard[8].id, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [hazBoard[0], hazBoard[1], hazBoard[2]]
+    );
+    for (const hIdx of [3, 4, 5, 6, 7]) {
+      const hc = hazRes.fight.board[hIdx];
+      if (hc.isTrapSpike || hc.isTrapBomb || hc.isBrainCard || hc.isCursedChest || hc.isBombedChest) {
+        expect(hc.holo).toBeFalsy();
+        expect(hc.material).not.toBe('gold');
+        expect(hc.stickyCharges).toBeUndefined();
+        expect(hc.bounty).toBeUndefined();
+      }
+    }
+
+    // 4. Paint Roller preserves twinOf on unchanged color & narrates "Boosted" on color-Wild-only targets (deferred past Clarity Lens)!
+    const prRun: LabRunState = {
+      ...base,
+      difficulty: 'standard',
+      weapons: ['paint-roller'],
+      weaponSlots: [{ uid: 'w-pr', id: 'paint-roller', level: 1 }],
+      relics: [],
+    };
+    const prStart = startLabFloor(prRun, { foeMaxHpOverride: 99999 });
+    const wildColorBoard = makeCleanBoard(
+      Object.fromEntries(Array.from({ length: 12 }, (_, i) => [i, i < 3 ? {} : { wildMask: { color: true } }]))
+    );
+    const prRes = resolveLabMatch(
+      prStart.run,
+      { ...prStart.fight, board: wildColorBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [wildColorBoard[0], wildColorBoard[1], wildColorBoard[2]]
+    );
+    const prStep = prRes.steps.find(s => s.sourceRef === 'weapon:paint-roller');
+    expect(prStep?.causeText).toContain('Boosted');
+    expect(prStep?.causeText).not.toContain('Painted');
+
+    // 5. Golden Goose skips already Holo+Gold cards (zero no-op hatches!).
+    const allShinedDeck = createInitialRunDeck(() => 0.17).map(c => ({ ...c, holo: true, material: 'gold' as const }));
+    const ggRun: LabRunState = {
+      ...base,
+      difficulty: 'standard',
+      deck: allShinedDeck,
+      weapons: ['golden-goose'],
+      evolvedWeapons: ['golden-goose'],
+      evolvedBranches: { 'golden-goose': 'A' },
+      weaponSlots: [{ uid: 'w-gg', id: 'golden-goose', evolvedBranch: 'A', level: 1 }],
+      relics: [],
+    };
+    const ggStart = startLabFloor(ggRun, { foeMaxHpOverride: 99999 });
+    const alreadyShinedBoard = makeCleanBoard(
+      Object.fromEntries(
+        Array.from({ length: 12 }, (_, i) => [
+          i,
+          i === 6
+            ? { orchardKind: 'golden_egg' as const, goldenEgg: true, orchardStacks: 0 }
+            : { holo: true, material: 'gold' as const },
+        ])
+      )
+    );
+    const ggRes = resolveLabMatch(
+      ggStart.run,
+      { ...ggStart.fight, board: alreadyShinedBoard, goldenEggSlot: 6, goldenEggCardId: alreadyShinedBoard[6].id, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [alreadyShinedBoard[0], alreadyShinedBoard[1], alreadyShinedBoard[2]]
+    );
+    const ggStep = ggRes.steps.find(s => s.sourceRef === 'weapon:golden-goose');
+    expect(ggStep?.causeText).not.toContain('Holo');
+    expect(ggStep?.causeText).not.toContain('Gold');
+
+    // 6. Rally Horn opening bolts skip wildMask?.shape and Orchards.
+    const rhDeck: LabDeckCard[] = createInitialRunDeck(() => 0.33).map(c => ({ ...c, shape: 'oval' as const, wildMask: { shape: true as const } }));
+    const rhStart = startLabFloor(
+      { ...base, difficulty: 'standard', deck: rhDeck, weapons: ['rally-horn'], weaponSlots: [{ uid: 'w-rh', id: 'rally-horn', level: 5 }], relics: [] },
+      { foeMaxHpOverride: 99999 }
+    );
+    expect(rhStart.fight.board.some(c => c.wildMask?.shape && c.shape === 'squiggle')).toBe(false);
+
+    // 7. Golden Bone skips hazards and mirrors Holo+Gold onto surviving live Sticky card.
+    const gbStart = startLabFloor(
+      { ...base, difficulty: 'standard', weapons: [], weaponSlots: undefined, relics: ['golden-bone'] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const spikeId = gbStart.run.deck![0].id;
+    const cleanId = gbStart.run.deck![1].id;
+    gbStart.run.deck![0] = { ...gbStart.run.deck![0], isTrapSpike: true };
+    const gbFightRt = gbStart.fight as LabFightRuntimeState;
+    gbFightRt.deckState!.deck[0] = { ...gbFightRt.deckState!.deck[0], isTrapSpike: true };
+    const gbBoard = makeCleanBoard({
+      0: { deckCardId: spikeId, isTrapSpike: true },
+      1: { deckCardId: cleanId, stickyCharges: 2, health: 2, holo: false, material: 'paper' },
+    });
+    const gbRes = resolveLabMatch(
+      gbStart.run,
+      { ...gbStart.fight, board: gbBoard, matches: 1, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [gbBoard[0], gbBoard[1], gbBoard[2]]
+    );
+    expect(gbRes.run.deck!.find(d => d.id === spikeId)?.material).not.toBe('gold');
+    expect(gbRes.fight.board[1].holo).toBe(true);
+    expect(gbRes.fight.board[1].material).toBe('gold');
+
+    // 8. Phase-D Echo: early-slot Spike at slot 0 NEVER starves Echoes behind `limit: 32`!
+    const echoRun: LabRunState = {
+      ...base,
+      difficulty: 'standard',
+      weapons: ['echo-stone'],
+      evolvedWeapons: ['echo-stone'],
+      evolvedBranches: { 'echo-stone': 'A' },
+      weaponSlots: [{ uid: 'w-es', id: 'echo-stone', evolvedBranch: 'A', level: 5 }],
+      relics: [],
+      attrs: { ...base.attrs, bonusEchoPct: 200 },
+    };
+    const echoStart = startLabFloor(echoRun, { foeMaxHpOverride: 99999 });
+    // Painted dense all-same board with Spike at slot 0: >32 triples contain slot 0!
+    const denseSpikeBoard = makeCleanBoard(
+      Object.fromEntries(
+        Array.from({ length: 12 }, (_, i) => [
+          i,
+          { shape: 'oval' as const, color: 'red' as const, ...(i === 0 ? { isTrapSpike: true } : {}) },
+        ])
+      )
+    );
+    const echoRes = resolveLabMatch(
+      echoStart.run,
+      { ...echoStart.fight, board: denseSpikeBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [denseSpikeBoard[1], denseSpikeBoard[2], denseSpikeBoard[3]]
+    );
+    expect(echoRes.fight.echoesThisFight).toBeGreaterThanOrEqual(1);
+
+    // 9. BigBrain deck stampers: hourglass_hoard skips Spike/Chrysalis; clockwork_snare skips Spike & prefers non-Cursed Chests!
+    const bbDeck = createInitialRunDeck(() => 0.21);
+    bbDeck[0] = { ...bbDeck[0], isTrapSpike: true };
+    bbDeck[1] = { ...bbDeck[1], isChrysalis: true };
+    const hhRes = activateCrimsonDare(
+      { ...base, difficulty: 'big_brain', floor: 3, coins: 100, deck: bbDeck },
+      'hourglass_hoard',
+      'big_brain',
+      createCrimsonDareRuntimeState()
+    );
+    expect(hhRes.ok).toBe(true);
+    expect(hhRes.run.deck![0].isCursedChest).toBeFalsy();
+    expect(hhRes.run.deck![1].isCursedChest).toBeFalsy();
+    const cwDeckState = applyClockworkSnareRetriggersToDeckState(
+      { deck: hhRes.run.deck!, drawPile: [], discardPile: [], nextCardSeq: 100, reshufflesThisSet: 0 },
+      4
+    );
+    expect(cwDeckState.deck[0].retriggerCount ?? 0).toBe(0); // Spike skipped!
+    const cursedWithReplay = cwDeckState.deck.filter(c => c.isCursedChest && (c.retriggerCount ?? 0) > 0);
+    expect(cursedWithReplay.length).toBe(0); // Non-cursed cards preferred on Pass 1!
+  });
+
+  it('R10 #3: Crossbow Sight untold, Oil Canister Eternal Flame + Napalm whiff, Twin Joker Full Wild untold, Golden Catalyst Echo credit, reactive DamageStory', () => {
+    const platBase = createLabRunForFighter('Crafty Platypus', 10030, { difficulty: 'standard' });
+
+    // 1. Crossbow Sight on Crafty Platypus never fabricates CRIT ×2/×4 or steals credit to executioners-crown!
+    const xbStart = startLabFloor(
+      {
+        ...platBase,
+        weapons: ['crossbow-sight'],
+        weaponSlots: [{ uid: 'w-xb', id: 'crossbow-sight', level: 1 }],
+        relics: ['executioners-crown'],
+      },
+      { foeMaxHpOverride: 99999 }
+    );
+    const xbBoard = makeCleanBoard({ 0: { marked: true, magnet: true } });
+    const xbRes = resolveLabMatch(
+      xbStart.run,
+      { ...xbStart.fight, board: xbBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [xbBoard[0], xbBoard[1], xbBoard[2]]
+    );
+    const xbStep = xbRes.steps.find(s => s.sourceRef === 'weapon:crossbow-sight' && s.damageDelta > 0);
+    expect(xbStep).toBeDefined();
+    expect(xbStep?.story?.boosts.some(b => b.say.includes('CRIT'))).toBe(false);
+    expect(dealtBy(xbRes.run, xbRes.fight)['relic:executioners-crown'] ?? 0).toBe(0);
+
+    // 2. Oil Canister:B (Napalm Drum) suppresses Blast on 0-target Steel row AND keeps attribution under Eternal Flame 4th Fire!
+    const oilRun: LabRunState = {
+      ...createLabRunForFighter('Corgi', 10031, { difficulty: 'standard' }),
+      weapons: ['oil-canister'],
+      evolvedWeapons: ['oil-canister'],
+      evolvedBranches: { 'oil-canister': 'B' },
+      weaponSlots: [{ uid: 'w-oil', id: 'oil-canister', evolvedBranch: 'B', level: 1 }],
+      relics: ['eternal-flame'],
+    };
+    const oilStart = startLabFloor(oilRun, { foeMaxHpOverride: 99999 });
+    // All-Steel non-matched cards on row 0 -> row Fire whiffs (`burnedSlots.length === 0`) -> ZERO Napalm Blasts!
+    const steelRowBoard = makeCleanBoard({
+      0: { stamps: ['oil'] },
+      3: { material: 'steel' },
+      4: { material: 'steel' },
+      5: { material: 'steel' },
+    });
+    // Row 0 is slots 0,1,2 -> after Wave 0 clears 0,1,2 and refills them, wait: slots 0,1,2 refill paper unless we put oil on slot 3? No: match 0,1,2 with oil on slot 0 -> row 0 is slots 0,1,2 which are paper. Instead match 0,3,6 where row 1 (slots 3,4,5) has steel on 4,5 and slot 3 refills? Better: put Steel on slots 1,2 and make slot 0 Sticky so 0 stays or test Eternal Flame separately; wait: for oil-match, Wave 0 refills 0,1,2 BEFORE Phase B! If deck is all Steel, 0,1,2 refill as Steel -> row 0 is 100% Steel!
+    const allSteelDeck = oilStart.run.deck!.map(d => ({ ...d, material: 'steel' as const }));
+    const whiffRes = resolveLabMatch(
+      { ...oilStart.run, deck: allSteelDeck },
+      {
+        ...oilStart.fight,
+        deckState: { deck: allSteelDeck, drawPile: [...allSteelDeck], discardPile: [], nextCardSeq: 500, reshufflesThisSet: 0 },
+        board: steelRowBoard,
+        firesThisFight: 0,
+        activeAttributes: ['shape', 'color'],
+        baseAttributes: ['shape', 'color'],
+      } as LabFightRuntimeState,
+      [steelRowBoard[0], steelRowBoard[1], steelRowBoard[2]]
+    );
+    expect(whiffRes.steps.filter(s => s.kind === 'fire').length).toBe(0);
+    expect(whiffRes.steps.filter(s => s.kind === 'blast').length).toBe(0);
+
+    // Eternal Flame 4th Fire on manual oil-match still credits weapon:oil-canister via oilStoryMult!
+    const efBoard = makeCleanBoard({ 0: { stamps: ['oil'] } });
+    const efRes = resolveLabMatch(
+      oilStart.run,
+      { ...oilStart.fight, board: efBoard, firesThisFight: 3, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] } as LabFightRuntimeState,
+      [efBoard[0], efBoard[1], efBoard[2]]
+    );
+    const efStep = efRes.steps.find(s => s.kind === 'fire' && s.sourceRef === 'relic:eternal-flame');
+    expect(efStep?.story?.boosts.some(b => b.ref === 'weapon:oil-canister')).toBe(true);
+    expect(dealtBy(efRes.run, efRes.fight)['weapon:oil-canister'] ?? 0).toBeGreaterThan(0);
+
+    // 3. Union Twin Joker on Crafty Platypus with Full Wild omits card:wild from untold (52 / 104 split!).
+    const tjStart = startLabFloor(
+      { ...platBase, weapons: [], weaponSlots: undefined, relics: ['union-twin-joker'] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const wildBoard = makeCleanBoard({ 0: { isWild: true } });
+    const tjRes = resolveLabMatch(
+      tjStart.run,
+      { ...tjStart.fight, board: wildBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [wildBoard[0], wildBoard[1], wildBoard[2]]
+    );
+    const tjStep = tjRes.steps.find(s => s.sourceRef === 'relic:union-twin-joker');
+    expect(tjStep?.damageDelta).toBe(156);
+    expect(tjStep?.story?.from).toBe(52);
+    expect(tjStep?.story?.boosts.some(b => b.ref === 'card:wild')).toBe(false);
+    expect(dealtBy(tjRes.run, tjRes.fight)['relic:union-twin-joker']).toBe(52);
+
+    // 4. Golden Catalyst crossing 200¢ mid-Match does NOT steal Echo #1 credit from echo-stone!
+    const gcBase = createLabRunForFighter('Corgi', 10032, { difficulty: 'standard' });
+    const gcStart = startLabFloor(
+      {
+        ...gcBase,
+        weapons: ['echo-stone'],
+        weaponSlots: [{ uid: 'w-es', id: 'echo-stone', level: 5 }],
+        relics: ['golden-catalyst'],
+        attrs: { ...gcBase.attrs, bonusEchoPct: 100, totalCoinsEarned: 198 },
+      },
+      { foeMaxHpOverride: 99999 }
+    );
+    const gcBoard = makeCleanBoard();
+    const gcRes = resolveLabMatch(
+      gcStart.run,
+      { ...gcStart.fight, board: gcBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [gcBoard[0], gcBoard[1], gcBoard[2]]
+    );
+    expect(gcRes.run.attrs.totalCoinsEarned).toBeGreaterThanOrEqual(200);
+    const firstEchoStep = gcRes.steps.find(s => s.kind === 'echo');
+    expect(firstEchoStep?.sourceRef).toBe('weapon:echo-stone');
+
+    // 5. Reactive Phoenix Feather wipe reconciled in Floor, Climb, and Co-Op DamageStory (incl. Match-0 KO!).
+    const phxBase = createLabRunForFighter('Corgi', 10033, { difficulty: 'standard' });
+    const phxStart = startLabFloor(
+      { ...phxBase, hearts: 1, weapons: [], weaponSlots: undefined, relics: ['phoenix-feather'] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const phxAfterMistake = applyLabMistake(phxStart.run, { ...phxStart.fight, board: makeCleanBoard(), shields: 0 });
+    expect(phxAfterMistake.phoenixSaved).toBe(true);
+    const phxDmg = phxAfterMistake.fight.damageDealt;
+    expect(phxDmg).toBeGreaterThan(0);
+
+    const floorFromRaw = buildLabFloorDamageStory(phxAfterMistake.run, phxAfterMistake.fight.matchHistory, 1, 'Foe', phxAfterMistake.fight.sourceDamage);
+    const floorFromCredited = buildLabFloorDamageStory(phxAfterMistake.run, phxAfterMistake.fight.matchHistory, 1, 'Foe', dealtBy(phxAfterMistake.run, phxAfterMistake.fight));
+    expect(floorFromRaw.totalDamage).toBe(phxDmg);
+    expect(floorFromCredited.totalDamage).toBe(phxDmg);
+    expect(buildLabClimbDamageStory(phxAfterMistake.run, phxAfterMistake.fight).totalDamage).toBe(phxDmg);
+    expect(buildLabCoopDamageBreakdown(phxAfterMistake.run, phxAfterMistake.fight).totalDamage).toBe(phxDmg);
+  });
+
+  it('R10 #4: Big Brain KO Trap #2 guard, Dare chest step + bomb_explode events, Falling Tiles hiddenChestSlot, Clarity Lens KO gate, Horizon Monolith horizonStickyDmgPct, Chain Crater marks tag', () => {
+    const base = createLabRunForFighter('Corgi', 10040, { difficulty: 'big_brain' });
+
+    // 1. Catalog: union-chain-crater includes 'marks' in `to`.
+    expect(LAB_RELIC_MAP.get('union-chain-crater')?.to).toEqual(['blast', 'marks']);
+
+    // 2. Big Brain Trap #1 defused on KO settles reward & NEVER arms Trap #2 on dead boss!
+    const bbStart = startLabFloor(
+      { ...base, floor: 3, activeDares: ['guillotine_crown'] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const armed = armLethalDareTrap(bbStart.fight, 'guillotine_crown', 'big_brain', () => 0.25, 'Corgi', createCrimsonDareRuntimeState(), 0);
+    expect(armed.armed).toBe(true);
+    const trapSlot = armed.trapSlot!;
+    const trapCard = armed.fight.board[trapSlot];
+    const koDare = resolveCrimsonDareOnMatch(
+      bbStart.run,
+      { ...armed.fight, foeHp: 0 },
+      armed.dareRuntime,
+      { matchedSlots: [trapSlot], matchedCards: [trapCard], foeDefeated: true, heroId: 'Corgi' },
+      'big_brain',
+      () => 0.25
+    );
+    expect(koDare.dareRuntime.lethalTrap).toBeNull();
+    expect(koDare.armedNow).toEqual([]);
+    expect(koDare.trapsDefused).toEqual(['guillotine_crown']);
+    expect(koDare.bonusDmgPctGranted).toBe(45);
+
+    // 3. Bombed Chest expiry pushes bomb_explode event in tickLabFightEnemy; matching it pushes bomb_explode + LAB_CHEST_BADGE in resolveLabMatch!
+    const bcStart = startLabFloor(
+      { ...base, floor: 3, activeDares: ['bombed_chest'], weapons: [], weaponSlots: undefined, relics: [] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const bcArmed = armBombedChestDare(bcStart.fight, 'big_brain', () => 0.25, 'Corgi', createCrimsonDareRuntimeState(), 0);
+    expect(bcArmed.armed).toBe(true);
+    const expiredTick = tickLabFightEnemy(
+      { ...bcArmed.fight, dareRuntime: bcArmed.dareRuntime, shields: 1 } as LabFightState,
+      { ...bcStart.run, dareRuntime: bcArmed.dareRuntime } as LabRunState,
+      (bcArmed.dareRuntime.bombedChest?.fuseMs ?? 30_000) + 1000
+    );
+    expect(expiredTick.events.some(e => e.type === 'bomb_explode')).toBe(true);
+
+    const bcMatchStart = startLabFloor(
+      { ...base, floor: 3, activeDares: ['bombed_chest'], weapons: [], weaponSlots: undefined, relics: [] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const bcBoard = makeCleanBoard();
+    const bcMatchedArmed = armBombedChestDare({ ...bcMatchStart.fight, board: bcBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] }, 'big_brain', () => 0.1, 'Corgi', createCrimsonDareRuntimeState(), 0);
+    const bcSlot = bcMatchedArmed.trapSlot!;
+    const bcSet = findValidLabSets(bcMatchedArmed.fight.board, ['shape', 'color']).find(s => s.some(c => c.id === bcMatchedArmed.fight.board[bcSlot].id))!;
+    const bcMatchRes = resolveLabMatch(
+      { ...bcMatchStart.run, dareRuntime: bcMatchedArmed.dareRuntime } as LabRunState,
+      { ...bcMatchedArmed.fight, dareRuntime: bcMatchedArmed.dareRuntime, shields: 0 } as LabFightState,
+      bcSet
+    );
+    expect(bcMatchRes.foeEvents?.some(e => e.type === 'bomb_explode')).toBe(true);
+    expect(bcMatchRes.steps.some(s => s.badge === LAB_CHEST_BADGE)).toBe(true);
+    expect(bcMatchRes.run.pendingTreasure).not.toBeNull();
+
+    // 4. Falling Tiles gravity remaps fight.hiddenChestSlot!
+    const ftStart = startLabFloor(
+      { ...base, difficulty: 'standard', weapons: ['falling-tiles'], weaponSlots: [{ uid: 'w-ft', id: 'falling-tiles', level: 1 }], relics: [] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const ftBoard = makeCleanBoard({
+      5: { material: 'steel' }, // col 2 row 1
+      8: { shape: 'diamond', color: 'green' }, // col 2 row 2 (carries hiddenChestSlot!)
+      9: { shape: 'oval', color: 'red' },
+      10: { shape: 'oval', color: 'green' },
+      11: { shape: 'oval', color: 'purple' }, // col 2 row 3 (matched & cleared -> slot 8 falls to 11!)
+    });
+    const chestCardId = ftBoard[8].id;
+    const ftRes = resolveLabMatch(
+      ftStart.run,
+      { ...ftStart.fight, board: ftBoard, hiddenChestSlot: 8, hiddenChestFound: false, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [ftBoard[9], ftBoard[10], ftBoard[11]]
+    );
+    expect(ftRes.fight.hiddenChestSlot).toBe(11);
+    expect(ftRes.fight.board[11].id).toBe(chestCardId);
+
+    // 5. Clarity Lens does NOT fire on a killing 3rd Match!
+    const clStart = startLabFloor(
+      { ...base, difficulty: 'standard', floor: 4, weapons: [], weaponSlots: undefined, relics: ['clarity-lens'] },
+      { foeMaxHpOverride: 5 }
+    );
+    const clBoard = makeCleanBoard();
+    const clRes = resolveLabMatch(
+      clStart.run,
+      { ...clStart.fight, board: clBoard, matches: 2, foeHp: 5, foeMaxHp: 5, activeAttributes: ['shape', 'color', 'number'], baseAttributes: ['shape', 'color', 'number'] },
+      [clBoard[0], clBoard[1], clBoard[2]]
+    );
+    expect(clRes.foeDefeated).toBe(true);
+    expect(clRes.fight.simplifiedTrait).toBeNull();
+    expect(clRes.steps.some(s => s.sourceRef === 'relic:clarity-lens')).toBe(false);
+
+    // 6. Horizon Monolith tracks exact banked `horizonStickyDmgPct` across Iron Bamboo, Retry & runSave!
+    const hmRun: LabRunState = {
+      ...base,
+      difficulty: 'standard',
+      weapons: ['field-stone'],
+      evolvedWeapons: ['field-stone'],
+      evolvedBranches: { 'field-stone': 'B' },
+      weaponSlots: [{ uid: 'w-fs', id: 'field-stone', evolvedBranch: 'B', level: 1 }],
+      relics: ['iron-bamboo'],
+    };
+    const hmStart = startLabFloor(hmRun, { foeMaxHpOverride: 99999 });
+    const hmBoard = makeCleanBoard({
+      0: { stickyCharges: 1, health: 1 },
+      1: { stickyCharges: 1, health: 1 },
+      2: { stickyCharges: 1, health: 1 },
+    });
+    const hmRes = resolveLabMatch(
+      hmStart.run,
+      { ...hmStart.fight, board: hmBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [hmBoard[0], hmBoard[1], hmBoard[2]]
+    );
+    const expectedAdd = WEAPON_UPGRADES['field-stone'].evoBPctPer3[0] * 2; // Iron Bamboo 2×
+    expect(hmRes.run.horizonStickyCleared).toBe(3);
+    expect(hmRes.run.horizonStickyDmgPct).toBe(expectedAdd);
+    expect(hmRes.fight.horizonStickyDmgPct).toBe(expectedAdd);
+    const sanitizedHm = sanitizeLabRun({ v: 1, run: hmRes.run, fight: hmRes.fight });
+    expect(sanitizedHm?.run.horizonStickyDmgPct).toBe(expectedAdd);
+    expect(sanitizedHm?.fight?.horizonStickyDmgPct).toBe(expectedAdd);
+    const retriedHm = prepareRetryLabFloorRun(hmRes.run);
+    expect(retriedHm?.horizonStickyDmgPct).toBe(0); // restored to pre-floor snapshot!
   });
 });

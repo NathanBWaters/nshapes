@@ -24,6 +24,7 @@ import {
   applyRetriggerStamp,
   classifyLabSetWithWilds,
   isCardUnmatchable,
+  isDeckCardBuffEligible,
   type LabDeckState,
 } from './deckEngine';
 import { labDifficulty } from './difficulty';
@@ -853,7 +854,12 @@ export const activateCrimsonDare = (
   if (dareId === 'hourglass_hoard' && nextRun.deck) {
     let stamped = 0;
     for (let i = 0; i < nextRun.deck.length && stamped < HOURGLASS_CHEST_COUNT; i++) {
-      if (!nextRun.deck[i].isCursedChest && nextRun.deck[i].material !== 'steel') {
+      if (
+        !nextRun.deck[i].isCursedChest &&
+        nextRun.deck[i].material !== 'steel' &&
+        !nextRun.deck[i].isTrapSpike &&
+        !nextRun.deck[i].isChrysalis
+      ) {
         nextRun.deck[i].isCursedChest = true;
         stamped += 1;
       }
@@ -1073,15 +1079,23 @@ export const applyClockworkSnareRetriggersToDeckState = (
   let remaining = Math.max(0, Math.floor(count));
   if (remaining === 0 || deckState.deck.length === 0) return deckState;
   const updatedById = new Map<string, LabDeckState['deck'][number]>();
-  const nextDeck = deckState.deck.map(c => {
-    if (remaining <= 0 || c.material === 'steel' || (c.retriggerCount ?? 0) >= 2) return c;
-    const stamped = applyRetriggerStamp(c, 1);
-    if (stamped.applied > 0) {
-      remaining -= 1;
-      updatedById.set(stamped.card.id, stamped.card);
+  const nextDeck = [...deckState.deck];
+  // Pass 1: prefer clean buff-eligible non-Dare-chest cards so Hourglass Hoard Cursed Chests at deck[0..3] aren't prioritized.
+  // Pass 2: allow remaining buff-eligible cards (still enforcing `isDeckCardBuffEligible`: never Steel or Spike Traps!).
+  for (let pass = 0; pass < 2 && remaining > 0; pass++) {
+    for (let i = 0; i < nextDeck.length && remaining > 0; i++) {
+      const c = nextDeck[i];
+      if (!isDeckCardBuffEligible(c) || (c.retriggerCount ?? 0) >= 2) continue;
+      if (pass === 0 && (c.isCursedChest || c.isBombedChest)) continue;
+      if (pass === 1 && updatedById.has(c.id)) continue;
+      const stamped = applyRetriggerStamp(c, 1);
+      if (stamped.applied > 0) {
+        remaining -= 1;
+        nextDeck[i] = stamped.card;
+        updatedById.set(stamped.card.id, stamped.card);
+      }
     }
-    return stamped.card;
-  });
+  }
   if (updatedById.size === 0) return deckState;
   return {
     ...deckState,
@@ -1326,23 +1340,26 @@ export const resolveCrimsonDareOnMatch = (
           }
         }
       } else {
-        // Big Brain Twin-Snare: immediately re-arm 2nd sequential trap on a fresh guaranteed-solvable card!
-        const rearmed = armLethalDareTrap(
-          nextFight,
-          trap.dareId,
-          diff.id,
-          rng,
-          matchCtx.heroId,
-          rt,
-          nextFight.elapsedMs
-        );
-        if (rearmed.armed && rearmed.dareRuntime.lethalTrap) {
+        // Big Brain Twin-Snare: immediately re-arm 2nd sequential trap ONLY while the foe is still alive!
+        const canRearm = !matchCtx.foeDefeated && nextFight.foeHp > 0;
+        const rearmed = canRearm
+          ? armLethalDareTrap(
+              nextFight,
+              trap.dareId,
+              diff.id,
+              rng,
+              matchCtx.heroId,
+              rt,
+              nextFight.elapsedMs
+            )
+          : null;
+        if (rearmed?.armed && rearmed.dareRuntime.lethalTrap) {
           rearmed.dareRuntime.lethalTrap.defusesCompleted = trap.defusesCompleted;
           nextFight = rearmed.fight;
           rt = rearmed.dareRuntime;
           armedNow.push(trap.dareId);
         } else {
-          // Board cannot safely arm Trap #2 (e.g. near-empty/locked): settle cleanly & award the earned defusal reward!
+          // Foe already defeated or board cannot safely arm Trap #2: settle cleanly & award the earned defusal reward!
           const isBB = diff.id === 'big_brain';
           rt.lethalTrap = null;
           rt.defusedLethalDares.push(trap.dareId);

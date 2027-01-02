@@ -755,8 +755,12 @@ export const scoreAutoBuyOffer = (
     const isOwned = hasLabWeapon(run, w.id);
     if (isOwned && !canUpgradeLabWeapon(run, w.id)) return reject('max_level');
 
-    // Never buy Understudy onto an empty belt (does nothing in slot 0!)
-    if (!isOwned && w.id === 'understudy' && run.weapons.length === 0) return reject('understudy_slot0');
+    // Never buy Understudy onto a belt with 0 active (non-paused) weapons!
+    const opticsDead = profile.ownedRelics.has('pure-optics-rig');
+    const activeWeaponCount = run.weapons.filter(
+      id => !(opticsDead && PURE_OPTICS_BLOCKED_WEAPONS.has(id))
+    ).length;
+    if (!isOwned && w.id === 'understudy' && activeWeaponCount === 0) return reject('understudy_slot0');
     // Never buy Field Stone on Panda (wastes 1 of 3 slots on 0-dmg expansion), Cairn Turtle (clutters Middle Spot 4), or wide boards
     if (!isOwned && w.id === 'field-stone' && (run.fighter === 'Panda' || run.fighter === 'Cairn Turtle' || profile.boardSize >= 15)) return reject('board_clutter');
     // Never buy Wild Card via Auto Buy (half-damage wilds can surprise/weaken casual builds)
@@ -775,7 +779,6 @@ export const scoreAutoBuyOffer = (
 
     // Generic `board` tag shouldn't inflate off-theme weapons as primary synergies on its own
     // ...and lanes Pure Optics Rig switches off (Blast, Fire) are never a reason to buy, nor the lane Auto-Buy names.
-    const opticsDead = profile.ownedRelics.has('pure-optics-rig');
     const specificProduces = w.produces.filter(a => a !== 'board' && !(opticsDead && (a === 'blast' || a === 'fire')));
     const primaryMatch = specificProduces.find(a => profile.primaryLanes.has(a));
     const consumedMatch = specificProduces.find(a => profile.consumed.has(a));
@@ -812,7 +815,7 @@ export const scoreAutoBuyOffer = (
     }
 
     // Strong universal weapons even if their tag isn't on the hero card
-    if (w.id === 'understudy' && run.weapons.length >= 2) score += 22;
+    if (w.id === 'understudy' && activeWeaponCount >= 2) score += 22;
     if (w.id === 'pinata') score += 14;
     if (w.id === 'golden-goose' && run.fighter !== 'Emperor Penguin') score += 10;
     if (w.id === 'wild-card' && getLabWeaponEvoBranch(run, 'wild-card') !== 'A') score -= 12;
@@ -906,8 +909,15 @@ export const scoreAutoBuyOffer = (
         score += profile.ownedRelics.has('smelt-hammer') ? 46 : 18;
         break;
       case 'craft-repaint-8':
-        if (run.fighter === 'Ember Tiger' || profile.hasFire || hasLabWeapon(run, 'paint-roller')) score += 32;
-        else score -= 6;
+        if (
+          (run.fighter === 'Ember Tiger' && !profile.ownedRelics.has('pure-optics-rig')) ||
+          profile.hasFire ||
+          hasLabWeapon(run, 'paint-roller')
+        ) {
+          score += 32;
+        } else {
+          score -= 6;
+        }
         break;
       case 'craft-bolt-8':
         if (!profile.hasBolts) return reject('no_bolt_synergy');
@@ -946,9 +956,11 @@ export const scoreAutoBuyOffer = (
     }
     if (profile.ownedRelics.has('gilded-deck')) score += 16;
 
-    const craftPrimaryLane = c.tags?.find(a => a !== 'board' && profile.primaryLanes.has(a));
-    const craftBuildLane = c.tags?.find(a => a !== 'board' && (profile.produced.has(a) || profile.consumed.has(a)));
-    const craftMatchedLane = craftPrimaryLane ?? craftBuildLane ?? c.tags?.find(a => a !== 'board');
+    const opticsDeadCraft = profile.ownedRelics.has('pure-optics-rig');
+    const liveCraftTags = c.tags?.filter(a => a !== 'board' && !(opticsDeadCraft && (a === 'blast' || a === 'fire')));
+    const craftPrimaryLane = liveCraftTags?.find(a => profile.primaryLanes.has(a));
+    const craftBuildLane = liveCraftTags?.find(a => profile.produced.has(a) || profile.consumed.has(a));
+    const craftMatchedLane = craftPrimaryLane ?? craftBuildLane ?? liveCraftTags?.[0];
     const meta: AutoBuyReasonMeta = offer.locked
       ? { reason: 'locked_pickup', matchedLane: craftMatchedLane, craftId: c.id }
       : isFreeGift
@@ -1001,7 +1013,7 @@ export const scoreAutoBuyOffer = (
     // Needs 3 same-color Matches in a row: Rainbows only pause it, so it fights every Rainbow / Chameleon build.
     if (
       run.fighter === 'Emperor Penguin' ||
-      run.fighter === 'Ember Tiger' ||
+      (run.fighter === 'Ember Tiger' && !profile.ownedRelics.has('pure-optics-rig')) ||
       profile.primaryLanes.has('rainbow') ||
       profile.ownedRelics.has('rainbow-focus') ||
       profile.ownedRelics.has('chameleon-crown')
@@ -1010,7 +1022,7 @@ export const scoreAutoBuyOffer = (
     }
   }
   if (r.id === 'chameleon-crown') {
-    if (run.fighter === 'Ember Tiger' || profile.hasFire) return reject('purist_clash');
+    if ((run.fighter === 'Ember Tiger' && !profile.ownedRelics.has('pure-optics-rig')) || profile.hasFire) return reject('purist_clash');
     if (run.fighter !== 'Emperor Penguin' && !profile.primaryLanes.has('rainbow')) return reject('off_habit');
     score += 32;
   }
@@ -1136,7 +1148,17 @@ export const scoreAutoBuyOffer = (
       break;
   }
 
-  const matchedLane = topGiftLane ?? toPrimary ?? fromPrimary ?? toConsumed ?? fromProduced ?? r.to.find(a => a !== 'board') ?? r.from.find(a => a !== 'board');
+  const opticsDeadRelic = profile.ownedRelics.has('pure-optics-rig');
+  const liveRelicLane = (a: LabAttrId) =>
+    a !== 'board' && !(opticsDeadRelic && (a === 'blast' || a === 'fire'));
+  const matchedLane =
+    topGiftLane ??
+    toPrimary ??
+    fromPrimary ??
+    toConsumed ??
+    fromProduced ??
+    r.to.find(liveRelicLane) ??
+    r.from.find(liveRelicLane);
   let meta: AutoBuyReasonMeta;
   if (offer.locked) {
     meta = { reason: 'locked_pickup', matchedLane };

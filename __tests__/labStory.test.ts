@@ -6,7 +6,7 @@ import { auditStory, storySubjects } from '@/lab/balance/storyAudit';
 import { comboAt, sayStep } from '@/lab/combo';
 import { createLabRunForFighter, findValidLabSets, resolveLabMatch, startLabFloor } from '@/lab/engine';
 import { stepCues } from '@/lab/stepSound';
-import { giverOf, landsOf, STORY_CARDS, storyOf, tellChain, whoIs, type StoryPart } from '@/lab/story';
+import { giverOf, landsOf, replaceStepDamageText, STORY_CARDS, storyOf, tellChain, whoIs, type StoryPart } from '@/lab/story';
 import type { ChainStep } from '@/lab/types';
 
 jest.setTimeout(60_000);
@@ -124,5 +124,87 @@ describe('Round 3 live causeText, badge & giverOf hygiene', () => {
     expect(
       giverOf('blast', 0, started.run, started.fight, id => started.run.weapons.includes(id), { coinsEarnedSnapshot: 40 })
     ).not.toBe('relic:powder-purse');
+  });
+});
+
+describe('Round 10 story & attribution fixes', () => {
+  it('unit-safe replaceStepDamageText & tellChain preserve coins, Bolt growth, clock & prefix numbers', () => {
+    expect(
+      replaceStepDamageText('3 bolts: +10 damage (+6 Bolt all climb) & +10 coins!', 10, 5)
+    ).toBe('3 bolts: +5 damage (+6 Bolt all climb) & +10 coins!');
+    expect(replaceStepDamageText('+10 · +10¢', 10, 5)).toBe('+5 · +10¢');
+    expect(
+      replaceStepDamageText('3 bolts grew Bolt damage by +5 and dealt +5 damage!', 5, 3)
+    ).toBe('3 bolts grew Bolt damage by +5 and dealt +3 damage!');
+    expect(replaceStepDamageText('3 bolts: +100 damage & +10 coins!', 10, 5)).toBe(
+      '3 bolts: +100 damage & +10 coins!'
+    );
+
+    const staticStep = step({
+      kind: 'bolt',
+      sourceRef: 'relic:static-mint',
+      sourceName: 'Static Coin',
+      causeText: '3 bolts: +10 damage (+6 Bolt all climb) & +10 coins!',
+      badge: '+10 · +10¢',
+      damageDelta: 10,
+      coinsDelta: 10,
+      story: storyOf(5, [{ ref: 'relic:storm-capacitor', mult: 2 }], 10),
+    });
+    const told = tellChain([staticStep]);
+    expect(told[0].causeText).toBe('3 bolts: +5 damage (+6 Bolt all climb) & +10 coins!');
+    expect(told[0].badge).toBe('+5 · +10¢');
+  });
+
+  it('tellBolt on Crafty Platypus + storm-capacitor keeps Beat-1 causeText aligned with badge & story.from', () => {
+    const platBase = createLabRunForFighter('Crafty Platypus', 10060, { difficulty: 'standard' });
+    const started = startLabFloor(
+      {
+        ...platBase,
+        weapons: ['overvolt-coil'],
+        weaponSlots: [{ uid: 'w-ov', id: 'overvolt-coil', level: 1 }],
+        relics: ['storm-capacitor'],
+      },
+      { foeMaxHpOverride: 99999 }
+    );
+    const board = started.fight.board.map((c, i) =>
+      i < 3
+        ? { ...c, shape: 'squiggle' as const, color: (['red', 'green', 'purple'] as const)[i], material: 'paper' as const, isWild: false, wildMask: undefined, locked: false, frozen: 0, isCrystalLocked: false }
+        : c
+    );
+    const res = resolveLabMatch(
+      started.run,
+      { ...started.fight, board, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [board[0], board[1], board[2]]
+    );
+    const told = tellChain(res.steps, res.run);
+    const boltBeat1 = told.find(s => s.kind === 'bolt' && s.sourceRef === 'weapon:overvolt-coil');
+    expect(boltBeat1).toBeDefined();
+    expect(boltBeat1!.causeText).toContain(`+${boltBeat1!.damageDelta} damage`);
+    expect(boltBeat1!.badge).toContain(`+${boltBeat1!.damageDelta}`);
+  });
+
+  it('giverOf isolates union-zenith-prism laser credit via zenithPrismLaserPct (zero bleed with prism-compass)', () => {
+    const base = createLabRunForFighter('Corgi', 10061, { difficulty: 'standard' });
+    // Prism Compass grew +15% Laser while Zenith Prism has 0 triggers -> Zenith Prism must NOT steal Laser credit!
+    const compassOnly = startLabFloor({
+      ...base,
+      weapons: ['prism-compass'],
+      relics: ['union-zenith-prism'],
+      attrs: { ...base.attrs, bonusLaserPct: 15, zenithPrismLaserPct: 0, uniqueCount: 1 },
+    });
+    expect(
+      giverOf('laser', 1, compassOnly.run, compassOnly.fight, id => compassOnly.run.weapons.includes(id))
+    ).toBe('weapon:prism-compass');
+
+    // Zenith Prism grew +15% Laser while Prism Compass has 0 triggers -> Prism Compass must NOT steal Laser credit!
+    const zenithOnly = startLabFloor({
+      ...base,
+      weapons: ['prism-compass'],
+      relics: ['union-zenith-prism'],
+      attrs: { ...base.attrs, bonusLaserPct: 15, zenithPrismLaserPct: 15, uniqueCount: 1 },
+    });
+    expect(
+      giverOf('laser', 0, zenithOnly.run, zenithOnly.fight, id => zenithOnly.run.weapons.includes(id))
+    ).toBe('relic:union-zenith-prism');
   });
 });

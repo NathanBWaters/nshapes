@@ -42,6 +42,8 @@ export interface HeroSet {
   middle: boolean;
   /** Active trait count on the board (Sly Fox has more time on boards with 4). */
   activeTraitCount?: number;
+  /** True when Pure Optics Rig pauses Fire/Blast hero passives (e.g. Ember Tiger). */
+  pureOpticsLocked?: boolean;
 }
 
 /** On March Hare's salvo beat: every 3rd manual Set. */
@@ -102,7 +104,7 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
     case 'Corgi':
       return !set.isEcho && set.goldenBall ? times(HERO.corgiBallMult, 'Golden ball') : { mult: 1 };
     case 'Ember Tiger':
-      return set.orange ? { mult: 1 } : times(HERO.tigerOther, 'Not all Orange');
+      return set.pureOpticsLocked || set.orange ? { mult: 1 } : times(HERO.tigerOther, 'Not all Orange');
     case 'Chill Capybara':
       return set.bolts ? { mult: 1 } : times(HERO.capybaraOther, 'Not all Bolts');
     default:
