@@ -180,7 +180,8 @@ test('quit in the middle of a fight, come back to the same floor and the same ca
   for (const idx of validTrio) await slots.nth(idx).click();
   await page.waitForTimeout(900);
 
-  // Hit in-game Back to pause into the Main Menu, then hit Resume
+  // Take a break, go to the Main Menu from there, then hit Resume
+  await page.getByTestId('lab-pause').click();
   await page.getByTestId('lab-fight-exit').click();
   await expect(page.getByTestId('menu-start')).toContainText('Floor 1 · Corgi', { timeout: 20_000 });
   const paused = await stored(page, 'lab_run');
@@ -329,6 +330,7 @@ test('Endless Floor 13 March Hare pause via Back -> Main Menu -> Resume keeps Fl
   await page.waitForTimeout(900);
 
   // Back to Main Menu -> Resume -> still Floor 13 mid-fight!
+  await page.getByTestId('lab-pause').click();
   await page.getByTestId('lab-fight-exit').click();
   await expect(page.getByTestId('menu-start')).toContainText('Floor 13 · March Hare', { timeout: 20_000 });
   const paused = await stored(page, 'lab_run');
@@ -436,9 +438,24 @@ for (const size of PHONES) {
     await page.waitForTimeout(700);
     await expect(page.getByTestId('lab-miss-sheet')).toHaveCount(0);
     await assertAllTextVisible(page, 'Why it was not a Set, in one line');
+    // The break: the clock stands still, every card lies face down, and the rule is one tap away.
+    await page.getByTestId('lab-pause').click();
+    await expect(page.getByTestId('lab-pause-page')).toBeVisible();
+    await page.waitForTimeout(700);
+    await assertAllTextVisible(page, 'The break');
+    await assertNothingScrolls(page, 'The break');
+    await expect(page.getByTestId('card-back')).toHaveCount(await slots.count());
+    const stopped = await page.getByTestId('lab-clock').getAttribute('aria-label');
     await page.getByTestId('lab-rule-btn').click();
     await expect(page.getByTestId('lab-rule-card')).toBeVisible();
-    await expect(page.getByTestId('lab-miss-note')).toHaveCount(0);
+    await page.waitForTimeout(1500);
+    await assertAllTextVisible(page, 'The rule, in the break');
+    await assertNothingScrolls(page, 'The rule, in the break');
+    expect(await page.getByTestId('lab-clock').getAttribute('aria-label')).toBe(stopped);
+    await page.getByTestId('lab-rule-back').click();
+    await page.getByTestId('lab-pause-go').click();
+    await expect(page.getByTestId('lab-pause-page')).toHaveCount(0);
+    await expect(page.getByTestId('card-back')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

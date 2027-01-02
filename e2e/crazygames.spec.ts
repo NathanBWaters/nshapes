@@ -523,7 +523,7 @@ test.describe('CrazyGames subpath HTML5 build', () => {
       const fightStats = await assertAllVisibleImagesLoaded(page, `Fight ${vp.name}`);
       expect(fightStats.loadedPackCount).toBeGreaterThanOrEqual(menuStats.loadedPackCount);
 
-      // Verify gameplayStart() fired upon entering Fight + QuickMuteButton visible in Fight HUD
+      // Verify gameplayStart() fired upon entering Fight + the break, where the sound is
       await expect
         .poll(async () => {
           const log = await getSdkLog(page);
@@ -531,8 +531,11 @@ test.describe('CrazyGames subpath HTML5 build', () => {
         }, { timeout: 10_000, message: 'Expected gameplayStart() when entering Fight' })
         .toEqual(['gameplayStart']);
 
+      const playLog = async () => (await getSdkLog(page)).filter((e) => e === 'gameplayStart' || e === 'gameplayStop');
       const fightMuteBtn = page.getByTestId('lab-quick-mute');
+      await page.getByTestId('lab-pause').click();
       await expect(fightMuteBtn).toBeVisible();
+      await expect.poll(playLog).toEqual(['gameplayStart', 'gameplayStop']);
 
       // Verify LabTopRow Hint button is never clipped off the right edge of the Fight HUD card
       const hintBounds = await page.getByTestId('lab-hint-btn').evaluate((el) => {
@@ -559,23 +562,28 @@ test.describe('CrazyGames subpath HTML5 build', () => {
       // Verify live muteAudio listener in Fight HUD + gameplayStop() on Build drawer & Fight exit
       if (vp.name === 'iframe-800x450' || vp.name === 'desktop-1280x720') {
         await emitSdkSettings(page, { muteAudio: true, disableChat: false });
-        await expect(fightMuteBtn).toHaveAttribute('aria-label', 'Audio muted by platform');
+        await expect(fightMuteBtn).toHaveAttribute('aria-label', 'The site has turned the sound off');
         await emitSdkSettings(page, { muteAudio: false, disableChat: false });
-        await expect(fightMuteBtn).toHaveAttribute('aria-label', /Mute audio|Unmute audio/);
+        await expect(fightMuteBtn).toHaveAttribute('aria-label', /Turn it (on|off)/);
+      }
+      await page.getByTestId('lab-pause-go').click();
+      await expect(page.getByTestId('lab-pause-page')).toHaveCount(0);
+      await expect.poll(playLog).toEqual(['gameplayStart', 'gameplayStop', 'gameplayStart']);
 
+      if (vp.name === 'iframe-800x450' || vp.name === 'desktop-1280x720') {
         // Open Build drawer -> gameplayStop()
         await page.getByTestId('lab-open-build').click();
         await expect(page.getByTestId('lab-build-drawer')).toBeVisible({ timeout: 10_000 });
         await expect
           .poll(async () => (await getSdkLog(page)).filter((e) => e === 'gameplayStart' || e === 'gameplayStop'))
-          .toEqual(['gameplayStart', 'gameplayStop']);
+          .toEqual(['gameplayStart', 'gameplayStop', 'gameplayStart', 'gameplayStop']);
 
         // Close Build drawer -> gameplayStart()
         await page.getByTestId('lab-drawer-close').click();
         await expect(page.getByTestId('lab-build-drawer')).toHaveCount(0);
         await expect
           .poll(async () => (await getSdkLog(page)).filter((e) => e === 'gameplayStart' || e === 'gameplayStop'))
-          .toEqual(['gameplayStart', 'gameplayStop', 'gameplayStart']);
+          .toEqual(['gameplayStart', 'gameplayStop', 'gameplayStart', 'gameplayStop', 'gameplayStart']);
       }
 
       // Verify runtime packed asset interceptors directly on a raw packed ./assets/... path:
@@ -638,11 +646,12 @@ test.describe('CrazyGames subpath HTML5 build', () => {
 
       // Exit Fight to MainMenu -> gameplayStop() must fire
       if (vp.name === 'iframe-800x450' || vp.name === 'desktop-1280x720') {
+        await page.getByTestId('lab-pause').click();
         await page.getByTestId('lab-fight-exit').click();
         await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 15_000 });
         await expect
           .poll(async () => (await getSdkLog(page)).filter((e) => e === 'gameplayStart' || e === 'gameplayStop'))
-          .toEqual(['gameplayStart', 'gameplayStop', 'gameplayStart', 'gameplayStop']);
+          .toEqual(['gameplayStart', 'gameplayStop', 'gameplayStart', 'gameplayStop', 'gameplayStart', 'gameplayStop']);
       }
 
       // Final zero-error assertions
@@ -678,6 +687,7 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await page.getByTestId('lab-difficulty-standard').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
     // Pause back to Main Menu before editing localStorage so live pagehide autosave doesn't overwrite the test mutation.
+    await page.getByTestId('lab-pause').click();
     await page.getByTestId('lab-fight-exit').click();
     await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 20_000 });
 
@@ -751,6 +761,7 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await page.getByTestId('lab-start-run').click();
     await page.getByTestId('lab-difficulty-standard').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('lab-pause').click();
     await page.getByTestId('lab-fight-exit').click();
     await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 20_000 });
 
@@ -804,6 +815,7 @@ test.describe('CrazyGames subpath HTML5 build', () => {
     await page.getByTestId('lab-start-run').click();
     await page.getByTestId('lab-difficulty-standard').click();
     await expect(page.getByTestId('lab-fight-screen')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('lab-pause').click();
     await page.getByTestId('lab-fight-exit').click();
     await expect(page.getByTestId('menu-start')).toBeVisible({ timeout: 20_000 });
 

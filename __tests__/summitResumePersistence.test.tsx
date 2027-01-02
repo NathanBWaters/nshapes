@@ -45,7 +45,11 @@ jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
 jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
 jest.mock('@/utils/lazyRegistry', () => {
-  const { LabMode } = require('@/lab/LabMode');
+  // The fight opens Settings too, so the two files know each other: ask for it when it is drawn, not before.
+  const LabMode = (props: Record<string, unknown>) => {
+    const reactMod = require('react') as { createElement: (c: unknown, p: Record<string, unknown>) => unknown };
+    return reactMod['createElement'](require('@/lab/LabMode').LabMode, props);
+  };
   const withPreload = <T extends object>(Comp: T) => Object.assign(Comp, { preload: jest.fn() });
   const EmptyModal = withPreload(() => null);
   return {
@@ -148,6 +152,7 @@ describe('Summit Peak Pause, Resume & Persistence Integration', () => {
     act(() => { jest.advanceTimersByTime(2500); });
 
     // Hit Back to pause into Main Menu
+    fireEvent.press(ui.getByTestId('lab-pause'));
     fireEvent.press(ui.getByTestId('lab-fight-exit'));
     expect(ui.getByTestId('menu-start')).toBeTruthy();
     expect(ui.getByTestId('menu-start').props.accessibilityLabel).toContain('Floor 13 · March Hare');
@@ -175,6 +180,7 @@ describe('Summit Peak Pause, Resume & Persistence Integration', () => {
     // Match a second Set after resuming -> matches climbs 1 -> 2 and HP drops further
     pressValidSet(ui);
     act(() => { jest.advanceTimersByTime(1500); });
+    fireEvent.press(ui.getByTestId('lab-pause'));
     fireEvent.press(ui.getByTestId('lab-fight-exit'));
 
     const secondPausedSave = loadLabRun()!;
@@ -199,6 +205,7 @@ describe('Summit Peak Pause, Resume & Persistence Integration', () => {
     expect(afterHint.fight!.activeHintCardIds).toHaveLength(3);
 
     // Exit to Main Menu and Resume
+    fireEvent.press(ui.getByTestId('lab-pause'));
     fireEvent.press(ui.getByTestId('lab-fight-exit'));
     fireEvent.press(ui.getByTestId('menu-start'));
 
@@ -282,7 +289,7 @@ describe('Summit Peak Pause, Resume & Persistence Integration', () => {
     ui.unmount();
   });
 
-  it('exiting immediately during a killing-blow chain (before KillCam finishes) saves the post-win Shop / Treasure Chest', () => {
+  it('closing the app during a killing-blow chain (before KillCam finishes) saves the post-win Shop / Treasure Chest', () => {
     const base = createLabRunForFighter('Corgi', 9090, { difficulty: 'standard' });
     const started = startLabFloor(base);
     const chest = createLabTreasurePreview(started.run, started.fight.floor, 4);
@@ -293,10 +300,13 @@ describe('Summit Peak Pause, Resume & Persistence Integration', () => {
     fireEvent.press(ui.getByTestId('menu-start'));
     expect(ui.getByTestId('lab-fight-screen')).toBeTruthy();
 
-    // Land lethal Set (advance past GameBoard confirmMs, while still well before KillCam finishes), then hit Back!
+    // The last blow lands. Pause pressed while it plays ends the chain, and the win comes before any break.
     pressValidSet(ui);
     act(() => { jest.advanceTimersByTime(220); });
-    fireEvent.press(ui.getByTestId('lab-fight-exit'));
+    fireEvent.press(ui.getByTestId('lab-pause'));
+    expect(ui.queryByTestId('lab-pause-page')).toBeNull();
+    // The app is closed right here, before the slow motion is over.
+    ui.unmount();
 
     const saved = loadLabRun();
     expect(saved).not.toBeNull();
@@ -306,9 +316,10 @@ describe('Summit Peak Pause, Resume & Persistence Integration', () => {
     expect(saved!.fight).toBeNull();
 
     // Resuming opens straight onto the Treasure Chest for Floor 2
-    fireEvent.press(ui.getByTestId('menu-start'));
-    expect(ui.getByTestId('lab-treasure-modal')).toBeTruthy();
-    ui.unmount();
+    const again = render(wrap(<Game />));
+    fireEvent.press(again.getByTestId('menu-start'));
+    expect(again.getByTestId('lab-treasure-modal')).toBeTruthy();
+    again.unmount();
   });
 
   it('Quota Rescue + Endless compaction: never freezes at Floor 5 when localStorage is full of analytics & legacy Adventure history', () => {
@@ -492,6 +503,7 @@ describe('Summit Peak Pause, Resume & Persistence Integration', () => {
       fireEvent.press(ui.getByTestId('menu-start'));
       pressValidSet(ui);
       act(() => { jest.advanceTimersByTime(1500); });
+      fireEvent.press(ui.getByTestId('lab-pause'));
       fireEvent.press(ui.getByTestId('lab-fight-exit'));
 
       const state = getAnalyticsInspectorState();

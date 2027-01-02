@@ -5,6 +5,7 @@ import type { AttributeName, BoardConnection, Card as CardType } from '@/types';
 import type { BoardSlotStamp, CardStamp } from '@/lab/types';
 import { isCardUnmatchable, isValidLabSetWithWilds } from '@/lab/deckEngine';
 import Card, { isCardSticky, type VisualCard } from './Card';
+import { CardBack } from './CardBack';
 import { COMPACT_CARD_H, matTabLayout } from './cardBadges';
 import { CardCellProvider } from './cardCell';
 import { CARD_MARKS, type MarkLook, SPOT_MARK_ORDER, SPOT_MARKS, SPOT_STAMPS, STAMP_MARK, type SpotMarkId } from './cardMarks';
@@ -52,6 +53,10 @@ export interface GameBoardProps {
   picked?: readonly string[];
   /** Missed cards stay in sight while somebody explains them. */
   keepMissed?: boolean;
+  /** The clock stands still: every card shows its back. */
+  faceDown?: boolean;
+  /** Filled in by the board: picks the card on a spot, as a tap does. For the keyboard. */
+  tapRef?: React.MutableRefObject<((slot: number) => void) | null>;
   slotRef?: (index: number) => (node: View | null) => void;
   onSlotLayout?: () => void;
   /** Permanent per-slot Spot Power rendered on the Board-Slot Top Mat Tab (0..17). */
@@ -285,7 +290,7 @@ const BoardMirrorSeam: React.FC<{
 /** The cards you play with: picking three, telling a Set from a miss, and dealing new cards in. What a Set does is the engine's job. */
 const GameBoard: React.FC<GameBoardProps> = ({
   cards, columns: cols, activeAttributes, isPlayerTurn = true, onMatch, onMatchStart, onInvalidSelection, onSelectionChange,
-  connections = NO_LINKS, hintCardIds = NO_HINTS, picked, keepMissed = false, slotRef, onSlotLayout,
+  connections = NO_LINKS, hintCardIds = NO_HINTS, picked, keepMissed = false, faceDown = false, tapRef, slotRef, onSlotLayout,
   slotPower, slotStamps, cairnSlot = null, oiledSlots, bombCountdowns, gleamSlot = null, mirrorSeamActive = false,
   hotSlot = null, againSlots, usedSlots, showBestSpot = false, treeSets,
   selectableSlots, selectedSlotIndex = null, onSelectSlot,
@@ -500,6 +505,11 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const handleCardClickRef = useRef(handleCardClick);
   handleCardClickRef.current = handleCardClick;
   const stableHandleCardClick = useCallback((card: CardType) => { handleCardClickRef.current(card); }, []);
+  useEffect(() => {
+    if (!tapRef) return;
+    tapRef.current = slot => { const card = cardsRef.current[slot]; if (card) handleCardClickRef.current(card); };
+    return () => { tapRef.current = null; };
+  }, [tapRef]);
 
   const stableHandleSlotSelect = useCallback((slotIndex: number) => {
     if (!selectableSlotSetRef.current?.has(slotIndex)) return;
@@ -612,6 +622,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
                       onClick={stableHandleCardClick}
                       onSelectSlot={stableHandleSlotSelect}
                     />
+                    <CardBack down={faceDown} />
                   </View>
                 );
               })}

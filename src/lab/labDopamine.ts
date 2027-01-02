@@ -244,7 +244,6 @@ export const buildLabStepVfxBundle = (opts: {
   const boardRect = anchors.rect('board');
   const foeRect = anchors.rect('foe');
   const fighterRect = anchors.rect('fighter');
-  const coinsRect = anchors.rect('coins');
 
   // Collect exact measured screen rects for every affected card slot!
   const slotRects: Rect[] = [];
@@ -272,24 +271,15 @@ export const buildLabStepVfxBundle = (opts: {
   const baseProfile = resolveLabStepDopamineProfile(step);
   const profile = scaleProfileForDamage(baseProfile, step, bigTier, isFinishingBlow);
 
-  // Resolve firing source anchor on the Gear Rail or Hero Avatar for visible weapon tether!
-  let sourcePoint: Point | null = null;
-  if (step.sourceRef.startsWith('weapon:')) {
-    const wr = anchors.rect(`weapon:${step.sourceRef.slice(7)}`);
-    if (wr) sourcePoint = centerOfRect(wr);
-  } else if (step.sourceRef.startsWith('relic:')) {
-    const pr = anchors.rect(`passive:${step.sourceRef.slice(6)}`);
-    if (pr) sourcePoint = centerOfRect(pr);
-  } else if (step.sourceRef.startsWith('fighter:')) {
-    if (fighterRect) sourcePoint = centerOfRect(fighterRect);
-  }
-  if (!sourcePoint && fighterRect) sourcePoint = centerOfRect(fighterRect);
+  // Everything is thrown by your hero. In the demo the one weapon stands beside them, and throws for itself.
+  const thrower = (step.sourceRef.startsWith('weapon:') ? anchors.rect(`weapon:${step.sourceRef.slice(7)}`) : null) ?? fighterRect;
+  const sourcePoint: Point | null = thrower ? centerOfRect(thrower) : null;
 
   const homingTargetPoint =
     step.damageDelta > 0 && foeRect
       ? foeContactEdgeOf(foeRect)
-      : step.coinsDelta > 0 && coinsRect
-        ? centerOfRect(coinsRect)
+      : step.coinsDelta > 0 && fighterRect
+        ? centerOfRect(fighterRect)
         : foeRect && step.kind === 'match' && !building
           ? foeContactEdgeOf(foeRect)
           : null;

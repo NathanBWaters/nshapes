@@ -48,17 +48,16 @@ describe('LabBigNumber', () => {
   afterEach(() => jest.useRealTimers());
 
   const show = (over: Partial<BigNumberState>, props: { reduced?: boolean } = {}) => {
-    const calls = { gone: jest.fn(), land: jest.fn(), slam: jest.fn() };
+    const calls = { gone: jest.fn(), slam: jest.fn() };
     const view = (s: BigNumberState) => (
-      <LabBigNumber state={s} board={BOARD} homeOf={() => ({ x: 10, y: 160, w: 70, h: 30 })} onSlam={calls.slam} onLand={calls.land}
-        onGone={calls.gone} reduced={props.reduced ?? false} />
+      <LabBigNumber state={s} board={BOARD} onSlam={calls.slam} onGone={calls.gone} reduced={props.reduced ?? false} />
     );
     const screen = render(view(state(over)));
     return { ...calls, screen, update: (next: Partial<BigNumberState>) => screen.rerender(view(state(next))) };
   };
   const pass = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
 
-  it('stays while the chain plays, then slams, waits, and lands in the "last Set" chip', () => {
+  it('stays while the chain plays, then slams, waits, and leaves the board clear', () => {
     const t = show({});
     pass(3000);
     expect(t.gone).not.toHaveBeenCalled();
@@ -68,7 +67,6 @@ describe('LabBigNumber', () => {
     pass(300);
     expect(t.gone).not.toHaveBeenCalled();
     pass(500);
-    expect(t.land).toHaveBeenCalledTimes(1);
     expect(t.gone).toHaveBeenCalledWith(1);
   });
 
@@ -83,7 +81,6 @@ describe('LabBigNumber', () => {
     const t = show({ final: true, ko: true });
     pass(900);
     expect(t.slam).not.toHaveBeenCalled();
-    expect(t.land).not.toHaveBeenCalled();
     expect(t.gone).toHaveBeenCalledTimes(1);
   });
 

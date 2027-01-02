@@ -39,7 +39,7 @@ export default {
     path: '/dev/lab?start=true&seed=4242',
     ready: (p, h) => h.until('lab-fight-screen'),
     prepare: async (p, h) => {
-      await dismissSpotlights(h);
+      await withoutGuides(p, h, 'lab-fight-screen');
       await h.advance(1200);
       const set = await findLabSet(p);
       if (!set) throw new Error('No Set on the first Summit board');
@@ -50,7 +50,7 @@ export default {
   },
   'lab-big-number': {
     id: 'lab-big-number',
-    about: 'Summit Peak, a strong build on floor 5: the Set\'s total in the middle of the board climbing hit by hit, the last slam, and its flight to the "last Set" chip',
+    about: 'Summit Peak, a strong build on floor 5: the Set\'s total in the middle of the board climbing hit by hit, the last slam, and how it leaves',
     path: '/dev/lab?view=fight&floor=5&seed=39',
     ready: (p, h) => h.until('lab-fight-screen'),
     prepare: async (p, h) => {
@@ -142,6 +142,35 @@ export default {
     trigger: (p, h) => h.tap('lab-open-build'),
     actions: [{ at: 36, do: (p, h) => h.tap('lab-drawer-close') }],
     frames: 60,
+  },
+  'lab-pause': {
+    id: 'lab-pause',
+    about: 'A break: the page covers the fight, the clock stands still, then Keep playing',
+    path: '/dev/lab?view=fight&floor=3&fighter=Axolotl&seed=11',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => { await dismissSpotlights(h); await h.advance(1200); },
+    trigger: (p, h) => h.tap('lab-pause'),
+    actions: [{ at: 40, do: (p, h) => h.tap('lab-pause-go') }],
+    frames: 64,
+  },
+  'lab-cards-down': {
+    id: 'lab-cards-down',
+    about: 'The clock stands still because Build is open: every card turns its back, and turns over again',
+    path: '/dev/lab?view=fight&floor=3&fighter=Axolotl&seed=11',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => { await dismissSpotlights(h); await h.advance(1200); },
+    trigger: (p, h) => h.tap('lab-open-build'),
+    actions: [{ at: 36, do: (p, h) => h.tap('lab-drawer-close') }],
+    frames: 60,
+  },
+  'lab-hint-calls': {
+    id: 'lab-hint-calls',
+    about: 'A long look without a Set: the Hint button hops, once, and again after a pause',
+    path: '/dev/lab?view=fight&floor=3&fighter=Axolotl&seed=11',
+    ready: (p, h) => h.until('lab-fight-screen'),
+    prepare: async (p, h) => { await dismissSpotlights(h); await h.advance(10600); },
+    trigger: () => {},
+    frames: 130,
   },
   'lab-deck-card': {
     id: 'lab-deck-card',
@@ -294,10 +323,10 @@ export default {
   },
   'lab-foe-waits': {
     id: 'lab-foe-waits',
-    about: 'A foe acts on its own clock: no Set in time, the badge runs out, a heart goes, the note says why',
+    about: 'A foe acts on its own clock: the red line counts down over the scene, no Set in time, a heart goes, the note says why',
     path: '/dev/lab?view=fight&floor=2&seed=7&fighter=Panda&against=stall_striker',
     ready: (p, h) => h.until('lab-fight-screen'),
-    prepare: async (p, h) => { await dismissSpotlights(h); for (let i = 0; i < 60 && !/(in|Stall) 1s/.test(await p.evaluate(() => document.body.innerText)); i++) await h.advance(250); },
+    prepare: async (p, h) => { await dismissSpotlights(h); for (let i = 0; i < 60 && !/♥ in 1$/m.test(await p.evaluate(() => document.body.innerText)); i++) await h.advance(250); },
     trigger: () => {},
     frames: 260,
   },
@@ -454,7 +483,7 @@ export default {
   },
   'lab-squad-member-ko': {
     id: 'lab-squad-member-ko',
-    about: 'Endless Fight (Floor 8, 2 foes): a Set knocks out Enemy 1 — its HP bar empties to 0, KO! stamp pops as it tumbles off stage in KO pose, its ability pill disappears, and Enemy 2 hops forward with a fresh full HP bar',
+    about: 'Endless Fight (Floor 8, 2 foes): a Set knocks out Enemy 1 — its HP bar empties to 0, KO! stamp pops as it tumbles off stage in KO pose, and Enemy 2 hops forward with a fresh full HP bar',
     path: '/dev/lab?view=fight&floor=8&fighter=Corgi&seed=19&targethp=1',
     ready: async (p, h) => {
       await p.evaluate(() => localStorage.setItem('trioevo-storage\\spotlight_guides_v1', JSON.stringify({ version: 1, seenIds: [], disabledAll: true })));

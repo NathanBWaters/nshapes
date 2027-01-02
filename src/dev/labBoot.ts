@@ -104,7 +104,9 @@ export const bootLabState = (view: LabBootView, opts: { fighter: CharacterName; 
   if (view === 'victory') { winSummit(run); return { run, fight }; }
   if (view === 'shop' || view === 'win' || view === 'foe') return { run: { ...run, freeEvoTokens: 0 }, fight: null, ...(view === 'shop' ? null : { screen: view }) };
   if (view === 'evo') return { run: { ...run, freeEvoTokens: Math.max(1, run.freeEvoTokens) }, fight: null };
-  const live = playFloor(run, 4);
+  // A fight in progress has a foe that stands: a strong build needs fewer Sets to get there.
+  let sets = 4, live = playFloor(run, sets);
+  while (sets > 0 && live.fight.status !== 'playing') live = playFloor(run, --sets);
   if (view === 'defeat') {
     return {
       run: { ...live.run, hearts: 0, pendingTreasure: null, phase: 'defeat', lastFloorHistory: live.fight.matchHistory, lastFloorNumber: live.fight.floor },

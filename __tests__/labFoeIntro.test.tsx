@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { getLabEnemySquad, LAB_ENEMY_ABILITIES, labEnemySquadSize } from '@/lab/catalog';
 import { LAB_DIFFICULTIES, labEnemyFor } from '@/lab/difficulty';
-import { computeLabLiveStats, createLabRunForFighter, startLabFloor } from '@/lab/engine';
+import { createLabRunForFighter, startLabFloor } from '@/lab/engine';
 import { getBoardShrinkIntervalSeconds, getStallStrikeSeconds } from '@/lab/enemyEngine';
 import { FOE_MAX_LETTERS, FOE_MAX_WORDS, labFoeAlso, labFoeSays } from '@/lab/foeSays';
 import { LabFightHud } from '@/lab/LabFightHud';
@@ -109,7 +109,7 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
     }
   });
 
-  it('shows multi-foe squad standees, live compact pills, and full Squad Inspect Card in LabFightHud', () => {
+  it('shows several foes as standees, and a tap on them says who each one is', () => {
     const base = createLabRunForFighter('Corgi', 23);
     const { run, fight } = startLabFloor({ ...base, floor: 18 });
     const squad = getLabEnemySquad(fight.enemy);
@@ -127,21 +127,14 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
       <LabFightHud
         run={run}
         fight={fight}
-        stats={computeLabLiveStats(run, fight)}
-        attrs={[]}
         anchors={noopAnchors}
         biomeId="meadow"
         displayHp={fight.foeHp}
         hitNonce={0}
         lastHitDmg={null}
         step={null}
-        chainIdx={-1}
-        runningDamage={0}
-        fast={false}
-        onToggleFast={() => undefined}
-        onSkip={() => undefined}
+        onPause={() => undefined}
         onOpenBuild={() => undefined}
-        onOpenDamage={() => undefined}
         onExit={() => undefined}
         onHint={() => undefined}
         shieldNotice={false}
@@ -149,18 +142,15 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
         live={false}
         reduced
         topInset={0}
-        short={false}
+        roomW={390}
+        roomH={844}
         wide={false}
       />
     );
 
     expect(hud.getByTestId('lab-enemy-squad')).toBeTruthy();
-    expect(hud.getByTestId('lab-squad-progress')).toBeTruthy();
-    expect(hud.getByTestId('lab-enemy-ability-pill-0')).toBeTruthy();
-    expect(hud.getByTestId('lab-enemy-ability-pill-1')).toBeTruthy();
-    expect(hud.getByTestId('lab-enemy-ability-pill-2')).toBeTruthy();
-
-    fireEvent.press(hud.getByTestId('lab-enemy-ability-pill-1'));
+    expect(hud.queryByTestId('lab-squad-inspect-card')).toBeNull();
+    fireEvent.press(hud.getByTestId('lab-enemy-stage-btn'));
     expect(hud.getByTestId('lab-squad-inspect-card')).toBeTruthy();
     expect(hud.getByTestId('lab-squad-inspect-row-0')).toBeTruthy();
     expect(hud.getByTestId('lab-squad-inspect-row-1')).toBeTruthy();
@@ -169,13 +159,11 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
     expect(hud.getByText(squad[1].name)).toBeTruthy();
     expect(hud.getByText(squad[2].name)).toBeTruthy();
 
-    // After Enemy 0 is knocked out (displaySquadIdx = 1): only 2 surviving pills remain and Enemy 0 is marked KO in inspect!
+    // The first one is knocked out: its row says so, and two are left.
     hud.rerender(
       <LabFightHud
         run={run}
         fight={{ ...fight, squadIndex: 1, squadHps: [0, fight.squadMaxHps![1], fight.squadMaxHps![2]] }}
-        stats={computeLabLiveStats(run, fight)}
-        attrs={[]}
         anchors={noopAnchors}
         biomeId="meadow"
         displayHp={fight.squadMaxHps![1] + fight.squadMaxHps![2]}
@@ -183,13 +171,8 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
         hitNonce={1}
         lastHitDmg={500}
         step={null}
-        chainIdx={-1}
-        runningDamage={0}
-        fast={false}
-        onToggleFast={() => undefined}
-        onSkip={() => undefined}
+        onPause={() => undefined}
         onOpenBuild={() => undefined}
-        onOpenDamage={() => undefined}
         onExit={() => undefined}
         onHint={() => undefined}
         shieldNotice={false}
@@ -197,13 +180,12 @@ describe('multi-foe endless squads in Shop & Fight HUD', () => {
         live={false}
         reduced
         topInset={0}
-        short={false}
+        roomW={390}
+        roomH={844}
         wide={false}
       />
     );
-    expect(hud.getByTestId('lab-enemy-ability-pill-0')).toBeTruthy();
-    expect(hud.getByTestId('lab-enemy-ability-pill-1')).toBeTruthy();
-    expect(hud.queryByTestId('lab-enemy-ability-pill-2')).toBeNull();
+    expect(hud.getByText('2 of 3 Foes Left')).toBeTruthy();
     expect(hud.getByText('Knocked out! Effect stopped.')).toBeTruthy();
   });
 });

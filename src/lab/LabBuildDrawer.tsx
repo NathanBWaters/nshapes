@@ -24,6 +24,7 @@ import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { getBigBrainHudPips } from './bigBrainEngine';
 import { getLabFighterPassive, LAB_RARITIES } from './catalog';
 import { buildLabFloorDamageStory } from './damageStory';
 import {
@@ -378,6 +379,18 @@ const BuildTab: React.FC<{
           <View style={s.grid}>{summary.groupedRelics.map(r => relicPicture(r.id, r.count))}</View>
         ) : <Text style={[s.quiet, { fontSize: scaleText(13.5, textScale) }]}>None yet. The Shop sells them.</Text>}
         {readingRelic()}
+        {/* Items that want one Set after another: which one is next. */}
+        {fight && getBigBrainHudPips(run, fight).map(want => {
+          const item = labItemInfo('relic', want.relicId, false);
+          const says = want.status === 'complete' ? 'Done!' : want.status === 'missed_floor' ? 'Not on this floor any more' : `Next: ${want.nextLabel}`;
+          return (
+            <View key={want.id} style={s.want} testID={`lab-build-next-${want.id}`} accessible accessibilityLabel={`${want.name}. ${says}. ${want.progress} of ${want.target}`}>
+              {item && <LabItemArt item={item} size={28} />}
+              <Text style={[s.wantText, { fontSize: scaleText(14, textScale) }]}>{says}</Text>
+              {want.target > 1 && <Text style={[s.quiet, { fontSize: scaleText(13.5, textScale) }]}>{want.progress} of {want.target}</Text>}
+            </View>
+          );
+        })}
       </View>
 
       <View style={s.section} testID="lab-build-stats">
@@ -638,6 +651,8 @@ const s = StyleSheet.create({
   headingText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   headingNote: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: SOFT, fontVariant: ['tabular-nums'] },
   subhead: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: SOFT, marginTop: 2 },
+  want: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  wantText: { flex: 1, minWidth: 0, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
   quiet: { fontFamily: BODY_FONT, fontWeight: '700', color: SOFT },
 
   fuse: { gap: 4 },

@@ -11,7 +11,7 @@
  *  - Single wide PostHog `fight_ended` event (`mode: 'lab'`) + `RoundFunPrompt` enjoyment ratings
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -45,6 +45,7 @@ import { NO_ALERTS } from '@/audio/director';
 import { useAndroidBackHandler } from '@/hooks/useAndroidBackHandler';
 import { useAppActive } from '@/hooks/useAppActive';
 import { subscribeAppActive } from '@/utils/appLifecycle';
+import { KEY_PRIORITY, useKeyboardNav } from '@/hooks/useKeyboardNav';
 import { useKeepAwake } from '@/hooks/useKeepAwake';
 import { usePWASafeAreaInsets } from '@/hooks/usePWASafeAreaInsets';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -54,15 +55,17 @@ import { measureViewWindowRect } from '@/spotlight/SpotlightContext';
 import {
   FightEffectsStorage,
   ScreenShakeStorage,
+  useFastChains,
   useFinisherBannerDelayMs,
   useFinisherNormalLeadMs,
   useFinisherSlowMoEaseMs,
   useFinisherSlowMoHoldMs,
 } from '@/utils/fxSettingsStorage';
 import { triggerHaptic } from '@/utils/haptics';
-import { PAPER } from '@/utils/colors';
 import type { Rect } from '@/fx/types';
 import { BIG_NUMBER, CHEST_FLY, EASE, MS, exitMs } from '@/utils/motion';
+import { LazySettingsSheet } from '@/utils/lazyRegistry';
+import { LazyModalBoundary } from '@/utils/lazySplit';
 import { registerInterval } from '@/utils/perfWatchdog';
 import {
   flushCrazyGamesDataSync,
@@ -104,7 +107,6 @@ import {
   evolveLabWeaponBranch,
   findValidLabSets,
   fuseLabWeapons,
-  getVisibleLabAttributes,
   isLabCardMarked,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
@@ -154,10 +156,9 @@ import { LabDemoRule, LabSetLesson } from './LabSetLesson';
 import { LAB_FIRST_HERO } from './signatures';
 import { LabSetQuiz } from './LabSetQuiz';
 import { livePick } from './livePick';
-import { useItemExplain } from './LabItemExplain';
+import { LabPausePage } from './LabPausePage';
 import { LabMissSheet } from './LabMissSheet';
 import { missOf, MissSheetStorage, type LabMiss } from './missSheet';
-import { quizQuestion } from './setLesson';
 import { foeHasSomethingToSay, LabFoeIntro } from './LabFoeIntro';
 import { LabWinScreen } from './LabWinScreen';
 import { LabDifficultyScreen } from './LabDifficultyScreen';
@@ -312,6 +313,18 @@ export interface LabModeProps {
 
 /** Somebody who is stuck is pointed at the light bulb. The board never shows an answer nobody asked for. */
 const STUCK_MS = 25000;
+/** What a fight has above its board on a phone, more or less: how high the cards are depends on it. */
+const FIGHT_TOP_ABOUT = 170;
+/**
+ * A card grows with the room, but never so wide that its symbols swim in it. Low cards may be wider: three symbols side
+ * by side need it.
+ */
+const boardWidthFor = (rows: number, h: number, room: number): number => {
+  const cardH = h / rows;
+  return Math.round(Math.min(room, Math.max(300, cardH * (rows <= 2 ? 1 : cardH < 120 ? 1.7 : 1.25) * LAB_GRID_COLS)));
+};
+/** How long the word about the hint stays for somebody who knows the game. */
+const STUCK_SAYS_MS = 5000;
 /** Two misses in one fight bring the Set check back for that fight. */
 const MISSES_FOR_HELP = 2;
 const COLOR_AND_SHAPE: readonly AttributeName[] = ['color', 'shape'];
@@ -449,7 +462,12 @@ export const LabMode: React.FC<LabModeProps> = ({
   const demoSetAtRef = useRef(0);
   /** The hero pick right after the demo says so. */
   const [welcome, setWelcome] = useState(false);
-  const [fastMode, setFastMode] = useState(false);
+  /** Chains at double speed: picked on the pause page, and kept. */
+  const fastMode = useFastChains();
+  /** The break, or with friends the menu (`LabPausePage`). */
+  const [paused, setPaused] = useState(false);
+  /** Settings, over the pause page. Not loaded before somebody asks for it. */
+  const [settings, setSettings] = useState<'never' | 'open' | 'closed'>('never');
   const [coopToast, setCoopToast] = useState<string | null>(null);
   /** Who is on the team, and the question before you leave it. */
   const [teamOpen, setTeamOpen] = useState(false);
@@ -481,7 +499,6 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [displayHp, setDisplayHp] = useState(() => devBootState?.fight?.foeHp ?? 0);
   const [displaySquadIdx, setDisplaySquadIdx] = useState(() => devBootState?.fight?.squadIndex ?? 0);
   const [koVisualIdx, setKoVisualIdx] = useState<number | null>(null);
-  const [runningDamage, setRunningDamage] = useState(0);
   /** The Set's total in the middle of the board, while a chain plays and a moment after. */
   const [bigNumber, setBigNumber] = useState<BigNumberState | null>(null);
   const [manualHintIds, setManualHintIds] = useState<string[]>(() => devBootState?.fight?.activeHintCardIds ?? []);
@@ -555,13 +572,12 @@ export const LabMode: React.FC<LabModeProps> = ({
   const [dopamineBursts, setDopamineBursts] = useState<DopamineBurstPayload[]>([]);
   const [impactStamps, setImpactStamps] = useState<LabImpactStampSpec[]>([]);
   const [traitShiftNotice, setTraitShiftNotice] = useState<string | null>(null);
-  const [activeFoeAbility, setActiveFoeAbility] = useState<LabEnemyAbilityId | null>(null);
   /** New traits on the same Set that hurt: first why the heart went, then the traits. */
   const nextNoticeRef = useRef<string | null>(null);
   // Each word goes away by itself. Their timers used to be the chain's, which stops them all when it ends: the word stayed.
   useEffect(() => {
     if (!traitShiftNotice) { nextNoticeRef.current = null; return; }
-    const t = setTimeout(() => { setTraitShiftNotice(nextNoticeRef.current); nextNoticeRef.current = null; setActiveFoeAbility(null); }, nextNoticeRef.current ? 2000 : 2600);
+    const t = setTimeout(() => { setTraitShiftNotice(nextNoticeRef.current); nextNoticeRef.current = null; }, nextNoticeRef.current ? 2000 : 2600);
     return () => clearTimeout(t);
   }, [traitShiftNotice]);
   useEffect(() => {
@@ -610,12 +626,6 @@ export const LabMode: React.FC<LabModeProps> = ({
         }, 920);
         chainTimersRef.current.push(prune);
       }
-      if (landsOf(step) > 0) {
-        anchors.bump('foe');
-      }
-      if (step.sourceRef.startsWith('weapon:')) anchors.bump(`weapon:${step.sourceRef.slice(7)}`);
-      else if (step.sourceRef.startsWith('relic:')) anchors.bump(`passive:${step.sourceRef.slice(6)}`);
-      else if (step.sourceRef.startsWith('fighter:')) anchors.bump('fighter');
       return bundle.shakeAmplitude;
     },
     [anchors]
@@ -694,7 +704,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setManualHintIds([]);
     hintedCardIdsRef.current = [];
     setActiveStepStrideMs(undefined);
-    setRunningDamage(0);
     setBigNumber(null);
     setDopamineBursts([]);
     setImpactStamps([]);
@@ -803,7 +812,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       setKillCam(nextCam);
       setChestTrip(null);
       // In a party the server says when the foe falls: the number that was up makes way for the win like any last blow's.
-      // Without movement the words are there from the first frame, so the number is gone from it too (the "last Set" chip has it).
+      // Without movement the words are there from the first frame, so the number is gone from it too.
       setBigNumber(prev => (reducedMotion ? null : prev && !prev.ko && !prev.leaving ? { ...prev, ko: true, final: true, holdMs: winWordsAtMs } : prev));
 
       const holdDur = Math.max(400, finisherHoldMs) + (nextCam.isBoss ? SLOWMO_BOSS_EXTRA_HOLD_MS : 0);
@@ -909,14 +918,12 @@ export const LabMode: React.FC<LabModeProps> = ({
       setKoVisualIdx(null);
       setChainIdx(-1);
       setChainPlaying(false);
-      setRunningDamage(0);
       setBigNumber(null);
       setManualHintIds([]);
       setShieldNotice(false);
       setDopamineBursts([]);
       setImpactStamps([]);
       setTraitShiftNotice(null);
-      setActiveFoeAbility(null);
       return { nextRun: syncedRun, nextFight };
     },
     [clearChainTimers, clearKillCamTimer, startFightRecorder, startFloorRecorder]
@@ -1196,8 +1203,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       showTransientCoopToast(`${fromName} gave you ${got}!`);
     },
   });
-  /** The page about one of your weapons or items. Alone, the clock waits for it. */
-  const itemExplain = useItemExplain({ topInset: insets.top, bottomInset: insets.bottom, clockRuns: coop.isCoop });
   const coopRef = useRef(coop);
   coopRef.current = coop;
 
@@ -1560,7 +1565,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setDisplayHp(nextFight.foeHp);
     setChainIdx(-1);
     setChainPlaying(false);
-    setRunningDamage(0);
     setBigNumber(null);
     setManualHintIds([]);
     setShieldNotice(false);
@@ -1649,7 +1653,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setKoVisualIdx(null);
     setChainIdx(-1);
     setChainPlaying(false);
-    setRunningDamage(0);
     setBigNumber(null);
     setShieldNotice(false);
     setTraitShiftNotice(null);
@@ -1684,13 +1687,16 @@ export const LabMode: React.FC<LabModeProps> = ({
   /** The first fight of a first climb begins with the first Set, not with a clock. */
   const waitsForFirstSet = newcomer && fight?.floor === 1 && fight.matches === 0;
   const [stuck, setStuck] = useState(false);
-  const learnBeat = learning && fight?.status === 'playing' && !chainPlaying && !isKillCamActive && appActive ? `${fight.floor}:${fight.matches}:${fight.mistakes}` : null;
+  // Everybody is told of the hint once in a long look. It stays for a learner; anybody else has read it in a moment. To wait
+  // is what the sloth is about.
+  const stuckBeat = !isDemo && fight?.status === 'playing' && !chainPlaying && !isKillCamActive && appActive && !paused && (learning || run?.fighter !== 'Sleepy Sloth') ? `${fight.floor}:${fight.matches}:${fight.mistakes}` : null;
   useEffect(() => {
     setStuck(false);
-    if (!learnBeat) return;
-    const timer = setTimeout(() => setStuck(true), STUCK_MS);
-    return () => clearTimeout(timer);
-  }, [learnBeat]);
+    if (!stuckBeat) return;
+    const timers = [setTimeout(() => setStuck(true), STUCK_MS)];
+    if (!learning) timers.push(setTimeout(() => setStuck(false), STUCK_MS + STUCK_SAYS_MS));
+    return () => timers.forEach(clearTimeout);
+  }, [learning, stuckBeat]);
   // What was picked belongs to its own board.
   const pickPage = `${run?.phase ?? ''}:${fight?.floor ?? 0}:${demo?.lesson ?? ''}`;
   useEffect(() => { livePick.clear(); return () => livePick.clear(); }, [pickPage]);
@@ -1701,8 +1707,8 @@ export const LabMode: React.FC<LabModeProps> = ({
     setMissPage(missFloor);
     setMiss(null);
   }
-  // Its page stands in the fight: left open after it, it would hold the clock of the next one.
-  if (itemExplain.isOpen && (run?.phase !== 'fight' || missPage !== missFloor)) itemExplain.forget();
+  // So does a break: left open after its fight, it would hold the clock of the next one.
+  if (paused && (run?.phase !== 'fight' || missPage !== missFloor)) setPaused(false);
   const closeMiss = useCallback(() => {
     sfx('click');
     livePick.forget();
@@ -1717,7 +1723,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     const hurt = events.find(e => FOE_HURTS.has(e.type));
     const said = hurt ?? events.find(e => FOE_NEWS.has(e.type));
     if (!said) return;
-    if (said.byAbility) setActiveFoeAbility(said.byAbility);
     if (hurt && (hurt.heartsDelta ?? 0) < 0) {
       try { band.cue('hurt'); } catch { sfx('hurt'); }
       triggerHaptic('error');
@@ -1744,7 +1749,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       !defeatFreeze &&
       !drawerTab &&
       !miss &&
-      !itemExplain.isOpen &&
+      !paused &&
       !lesson &&
       !spotlightFrozen
   );
@@ -1761,7 +1766,7 @@ export const LabMode: React.FC<LabModeProps> = ({
       !defeatFreeze &&
       !demo &&
       (coop.isCoop || !waitsForFirstSet) &&
-      (coop.isCoop || (!chainPlaying && !drawerTab && !miss && !itemExplain.isOpen && !spotlightFrozen))
+      (coop.isCoop || (!chainPlaying && !drawerTab && !miss && !paused && !spotlightFrozen))
   );
   useEffect(() => {
     if (!isClockRunning) return;
@@ -1911,10 +1916,26 @@ export const LabMode: React.FC<LabModeProps> = ({
     settleChainImmediately();
     setBigNumber(prev => (prev && !prev.ko && !prev.leaving ? { ...prev, leaving: true } : prev));
   }, [settleChainImmediately]);
+  const pauseFight = useCallback(() => {
+    if (killCamRef.current || defeatFreezeRef.current || demoRef.current) return;
+    sfx('click');
+    settleChainImmediately();
+    // That was the last blow: the win comes first.
+    if (killCamRef.current) return;
+    setHudInspect(null);
+    setPaused(true);
+  }, [settleChainImmediately]);
+  // Somebody who looks away from the app comes back to a page that waits, not to a clock that runs.
+  const breaksByItself = Boolean(!coop.isCoop && !demo && run?.phase === 'fight' && fight?.status === 'playing' && !isKillCamActive && !defeatFreeze && !drawerTab && !miss && !spotlightFrozen);
+  const breaksRef = useRef(breaksByItself);
+  breaksRef.current = breaksByItself;
+  useEffect(() => {
+    if (appActive || coopRef.current?.isCoop || !breaksRef.current) return;
+    settleChainImmediately();
+    if (!killCamRef.current) setPaused(true);
+  }, [appActive, settleChainImmediately]);
   const clearBigNumber = useCallback((id: number) => setBigNumber(prev => (prev?.id === id ? null : prev)), []);
-  const lastSetRect = useCallback(() => anchors.rect('lastSet'), [anchors]);
   const slamBoard = useCallback((heat: BigHeat) => triggerBoardShake(BIG_NUMBER.slamShakePx[heat]), [triggerBoardShake]);
-  const landLastSet = useCallback(() => anchors.bump('lastSet'), [anchors]);
 
   const landChest = useCallback(() => {
     setChestTrip(null);
@@ -2143,7 +2164,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       setActiveStepStrideMs(undefined);
       if (isCoopMatch) showSharedHp();
       else setDisplayHp(syncedFight.foeHp);
-      setRunningDamage(res.totalDamage);
       showFinalTotal();
       chestGoes();
       if (effectiveFoeDefeated && !killCamRef.current) {
@@ -2174,7 +2194,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       setChainPlaying(false);
       setActiveStepStrideMs(undefined);
       setDisplayHp(syncedFight.foeHp);
-      setRunningDamage(res.totalDamage);
       showFinalTotal();
       chestGoes();
       if (effectiveFoeDefeated) {
@@ -2205,7 +2224,6 @@ export const LabMode: React.FC<LabModeProps> = ({
       const t = setTimeout(() => {
         setChainIdx(idx);
         setActiveStepStrideMs(stepStride);
-        setRunningDamage(dmgAtStep);
         if (idx === steps.length - 1) showFinalTotal();
         else showTotal(idx, dmgAtStep, coinsAtStep, false);
         if (step === chestStep) chestGoes();
@@ -2232,7 +2250,6 @@ export const LabMode: React.FC<LabModeProps> = ({
           setChainPlaying(false);
           setActiveStepStrideMs(undefined);
           setDisplayHp(0);
-          setRunningDamage(res.totalDamage);
           triggerLabKillCam(res, precomputedWinRun);
         } else if (idx === steps.length - 1) {
           const endTimer = setTimeout(() => finalizeChain(false), fastMode ? 90 : Math.min(200, Math.max(90, stepStride)));
@@ -2347,10 +2364,9 @@ export const LabMode: React.FC<LabModeProps> = ({
       setDemo(next.demo);
       setRun(next.run);
       setFight(next.fight);
-      setRunningDamage(0);
       setBigNumber(null);
       try { band.cue(next.run.weapons.length > curRun.weapons.length ? 'levelUp' : 'twinkle'); } catch { sfx('confirm'); }
-      if (next.run.weapons.length > curRun.weapons.length) setTimeout(() => { anchors.measure(); anchors.bump('weapon:blast-powder'); }, 60);
+      if (next.run.weapons.length > curRun.weapons.length) setTimeout(() => anchors.measure(), 60);
     }, wait);
     return () => clearTimeout(t);
   }, [demoTurning, chainPlaying, anchors]);
@@ -2470,7 +2486,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setChainIdx(-1);
     setChainPlaying(false);
     setActiveStepStrideMs(undefined);
-    setRunningDamage(0);
     setBigNumber(null);
     setManualHintIds([]);
     hintedCardIdsRef.current = [];
@@ -2535,7 +2550,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     setChainIdx(-1);
     setChainPlaying(false);
     setActiveStepStrideMs(undefined);
-    setRunningDamage(0);
     setBigNumber(null);
     setManualHintIds([]);
     hintedCardIdsRef.current = [];
@@ -2663,11 +2677,6 @@ export const LabMode: React.FC<LabModeProps> = ({
   const stepOnCards = useMemo(() => (chainPlaying ? toldChain.slice(0, chainIdx + 1).reverse().find(st => st.kind !== 'boost' || landsOf(st) > 0) ?? null : null), [toldChain, chainIdx, chainPlaying]);
   const livePlayingStep: ChainStep | null = chainPlaying ? activeStep : null;
 
-  const visibleLiveAttrs = useMemo(
-    () => (run && liveStats ? getVisibleLabAttributes(run, fight, liveStats, livePlayingStep) : []),
-    [run, fight, liveStats, livePlayingStep]
-  );
-
   // Live Bomb / Lethal Trap countdown seconds keyed by board slot index (undefined when none active!)
   const bombCountdowns = useMemo<Readonly<Record<number, number>> | undefined>(() => {
     if (!fight || phase !== 'fight') return undefined;
@@ -2781,7 +2790,7 @@ export const LabMode: React.FC<LabModeProps> = ({
 
   useEffect(() => {
     if (!triggerSpotlightTour || demoRef.current || phase !== 'fight' || fightStatus !== 'playing') return;
-    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || miss || itemExplain.isOpen || spotlightActive) return;
+    if (chainPlaying || isKillCamActive || Boolean(defeatFreeze) || drawerTab !== null || miss || paused || spotlightActive) return;
     // First the rule, then the extras.
     if (newcomer && fightMatches < 2) return;
     const seen = (id: string) => Boolean(seenSpotlightIds?.includes(id)) || SpotlightStorage.hasSeen(id);
@@ -2808,7 +2817,7 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
   }, [
     triggerSpotlightTour, seenSpotlightIds, phase, fightStatus, fightFloor, fightMatches,
-    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, miss, itemExplain.isOpen, spotlightActive,
+    chainPlaying, isKillCamActive, defeatFreeze, drawerTab, miss, paused, spotlightActive,
     hiddenChestSlotIdx, pinataSlotIdx, markedSlotIdx, anchors, spotlightSpeaker, coop.isCoop, newcomer,
   ]);
 
@@ -2895,6 +2904,10 @@ export const LabMode: React.FC<LabModeProps> = ({
       setHudInspect(null);
       return true;
     }
+    if (inFight && !demo && !isKillCamActive && !defeatFreeze) {
+      pauseFight();
+      return true;
+    }
     if (lesson && !inFight) {
       sfx('click');
       setLesson(null);
@@ -2923,9 +2936,18 @@ export const LabMode: React.FC<LabModeProps> = ({
     }
     askToLeaveRef.current();
     return true;
-  }, drawerTab === null && !miss && !itemExplain.isOpen && !teamOpen && !leaveAsk);
+  }, drawerTab === null && !miss && !paused && !teamOpen && !leaveAsk);
 
   const askToLeaveRef = useRef<() => void>(() => {});
+  /** Filled in by the board: picks the card on a spot. */
+  const tapRef = useRef<((slot: number) => void) | null>(null);
+  useKeyboardNav({
+    enabled: inFight && fight?.status === 'playing' && drawerTab === null && !miss && !paused && !teamOpen && !leaveAsk && !isKillCamActive && !defeatFreeze && !spotlightFrozen,
+    priority: KEY_PRIORITY.SCREEN,
+    onCancel: () => { if (hudInspect) setHudInspect(null); else pauseFight(); },
+    onHint: () => { if (!demo) handleUseHint(); },
+    onCardSlot: slot => { if (chainPlaying || bigNumber) handleBoardTouch(); tapRef.current?.(slot); },
+  });
 
   const missSheet = (
     <LabMissSheet
@@ -3384,17 +3406,13 @@ export const LabMode: React.FC<LabModeProps> = ({
   const secsLeft = Math.ceil(fight.timeLeftMs / 1000);
   const viewW = stageSize.w > 0 ? stageSize.w : windowW;
   const viewH = stageSize.h > 0 ? stageSize.h : windowH;
-  // A phone on its side or unfolded foldable in landscape has no height for a header above the cards.
+  // A phone on its side or an unfolded one has no height for a header above the cards.
   const isWide = viewW > viewH && (viewW >= 760 || (viewW >= 560 && viewH <= 560));
-  const isShortPhone = viewH > 0 && viewH <= (isWide ? 500 : 700);
-  // The column beside the board is never narrower than a phone: the header is built for that width.
-  const hudPanelW = isWide ? (viewW < 760 ? 320 : viewW < 980 ? 372 : Math.min(410, Math.max(384, Math.round(viewW * 0.31)))) : undefined;
-  const boardRows = Math.max(1, Math.ceil(fight.board.length / LAB_GRID_COLS));
-  const boardMaxWidth = isWide
-    ? Math.min(boardRows <= 2 ? 560 : 740, Math.max(460, Math.round((viewH - 20) * (boardRows <= 2 ? 0.86 : 0.94))))
-    : viewW >= 680
-      ? Math.min(boardRows <= 2 ? 620 : 720, viewW - 48)
-      : undefined;
+  const isShortPhone = viewH > 0 && viewH <= (isWide ? 500 : 700), isTablet = !isWide && viewW >= 680;
+  const hudPanelW = isWide ? (viewW < 760 ? 300 : viewW < 980 ? 340 : Math.min(430, Math.round(viewW * 0.3))) : undefined;
+  const boardMaxWidth = boardWidthFor(Math.max(1, Math.ceil(fight.board.length / LAB_GRID_COLS)), viewH - (isWide ? insets.bottom + 16 : FIGHT_TOP_ABOUT), viewW - (hudPanelW ?? 0));
+  /** Alone the clock waits for whoever reads something else: the cards wait with their faces down. */
+  const faceDown = !coop.isCoop && (paused || drawerTab !== null);
 
   const boardRect = bigNumber ? anchors.rect('board') : null;
 
@@ -3402,8 +3420,6 @@ export const LabMode: React.FC<LabModeProps> = ({
     <LabFightHud
       run={run}
       fight={fight}
-      stats={liveStats}
-      attrs={visibleLiveAttrs}
       anchors={anchors}
       biomeId={resolveStageBiomeId(fight.enemy.biome)}
       displayHp={displayHp}
@@ -3411,26 +3427,18 @@ export const LabMode: React.FC<LabModeProps> = ({
       lastHitDmg={lastHitDmg}
       displaySquadIdx={displaySquadIdx}
       koVisualIdx={koVisualIdx}
-      activeFoeAbility={activeFoeAbility}
       step={livePlayingStep}
-      chainIdx={chainIdx}
-      runningDamage={runningDamage}
-      fast={fastMode}
-      onToggleFast={() => { sfx('click'); setFastMode(f => !f); }}
-      onSkip={settleChainImmediately}
+      onPause={pauseFight}
       onOpenBuild={() => handleOpenDrawer('build')}
-      onOpenDamage={() => handleOpenDrawer('breakdown')}
       onExit={askToLeave}
       demo={demo ? <LabDemoCoach demo={demo} /> : undefined}
-      demoTraits={demo?.quiz ? quizQuestion(demo.quiz)?.traits : undefined}
       onSkipDemo={skipDemo}
       learning={learning}
       calm={newcomer}
       hotSecs={hasCalmClock(run) ? CALM_CLOCK_SECS : undefined}
       inspect={hudInspect}
       onInspectChange={setHudInspect}
-      onExplain={itemExplain.explain}
-      tip={waitsForFirstSet ? 'Find any Set to hurt the foe!' : newcomer && fight.floor === 1 && fight.matches === 1 ? 'Your weapons work by themselves!' : stuck && run.hints > 0 ? 'Stuck? Tap the light bulb!' : null}
+      tip={waitsForFirstSet ? 'Find any Set to hurt the foe!' : newcomer && fight.floor === 1 && fight.matches === 1 ? 'Your weapons work by themselves!' : stuck && run.hints > 0 && !manualHintIds.length ? 'Stuck? Tap Hint!' : null}
       onHint={handleUseHint}
       shieldNotice={shieldNotice}
       traitNotice={traitShiftNotice}
@@ -3438,15 +3446,15 @@ export const LabMode: React.FC<LabModeProps> = ({
       chestNotice={chestNotice}
       live={fight.status === 'playing' && appActive}
       reduced={Boolean(reducedMotion)}
-      topInset={isWide ? 4 : insets.top}
-      short={isShortPhone}
+      topInset={isWide ? 2 : insets.top}
+      roomW={hudPanelW ?? viewW}
+      roomH={viewH}
       wide={isWide}
-      slim={isWide && viewW < 760}
       coop={coop.isCoop}
       news={friendNews}
       offline={offline}
       team={coop.isCoop && coop.allyPlayers.length ? room => (
-        <CoopTeamRow friends={friendsInFight} hits={friendHits} room={room} size={isShortPhone ? 44 : friendsInFight.length > 2 ? 54 : 66} onOpen={() => { sfx('click'); setTeamOpen(true); }}
+        <CoopTeamRow friends={friendsInFight} hits={friendHits} room={room} size={isShortPhone ? 46 : friendsInFight.length > 2 ? 54 : isTablet ? 92 : 66} onOpen={() => { sfx('click'); setTeamOpen(true); }}
           giftFor={gift?.to.name} onGift={() => { if (gift && coop.sendCombatGift(gift.kind, gift.to.playerId)) sfx('confirm'); }}
           live={fight.status === 'playing' && appActive} reduced={Boolean(reducedMotion)} />
       ) : undefined}
@@ -3465,19 +3473,7 @@ export const LabMode: React.FC<LabModeProps> = ({
         <PaperTextureLayer tone="cream" opacity={0.42} />
 
         <Animated.View style={[st.stageZoomWrap, isWide && st.stageZoomWrapWide, stageZoomStyle]}>
-          {isWide ? (
-            <ScrollView
-              style={[st.hudWideCol, hudPanelW ? { width: hudPanelW } : null]}
-              contentContainerStyle={viewW < 760 ? st.hudSlimContent : st.hudWideContent}
-              showsVerticalScrollIndicator={false}
-              onScrollEndDrag={() => anchors.measure()}
-              onMomentumScrollEnd={() => anchors.measure()}
-            >
-              {hud}
-            </ScrollView>
-          ) : (
-            hud
-          )}
+          {isWide ? <View style={[st.hudWideCol, { width: hudPanelW }]}>{hud}</View> : hud}
 
           {/* Full-Screen Responsive Board Container (flex: 1 fills remaining screen!) */}
           <View style={[st.boardWrap, isWide && st.boardWrapWide]} testID="lab-board-wrap">
@@ -3505,13 +3501,15 @@ export const LabMode: React.FC<LabModeProps> = ({
                 fight={fight}
                 step={stepOnCards}
                 stepDurationMs={chainPlaying ? activeStepStrideMs : undefined}
-                isPlayerTurn={fight.status === 'playing' && !fight.caged && !spotlightFrozen && !demoTurning}
+                isPlayerTurn={fight.status === 'playing' && !fight.caged && !spotlightFrozen && !demoTurning && !faceDown}
                 onMatch={handleMatch}
                 onMatchStart={settleChainImmediately}
                 onInvalidSelection={handleInvalidSelection}
                 onSelectionChange={livePick.picked}
                 hintCardIds={manualHintIds}
                 keepMissed={isDemo || learning}
+                faceDown={faceDown}
+                tapRef={tapRef}
                 slotRef={slotRef}
                 onSlotLayout={anchors.measure}
                 bombCountdowns={bombCountdowns}
@@ -3577,7 +3575,7 @@ export const LabMode: React.FC<LabModeProps> = ({
 
         {bigNumber && boardRect && (
           <View pointerEvents="none" style={[st.bigNumber, bigNumber.ko && st.bigNumberKo]}>
-            <LabBigNumber key={bigNumber.id} state={bigNumber} board={boardRect} homeOf={lastSetRect} onSlam={slamBoard} onLand={landLastSet} onGone={clearBigNumber} reduced={Boolean(reducedMotion) || !FightEffectsStorage.get()} />
+            <LabBigNumber key={bigNumber.id} state={bigNumber} board={boardRect} onSlam={slamBoard} onGone={clearBigNumber} reduced={Boolean(reducedMotion) || !FightEffectsStorage.get()} />
           </View>
         )}
 
@@ -3617,7 +3615,11 @@ export const LabMode: React.FC<LabModeProps> = ({
           onComplete={completeDefeatFreeze}
         />
         {missSheet}
-        {itemExplain.page}
+        <LabPausePage open={paused} onClose={() => { sfx('click'); setPaused(false); }} onSettings={() => { sfx('click'); setSettings('open'); }}
+          onLeave={() => { setPaused(false); askToLeave(); }} floor={run.floor} hero={run.fighter} traits={fight.activeAttributes} clockRuns={coop.isCoop} topInset={insets.top} bottomInset={insets.bottom} />
+        {settings !== 'never' && (
+          <LazyModalBoundary><LazySettingsSheet visible={settings === 'open'} onClose={() => setSettings('closed')} showReset={false} /></LazyModalBoundary>
+        )}
         {coop.isCoop && (
           <>
             <CoopTeamPage open={teamOpen} onClose={() => { sfx('click'); setTeamOpen(false); }} me={coop.localPlayer} friends={coop.allyPlayers} code={coop.roomCode}
@@ -3648,11 +3650,9 @@ const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#F7EFD8', position: 'relative' },
   stageZoomWrap: { flex: 1, minHeight: 0 },
   stageZoomWrapWide: { flexDirection: 'row' },
-  hudWideCol: { flexGrow: 0, flexShrink: 0, borderRightWidth: 1.5, borderRightColor: PAPER.kraftRim },
-  hudWideContent: { padding: 10, gap: 7 },
-  hudSlimContent: { padding: 0, paddingBottom: 8 },
+  hudWideCol: { flexGrow: 0, flexShrink: 0, borderRightWidth: 3, borderRightColor: '#8A6239' },
   boardWrap: { flex: 1, minWidth: 0, minHeight: 0, paddingHorizontal: 4, paddingTop: 4, paddingBottom: 4, alignItems: 'center' },
-  boardWrapWide: { padding: 12, justifyContent: 'center' },
+  boardWrapWide: { padding: 8, justifyContent: 'center' },
   boardInner: { flex: 1, width: '100%', minHeight: 0, position: 'relative' },
   dopamineOverlay: {
     ...StyleSheet.absoluteFillObject,

@@ -148,8 +148,9 @@ test('tablet, Split View & foldable rotations preserve mid-fight progress, inspe
     expect(cardBox!.height, `[${vp.label}] card crushed`).toBeGreaterThanOrEqual(42);
   }
 
-  // Dismiss inspect card, pause via Back, reload browser, and resume into exact mid-fight state
+  // Dismiss inspect card, leave through the break, reload browser, and resume into exact mid-fight state
   await page.getByTestId('lab-inspect-banner').click();
+  await page.getByTestId('lab-pause').click();
   await page.getByTestId('lab-fight-exit').click();
   await expect(page.getByTestId('menu-start')).toContainText('Floor 1 · Corgi', { timeout: 20_000 });
   const paused = await stored(page, 'lab_run');

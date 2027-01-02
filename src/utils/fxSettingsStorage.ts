@@ -15,6 +15,8 @@ export const ScreenShakeStorage = createBoolPref(storage, SCREEN_SHAKE_STORAGE_K
 export const ScreenFlashStorage = createBoolPref(storage, SCREEN_FLASH_STORAGE_KEY, true);
 export const FightEffectsStorage = createBoolPref(storage, FIGHT_EFFECTS_STORAGE_KEY, true);
 export const DopamineMaxStorage = createBoolPref(storage, DOPAMINE_MAX_STORAGE_KEY, true);
+/** A Set's chain plays at double speed. Set on the pause page. */
+export const FastChainsStorage = createBoolPref(storage, 'lab_fast_chains', false);
 
 export const FINISHER_SLOWMO_BASE_HOLD_MS = 1280;
 export const FINISHER_SLOWMO_DEFAULT_EXTRA_MS = 520;
@@ -82,6 +84,7 @@ export const resolveDefeatBulletTimeMs = (winHoldMs: number = FinisherSlowMoHold
     Math.min(FINISHER_SLOWMO_HOLD_MAX_MS, Math.round(FINISHER_DEFEAT_BASE_HOLD_MS + (winHoldMs - FINISHER_SLOWMO_BASE_HOLD_MS))),
   );
 
+export const useFastChains = (): boolean => usePref(FastChainsStorage);
 export const useFinisherSlowMoHoldMs = (): number => usePref(FinisherSlowMoHoldMsStorage);
 export const useFinisherNormalLeadMs = (): number => usePref(FinisherNormalLeadMsStorage);
 export const useFinisherSlowMoEaseMs = (): number => usePref(FinisherSlowMoEaseMsStorage);

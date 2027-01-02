@@ -52,7 +52,6 @@ import {
   computeLabLiveStats,
   createLabRunForFighter,
   findValidLabSets,
-  getVisibleLabAttributes,
   isLabCardMarked,
   resolveLabMatch,
   startLabFloor,
@@ -393,8 +392,6 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
       deck: richDeck,
     };
     const started = startLabFloor(deepFreeze(run), { foeMaxHpOverride: 5000 });
-    const stats = computeLabLiveStats(started.run, started.fight);
-    const attrs = getVisibleLabAttributes(started.run, started.fight, stats);
 
     // 1. <LabBuildDrawer>
     {
@@ -445,21 +442,14 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
           <LabFightHud
             run={started.run}
             fight={started.fight}
-            stats={stats}
-            attrs={attrs}
             anchors={makeStubAnchors() as never}
             biomeId="meadow"
             displayHp={started.fight.foeHp}
             hitNonce={0}
             lastHitDmg={null}
             step={null}
-            chainIdx={0}
-            runningDamage={0}
-            fast={false}
-            onToggleFast={() => {}}
-            onSkip={() => {}}
+            onPause={() => {}}
             onOpenBuild={() => {}}
-            onOpenDamage={() => {}}
             onExit={() => {}}
             onHint={() => {}}
             shieldNotice={false}
@@ -467,8 +457,11 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
             live
             reduced={false}
             topInset={0}
-            short={false}
+            roomW={390}
+            roomH={844}
             wide
+            inspect="foe"
+            onInspectChange={() => {}}
           />
         )
       );
@@ -479,32 +472,23 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
       unmount();
     }
 
-    // 3b. <LabFightHud> against Void-Maw Omega surfaces BOTH shrink timer and −2♥ stall timer
+    // 3b. <LabFightHud> against Void-Maw Omega says both on a tap: when the board shrinks, and when it costs 2 hearts
     {
       const mawBase = createLabRunForFighter('Sleepy Sloth', 337, { difficulty: 'standard' });
       const mawStarted = startLabFloor({ ...mawBase, floor: 6, selectedBossSlug: 'void-maw-omega' });
-      const mawStats = computeLabLiveStats(mawStarted.run, mawStarted.fight);
-      const mawAttrs = getVisibleLabAttributes(mawStarted.run, mawStarted.fight, mawStats);
       const { toJSON, unmount } = render(
         wrapSafeArea(
           <LabFightHud
             run={mawStarted.run}
             fight={mawStarted.fight}
-            stats={mawStats}
-            attrs={mawAttrs}
             anchors={makeStubAnchors() as never}
             biomeId="meadow"
             displayHp={mawStarted.fight.foeHp}
             hitNonce={0}
             lastHitDmg={null}
             step={null}
-            chainIdx={0}
-            runningDamage={0}
-            fast={false}
-            onToggleFast={() => {}}
-            onSkip={() => {}}
+            onPause={() => {}}
             onOpenBuild={() => {}}
-            onOpenDamage={() => {}}
             onExit={() => {}}
             onHint={() => {}}
             shieldNotice={false}
@@ -512,8 +496,11 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
             live
             reduced={false}
             topInset={0}
-            short={false}
+            roomW={390}
+            roomH={844}
             wide
+            inspect="foe"
+            onInspectChange={() => {}}
           />
         )
       );

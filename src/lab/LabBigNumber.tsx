@@ -3,7 +3,7 @@
  *
  *   a hit     the number rolls up, is thrown bigger by what the hit was worth, rattles, and gets hotter
  *   the end   it slams down flat, rattles once more and stays just long enough to read
- *   after     it flies up to the "last Set" chip and leaves the board clear; a touch on the board sends it off at once
+ *   after     it goes back into the board and leaves it clear; a touch on the board sends it off at once
  *
  * One hero: nothing else in the fight tells the running total. It never takes a touch.
  */
@@ -62,17 +62,13 @@ export interface LabBigNumberProps {
   state: BigNumberState;
   /** The board, in stage coordinates. */
   board: Rect;
-  /** Where the number goes when it leaves. Read when it does, because the chip only appears at the end of the chain. */
-  homeOf: () => Rect | null;
   /** The last slam hits the board. Not for a finishing blow: the slow motion shakes for itself. */
   onSlam: (heat: BigHeat) => void;
-  /** It is home. */
-  onLand: () => void;
   onGone: (id: number) => void;
   reduced: boolean;
 }
 
-export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNumber({ state, board, homeOf, onSlam, onLand, onGone, reduced }) {
+export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNumber({ state, board, onSlam, onGone, reduced }) {
   const { id, beat, total, coins, combo, share, final, best, ko, holdMs, leaving } = state;
   const heat = bigHeat(share);
   const wide = layoutNumerals(total).width * NUMERAL_MAX + PAD;
@@ -100,8 +96,6 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
   /** The items and the stats around it. They go first when it leaves. */
   const around = useSharedValue(reduced ? 0 : 1);
   const opacity = useSharedValue(reduced ? 0 : 1);
-  const awayX = useSharedValue(0);
-  const awayY = useSharedValue(0);
   const away = useSharedValue(1);
 
   // A hit.
@@ -155,23 +149,12 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
   const leave = useCallback(() => {
     if (goneRef.current) return;
     goneRef.current = true;
-    const home = ko || reduced ? null : homeOf();
-    const ms = exitMs(home ? MS.panel : MS.quick);
-    around.value = withTiming(0, { duration: exitMs(MS.quick), easing: EASE.exitSoft, ...STAYS });
-    if (home) {
-      const cx = board.x + board.w / 2;
-      const cy = board.y + board.h / 2;
-      awayX.value = withTiming(home.x + home.w / 2 - cx, { duration: ms, easing: EASE.exitSoft });
-      awayY.value = withTiming(home.y + home.h / 2 - cy, { duration: ms, easing: EASE.exit });
-      away.value = withTiming(BIG_NUMBER.homeScale, { duration: ms, easing: EASE.exitSoft });
-      opacity.value = withDelay(Math.round(ms * 0.7), withTiming(0, { duration: Math.round(ms * 0.3), easing: EASE.exitSoft }));
-    } else {
-      if (!reduced) away.value = withTiming(0.7, { duration: ms, easing: EASE.exitSoft });
-      opacity.value = withTiming(0, { duration: ms, easing: EASE.exitSoft, ...STAYS });
-    }
-    goneTimer.current = setTimeout(() => { if (home) onLand(); onGone(id); }, ms);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [board, homeOf, id, ko, onGone, onLand, reduced]);
+    const ms = exitMs(MS.quick);
+    around.value = withTiming(0, { duration: ms, easing: EASE.exitSoft, ...STAYS });
+    if (!reduced) away.value = withTiming(0.7, { duration: ms, easing: EASE.exitSoft });
+    opacity.value = withTiming(0, { duration: ms, easing: EASE.exitSoft, ...STAYS });
+    goneTimer.current = setTimeout(() => onGone(id), ms);
+  }, [around, away, id, onGone, opacity, reduced]);
   const goneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const leaveRef = useRef(leave);
   leaveRef.current = leave;
@@ -185,12 +168,12 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
 
   useEffect(() => () => {
     if (goneTimer.current) clearTimeout(goneTimer.current);
-    [size, kick, flat, turn, rattle, around, opacity, awayX, awayY, away].forEach(cancelAnimation);
-  }, [size, kick, flat, turn, rattle, around, opacity, awayX, awayY, away]);
+    [size, kick, flat, turn, rattle, around, opacity, away].forEach(cancelAnimation);
+  }, [size, kick, flat, turn, rattle, around, opacity, away]);
 
   const whole = useAnimatedStyle(() => ({
     opacity: opacity.value,
-    transform: [{ translateX: awayX.value }, { translateY: awayY.value }, { scale: away.value * size.value }],
+    transform: [{ scale: away.value * size.value }],
   }));
   const thrown = useAnimatedStyle(() => ({
     transform: [

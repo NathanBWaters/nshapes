@@ -110,7 +110,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
     expect(screen.getByTestId('lab-fight-screen')).toBeTruthy();
     expect(loadLabRun()!.run).toMatchObject({ difficulty, fighter: 'Axolotl', floor: 1 });
     expect(loadSummitProgress().lastDifficulty).toBe(difficulty);
-    for (const id of ['lab-board-wrap', 'lab-enemy-hp', 'lab-gear-rail', 'lab-open-build']) expect(screen.getByTestId(id)).toBeTruthy();
+    for (const id of ['lab-board-wrap', 'lab-enemy-hp', 'lab-hearts', 'lab-open-build']) expect(screen.getByTestId(id)).toBeTruthy();
     const fightText = collectText(screen.toJSON());
     expect(fightText).not.toContain('CONTRAPTION');
     expect(fightText).not.toMatch(BANNED_TRADEMARK);

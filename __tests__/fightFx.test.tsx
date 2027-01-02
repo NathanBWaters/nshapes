@@ -20,10 +20,10 @@ describe('Wave 4 Lane B VFX, Explosions, Flashes, Shakes & Beams ([FX-03,11,15,1
   describe('[FX-03] foe_strike catalog fix & hitKind tagging', () => {
 
     it('skips Anchor.jump on foe by default ([FX-01]) and honors quiet/reducedMotion ([FX-14])', () => {
-      expect([shouldSkipAnchorJump('foe'), shouldSkipAnchorJump('foe', { skipFoeJump: false }), shouldSkipAnchorJump('coins'), shouldSkipAnchorJump('coins', { quiet: true }), shouldSkipAnchorJump('coins', { reducedMotion: true })])
+      expect([shouldSkipAnchorJump('foe'), shouldSkipAnchorJump('foe', { skipFoeJump: false }), shouldSkipAnchorJump('hint'), shouldSkipAnchorJump('hint', { quiet: true }), shouldSkipAnchorJump('hint', { reducedMotion: true })])
         .toEqual([true, false, false, true, true]);
-      const view = render(<AnchorsProvider value={makeStubAnchors()} quiet={false}><Anchor name="foe" testID="anchor-foe" /><Anchor name="coins" testID="anchor-coins" /></AnchorsProvider>);
-      expect([Boolean(view.getByTestId('anchor-foe')), Boolean(view.getByTestId('anchor-coins'))]).toEqual([true, true]);
+      const view = render(<AnchorsProvider value={makeStubAnchors()} quiet={false}><Anchor name="foe" testID="anchor-foe" /><Anchor name="hint" testID="anchor-hint" /></AnchorsProvider>);
+      expect([Boolean(view.getByTestId('anchor-foe')), Boolean(view.getByTestId('anchor-hint'))]).toEqual([true, true]);
     });
   });
 

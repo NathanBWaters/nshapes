@@ -347,7 +347,7 @@ test.describe('Orientation Rotation & Viewport Resilience E2E', () => {
       await rotateAndSettle(page, vp.width, vp.height, errors, `Fight @ ${vp.label}`);
       await expect(ring, `the pick survives the turn to ${vp.label}`).toBeVisible();
       await assertBoardCardsNonOverlappingAndClickable(page, rows, 3, `Fight @ ${vp.label}`);
-      for (const id of ['lab-hint-btn', 'lab-open-build']) await assertControlInViewportAndHittable(page, page.getByTestId(id), `${id} @ ${vp.label}`);
+      for (const id of ['lab-pause', 'lab-hint-btn', 'lab-open-build']) await assertControlInViewportAndHittable(page, page.getByTestId(id), `${id} @ ${vp.label}`);
     }
   });
 

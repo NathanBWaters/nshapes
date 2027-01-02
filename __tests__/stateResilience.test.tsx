@@ -75,16 +75,20 @@ jest.mock('@/audio', () => require('./testUtils/mockPresets').mockAudioProxy());
 jest.mock('@/components/fighters', () => require('./testUtils/mockPresets').mockFighterView());
 jest.mock('@/components/enemies', () => require('./testUtils/mockPresets').mockEnemyView());
 jest.mock('@/utils/lazyRegistry', () => {
-  const { LabMode: RealLabMode } = require('@/lab/LabMode');
   const withPreload = <T extends object>(Comp: T) => Object.assign(Comp, { preload: jest.fn() });
   const LazySettingsProxy = withPreload((props: Record<string, unknown>) => {
     const reactMod = require('react') as { createElement: (c: unknown, p: Record<string, unknown>) => unknown };
     const { SettingsSheet: RealSettingsSheet } = require('@/components/SettingsSheet');
     return reactMod['createElement'](RealSettingsSheet, props);
   });
+  // The fight opens Settings too, so the two files know each other: ask for it when it is drawn, not before.
+  const LazyLabProxy = withPreload((props: Record<string, unknown>) => {
+    const reactMod = require('react') as { createElement: (c: unknown, p: Record<string, unknown>) => unknown };
+    return reactMod['createElement'](require('@/lab/LabMode').LabMode, props);
+  });
   const EmptyModal = withPreload(() => null);
   return {
-    LazyLabMode: withPreload(RealLabMode),
+    LazyLabMode: LazyLabProxy,
     LazySettingsSheet: LazySettingsProxy,
     LazyStyleStoreModal: EmptyModal,
     LazyItemFeedbackModal: EmptyModal,

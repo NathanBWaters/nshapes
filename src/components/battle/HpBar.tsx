@@ -18,7 +18,7 @@ import { INK } from '@/components/ui';
 const formatHpValue = (n: number): string => {
   if (n >= 1_000_000_000) return `${Math.round(n / 100_000_000) / 10}B`.replace(/\.0B$/, 'B');
   if (n >= 1_000_000) return `${Math.round(n / 100_000) / 10}M`.replace(/\.0M$/, 'M');
-  return `${n}`;
+  return n.toLocaleString('en-US');
 };
 
 /** Adaptive segment count (4–10) for the enemy HP bar based on max HP and boss status. */
@@ -35,7 +35,9 @@ export const hpSegmentCount = (max: number, isBoss = false): number => {
 export const HpBar: React.FC<{
   hp: number; max: number; endless?: boolean; isBoss?: boolean; rivalPacePct?: number | null; rivalName?: string;
   fromHp?: number; playNonce?: number; reduced?: boolean; effects?: boolean; hpSuffix?: string;
-}> = ({ hp, max, endless, isBoss = false, rivalPacePct = null, rivalName, fromHp, playNonce = 0, reduced = false, effects = true, hpSuffix = '' }) => {
+  /** The fight's bar: this high, with what is left and nothing else. */
+  height?: number;
+}> = ({ hp, max, endless, isBoss = false, rivalPacePct = null, rivalName, fromHp, playNonce = 0, reduced = false, effects = true, hpSuffix = '', height }) => {
   const appActive = useAppActive();
   const osReducedMotion = useReducedMotion();
   const reducedMotion = reduced || osReducedMotion;
@@ -94,7 +96,7 @@ export const HpBar: React.FC<{
   const segments = endless ? 0 : hpSegmentCount(safeMax, isBoss);
 
   return (
-    <View testID="run-foe-hp" style={battleHudStyles.hpTrack} accessibilityLabel={endless ? 'Foe health: endless' : `Foe health ${shownHp} of ${shownMax}`}>
+    <View testID="run-foe-hp" style={[battleHudStyles.hpTrack, height ? { height } : null]} accessibilityLabel={endless ? 'Foe health: endless' : `Foe health ${shownHp} of ${shownMax}`}>
       <NineSlicePlate source={NB3_BATTLE_UI_ASSETS.battleHpFrame} slice={NB3_BATTLE_UI_SLICES.battleHpFrame.slice} edgeWidth={NB3_BATTLE_UI_SLICES.battleHpFrame.edgeWidth} style={battleHudStyles.hpFramePlate} />
       <View pointerEvents="none" style={battleHudStyles.hpFillClip}>
         <Animated.View testID="run-foe-hp-trail" style={[battleHudStyles.hpFill, battleHudStyles.hpTrail, trailStyle]} />
@@ -136,7 +138,7 @@ export const HpBar: React.FC<{
         <Text maxFontSizeMultiplier={1.25} style={[battleHudStyles.hpText, battleHudStyles.hpEndless]}>∞</Text>
       ) : (
         <View style={battleHudStyles.hpTextPill} pointerEvents="none">
-          <Text maxFontSizeMultiplier={1.25} style={battleHudStyles.hpText} numberOfLines={1}>{`${formatHpValue(shownHp)} / ${formatHpValue(shownMax)}${hpSuffix}`}</Text>
+          <Text maxFontSizeMultiplier={1.25} style={[battleHudStyles.hpText, height ? { fontSize: Math.round(height * 0.62), lineHeight: Math.round(height * 0.8) } : null]} numberOfLines={1}>{height ? formatHpValue(shownHp) : `${formatHpValue(shownHp)} / ${formatHpValue(shownMax)}${hpSuffix}`}</Text>
         </View>
       )}
     </View>

@@ -1,7 +1,7 @@
 /**
- * The two places a real fight talks about the rule, alone and in a party:
- * the line under the gear while somebody is still learning (`LabLearnLine`), and, for everybody, why the last pick was
- * not a Set (`LabMissNote`). Both are drawn over things that are there anyway, so the board never moves.
+ * The two places a real fight talks about the rule, alone and with friends: the line over the board while somebody is
+ * still learning (`LabLearnLine`), and, for everybody, why the last pick was not a Set (`LabMissNote`), said beside the
+ * hero. Nothing of it ever moves the board.
  */
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -22,8 +22,12 @@ const MISS_MS = 5200;
 /** How long a Set keeps its ticks. */
 const SET_MS = 1500;
 
-/** Takes the place of the numbers while a learner picks, and until a Set has shown its ticks. */
-export const LabLearnLine: React.FC<{ traits: readonly AttributeName[]; on: boolean; reduced: boolean; narrow: boolean; children: React.ReactNode }> = ({ traits, on, reduced, narrow, children }) => {
+/** Takes the place of the line it is given while a learner picks, and until a Set has shown its ticks. */
+export const LabLearnLine: React.FC<{
+  traits: readonly AttributeName[]; on: boolean; reduced: boolean; narrow: boolean; children: React.ReactNode;
+  /** It has no place of its own and lies over the scene. */
+  floating?: boolean;
+}> = ({ traits, on, reduced, narrow, children, floating = false }) => {
   const { cards, judged } = useLivePick();
   useEffect(() => {
     if (!judged) return;
@@ -32,10 +36,10 @@ export const LabLearnLine: React.FC<{ traits: readonly AttributeName[]; on: bool
   }, [judged]);
   const shown = cards.length ? cards : judged?.isSet ? judged.cards : null;
   if (!on || !shown) return children;
-  return <View style={s.line}><LabSetCheck testID="lab-learn-check" look="strip" lines={checkSet(shown, traits)} needs reduced={reduced} narrow={narrow} words={traits.length <= 2} /></View>;
+  return <View style={floating ? s.floating : s.line}><LabSetCheck testID="lab-learn-check" look="strip" lines={checkSet(shown, traits)} needs reduced={reduced} narrow={narrow} words={traits.length <= 2} /></View>;
 };
 
-/** "2 orange and 1 blue. Not a Set": over the gear, next to the hearts it cost. */
+/** "2 orange and 1 blue. Not a Set": beside your hero, over the hearts it cost. */
 export const LabMissNote: React.FC<{ traits: readonly AttributeName[]; reduced: boolean; narrow: boolean }> = ({ traits, reduced, narrow }) => {
   const { cards, judged } = useLivePick();
   // The sheet says it better, for whoever still has it (`LabMissSheet`).
@@ -85,7 +89,8 @@ const Note: React.FC<{ why: string; cards: Parameters<typeof checkSet>[0]; trait
 
 const s = StyleSheet.create({
   line: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
-  note: { position: 'absolute', left: 58, right: 6, top: 4, bottom: 2, zIndex: 12, borderRadius: 16, backgroundColor: '#FFF6EC', borderWidth: 2, borderBottomWidth: 4, borderColor: '#C2410C' },
+  floating: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 14, backgroundColor: '#FFF9EC', borderWidth: 1.75, borderBottomWidth: 3.5, borderColor: '#CBB28B' },
+  note: { ...StyleSheet.absoluteFillObject, borderRadius: 16, backgroundColor: '#FFF6EC', borderWidth: 2, borderBottomWidth: 4, borderColor: '#C2410C' },
   noteIn: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 7 },
   said: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   why: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },

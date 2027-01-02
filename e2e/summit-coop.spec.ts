@@ -1,11 +1,13 @@
 import { spawn, type ChildProcess } from 'child_process';
+import * as os from 'os';
 import * as path from 'path';
 import { expect, test, type Browser, type Page, type WebSocketRoute } from '@playwright/test';
 import { LAB_DIFFICULTIES } from '../src/lab/difficulty';
 import { assertAllTextVisible } from './support/textVisible';
 
 /** Two phones climb together through the real co-op server, run on this machine (`npm run test:e2e:coop`; not part of CI). */
-const COOP_PORT = Number(process.env.COOP_TEST_PORT || 8787);
+/** A server for each worker: the first one to finish stops its own, not the one the others still play on. */
+const COOP_PORT = Number(process.env.COOP_TEST_PORT || 8787) + Number(process.env.TEST_PARALLEL_INDEX || 0);
 const COOP_SERVER_URL = `http://127.0.0.1:${COOP_PORT}`;
 const KEY = 'trioevo-storage\\';
 
@@ -27,7 +29,7 @@ async function startLocalCoopWorker(): Promise<ChildProcess | null> {
   const workerDir = path.resolve(__dirname, '../workers/coop-room');
   const child = spawn(
     'npx',
-    ['wrangler', 'dev', '--port', String(COOP_PORT), '--local', '--ip', '127.0.0.1'],
+    ['wrangler', 'dev', '--port', String(COOP_PORT), '--inspector-port', String(COOP_PORT + 40), '--persist-to', path.join(os.tmpdir(), `trioevo-coop-${COOP_PORT}`), '--local', '--ip', '127.0.0.1'],
     {
       cwd: workerDir,
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -134,6 +136,10 @@ test('two friends: an invite link, one button, and the same foe on two boards', 
   await host.page.getByTestId('coop-team-close').click();
 
   // Leaving is asked first, and the menu leads straight back into the fight.
+  await guest.page.getByTestId('lab-pause').click();
+  await expect(guest.page.getByTestId('lab-pause-page')).toContainText('The clock is still running!');
+  await guest.page.waitForTimeout(500);
+  await assertAllTextVisible(guest.page, 'The menu, with friends');
   await guest.page.getByTestId('lab-fight-exit').click();
   await guest.page.getByTestId('coop-ask-go').click();
   await expect(host.page.getByTestId('coop-team-row')).toContainText('Away', { timeout: 20_000 });
@@ -197,7 +203,7 @@ test('a line that goes dead in a fight: no Set is lost, and none counts twice', 
   });
   await meet(host.page, guest.page);
   await start(host.page, guest.page);
-  const left = async (page: Page) => Number(/(\d+)\s*\/\s*\d+/.exec((await page.getByTestId('lab-enemy-hp').innerText()).replace(/,/g, ''))?.[1] ?? NaN);
+  const left = async (page: Page) => Number(/(\d+)/.exec((await page.getByTestId('lab-enemy-hp').innerText()).replace(/,/g, ''))?.[1] ?? NaN);
   const aSet = async (page: Page) => {
     const before = await left(page), { cards, trios } = await threes(page);
     for (const card of trios.find(trio => !broken(trio)) ?? []) await cards.nth(card.at).click({ timeout: 1500 });
@@ -211,7 +217,7 @@ test('a line that goes dead in a fight: no Set is lost, and none counts twice', 
   // Both at once: the foe's health only ever goes down, on both phones, and ends the same.
   const watch = (page: Page) => page.evaluate(() => new Promise<number[]>(done => {
     const seen: number[] = [], look = setInterval(() => {
-      const at = Number(/(\d+)\s*\/\s*\d+/.exec((document.querySelector('[data-testid="lab-enemy-hp"]')?.textContent ?? '').replace(/,/g, ''))?.[1]);
+      const at = Number(/(\d+)/.exec((document.querySelector('[data-testid="lab-enemy-hp"]')?.textContent ?? '').replace(/,/g, ''))?.[1]);
       if (at !== seen[seen.length - 1]) seen.push(at);
     }, 16);
     setTimeout(() => { clearInterval(look); done(seen); }, 7000);
