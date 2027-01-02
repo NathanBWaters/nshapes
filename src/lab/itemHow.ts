@@ -23,7 +23,7 @@ const WEAPONS: Readonly<Record<string, string>> = {
 
   // 2. Blast Powder
   'blast-powder': 'When you make a Match, cards next to it can blow up, and 3 circles add a guaranteed extra Blast on top of your regular roll. Each blasted card hurts the foe and brings a new card. The price: your Lasers deal half damage.',
-  'blast-powder:A': 'When you make a Match, a whole column can blow up from top to bottom. Matching 3 circles adds a guaranteed extra Blast on top of your regular roll. After a Blast, a guaranteed Fire burns extra cards at boosted damage and strengthens their spots. Your Lasers deal full damage again.',
+  'blast-powder:A': 'When you make a Match, a whole column can blow up from top to bottom. Matching 3 circles adds a guaranteed extra Blast on top of your regular roll. After a Blast, a guaranteed Fire burns extra cards and strengthens their spots, scaling higher as you upgrade it. Your Lasers deal full damage again.',
   'blast-powder:B': 'When you make a Match, a huge Blast can blow up a card and all 8 cards around it, including corners. Matching 3 circles adds a guaranteed extra Blast on top of your regular roll. Blasts also hit harder, and your Lasers deal full damage again.',
 
   // 3. Flint Spark
