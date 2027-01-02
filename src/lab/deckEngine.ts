@@ -598,11 +598,18 @@ export const deckCardToBoardCard = (
   boardCardId?: string,
   opts?: { activeTraits?: readonly AttributeName[]; simplifiedTrait?: AttributeName | null }
 ): LabBoardCard => {
-  const sticky = deckCard.isChrysalis
+  const stripSticky = Boolean(
+    deckCard.isChrysalis ||
+      deckCard.material === 'steel' ||
+      deckCard.isTrapSpike ||
+      deckCard.isCursedChest ||
+      deckCard.isBombedChest
+  );
+  const sticky = stripSticky
     ? undefined
     : (deckCard.stickyCharges ?? (deckCard.stamps?.includes('sticky') ? 2 : undefined));
   const materializedStamps = deckCard.stamps
-    ? (deckCard.isChrysalis ? deckCard.stamps.filter(s => s !== 'sticky') : [...deckCard.stamps])
+    ? (stripSticky ? deckCard.stamps.filter(s => s !== 'sticky') : [...deckCard.stamps])
     : undefined;
   const base: LabBoardCard = {
     id: boardCardId ?? `live-${deckCard.id}`,
@@ -2955,9 +2962,14 @@ export const applyMirrorStampCopy = (
       delete raw[flag];
     }
   }
-  // Hazards never carry Sticky or Chrysalis, and Chrysalis never carries Sticky.
+  // Hazards never carry Sticky, Chrysalis, Oil/Mine stamps, or Mirror Splitter; Chrysalis never carries Sticky.
   if (targetHasHazard) {
     delete copied.isChrysalis;
+    delete copied.isMirrorSplitter;
+    if (copied.stamps) {
+      const stripped = copied.stamps.filter(s => s !== 'oil' && s !== 'powder');
+      copied.stamps = stripped.length > 0 ? stripped : undefined;
+    }
   }
   if (targetHasHazard || copied.isChrysalis) {
     delete copied.stickyCharges;

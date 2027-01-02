@@ -36,6 +36,7 @@ import type {
   CrimsonDareDef,
   CrimsonDareId,
   LabCard,
+  LabDeckCard,
   LabDifficultyId,
   LabFightState,
   LabRunState,
@@ -852,16 +853,30 @@ export const activateCrimsonDare = (
   };
 
   if (dareId === 'hourglass_hoard' && nextRun.deck) {
-    let stamped = 0;
-    for (let i = 0; i < nextRun.deck.length && stamped < HOURGLASS_CHEST_COUNT; i++) {
-      if (
-        !nextRun.deck[i].isCursedChest &&
-        nextRun.deck[i].material !== 'steel' &&
-        !nextRun.deck[i].isTrapSpike &&
-        !nextRun.deck[i].isChrysalis
-      ) {
-        nextRun.deck[i].isCursedChest = true;
-        stamped += 1;
+    const isBaseEligible = (c: LabDeckCard): boolean =>
+      !c.isCursedChest &&
+      !c.isBombedChest &&
+      c.material !== 'steel' &&
+      !c.isTrapSpike &&
+      !c.isChrysalis;
+    const isDeckSticky = (c: LabDeckCard): boolean =>
+      Boolean((c.stickyCharges ?? 0) > 0 || c.stamps?.includes('sticky'));
+    const nonStickyIdxs: number[] = [];
+    const stickyFallbackIdxs: number[] = [];
+    for (let i = 0; i < nextRun.deck.length; i++) {
+      const c = nextRun.deck[i];
+      if (!isBaseEligible(c)) continue;
+      if (isDeckSticky(c)) stickyFallbackIdxs.push(i);
+      else nonStickyIdxs.push(i);
+    }
+    const chosen = [...nonStickyIdxs, ...stickyFallbackIdxs].slice(0, HOURGLASS_CHEST_COUNT);
+    for (const idx of chosen) {
+      const card = nextRun.deck[idx];
+      card.isCursedChest = true;
+      if (card.stickyCharges !== undefined) delete card.stickyCharges;
+      if (card.stamps?.includes('sticky')) {
+        const stripped = card.stamps.filter(s => s !== 'sticky');
+        card.stamps = stripped.length > 0 ? stripped : undefined;
       }
     }
   } else if (dareId === 'glass_vow') {
@@ -887,6 +902,83 @@ export const activateCrimsonDare = (
     dareRuntime: rt,
     coinsSpent: effectivePrice,
   };
+};
+
+const isStrictDareTrapExcluded = (c: LabCard | undefined): boolean =>
+  Boolean(
+    !c ||
+      isCardUnmatchable(c) ||
+      c.goldenEgg ||
+      c.orchardKind ||
+      c.chest ||
+      c.isTrapBomb ||
+      c.isTrapSpike ||
+      c.isBombedChest ||
+      c.isCursedChest ||
+      c.isBrainCard
+  );
+
+/** Picks a solvable non-hazard/non-Orchard/non-Brain slot for a Dare trap, preferring clean unlinked slots before saturated fallbacks. */
+const pickDareTrapSlot = (
+  fight: LabFightState,
+  solvableSlots: ReadonlySet<number>,
+  rng: () => number
+): number | null => {
+  const linkedSlotSet = new Set<number>();
+  for (const conn of fight.connections ?? []) {
+    linkedSlotSet.add(conn.positionA);
+    linkedSlotSet.add(conn.positionB);
+  }
+  const eligible: number[] = [];
+  for (let i = 0; i < fight.board.length; i++) {
+    const c = fight.board[i];
+    if (isStrictDareTrapExcluded(c) || !solvableSlots.has(i)) continue;
+    eligible.push(i);
+  }
+  if (eligible.length === 0) return null;
+
+  const isSticky = (c: LabCard): boolean =>
+    Boolean((c.stickyCharges ?? c.health ?? 1) > 1 || c.stickyCharges === 1 || c.stamps?.includes('sticky'));
+  const isClean = (i: number): boolean => {
+    const c = fight.board[i];
+    return (
+      !linkedSlotSet.has(i) &&
+      !c.stamps?.length &&
+      !c.isMirrorSplitter &&
+      !c.bounty &&
+      !c.marked &&
+      !c.magnet &&
+      !c.isGoldenBall &&
+      i !== fight.hiddenChestSlot &&
+      !isSticky(c)
+    );
+  };
+  const isCleanExceptSticky = (i: number): boolean => {
+    const c = fight.board[i];
+    return (
+      !linkedSlotSet.has(i) &&
+      !c.stamps?.some(s => s !== 'sticky') &&
+      !c.isMirrorSplitter &&
+      !c.bounty &&
+      !c.marked &&
+      !c.magnet &&
+      !c.isGoldenBall &&
+      i !== fight.hiddenChestSlot
+    );
+  };
+  const isUnlinkedNonToy = (i: number): boolean => {
+    const c = fight.board[i];
+    return !linkedSlotSet.has(i) && !c.bounty && !c.isGoldenBall && i !== fight.hiddenChestSlot;
+  };
+
+  const cleanPool = eligible.filter(isClean);
+  let pool = cleanPool;
+  if (pool.length === 0) {
+    const stickyOnlyPool = eligible.filter(isCleanExceptSticky);
+    pool = stickyOnlyPool.length > 0 ? stickyOnlyPool : eligible.filter(isUnlinkedNonToy);
+  }
+  if (pool.length === 0) pool = eligible;
+  return pool[Math.floor(rng() * pool.length) % pool.length];
 };
 
 /**
@@ -936,17 +1028,11 @@ export const armBombedChestDare = (
     solvableSlots.add(s[1]);
     solvableSlots.add(s[2]);
   }
-  const candidates: number[] = [];
-  for (let i = 0; i < fight.board.length; i++) {
-    const c = fight.board[i];
-    if (isCardUnmatchable(c) || c.goldenEgg || c.orchardKind || c.chest || c.isTrapBomb || c.isTrapSpike) continue;
-    if (solvableSlots.has(i)) candidates.push(i);
-  }
-  if (candidates.length === 0) {
+  const slot = pickDareTrapSlot(fight, solvableSlots, rng);
+  if (slot === null) {
     return { armed: false, reason: 'No eligible solvable card.', fight, dareRuntime: rt, trapSlot: null };
   }
 
-  const slot = candidates[Math.floor(rng() * candidates.length) % candidates.length];
   const board = fight.board.map((c, i) =>
     i === slot ? { ...c, isBombedChest: true, isTrapBomb: true } : { ...c }
   );
@@ -1025,26 +1111,11 @@ export const armLethalDareTrap = (
     solvableSlots.add(s[2]);
   }
 
-  const candidates: number[] = [];
-  for (let i = 0; i < fight.board.length; i++) {
-    const c = fight.board[i];
-    if (
-      isCardUnmatchable(c) ||
-      c.goldenEgg ||
-      c.orchardKind ||
-      c.isTrapBomb ||
-      c.isTrapSpike ||
-      c.isBombedChest
-    ) {
-      continue;
-    }
-    if (solvableSlots.has(i)) candidates.push(i);
-  }
-  if (candidates.length === 0) {
+  const slot = pickDareTrapSlot(fight, solvableSlots, rng);
+  if (slot === null) {
     return { armed: false, reason: 'No eligible solvable card.', fight, dareRuntime: rt, trapSlot: null };
   }
 
-  const slot = candidates[Math.floor(rng() * candidates.length) % candidates.length];
   const board = fight.board.map((c, i) => (i === slot ? { ...c, isTrapBomb: true } : { ...c }));
   const fuseMs = getLethalTrapFuseMs(fight.activeAttributes.length, diff.id, heroId);
   const defusesRequired = diff.id === 'big_brain' ? 2 : 1;
