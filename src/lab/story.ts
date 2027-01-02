@@ -46,7 +46,7 @@ const CARDS = {
   traits: { name: 'New traits', icon: 'delapouite/prism', accent: '#7C3AED', does: 'Other traits count now' },
   clock: { name: 'Clock card', icon: 'lorc/hourglass', accent: '#0284C7', does: 'A Clock card gives you more time' },
   shiny: { name: 'Shiny card', icon: 'delapouite/coins-pile', accent: '#A16207', does: 'A Shiny card pays coins' },
-  chest: { name: 'Treasure Chest', icon: 'skoll/open-treasure-chest', accent: '#CA8A04', does: 'Opening a Chest rewards you with treasure or coins' },
+  chest: { name: 'Treasure Chest', icon: 'lorc/locked-chest', accent: '#CA8A04', does: 'Opening a Chest rewards you with treasure or coins' },
   links: { name: 'Links', icon: 'lorc/linked-rings', accent: '#0D9488', does: 'Linked cards hit together' },
 } as const satisfies Record<string, Who>;
 
@@ -143,10 +143,10 @@ type Effect = 'blast' | 'laser' | 'bounce' | 'fire' | 'echo' | 'crit';
 /** Everybody who raises the chance of an effect. */
 const GIVERS: Record<Effect, readonly string[]> = {
   blast: ['weapon:blast-powder', 'weapon:trash-compactor', 'weapon:prism-compass', 'relic:powder-purse', 'relic:cramped-dynamite', 'relic:bolt-surge', 'relic:jackpot-crown'],
-  laser: ['weapon:prismatic-ray', 'weapon:prism-compass', 'relic:coin-beam', 'relic:jackpot-crown'],
+  laser: ['weapon:prismatic-ray', 'weapon:prism-compass', 'relic:coin-beam', 'relic:jackpot-crown', 'relic:union-zenith-prism'],
   bounce: ['weapon:chaos-shard', 'weapon:war-drum:A'],
   fire: ['weapon:flint-spark', 'relic:gilded-ember', 'relic:speed-sparks'],
-  echo: ['weapon:echo-stone', 'weapon:prism-compass:A', 'fighter:Axolotl', 'relic:golden-catalyst', 'relic:bolt-surge', 'relic:immortal-bloom', 'relic:aegis-nova', 'relic:chain-reaction', 'relic:smelters-echo', 'relic:crit-echo'],
+  echo: ['weapon:echo-stone', 'weapon:prism-compass:A', 'fighter:Axolotl', 'relic:golden-catalyst', 'relic:bolt-surge', 'relic:immortal-bloom', 'relic:aegis-nova', 'relic:chain-reaction', 'relic:smelters-echo', 'relic:crit-echo', 'relic:union-mirage-chorus'],
   crit: ['weapon:keen-dagger', 'weapon:sniper-lens', 'weapon:war-drum:B', 'weapon:understudy:B', 'relic:sharp-whetstone', 'relic:executioners-crown', 'relic:glass-lance', 'relic:heart-siphon', 'relic:crit-shrapnel', 'relic:crit-echo', 'relic:razor-links', 'relic:immortal-bloom', 'relic:blood-pact'],
 };
 /** When nobody owned gives the chance (it grew, or was a gift), whoever has most to do with it. */
@@ -154,19 +154,19 @@ const ELSE: Partial<Record<Effect, readonly string[]>> = {
   laser: [
     'weapon:prism-compass', 'weapon:mirror-splitter', 'weapon:magnet:A', 'weapon:rally-horn:A', 'weapon:rally-horn:B', 'weapon:crossbow-sight:B',
     'relic:pure-optics-rig', 'relic:storm-capacitor', 'relic:chroma-supernova', 'relic:glass-lance', 'relic:ricochet-prism', 'relic:northern-lights',
-    'relic:union-storm-beam', 'relic:union-zenith-prism', 'relic:union-nova-cannon', 'fighter:Emperor Penguin',
+    'relic:union-storm-beam', 'relic:union-zenith-prism', 'fighter:Emperor Penguin',
   ],
   blast: [
     'weapon:prism-compass', 'weapon:snowball:A', 'weapon:aegis-ward:B',
     'relic:holo-fuse', 'relic:chroma-supernova', 'relic:crit-shrapnel', 'relic:sticky-shrapnel', 'relic:tar-detonator', 'relic:overheal-cannon', 'relic:pinball-bombs',
     'relic:union-avalanche-peak', 'relic:union-nova-cannon', 'relic:union-chain-crater',
   ],
-  bounce: ['weapon:war-drum:A', 'relic:thunderhead', 'relic:super-ball', 'relic:arc-conductor', 'relic:web-conductor', 'relic:union-arc-pinball'],
+  bounce: ['weapon:war-drum:A', 'relic:thunderhead', 'relic:super-ball', 'relic:arc-conductor', 'relic:web-conductor', 'relic:union-arc-pinball', 'relic:union-pinball-tether'],
   fire: ['weapon:oil-canister', 'relic:union-scorched-alley', 'relic:union-solar-refinery', 'fighter:Ember Tiger'],
   echo: [
     'weapon:magnet:B', 'weapon:twin-seed:A', 'weapon:prism-compass:A',
     'relic:chain-reaction', 'relic:lightning-tail', 'relic:crit-echo', 'relic:volatile-tethers', 'relic:smelters-echo', 'relic:mirror-echo', 'relic:chain-bounty',
-    'relic:union-sonic-boom',
+    'relic:union-sonic-boom', 'relic:union-mirage-chorus',
   ],
 };
 
@@ -213,6 +213,8 @@ export const giverOf = (
       if (id === 'chain-reaction' && effect === 'echo' && (run.attrs.chainReactionEchoPct ?? 0) <= 0) return false;
       if (id === 'smelters-echo' && effect === 'echo' && (run.attrs.smeltersEchoPct ?? 0) <= 0) return false;
       if (id === 'crit-echo' && effect === 'echo' && (fight.critEchoBonusPct ?? fight.tempEchoBonusPct) <= 0) return false;
+      if (id === 'union-mirage-chorus' && effect === 'echo' && (fight.mirageChorusEchoPct ?? 0) <= 0) return false;
+      if (id === 'union-zenith-prism' && effect === 'laser' && run.attrs.bonusLaserPct <= 0) return false;
     }
     return run.relics.includes(id);
   };

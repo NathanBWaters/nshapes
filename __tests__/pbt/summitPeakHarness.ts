@@ -52,6 +52,7 @@ import {
   LAB_GRID_COLS,
   LAB_MAX_BOARD,
   LAB_MAX_CHAIN_STEPS,
+  LAB_MAX_SHIELDS,
   LAB_MAX_WEAPONS,
   LAB_MIN_BOARD,
   maxLabWeaponsFor,
@@ -839,8 +840,8 @@ export const assertSummitPeakInvariants = (
     assertNonNegativeFinite(fight.timeLeftMs, 'fight.timeLeftMs', ctx);
     assertNonNegativeFinite(fight.timerTotalMs, 'fight.timerTotalMs', ctx);
     const shields = assertNonNegativeFinite(fight.shields, 'fight.shields', ctx);
-    if (shields > 5) {
-      throw new Error(`${ctx} shields (${shields}) > 5`);
+    if (shields > LAB_MAX_SHIELDS) {
+      throw new Error(`${ctx} shields (${shields}) > ${LAB_MAX_SHIELDS}`);
     }
     assertNonNegativeFinite(fight.streak, 'fight.streak', ctx);
     assertNonNegativeFinite(fight.matches, 'fight.matches', ctx);

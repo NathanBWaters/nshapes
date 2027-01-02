@@ -23,6 +23,7 @@ import {
 } from './catalog';
 import { LAB_DIFFICULTIES } from './difficulty';
 import { computeSquadMaxHps, syncSquadHpFromTotal } from './enemyEngine';
+import { LAB_MAX_SHIELDS } from './engine';
 import type {
   BigBrainChallengeId,
   BoardSlotStamp,
@@ -434,7 +435,7 @@ const sanitizeFight = (raw: unknown): LabFightState | null => {
   }
   clean.timerTotalMs = clampFinite(raw.timerTotalMs, 60_000, 0, 3_600_000);
   clean.timeLeftMs = clampFinite(raw.timeLeftMs, clean.timerTotalMs, 0, Math.max(clean.timerTotalMs, 3_600_000));
-  clean.shields = clampInt(raw.shields, 0, 0, 5);
+  clean.shields = clampInt(raw.shields, 0, 0, LAB_MAX_SHIELDS);
   clean.streak = clampInt(raw.streak, 0, 0, 10_000);
   clean.matches = clampInt(raw.matches, 0, 0, 100_000);
   clean.mistakes = clampInt(raw.mistakes, 0, 0, 100_000);
