@@ -12,6 +12,7 @@ import {
   countUpgradedDeckCards,
   createLabRunForFighter,
   createLabTreasurePreview,
+  evolveLabWeapon,
   finalizeLabBoardState,
   findValidLabSets,
   formatLabStatValue,
@@ -3221,7 +3222,7 @@ describe('Round 7 Engine, AutoBuy, Deck, Enemy, BigBrain & Story Truth Fixes', (
       [xbBoard[0], xbBoard[1], xbBoard[2]]
     );
     const xbStep = xbRes.steps.find(s => s.sourceRef === 'weapon:crossbow-sight');
-    expect(xbStep?.causeText).toContain('Piercing Bolt');
+    expect(xbStep?.sourceName).toBe('Piercing Bolt');
     expect(xbStep?.causeText).not.toContain('Crossbow Sight');
 
     // Panda ×2.6 is in computeLabLiveStats().baseDamageMult & damageParts
@@ -4251,17 +4252,17 @@ describe('Round 7 Engine, AutoBuy, Deck, Enemy, BigBrain & Story Truth Fixes', (
     );
     expect(alRes.run.challengeProgress?.ascending_ladder).toBe(1);
 
-    // 4. story.ts:giverOf guards prism-compass on uniqueCount <= 0 & union-zenith-prism on rainbowCount <= 0
+    // 4. story.ts:giverOf guards both prism-compass and union-zenith-prism on uniqueCount <= 0
     const pcRun: LabRunState = {
       ...alBase,
-      weapons: ['prism-compass'],
+      weapons: ['prismatic-ray'],
       relics: ['union-zenith-prism'],
-      attrs: { ...alBase.attrs, bonusLaserPct: 25, bonusBlastPct: 25, uniqueCount: 0, rainbowCount: 2 },
+      attrs: { ...alBase.attrs, bonusLaserPct: 25, bonusBlastPct: 25, uniqueCount: 2, rainbowCount: 0 },
     };
     const pcStart = startLabFloor(pcRun);
-    expect(giverOf('laser', 0, pcStart.run, pcStart.fight, id => pcStart.run.weapons.includes(id))).toBe('relic:union-zenith-prism');
-    const zpZero: LabRunState = { ...pcRun, attrs: { ...pcRun.attrs, uniqueCount: 2, rainbowCount: 0 } };
-    expect(giverOf('laser', 0, zpZero, pcStart.fight, id => zpZero.weapons.includes(id))).toBe('weapon:prism-compass');
+    expect(giverOf('laser', 1, pcStart.run, pcStart.fight, id => pcStart.run.weapons.includes(id))).toBe('relic:union-zenith-prism');
+    const zpZero: LabRunState = { ...pcRun, attrs: { ...pcRun.attrs, uniqueCount: 0, rainbowCount: 2 } };
+    expect(giverOf('laser', 1, zpZero, pcStart.fight, id => zpZero.weapons.includes(id))).toBe('weapon:prismatic-ray');
 
     // 5. overvolt-coil:A skips Steel & Shape-Wild deck cards
     const ocDeck: LabDeckCard[] = [
@@ -4364,5 +4365,728 @@ describe('Round 7 Engine, AutoBuy, Deck, Enemy, BigBrain & Story Truth Fixes', (
     for (const c of tarRes.fight.board) {
       if (c.isTrapSpike) expect(c.stickyCharges ?? 0).toBe(0);
     }
+  });
+});
+
+describe('Round 9 engine fixes', () => {
+  /** Challenging run with a live Bombed Chest Dare on slot 0 of a clean board (Match [0,1,2] is a valid Set). */
+  const armBombedChest = (seed: number, relics: string[], hearts: number) => {
+    const dareBase = createLabRunForFighter('Corgi', seed);
+    const activated = activateCrimsonDare(
+      { ...dareBase, difficulty: 'challenging', floor: 3, coins: 100, weapons: [], weaponSlots: undefined, relics, pendingTreasure: null } as RunWithDare,
+      'bombed_chest',
+      'challenging',
+      createCrimsonDareRuntimeState()
+    );
+    expect(activated.ok).toBe(true);
+    const dareStart = startLabFloor({ ...activated.run, dareRuntime: activated.dareRuntime } as RunWithDare);
+    const board = makeCleanBoard({ 0: { isBombedChest: true } });
+    const fight: FightWithDare = {
+      ...dareStart.fight,
+      board,
+      shields: 0,
+      activeAttributes: ['shape', 'color'],
+      baseAttributes: ['shape', 'color'],
+      dareRuntime: {
+        ...((dareStart.fight as FightWithDare).dareRuntime ?? createCrimsonDareRuntimeState()),
+        bombedChest: { slot: 0, cardId: board[0].id, armedAtMs: 0, fuseMs: 12_000 },
+      },
+    };
+    return { run: { ...dareStart.run, hearts, pendingTreasure: null } as LabRunState, fight, board };
+  };
+
+  it('R9 P1: a lethal self-hit on a killing Match is a defeat, never a 0-heart Victory', () => {
+    const { run, fight, board } = armBombedChest(9001, [], 1);
+    const res = resolveLabMatch(run, { ...fight, foeHp: 1, foeMaxHp: 5 }, [board[0], board[1], board[2]]);
+    expect(res.fight.foeHp).toBeLessThanOrEqual(0);
+    expect(res.run.hearts).toBeLessThanOrEqual(0);
+    expect(res.fight.status).toBe('lost');
+    expect(res.run.phase).toBe('defeat');
+  });
+
+  it('R9 P1: a Dare chest is claimed before the Phoenix wipe (hidden chest pays Chest Bonus) and the wipe prunes its Links', () => {
+    const armed = armBombedChest(9002, ['phoenix-feather'], 1);
+    const { board } = armed;
+    const hiddenSlot = 7;
+    const fight: FightWithDare = {
+      ...armed.fight,
+      foeHp: 99999,
+      foeMaxHp: 99999,
+      hiddenChestSlot: hiddenSlot,
+      hiddenChestFound: false,
+      connections: [
+        { id: 'l-6-7', positionA: 6, positionB: 7 },
+        { id: 'l-9-10', positionA: 9, positionB: 10 },
+      ] as LabFightState['connections'],
+    };
+    const res = resolveLabMatch(armed.run, fight, [board[0], board[1], board[2]]);
+    expect(res.fight.phoenixUsedThisFight).toBe(true);
+    // The Dare's chest is kept, and the uncovered hidden chest pays the fallback instead of eating it.
+    expect(res.run.pendingTreasure).toBeTruthy();
+    expect(res.steps.some(s => s.sourceName === 'Chest Bonus!' && s.coinsDelta === 25)).toBe(true);
+    expect(res.fight.hiddenChestSlot ?? null).toBeNull();
+    // Links touching wiped slots are gone.
+    expect(res.fight.connections.some(e => [6, 7, 9, 10].includes(e.positionA) || [6, 7, 9, 10].includes(e.positionB))).toBe(false);
+  });
+
+  it('R9 P1: clone-mirror after a same-Match Copy Mark clones the card actually matched, never a hybrid', () => {
+    const base = createLabRunForFighter('Corgi', 9003, { difficulty: 'standard' });
+    const mirrorSrc: LabDeckCard = { id: 'd-src', shape: 'oval', color: 'red', number: 2, shading: 'open', material: 'paper', stamps: ['mirror'] };
+    const glassMid: LabDeckCard = { id: 'd-mid', shape: 'diamond', color: 'red', number: 2, shading: 'solid', material: 'glass' };
+    const anchor: LabDeckCard = { id: 'd-anchor', shape: 'squiggle', color: 'red', number: 3, shading: 'solid', material: 'paper' };
+    const rest = (base.deck ?? []).filter(d => !(d.color === 'red' && d.shape === 'squiggle' && d.number === 3 && d.shading === 'solid'));
+    const run: LabRunState = {
+      ...base,
+      deck: [mirrorSrc, glassMid, anchor, ...rest],
+      weapons: ['clone-mirror'],
+      evolvedWeapons: ['clone-mirror'],
+      evolvedBranches: { 'clone-mirror': 'A' },
+      weaponSlots: [{ uid: 'w-cm', id: 'clone-mirror', evolvedBranch: 'A', level: 5 }],
+      relics: [],
+    };
+    const started = startLabFloor(run);
+    const board = makeCleanBoard({
+      0: { deckCardId: 'd-src', stamps: ['mirror'] },
+      1: { deckCardId: 'd-mid', material: 'glass' },
+      2: { deckCardId: 'd-anchor' },
+    });
+    const res = resolveLabMatch(
+      started.run,
+      { ...started.fight, board, foeHp: 99999, foeMaxHp: 99999, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [board[0], board[1], board[2]]
+    );
+    expect(res.steps.some(s => s.sourceName === 'Copy Mark')).toBe(true);
+    // The anchor's deck DNA was rewritten by the Copy Mark...
+    const rewritten = res.run.deck!.find(d => d.id === 'd-anchor')!;
+    expect(rewritten.shape).toBe('oval');
+    // ...but the clones are of the squiggle / 3 / solid card the player matched, with no copied Mirror stamp.
+    const clones = res.run.deck!.filter(d => d.id.startsWith('deck-clone-'));
+    expect(clones.length).toBeGreaterThan(0);
+    for (const c of clones) {
+      expect({ shape: c.shape, color: c.color, number: c.number, shading: c.shading }).toEqual({ shape: 'squiggle', color: 'red', number: 3, shading: 'solid' });
+      expect(c.stamps ?? []).not.toContain('mirror');
+    }
+  });
+
+  it('R9 P1: Orchards never carry Sticky coats, a ripe Sticky Chrysalis harvests, and Sticky Coat is dead on hazard-only decks', () => {
+    // 1. Opening Orchards strip Sticky even on an all-Sticky deck (with Double-Dip Sap inflating board Sticky).
+    const base = createLabRunForFighter('Corgi', 9004, { difficulty: 'standard' });
+    const stickyDeck = (base.deck ?? []).map(d => ({ ...d, stickyCharges: 2, stamps: [...(d.stamps ?? []), 'sticky' as const] }));
+    const orchardStart = startLabFloor({ ...base, deck: stickyDeck, weapons: [], weaponSlots: undefined, relics: ['piggy-nest', 'double-dip-sap'] });
+    const nest = orchardStart.fight.board.find(c => c.orchardKind === 'piggy_nest');
+    expect(nest).toBeDefined();
+    expect(nest!.stickyCharges ?? 0).toBeLessThanOrEqual(1);
+    expect(nest!.health ?? 1).toBeLessThanOrEqual(1);
+
+    // Mixed deck: the Orchard prefers a non-Sticky card.
+    const mixedDeck = (base.deck ?? []).map((d, i) => (i % 2 === 0 ? { ...d, stickyCharges: 2 } : d));
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const mixedStart = startLabFloor({ ...createLabRunForFighter('Corgi', 9100 + seed), deck: mixedDeck, weapons: [], weaponSlots: undefined, relics: ['piggy-nest'] });
+      const mixedNest = mixedStart.fight.board.find(c => c.orchardKind === 'piggy_nest');
+      if (!mixedNest) continue;
+      expect(mixedNest.stickyCharges ?? 0).toBeLessThanOrEqual(1);
+    }
+
+    // 2. A ripe Chrysalis that somehow carries Sticky still harvests (never stays for a second ×3).
+    const chrysStart = startLabFloor({ ...base, weapons: [], weaponSlots: undefined, relics: ['prism-chrysalis'] });
+    const board = makeCleanBoard({ 0: { orchardKind: 'chrysalis', orchardStacks: 3, stickyCharges: 2, health: 2 } });
+    const chrysId = board[0].id;
+    const res = resolveLabMatch(
+      chrysStart.run,
+      { ...chrysStart.fight, board, foeHp: 99999, foeMaxHp: 99999, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [board[0], board[1], board[2]]
+    );
+    expect(res.fight.board.some(c => c.id === chrysId && c.orchardKind === 'chrysalis' && (c.orchardStacks ?? 0) >= 3)).toBe(false);
+
+    // 3. Sticky Coat has no effect when only Chrysalis / Spike / Dare-chest cards are left to coat.
+    const hazardDeck: LabDeckCard[] = (base.deck ?? []).slice(0, 18).map((d, i) =>
+      i % 3 === 0 ? { ...d, isChrysalis: true } : i % 3 === 1 ? { ...d, isTrapSpike: true } : { ...d, isCursedChest: true }
+    );
+    expect(labCraftHasEffect({ ...base, deck: hazardDeck }, 'craft-sticky-7')).toBe(false);
+    expect(labCraftHasEffect({ ...base, deck: [...hazardDeck, { ...(base.deck ?? [])[20], id: 'plain-left' }] }, 'craft-sticky-7')).toBe(true);
+  });
+
+  it('R9 P1: 0-target Laser, Bounce, and Wipe emit no +0 step or Laser Mint coins', () => {
+    const base = createLabRunForFighter('Corgi', 9005, { difficulty: 'standard' });
+    // Laser on an all-Steel row 0 with hidden chest at slot 0: uncovers chest, emits no Laser step / Laser Mint.
+    const laserRun: LabRunState = {
+      ...base,
+      weapons: ['prismatic-ray'],
+      weaponSlots: [{ uid: 'w-ray', id: 'prismatic-ray', level: 5 }],
+      relics: ['laser-mint'],
+      attrs: { ...base.attrs, bonusLaserPct: 200 },
+    };
+    const lStart = startLabFloor(laserRun, { foeMaxHpOverride: 99999 });
+    // Match slots 3,4,5 (row 1); row 0 [0,1,2] is all Steel + hiddenChestSlot=0.
+    const lBoard = makeCleanBoard({
+      0: { material: 'steel' },
+      1: { material: 'steel' },
+      2: { material: 'steel' },
+      3: { shape: 'oval', color: 'red', number: 1, shading: 'solid' },
+      4: { shape: 'diamond', color: 'red', number: 2, shading: 'solid' },
+      5: { shape: 'squiggle', color: 'red', number: 3, shading: 'solid' },
+    });
+    const lRes = resolveLabMatch(
+      lStart.run,
+      { ...lStart.fight, board: lBoard, hiddenChestSlot: 0, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [lBoard[3], lBoard[4], lBoard[5]]
+    );
+    expect(lRes.run.pendingTreasure).toBeTruthy();
+    expect(lRes.steps.filter(s => s.kind === 'laser' && s.affectedSlots.length === 0)).toHaveLength(0);
+    expect(lRes.steps.filter(s => s.sourceRef === 'relic:laser-mint' && s.affectedSlots.length === 0)).toHaveLength(0);
+
+    // Bounce on an all-Steel board (refilled slots also Steel): emits no 0-card Bounce step.
+    const steelDeck = (base.deck ?? []).map(d => ({ ...d, material: 'steel' as const }));
+    const bounceRun: LabRunState = {
+      ...base,
+      deck: steelDeck,
+      weapons: ['chaos-shard'],
+      weaponSlots: [{ uid: 'w-cs', id: 'chaos-shard', level: 5 }],
+      relics: [],
+      attrs: { ...base.attrs, bonusRicochetPct: 200 },
+    };
+    const bStart = startLabFloor(bounceRun, { foeMaxHpOverride: 99999 });
+    const bBoard = makeCleanBoard(
+      Object.fromEntries(Array.from({ length: 9 }, (_, k) => [k + 3, { material: 'steel' as const }]))
+    );
+    const bRes = resolveLabMatch(
+      bStart.run,
+      { ...bStart.fight, board: bBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [bBoard[0], bBoard[1], bBoard[2]]
+    );
+    expect(bRes.steps.filter(s => s.kind === 'ricochet' && s.affectedSlots.length === 0)).toHaveLength(0);
+  });
+
+  it('R9 P1: addRandomLinks skips unmatchable/Steel/Orchard/Wild/Bomb cards & keeps Link IDs unique', () => {
+    const base = createLabRunForFighter('Corgi', 9006, { difficulty: 'standard' });
+    const deckWithSteel = (base.deck ?? []).map((d, i) => (i < 6 ? { ...d, material: 'steel' as const } : d));
+    const run: LabRunState = {
+      ...base,
+      deck: deckWithSteel,
+      weapons: ['link-stone', 'wild-card'],
+      weaponSlots: [
+        { uid: 'w-ls', id: 'link-stone', level: 5 },
+        { uid: 'w-wc', id: 'wild-card', level: 1 },
+      ],
+      relics: ['piggy-nest'],
+      attrs: { ...base.attrs, startingLinks: 6 },
+    };
+    const started = startLabFloor(run, { foeMaxHpOverride: 99999 });
+    for (const conn of started.fight.connections) {
+      for (const pos of [conn.positionA, conn.positionB]) {
+        const c = started.fight.board[pos];
+        expect(c.material).not.toBe('steel');
+        expect(c.orchardKind).toBeUndefined();
+        expect(c.isWild).toBeFalsy();
+        expect(c.isTrapBomb).toBeFalsy();
+      }
+    }
+    const ids = started.fight.connections.map(c => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('R9 P1: Base Blast hits targeted hiddenChestSlot/Mine & Fire prefers Oil over non-oiled hidden chest', () => {
+    const base = createLabRunForFighter('Corgi', 9007, { difficulty: 'standard' });
+    // Base Blast aimed at hiddenChestSlot=4 hits slot 4 and collects the chest.
+    const blastRun: LabRunState = {
+      ...base,
+      weapons: ['blast-powder'],
+      weaponSlots: [{ uid: 'w-bp', id: 'blast-powder', level: 3 }],
+      relics: [],
+      attrs: { ...base.attrs, bonusBlastPct: 200 },
+    };
+    const bStart = startLabFloor(blastRun, { foeMaxHpOverride: 99999 });
+    const bBoard = makeCleanBoard();
+    const bRes = resolveLabMatch(
+      bStart.run,
+      { ...bStart.fight, board: bBoard, hiddenChestSlot: 4, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [bBoard[0], bBoard[1], bBoard[2]]
+    );
+    expect(bRes.run.pendingTreasure).toBeTruthy();
+
+    // Fire with Oil at slot 7 and non-oiled hiddenChestSlot at slot 4 still ignites Oil at slot 7!
+    const fireRun: LabRunState = {
+      ...base,
+      weapons: ['flint-spark', 'oil-canister'],
+      evolvedWeapons: ['oil-canister'],
+      evolvedBranches: { 'oil-canister': 'B' },
+      weaponSlots: [
+        { uid: 'w-fs', id: 'flint-spark', level: 1 },
+        { uid: 'w-oc', id: 'oil-canister', evolvedBranch: 'B', level: 5 },
+      ],
+      relics: [],
+      attrs: { ...base.attrs, bonusFirePct: 100 },
+    };
+    const fStart = startLabFloor(fireRun, { foeMaxHpOverride: 99999 });
+    const fBoard = makeCleanBoard({ 7: { stamps: ['oil'] } });
+    const fRes = resolveLabMatch(
+      fStart.run,
+      {
+        ...fStart.fight,
+        board: fBoard,
+        hiddenChestSlot: 4,
+        oiledSlots: [7],
+        activeAttributes: ['shape', 'color'],
+        baseAttributes: ['shape', 'color'],
+      },
+      [fBoard[0], fBoard[1], fBoard[2]]
+    );
+    const oilFire = fRes.steps.find(s => s.kind === 'fire');
+    expect(oilFire).toBeDefined();
+    expect(oilFire!.affectedSlots).toContain(7);
+    // Oil Canister gets Damage Story credit when Flint Spark owns the Fire.
+    expect(oilFire!.story?.boosts.some(b => b.ref === 'weapon:oil-canister')).toBe(true);
+    expect(dealtBy(fRes.run, fRes.fight)['weapon:oil-canister'] ?? 0).toBeGreaterThan(0);
+  });
+
+  it('R9 P1/P2: Laser bends off ALL Mirrors in line & credits mirror-splitter in Damage Story', () => {
+    const base = createLabRunForFighter('Corgi', 9008, { difficulty: 'standard' });
+    const run: LabRunState = {
+      ...base,
+      weapons: ['prismatic-ray', 'mirror-splitter'],
+      evolvedWeapons: ['mirror-splitter'],
+      evolvedBranches: { 'mirror-splitter': 'B' },
+      weaponSlots: [
+        { uid: 'w-ray', id: 'prismatic-ray', level: 1 },
+        { uid: 'w-ms', id: 'mirror-splitter', evolvedBranch: 'B', level: 5 },
+      ],
+      relics: [],
+      attrs: { ...base.attrs, bonusLaserPct: 100 },
+    };
+    const started = startLabFloor(run, { foeMaxHpOverride: 99999 });
+    // Match row 1 [3,4,5]; Mirrors on row 0 at slots 0 and 2 -> Laser row 0 bends down BOTH col 0 [0,3,6,9] AND col 2 [2,5,8,11]!
+    const board = makeCleanBoard({
+      0: { isMirrorSplitter: true },
+      2: { isMirrorSplitter: true },
+      3: { shape: 'oval', color: 'red', number: 1, shading: 'solid' },
+      4: { shape: 'diamond', color: 'red', number: 2, shading: 'solid' },
+      5: { shape: 'squiggle', color: 'red', number: 3, shading: 'solid' },
+    });
+    const res = resolveLabMatch(
+      started.run,
+      { ...started.fight, board, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [board[3], board[4], board[5]]
+    );
+    const laserStep = res.steps.find(s => s.kind === 'laser');
+    expect(laserStep).toBeDefined();
+    expect(laserStep!.affectedSlots).toEqual(expect.arrayContaining([6, 9, 8, 11]));
+    expect(laserStep!.story?.boosts.some(b => b.ref === 'weapon:mirror-splitter')).toBe(true);
+    expect(dealtBy(res.run, res.fight)['weapon:mirror-splitter'] ?? 0).toBeGreaterThan(0);
+  });
+
+  it('R9 P1/P2: untold never leaks onto reactive Phoenix wipe, dedups on (ref, role), and Avalanche Peak gets coreParts credit', () => {
+    // 1. Platypus matching an All-Different Spike Trap at 1 heart -> Phoenix wipe must NOT wear unique-purist ×3.5!
+    const platBase = createLabRunForFighter('Crafty Platypus', 9009, { difficulty: 'standard' });
+    const pRun: LabRunState = {
+      ...platBase,
+      hearts: 1,
+      weapons: [],
+      weaponSlots: undefined,
+      relics: ['phoenix-feather', 'unique-purist'],
+    };
+    const pStart = startLabFloor(pRun, { foeMaxHpOverride: 99999 });
+    const pBoard = makeCleanBoard({
+      0: { shape: 'oval', color: 'red', number: 1, shading: 'solid', isTrapSpike: true },
+      1: { shape: 'diamond', color: 'green', number: 2, shading: 'solid' },
+      2: { shape: 'squiggle', color: 'purple', number: 3, shading: 'solid' },
+    });
+    const pRes = resolveLabMatch(
+      pStart.run,
+      { ...pStart.fight, board: pBoard, shields: 0, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [pBoard[0], pBoard[1], pBoard[2]]
+    );
+    const phoenixStep = pRes.steps.find(s => s.sourceRef === 'relic:phoenix-feather');
+    expect(phoenixStep).toBeDefined();
+    expect(phoenixStep!.story?.boosts.some(b => b.ref === 'relic:unique-purist')).not.toBe(true);
+
+    // 2. Avalanche Peak grown bonusBaseDmg gets relic:union-avalanche-peak credit in coreParts.
+    const avBase = createLabRunForFighter('Corgi', 9010, { difficulty: 'standard' });
+    const avRun: LabRunState = {
+      ...avBase,
+      weapons: [],
+      weaponSlots: undefined,
+      relics: ['union-avalanche-peak', 'pure-optics-rig'],
+      attrs: { ...avBase.attrs, bonusBaseDmg: 45 },
+    };
+    const avStart = startLabFloor(avRun, { foeMaxHpOverride: 99999 });
+    const avBoard = makeCleanBoard();
+    const avRes = resolveLabMatch(
+      avStart.run,
+      { ...avStart.fight, board: avBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [avBoard[0], avBoard[1], avBoard[2]]
+    );
+    expect(dealtBy(avRes.run, avRes.fight)['relic:union-avalanche-peak'] ?? 0).toBeGreaterThan(0);
+
+    // 3. Platypus + blood-pact (at 3 hearts: ×1.5) + Crit retains BOTH the CRIT boost and the ×1.5 boost.
+    const bpRun: LabRunState = {
+      ...platBase,
+      hearts: 3,
+      weapons: ['chaos-shard'],
+      weaponSlots: [{ uid: 'w-cs', id: 'chaos-shard', level: 1 }],
+      relics: ['blood-pact'],
+      attrs: { ...platBase.attrs, bonusRicochetPct: 100, bonusCritPct: 100 },
+    };
+    const bpStart = startLabFloor(bpRun, { foeMaxHpOverride: 99999 });
+    const bpBoard = makeCleanBoard();
+    const bpRes = resolveLabMatch(
+      bpStart.run,
+      { ...bpStart.fight, board: bpBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [bpBoard[0], bpBoard[1], bpBoard[2]]
+    );
+    const bpBounce = bpRes.steps.find(s => s.kind === 'ricochet');
+    expect(bpBounce?.story?.boosts.filter(b => b.ref === 'relic:blood-pact').length).toBeGreaterThanOrEqual(1);
+    expect(bpBounce?.story?.boosts.some(b => b.ref === 'relic:blood-pact' && !b.say.includes('CRIT'))).toBe(true);
+  });
+
+  it('R9 P1/P2: Marks, Holo stampers, Confetti Nova, and Twin Kaleidoscope protect hazards; Bolt refill ignores Steel/Wild', () => {
+    const base = createLabRunForFighter('Corgi', 9011, { difficulty: 'standard' });
+    // 1. Opening Magnet marks never land on Spike Traps or Cursed Chests.
+    const hazardDeck = (base.deck ?? []).map((d, i) => (i < 4 ? { ...d, isTrapSpike: true } : i < 6 ? { ...d, isCursedChest: true } : d));
+    const mStart = startLabFloor({
+      ...base,
+      deck: hazardDeck,
+      weapons: ['magnet'],
+      evolvedWeapons: ['magnet'],
+      evolvedBranches: { magnet: 'A' },
+      weaponSlots: [{ uid: 'w-mag', id: 'magnet', evolvedBranch: 'A', level: 5 }],
+      relics: [],
+    });
+    for (const c of mStart.fight.board) {
+      if (c.isTrapSpike || c.isCursedChest) expect(isLabCardMarked(c)).toBe(false);
+    }
+
+    // 2. Confetti Nova on a full-Holo deck emits 0 bogus Holo step; on a board with Spikes, never upgrades Spikes.
+    const fullHoloDeck = (base.deck ?? []).map(d => ({ ...d, holo: true }));
+    const cnStart = startLabFloor({ ...base, deck: fullHoloDeck, weapons: [], weaponSlots: undefined, relics: ['confetti-nova'] });
+    const cnBoard = makeCleanBoard({ 0: { stickyCharges: 1, health: 1 }, 4: { isTrapSpike: true, holo: false } });
+    const cnRes = resolveLabMatch(
+      cnStart.run,
+      { ...cnStart.fight, board: cnBoard, foeHp: 99999, foeMaxHp: 99999, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [cnBoard[0], cnBoard[1], cnBoard[2]]
+    );
+    expect(cnRes.steps.some(s => s.sourceRef === 'relic:confetti-nova')).toBe(false);
+    expect(cnRes.fight.board[4].holo).toBeFalsy();
+
+    // 3. Twin Kaleidoscope never mutates a Spike Trap card.
+    const tkStart = startLabFloor({ ...base, weapons: ['twin-seed'], weaponSlots: [{ uid: 'w-ts', id: 'twin-seed', level: 1 }], relics: ['union-twin-kaleidoscope'] });
+    const tkBoard = makeCleanBoard({
+      3: { isTrapSpike: true, shape: 'squiggle', color: 'purple' },
+      4: { isTrapSpike: true, shape: 'squiggle', color: 'purple' },
+      5: { isTrapSpike: true, shape: 'squiggle', color: 'purple' },
+    });
+    const tkRes = resolveLabMatch(
+      tkStart.run,
+      { ...tkStart.fight, board: tkBoard, foeHp: 99999, foeMaxHp: 99999, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [tkBoard[0], tkBoard[1], tkBoard[2]]
+    );
+    for (const s of [3, 4, 5]) {
+      expect(tkRes.fight.board[s].isTrapSpike).toBe(true);
+      expect(tkRes.fight.board[s].twinOf).toBeUndefined();
+    }
+
+    // 4. Overvolt Coil bolt refill counts only matchable visible bolts (not Steel squiggles in drawPile).
+    const steelSquiggleDeck: LabDeckCard[] = (base.deck ?? []).map((d, i) =>
+      i < 4 ? { ...d, shape: 'squiggle', material: 'steel' } : { ...d, shape: 'oval', material: 'paper' }
+    );
+    const ovStart = startLabFloor({
+      ...base,
+      deck: steelSquiggleDeck,
+      weapons: ['overvolt-coil'],
+      weaponSlots: [{ uid: 'w-ov', id: 'overvolt-coil', level: 1 }],
+      relics: [],
+    });
+    const ovBoard = makeCleanBoard({
+      0: { shape: 'squiggle', color: 'red' },
+      1: { shape: 'squiggle', color: 'green' },
+      2: { shape: 'squiggle', color: 'purple' },
+      3: { shape: 'oval', color: 'red', material: 'paper' },
+      4: { shape: 'oval', color: 'green', material: 'paper' },
+      5: { shape: 'oval', color: 'purple', material: 'paper' },
+    });
+    const ovRes = resolveLabMatch(
+      ovStart.run,
+      {
+        ...ovStart.fight,
+        board: ovBoard,
+        foeHp: 99999,
+        foeMaxHp: 99999,
+        activeAttributes: ['shape', 'color'],
+        baseAttributes: ['shape', 'color'],
+      },
+      [ovBoard[0], ovBoard[1], ovBoard[2]]
+    );
+    const visibleMatchableBolts = ovRes.fight.board.filter(
+      c => c.shape === 'squiggle' && !c.isWild && !c.wildMask?.shape && c.material !== 'steel'
+    ).length;
+    expect(visibleMatchableBolts).toBeGreaterThanOrEqual(2);
+  });
+
+  it('R9 P1/P2: World Brush re-checks live color trait after Clarity Lens & keeps twinOf when color unchanged', () => {
+    const base = createLabRunForFighter('Corgi', 9012, { difficulty: 'standard' });
+    // World Brush + Clarity Lens on Match #3 dropping 'color' must NOT claim to paint the board.
+    const wbRun: LabRunState = {
+      ...base,
+      weapons: ['world-brush'],
+      weaponSlots: [{ uid: 'w-wb', id: 'world-brush', level: 5 }],
+      relics: ['clarity-lens'],
+    };
+    const wbStart = startLabFloor(wbRun, { foeMaxHpOverride: 99999 });
+    const wbBoard = makeCleanBoard();
+    const wbRes = resolveLabMatch(
+      wbStart.run,
+      {
+        ...wbStart.fight,
+        board: wbBoard,
+        matches: 2,
+        activeAttributes: ['shape', 'color'],
+        baseAttributes: ['shape', 'color'],
+      },
+      [wbBoard[0], wbBoard[1], wbBoard[2]]
+    );
+    if (!wbRes.fight.activeAttributes.includes('color')) {
+      expect(wbRes.steps.some(s => s.sourceRef === 'weapon:world-brush' && s.causeText.includes('Painted'))).toBe(false);
+    }
+
+    // World Brush painting red when slot 4 is already red preserves twinOf!
+    const wbTwinStart = startLabFloor(
+      { ...base, weapons: ['world-brush'], weaponSlots: [{ uid: 'w-wb', id: 'world-brush', level: 5 }], relics: [] },
+      { foeMaxHpOverride: 99999 }
+    );
+    const tBoard = makeCleanBoard({
+      4: { color: 'red', shape: 'oval', twinOf: 'c5' },
+      5: { color: 'red', shape: 'oval', twinOf: 'c4' },
+    });
+    const tRes = resolveLabMatch(
+      wbTwinStart.run,
+      { ...wbTwinStart.fight, board: tBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [tBoard[0], tBoard[1], tBoard[2]]
+    );
+    expect(tRes.fight.board[4].twinOf).toBe('c5');
+    expect(tRes.fight.board[5].twinOf).toBe('c4');
+  });
+
+  it('R9 P1/P2: Pure Optics unity (tar-detonator, chest claim, anvil tokens, dead craft lock, unevolved, pricesPaid, summarizeLabBuild)', () => {
+    const base = createLabRunForFighter('Corgi', 9013, { difficulty: 'standard' });
+    const opticsRun: LabRunState = {
+      ...base,
+      floor: 4,
+      weapons: ['blast-powder', 'magnet', 'prismatic-ray'],
+      weaponSlots: [
+        { uid: 'w-bp', id: 'blast-powder', level: 1 },
+        { uid: 'w-mag', id: 'magnet', level: 1 },
+        { uid: 'w-ray', id: 'prismatic-ray', level: 1 },
+      ],
+      relics: ['pure-optics-rig'],
+      freeEvoTokens: 2,
+    };
+    // 1. tar-detonator is paused without a non-Blast sticky payoff, live with amber-hammer.
+    expect(isOfferPausedByPureOptics(opticsRun, 'relic', 'tar-detonator')).toBe(true);
+    expect(isOfferPausedByPureOptics({ ...opticsRun, relics: ['pure-optics-rig', 'amber-hammer'] }, 'relic', 'tar-detonator')).toBe(false);
+
+    // 2. unevolvedOwnedWeaponIds excludes Pure-Optics-blocked blast-powder (leaving 2: magnet, prismatic-ray).
+    expect(unevolvedOwnedWeaponIds(opticsRun)).toEqual(['magnet', 'prismatic-ray']);
+    // evolveLabWeapon refuses to burn a Spark on blast-powder under Pure Optics.
+    expect(evolveLabWeapon(opticsRun, 'blast-powder', 'A')).toBe(opticsRun);
+
+    // 3. claimLabTreasureChoice refuses a paused weapon AND refuses master-anvil when unevolved <= freeEvoTokens.
+    const chestRun: LabRunState = {
+      ...opticsRun,
+      pendingTreasure: {
+        id: 'pt-r9',
+        floor: 4,
+        slotIndex: 0,
+        peakRarity: 3,
+        skipCoins: 25,
+        choices: [
+          { id: 'tc-0', kind: 'weapon', itemId: 'flint-spark', rarity: 2 },
+          { id: 'tc-1', kind: 'relic', itemId: 'master-anvil', rarity: 3 },
+        ],
+      },
+    };
+    expect(claimLabTreasureChoice(chestRun, 0).claimed).toBeNull();
+    expect(claimLabTreasureChoice(chestRun, 1).claimed).toBeNull();
+
+    // 4. toggleLabShopLock refuses locking a dead craft ("Full").
+    const fullLinksRun: LabRunState = {
+      ...opticsRun,
+      attrs: { ...opticsRun.attrs, startingLinks: 6 },
+      shop: {
+        rerollCost: 10,
+        rerolls: 0,
+        freeRerollsLeft: 0,
+        baseFreeRerolls: 0,
+        slotForgeCount: 0,
+        linkForgeCount: 0,
+        rarityOdds: [60, 25, 10, 5],
+        offers: [{ id: 'so-0', kind: 'craft', itemId: 'craft-links-2', price: 15, sold: false, locked: false, rarity: 1 }],
+      },
+    };
+    expect(toggleLabShopLock(fullLinksRun, 0).shop?.offers[0].locked).toBe(false);
+
+    // 5. pricesPaid skips paused blast-powder's -50% Laser penalty, and summarizeLabBuild skips Magnet's moot Fire penalty + formats Super Crit.
+    const stats = computeLabLiveStats({ ...opticsRun, attrs: { ...opticsRun.attrs, bonusCritPct: 240 } }, null);
+    expect(stats.laserDamageMult).toBeGreaterThanOrEqual(1);
+    const summary = summarizeLabBuild({ ...opticsRun, attrs: { ...opticsRun.attrs, bonusCritPct: 240 } }, null);
+    expect(summary.modifiers.some(m => m.id === 'to-w-blast-powder')).toBe(false);
+    expect(summary.modifiers.some(m => m.id === 'to-w-magnet')).toBe(false);
+    expect(summary.modifiers.find(m => m.id === 'crit-chance')?.label).toContain('Super Crit');
+    expect(summary.modifiers.find(m => m.id === 'crit-chance')?.label).toContain(`×${Math.round(superCritMultOf(240, stats.critMult) * 100) / 100}`);
+  });
+
+  it('R9 P2: Echo stat formatter, permanent-board Link cap, Neat Freak chest/witness, Corgi Sticky mirror, Capybara filter, Goose shine, Crossbow copy, Mine provenance', () => {
+    const base = createLabRunForFighter('Corgi', 9014, { difficulty: 'standard' });
+    // 1. formatLabStatValue('echo') reflects bounded maxEchoDepth (2× base, 3× Chain Reaction).
+    const echo120 = computeLabLiveStats({ ...base, attrs: { ...base.attrs, bonusEchoPct: 120 } }, null);
+    expect(formatLabStatValue('echo', echo120)).toBe('120% · 2×');
+    const echo300 = computeLabLiveStats({ ...base, attrs: { ...base.attrs, bonusEchoPct: 300 } }, null);
+    expect(formatLabStatValue('echo', echo300)).toBe('300% · 2× · ×1.25');
+    const echoCR = computeLabLiveStats({ ...base, relics: ['chain-reaction'], attrs: { ...base.attrs, bonusEchoPct: 185 } }, null);
+    expect(formatLabStatValue('echo', echoCR)).toBe('185% · 3×');
+
+    // 2. maxEffectiveStartingLinks reflects permanent 9-card & 10-card boards (ignoring temporary tight_box_vow).
+    expect(maxEffectiveStartingLinks({ ...base, relics: ['cramped-dynamite'] })).toBe(4);
+    expect(maxEffectiveStartingLinks({ ...base, relics: ['unique-snowball'] })).toBe(5);
+    expect(maxEffectiveStartingLinks({ ...base, activeDares: ['tight_box_vow'] })).toBe(6);
+
+    // 3. Neat Freak finalizeLabBoardState remaps witnessSet & keeps hiddenChestSlot on the same card after sort.
+    const nfRun: LabRunState = {
+      ...base,
+      weapons: ['neat-freak'],
+      weaponSlots: [{ uid: 'w-nf', id: 'neat-freak', level: 1 }],
+    };
+    const nfStart = startLabFloor(nfRun, { foeMaxHpOverride: 99999 });
+    const unsorted = makeCleanBoard({
+      0: { shape: 'squiggle', color: 'purple', number: 3 },
+      1: { shape: 'oval', color: 'red', number: 1 },
+      2: { shape: 'diamond', color: 'green', number: 2 },
+    });
+    const chestCardId = unsorted[0].id;
+    const finalized = finalizeLabBoardState({ ...nfStart.fight, board: unsorted, hiddenChestSlot: 0 }, nfStart.run, () => 0.42);
+    expect(finalized.witnessSet).toHaveLength(3);
+    expect(finalized.fight.board[finalized.fight.hiddenChestSlot!].id).toBe(chestCardId);
+
+    // 4. Corgi matching Golden Ball on a Sticky/Piñata card mirrors Holo/Gold onto surviving fight.board[slot].
+    const corgiStart = startLabFloor({ ...base, weapons: [], weaponSlots: undefined, relics: [] }, { foeMaxHpOverride: 99999 });
+    const ballDeckId = corgiStart.run.deck![0].id;
+    const cBoard = makeCleanBoard({
+      0: { deckCardId: ballDeckId, isGoldenBall: true, stickyCharges: 2, health: 2, holo: false, material: 'paper' },
+    });
+    const cRes = resolveLabMatch(
+      corgiStart.run,
+      { ...corgiStart.fight, board: cBoard, goldenBallSlot: 0, goldenBallCardId: cBoard[0].id, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [cBoard[0], cBoard[1], cBoard[2]]
+    );
+    expect(cRes.fight.board[0].holo).toBe(true);
+    expect(cRes.fight.board[0].material).toBe('gold');
+
+    // 5. Chill Capybara deck bolt conversion skips Steel and Shape-Wild cards.
+    const capyBase = createLabRunForFighter('Chill Capybara', 9015, { difficulty: 'standard' });
+    const capyDeck: LabDeckCard[] = (capyBase.deck ?? []).map((d, i) =>
+      i < 40 ? { ...d, shape: 'oval', material: 'steel' } : { ...d, shape: 'diamond', wildMask: { shape: true } }
+    );
+    const capyStart = startLabFloor({ ...capyBase, deck: capyDeck, weapons: [], weaponSlots: undefined, relics: [] }, { foeMaxHpOverride: 99999 });
+    const capyBoard = makeCleanBoard({
+      0: { shape: 'squiggle', color: 'red' },
+      1: { shape: 'squiggle', color: 'green' },
+      2: { shape: 'squiggle', color: 'purple' },
+    });
+    const capyRes = resolveLabMatch(
+      capyStart.run,
+      { ...capyStart.fight, board: capyBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [capyBoard[0], capyBoard[1], capyBoard[2]]
+    );
+    expect(capyRes.run.deck!.some(d => d.shape === 'squiggle')).toBe(false);
+
+    // 6. Golden Goose Base picks missing shine on Holo-only board (Gold) & :A on Glass-only board reports "Holo", not "Holo and Gold".
+    const gooseBaseRun: LabRunState = {
+      ...base,
+      weapons: ['golden-goose'],
+      weaponSlots: [{ uid: 'w-gg', id: 'golden-goose', level: 1 }],
+      relics: [],
+    };
+    const ggStart = startLabFloor(gooseBaseRun, { foeMaxHpOverride: 99999 });
+    const allHoloBoard = makeCleanBoard(
+      Object.fromEntries([
+        [6, { orchardKind: 'golden_egg' as const, goldenEgg: true, orchardStacks: 0 }],
+        ...Array.from({ length: 12 }, (_, i) => [i, { holo: true, material: 'paper' as const }]).filter(([i]) => i !== 6),
+      ])
+    );
+    const ggRes = resolveLabMatch(
+      ggStart.run,
+      { ...ggStart.fight, board: allHoloBoard, goldenEggSlot: 6, goldenEggCardId: allHoloBoard[6].id, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [allHoloBoard[0], allHoloBoard[1], allHoloBoard[2]]
+    );
+    expect(ggRes.fight.board.some(c => c.material === 'gold')).toBe(true);
+
+    const ggARun: LabRunState = {
+      ...gooseBaseRun,
+      evolvedWeapons: ['golden-goose'],
+      evolvedBranches: { 'golden-goose': 'A' },
+      weaponSlots: [{ uid: 'w-gg', id: 'golden-goose', evolvedBranch: 'A', level: 1 }],
+    };
+    const ggAStart = startLabFloor(ggARun, { foeMaxHpOverride: 99999 });
+    const allGlassBoard = makeCleanBoard(
+      Object.fromEntries([
+        [6, { orchardKind: 'golden_egg' as const, goldenEgg: true, orchardStacks: 0 }],
+        ...Array.from({ length: 12 }, (_, i) => [i, { holo: false, material: 'glass' as const }]).filter(([i]) => i !== 6),
+      ])
+    );
+    const ggARes = resolveLabMatch(
+      ggAStart.run,
+      { ...ggAStart.fight, board: allGlassBoard, goldenEggSlot: 6, goldenEggCardId: allGlassBoard[6].id, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [allGlassBoard[0], allGlassBoard[1], allGlassBoard[2]]
+    );
+    const hatchStep = ggARes.steps.find(s => s.sourceRef === 'weapon:golden-goose');
+    expect(hatchStep?.causeText).toContain('Holo');
+    expect(hatchStep?.causeText).not.toContain('Holo and Gold');
+
+    // 7. Crossbow Sight causeText omits its own name & Laser popping a Powder card uses 'Powder Seal' (not 'Chain Mine Crater').
+    const xbowRun: LabRunState = {
+      ...base,
+      weapons: ['crossbow-sight'],
+      weaponSlots: [{ uid: 'w-xb', id: 'crossbow-sight', level: 1 }],
+      relics: [],
+    };
+    const xbStart = startLabFloor(xbowRun, { foeMaxHpOverride: 99999 });
+    const xbBoard = makeCleanBoard({ 0: { marked: true, magnet: true } });
+    const xbRes = resolveLabMatch(
+      xbStart.run,
+      { ...xbStart.fight, board: xbBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [xbBoard[0], xbBoard[1], xbBoard[2]]
+    );
+    const xbStep = xbRes.steps.find(s => s.sourceRef === 'weapon:crossbow-sight');
+    expect(xbStep?.causeText).not.toContain('Crossbow Sight');
+
+    const minePopRun: LabRunState = {
+      ...base,
+      weapons: ['prismatic-ray'],
+      weaponSlots: [{ uid: 'w-ray', id: 'prismatic-ray', level: 1 }],
+      relics: [],
+      attrs: { ...base.attrs, bonusLaserPct: 100 },
+    };
+    const mpStart = startLabFloor(minePopRun, { foeMaxHpOverride: 99999 });
+    const mpBoard = makeCleanBoard({ 4: { stamps: ['powder'] } });
+    const mpRes = resolveLabMatch(
+      mpStart.run,
+      { ...mpStart.fight, board: mpBoard, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] },
+      [mpBoard[0], mpBoard[1], mpBoard[2]]
+    );
+    const powderBlast = mpRes.steps.find(s => s.sourceRef === 'card:mine');
+    if (powderBlast) {
+      expect(powderBlast.sourceName).toBe('Powder Seal');
+      expect(powderBlast.causeText).not.toContain('Nearby Mine chained');
+    }
+
+    // 8. summarizeLabBuild surfaces primed wild-card:B Joker's Deal.
+    const jokerRun: LabRunState = {
+      ...base,
+      weapons: ['wild-card'],
+      evolvedWeapons: ['wild-card'],
+      evolvedBranches: { 'wild-card': 'B' },
+      weaponSlots: [{ uid: 'w-wc', id: 'wild-card', evolvedBranch: 'B', level: 1 }],
+    };
+    const jStart = startLabFloor(jokerRun, { foeMaxHpOverride: 99999 });
+    const jSummary = summarizeLabBuild(jStart.run, { ...jStart.fight, wildJokerNextDouble: true } as LabFightState);
+    expect(jSummary.modifiers.some(m => m.id === 'wild-joker-primed')).toBe(true);
   });
 });

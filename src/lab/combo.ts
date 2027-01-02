@@ -60,11 +60,15 @@ export const comboAt = (
   const seats: ComboSeat[] = [];
   let gains: LabGain[] = [];
   let now = -1;
+  const sourceById = new Map<string, string>();
+  for (const s of steps) sourceById.set(s.id, s.sourceRef);
   for (const step of steps.slice(0, idx + 1).filter(seated)) {
     now = seats.findIndex(s => s.ref === step.sourceRef);
     if (now < 0) now = seats.push({ ref: step.sourceRef, ...(whoIsWithRun(step.sourceRef, run) ?? { name: step.sourceName, icon: step.icon, accent: step.accent }), damage: 0, coins: 0, hits: 0, did: '' }) - 1;
     const seat = seats[now];
-    if (step.kind !== 'boost') seat.damage += step.damageDelta;
+    // A boost told by the very item whose hit it raises (`<id>-b<n>`, same source) is still that item's damage.
+    const parentId = step.kind === 'boost' ? /^(.+)-b\d+$/.exec(step.id)?.[1] : undefined;
+    if (step.kind !== 'boost' || (parentId !== undefined && sourceById.get(parentId) === step.sourceRef)) seat.damage += step.damageDelta;
     seat.coins += step.coinsDelta;
     seat.hits += 1;
     seat.did = seat.damage > 0 ? `+${seat.damage.toLocaleString('en-US')}` : shortly(step) || seat.did || '✓';

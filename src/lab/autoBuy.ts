@@ -278,8 +278,11 @@ export const getAutoBuyBuildIdentity = (run: LabRunState): AutoBuyBuildIdentity 
     if (!w) continue;
     if (pureOpticsOwned && sl.id === 'proximity-mine') continue;
     const lvBoost = 1 + ((sl.level ?? 1) - 1) * 0.25;
+    // Golden Motherlode (`golden-goose:B`) gives up Holo & coin hatches for its big egg: never call that a Holo / Coin build.
+    const gooseMotherlode = sl.id === 'golden-goose' && getLabWeaponEvoBranch(run, 'golden-goose') === 'B';
     for (const a of w.produces) {
       if (pureOpticsOwned && sl.id === 'flint-spark' && a === 'slot_power') continue;
+      if (gooseMotherlode && (a === 'holo' || a === 'coins')) continue;
       addWeight(a, 1.3 * lvBoost);
     }
   }
@@ -482,6 +485,8 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
   if ((deckSum?.stamps.mirror ?? 0) > 0) {
     produced.add('clones');
   }
+  // Permanently Marked deck cards (Bounty Ink, cloned Marks) feed Mark payoffs just like Powder stamps.
+  if (run.deck?.some(c => Boolean(c.marked))) produced.add('marks');
   const deckTrimmed = deckSum ? Math.max(0, 81 - deckSum.totalCards) : 0;
   const boltShare = deckSum && deckSum.totalCards > 0 ? deckSum.byShape.squiggle / deckSum.totalCards : 0.33;
   const upgradedCards = countUpgradedDeckCards(run.deck);
@@ -489,7 +494,8 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
   const hasSticky =
     hasLabWeapon(run, 'pinata') ||
     (hasLabWeapon(run, 'field-stone') && getLabWeaponEvoBranch(run, 'field-stone') === 'B') ||
-    ownedRelics.has('tar-detonator') ||
+    // Tar Detonator only pops Sticky via Blast: under Pure Optics it needs a non-Blast Sticky payoff to count.
+    (ownedRelics.has('tar-detonator') && (!pureOpticsOwned || hasNonBlastStickyPayoff(run))) ||
     (!pureOpticsOwned && ownedRelics.has('union-confetti-keg')) ||
     (deckSum?.stickyCount ?? 0) >= 3;
   const hasGlass = (deckSum?.glassCount ?? 0) > 0;
@@ -756,13 +762,21 @@ export const scoreAutoBuyOffer = (
     // Never buy Wild Card via Auto Buy (half-damage wilds can surprise/weaken casual builds)
     if (!isOwned && w.id === 'wild-card') return reject('half_dmg_wild');
     // Never buy World Brush on Emperor Penguin / Rainbow builds (paints whole board 1 color!)
-    if (!isOwned && w.id === 'world-brush' && (run.fighter === 'Emperor Penguin' || profile.primaryLanes.has('rainbow'))) return reject('destroys_rainbow');
+    if (
+      !isOwned &&
+      w.id === 'world-brush' &&
+      (run.fighter === 'Emperor Penguin' || profile.primaryLanes.has('rainbow') || profile.consumed.has('rainbow'))
+    ) {
+      return reject('destroys_rainbow');
+    }
 
     const maxW = maxLabWeaponsFor(run);
     if (!isOwned && run.weapons.length >= maxW) return reject('belt_full');
 
     // Generic `board` tag shouldn't inflate off-theme weapons as primary synergies on its own
-    const specificProduces = w.produces.filter(a => a !== 'board');
+    // ...and lanes Pure Optics Rig switches off (Blast, Fire) are never a reason to buy, nor the lane Auto-Buy names.
+    const opticsDead = profile.ownedRelics.has('pure-optics-rig');
+    const specificProduces = w.produces.filter(a => a !== 'board' && !(opticsDead && (a === 'blast' || a === 'fire')));
     const primaryMatch = specificProduces.find(a => profile.primaryLanes.has(a));
     const consumedMatch = specificProduces.find(a => profile.consumed.has(a));
     const producedMatch = specificProduces.find(a => profile.produced.has(a));
@@ -877,7 +891,14 @@ export const scoreAutoBuyOffer = (
         score += profile.ownedRelics.has('slim-deck-blade') ? 44 : run.floor <= 5 ? 16 : 6;
         break;
       case 'craft-sticky-7':
-        if (!profile.hasSticky && !run.relics.some(r => STICKY_PAYOFF_RELICS.has(r))) return reject('no_sticky_synergy');
+        if (
+          !profile.hasSticky &&
+          !run.relics.some(
+            r => STICKY_PAYOFF_RELICS.has(r) && !(r === 'sticky-shrapnel' && profile.ownedRelics.has('pure-optics-rig'))
+          )
+        ) {
+          return reject('no_sticky_synergy');
+        }
         score += 36;
         break;
       case 'craft-steel-2':
@@ -975,6 +996,18 @@ export const scoreAutoBuyOffer = (
   if (r.id === 'unique-purist') {
     if (!hasLabWeapon(run, 'prism-compass') && !profile.ownedRelics.has('five-star-genius')) return reject('purist_clash');
     score += 36;
+  }
+  if (r.id === 'color-waltz') {
+    // Needs 3 same-color Matches in a row: Rainbows only pause it, so it fights every Rainbow / Chameleon build.
+    if (
+      run.fighter === 'Emperor Penguin' ||
+      run.fighter === 'Ember Tiger' ||
+      profile.primaryLanes.has('rainbow') ||
+      profile.ownedRelics.has('rainbow-focus') ||
+      profile.ownedRelics.has('chameleon-crown')
+    ) {
+      return reject('purist_clash');
+    }
   }
   if (r.id === 'chameleon-crown') {
     if (run.fighter === 'Ember Tiger' || profile.hasFire) return reject('purist_clash');
@@ -1127,7 +1160,7 @@ export const scoreAutoBuyOffer = (
     meta = { reason: 'primary_relic', matchedLane };
   } else if (r.id === 'phoenix-feather' || r.id === 'nine-lives' || r.id === 'immortal-bloom') {
     meta = { reason: 'survival_gem', matchedLane };
-  } else if (r.id === 'black-market' || r.id === 'piggy-bank' || r.id === 'treasure-map' || r.id === 'heavy-purse' || r.id === 'lucky-clover') {
+  } else if (r.id === 'black-market' || r.id === 'piggy-bank' || r.id === 'treasure-map' || r.id === 'lucky-clover') {
     meta = { reason: 'econ_gem', matchedLane };
   } else {
     meta = { reason: 'power_gem', matchedLane };
