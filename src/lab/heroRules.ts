@@ -6,7 +6,7 @@
  */
 import type { CharacterName } from '@/types';
 import { getLabFighterPassive, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
-import { HERO, HERO_CAIRN_SLOT } from './heroNumbers';
+import { HERO } from './heroNumbers';
 import type { LabFightState, LabShopOfferKind } from './types';
 
 export * from './heroNumbers';
@@ -47,7 +47,7 @@ export interface HeroSet {
 /** On March Hare's salvo beat: every 3rd manual Set. */
 export const onHareBeat = (nth: number): boolean => nth > 0 && nth % HERO.hareBeat === 0;
 
-/** How quick a Set has to be for Sly Fox. */
+/** How quick a Match has to be to count as a Fast Match (`8s` on 2–3 traits, `12s` on 4 traits; shared by Fast Match gear & Sly Fox). */
 export const foxFastWindowMs = (activeTraitCount?: number): number =>
   (activeTraitCount ?? 2) >= 4 ? HERO.foxFast4tMs : HERO.foxFastMs;
 
@@ -72,7 +72,7 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
     case 'Emperor Penguin':
       return set.rainbow ? { mult: 1 } : times(HERO.penguinOther, 'Not a Rainbow');
     case 'Axolotl':
-      return set.isEcho ? { mult: 1 } : times(HERO.axolotlOwn, 'Manual Set');
+      return set.isEcho ? { mult: 1 } : times(HERO.axolotlOwn, 'Manual Match');
     case 'Monkey':
       return HERO.monkeySet === 1 ? { mult: 1 } : times(HERO.monkeySet, 'Mirror split');
     case 'Panda':
@@ -83,7 +83,7 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
     case 'March Hare':
       if (set.isEcho) return { mult: 1 };
       return onHareBeat(set.nth)
-        ? { mult: HERO.hareOnBeat, word: 'Salvo ×5' }
+        ? { mult: HERO.hareOnBeat, word: `Salvo ×${HERO.hareOnBeat}` }
         : times(HERO.hareOffBeat, 'Building salvo');
     case 'Sleepy Sloth':
       if (set.isEcho) return { mult: 1 };
@@ -175,8 +175,8 @@ export const heroTell = (
       of: HERO.hareBeat,
       good: next === HERO.hareBeat,
       says: next === HERO.hareBeat
-        ? 'This Set Crits and fires 3 times'
-        : `Set ${next} of ${HERO.hareBeat}`,
+        ? `This Match Crits and fires ${HERO.hareSalvoReplays} times`
+        : `Match ${next} of ${HERO.hareBeat}`,
     };
   }
   return null;

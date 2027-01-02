@@ -104,7 +104,7 @@ export const LAB_ARCHETYPE_MANIFEST: readonly LabArchetypeSpec[] = [
       enablersT1T2: ['copper-coil', 'cramped-dynamite', 'sticky-shrapnel'],
       scalersT2T3: ['powder-purse', 'inferno-core', 'shrapnel-loom', 'pinball-bombs', 'crit-shrapnel'],
       keystonesT3T4: ['glass-furnace', 'unique-snowball', 'bolt-surge'],
-      crossConverters: ['shrapnel-loom', 'inferno-core', 'union-nova-cannon', 'union-confetti-keg'],
+      crossConverters: ['shrapnel-loom', 'union-nova-cannon', 'union-confetti-keg'],
       econOrTempo: ['powder-purse', 'smelt-hammer'],
     },
     shopTargets: {
@@ -129,7 +129,7 @@ export const LAB_ARCHETYPE_MANIFEST: readonly LabArchetypeSpec[] = [
       enablersT1T2: ['pyro-mint', 'speed-sparks', 'cramped-dynamite'],
       scalersT2T3: ['gilded-ember', 'inferno-core', 'smelters-echo', 'cramped-dynamite'],
       keystonesT3T4: ['glass-furnace', 'inferno-core', 'smelters-echo'],
-      crossConverters: ['inferno-core', 'smelters-echo', 'union-solar-refinery'],
+      crossConverters: ['smelters-echo', 'union-solar-refinery'],
       econOrTempo: ['pyro-mint', 'gilded-ember', 'speed-sparks'],
     },
     shopTargets: {
@@ -327,7 +327,7 @@ export const LAB_ARCHETYPE_MANIFEST: readonly LabArchetypeSpec[] = [
       enablersT1T2: ['hot-spot', 'heavy-purse', 'bingo-card'],
       scalersT2T3: ['bingo-card', 'heavy-purse', 'slim-deck-blade'],
       keystonesT3T4: ['omega-anvil', 'master-anvil', 'five-star-genius'],
-      crossConverters: ['heavy-purse', 'union-ironwood-grove', 'union-bulwark-anvil', 'union-deadeye-scope'],
+      crossConverters: ['union-ironwood-grove', 'union-bulwark-anvil', 'union-deadeye-scope'],
       econOrTempo: ['craft-tile-power', 'master-anvil'],
     },
     shopTargets: {
@@ -376,7 +376,7 @@ export const LAB_ARCHETYPE_MANIFEST: readonly LabArchetypeSpec[] = [
       enablersT1T2: ['coupon-clip', 'lucky-clover', 'piggy-bank', 'heavy-purse', 'treasure-map', 'piggy-nest'],
       scalersT2T3: ['powder-purse', 'coin-beam', 'gilded-ember', 'golden-catalyst', 'midas-debt', 'dread-banner', 'duplicator-mirror'],
       keystonesT3T4: ['jackpot-crown', 'midas-debt', 'duplicator-mirror'],
-      crossConverters: ['powder-purse', 'coin-beam', 'gilded-ember', 'golden-catalyst', 'heavy-purse'],
+      crossConverters: ['powder-purse', 'coin-beam', 'gilded-ember', 'golden-catalyst'],
       econOrTempo: ['coupon-clip', 'piggy-bank', 'lucky-bunny', 'craft-gold-4'],
     },
     shopTargets: {
@@ -400,7 +400,7 @@ export const LAB_ARCHETYPE_MANIFEST: readonly LabArchetypeSpec[] = [
       enablersT1T2: ['shield-mint', 'tardigrade-shell', 'pressure-cooker', 'cramped-dynamite'],
       scalersT2T3: ['pressure-cooker', 'bulwark-bash', 'cramped-dynamite', 'flawless-crystal'],
       keystonesT3T4: ['aegis-nova', 'bulwark-bash', 'glass-furnace'],
-      crossConverters: ['bulwark-bash', 'aegis-nova', 'union-crushed-bulwark', 'union-bulwark-anvil'],
+      crossConverters: ['aegis-nova', 'union-crushed-bulwark', 'union-bulwark-anvil'],
       econOrTempo: ['shield-mint', 'clean-floor'],
     },
     shopTargets: {

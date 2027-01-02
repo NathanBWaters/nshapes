@@ -29,7 +29,7 @@ export const DEV_STUDIOS: readonly StudioCard[] = [
   { id: 'items', title: 'Items', route: '/dev/items', icon: 'lorc/magnifying-glass', blurb: 'Every weapon, item and craft, with the page behind its "?".' },
   { id: 'looks', title: 'Looks', route: '/dev/looks', icon: 'delapouite/jester-hat', blurb: 'All 45 looks of Summit Peak, each worn by the hero who wins it.' },
   { id: 'link-card', title: 'Link Picture', route: '/dev/link-card', icon: 'lorc/cat', blurb: 'What a chat shows for a link to trioevo.com. `npm run store:link-card` photographs it.' },
-  { id: 'living-items', title: 'Living Items Studio', route: '/dev/living-items', icon: 'lorc/jellyfish', blurb: 'All 24 painted things with a life of their own, worn by the heroes. Tap one to set it off.' },
+  { id: 'living-items', title: 'Living Items Studio', route: '/dev/living-items', icon: 'lorc/jellyfish', blurb: 'All 24 painted things with a life of their own, worn by the heroes. Tap one to trigger it.' },
   { id: 'svg-pipeline', title: 'Nano Banana → Omni → SVG Pipeline', route: '/dev/svg-pipeline', icon: 'caro-asercion/axolotl', blurb: 'Step-by-step interactive walkthrough comparing original Google Doc art, Pose0, Gemini Omni 1.2 Flash video studies, and live 60fps 100% programmatic SVG.' },
   { id: 'analytics', title: 'Balance & Telemetry Studio', route: '/dev/analytics', icon: 'delapouite/chart', blurb: 'Inspect 1.00× weapon/evolution power multipliers, Balance Eras, and Sim-vs-Live telemetry.' },
   { id: 'spotlight', title: 'Spotlight Coach Studio', route: '/dev/spotlight', icon: 'lorc/light-bulb', blurb: `Preview all ${SPOTLIGHT_CATALOG.length} guided spotlights, combat top-left freezes, menu bottom-right dialogues, and interactive pointing-hand steps.` },

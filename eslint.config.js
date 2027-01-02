@@ -2,6 +2,7 @@
 const { defineConfig } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 const trioevoPerfPlugin = require('./scripts/eslint-plugin-trioevo-perf');
+const trioevoCopyPlugin = require('./scripts/eslint-plugin-trioevo-copy');
 
 module.exports = defineConfig([
   expoConfig,
@@ -46,6 +47,18 @@ module.exports = defineConfig([
       'trioevo-perf/single-reduced-motion-gateway': 'error',
       'trioevo-perf/no-will-change-fanout': 'error',
       'trioevo-perf/no-mix-blend-multiply-on-web': 'error',
+    },
+  },
+  {
+    // Enforce zero standalone "set"/"sets" in player-facing copy across src/ and app/
+    // (excludes only offline Node CLI balance simulation reports under src/lab/balance/**).
+    files: ['src/**/*.{ts,tsx}', 'app/**/*.{ts,tsx}'],
+    ignores: ['src/lab/balance/**'],
+    plugins: {
+      'trioevo-copy': trioevoCopyPlugin,
+    },
+    rules: {
+      'trioevo-copy/no-set-term': 'error',
     },
   },
   {

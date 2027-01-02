@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(__dirname, '..');
 const UNIFIED_PITCH =
-  'Spot 3-card trios, set off huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike.';
+  'Spot 3-card trios, trigger huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike.';
 
 function readText(relPath: string): string {
   return fs.readFileSync(path.join(ROOT, relPath), 'utf8');

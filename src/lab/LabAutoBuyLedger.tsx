@@ -27,6 +27,7 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { AutoBuyBuildIdentity } from './autoBuy';
 import { LAB_ATTR_MAP } from './catalog';
 import { LabItemArt, type LabItemInfo } from './LabItemCard';
+import type { ExplainedItem } from './LabItemExplain';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
@@ -38,6 +39,8 @@ export interface AutoBuyLedgerEntry {
   tag: string;
   coinsSpent: number;
   item?: LabItemInfo;
+  /** Full explain payload (including weapon level/branch for upgrades). */
+  explain?: ExplainedItem;
   tone: 'gold' | 'free' | 'upgrade' | 'roll';
 }
 
@@ -49,6 +52,7 @@ export interface LabAutoBuyLedgerProps {
   totalSpent: number;
   boughtCount: number;
   reducedMotion: boolean;
+  onExplain?: (item: ExplainedItem) => void;
   onDismiss: () => void;
 }
 
@@ -138,6 +142,7 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
   totalSpent,
   boughtCount,
   reducedMotion,
+  onExplain,
   onDismiss,
 }) => {
   const textScale = useTextScale();
@@ -288,6 +293,7 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
           {entries.map((entry, idx) => {
             const latest = idx === 0;
             const pal = TAG_PALETTE[entry.tone];
+            const explainTarget = entry.explain ?? (entry.item ? { item: entry.item } : undefined);
             return (
               <LedgerRowMotion
                 key={entry.id}
@@ -310,21 +316,36 @@ export const LabAutoBuyLedger: React.FC<LabAutoBuyLedgerProps> = ({
                       >
                         {entry.title}
                       </Text>
-                      <View
-                        style={[
-                          st.tagPill,
-                          { backgroundColor: pal.bg, borderColor: pal.border },
-                        ]}
-                      >
-                        <Text
+                      <View style={st.rowActions}>
+                        <View
                           style={[
-                            st.tagText,
-                            { color: pal.text, fontSize: scaleText(latest ? 11 : 10.5, textScale) },
+                            st.tagPill,
+                            { backgroundColor: pal.bg, borderColor: pal.border },
                           ]}
-                          numberOfLines={1}
                         >
-                          {entry.tag}
-                        </Text>
+                          <Text
+                            style={[
+                              st.tagText,
+                              { color: pal.text, fontSize: scaleText(latest ? 11 : 10.5, textScale) },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {entry.tag}
+                          </Text>
+                        </View>
+                        {onExplain && explainTarget && (
+                          <TactilePressable
+                            testID={`lab-auto-buy-why-${idx}`}
+                            translateY={BTN_PRESS.smallTranslateY}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            onPress={() => onExplain(explainTarget)}
+                            style={st.whyBtn}
+                            accessibilityRole="button"
+                            accessibilityLabel={`How ${explainTarget.item.name} works`}
+                          >
+                            <Text style={[st.whyText, { fontSize: scaleText(11.5, textScale) }]}>?</Text>
+                          </TactilePressable>
+                        )}
                       </View>
                     </View>
                     <Text
@@ -535,6 +556,28 @@ const st = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 6,
+  },
+  rowActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    flexShrink: 0,
+  },
+  whyBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#CFE6EE',
+    borderWidth: 1.25,
+    borderBottomWidth: 2.5,
+    borderColor: '#5F98AC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  whyText: {
+    fontFamily: DISPLAY_FONT,
+    fontWeight: '900',
+    color: '#14485A',
   },
   rowTitleLatest: {
     fontFamily: DISPLAY_FONT,

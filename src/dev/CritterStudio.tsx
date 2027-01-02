@@ -31,7 +31,7 @@ const FIGHTER_REACTION_LABELS: Record<FighterReactionType, string> = {
   heal: 'Heal +♥', powerup: 'Level Up!', hint: 'Hint Aha!', pet: 'Pet Blush', dizzy_joy: '5x Zoomie!', entrance: 'Salute',
 };
 const ENEMY_REACTION_LABELS: Record<EnemyReactionType, string> = {
-  pain: 'Set Hit!', crit_pain: 'Rainbow Crit!', taunt: 'Mistake Gloat', attack: 'Ability Attack!',
+  pain: 'Match Hit!', crit_pain: 'Rainbow Crit!', taunt: 'Mistake Gloat', attack: 'Ability Attack!',
   regen: 'Regen +HP', poke: 'Tap Poke', rage_spin: '5x Rage!', entrance: 'Stomp In',
 };
 const FIGHTER_REACTIONS = FIGHTER_REACTION_TYPES.map(type => ({ type, label: FIGHTER_REACTION_LABELS[type] }));

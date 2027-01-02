@@ -5,7 +5,7 @@
  * from the regular three-card Shop. Reuses the ACTUAL `GameBoard` at your exact `6–18` fight size
  * so you see all live tile stats before tapping where to place the item.
  */
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import type { VisualCard } from '@/components/Card';
@@ -24,8 +24,11 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getLabFighterPassive } from './catalog';
 import { deckCardToBoardCard, ECHO_WELL_STAMP_COST, INNER_SANCTUARY_SLOTS, MAX_BOARD_SLOTS, MIN_BOARD_SLOTS, projectCardToActiveTraits } from './deckEngine';
 import { labEnemyFor } from './difficulty';
-import { LAB_GRID_COLS, LAB_SLOT_FORGE_COST, LAB_SPOT_UPGRADE, relicCount } from './engine';
+import { LAB_GRID_COLS, LAB_SLOT_FORGE_COST, LAB_SPOT_UPGRADE, relicCount, resolveFloorBaseAttributes } from './engine';
+import { ITEM } from './itemNumbers';
 import { LabBoard } from './LabBoard';
+import { labItemInfo } from './LabItemCard';
+import { useItemExplain } from './LabItemExplain';
 import type { BoardSlotStamp, LabRunState } from './types';
 
 export type LabBoardForgeStamp = BoardSlotStamp | 'power';
@@ -66,9 +69,9 @@ const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDi
   if (stamp === 'echo_well') {
     return {
       title: 'Place Echo Well',
-      rule: 'Any Set using this tile replays 1 extra time.',
-      icon: 'lorc/echo-ripples',
-      accent: '#6D28D9',
+      rule: 'Any Match using this tile replays 1 extra time.',
+      icon: 'lorc/cycle',
+      accent: '#4F46E5',
       cost: discounted(ECHO_WELL_STAMP_COST),
     };
   }
@@ -90,12 +93,13 @@ const getForgeStampMeta = (run: LabRunState, stamp: LabBoardForgeStamp): StampDi
       cost: 0,
     };
   }
+  const spotUpgrade = ITEM.tileAnvil.damage || LAB_SPOT_UPGRADE;
   return {
-    title: 'Place Tile Anvil (+8)',
-    rule: `Every Set using this tile adds +${LAB_SPOT_UPGRADE} permanent damage.`,
+    title: `Place Tile Anvil (+${spotUpgrade})`,
+    rule: `Every Match using this spot deals +${spotUpgrade} more damage all climb.`,
     icon: 'lorc/anvil-impact',
     accent: '#9A3412',
-    cost: LAB_SLOT_FORGE_COST,
+    cost: discounted(LAB_SLOT_FORGE_COST),
   };
 };
 
@@ -113,6 +117,15 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
   const insets = usePWASafeAreaInsets();
   const textScale = useTextScale();
   const modal = useModalMotion(visible, { sheet: true });
+  const { explain, isOpen: explainOpen, forget: forgetExplain, page: explainPage } = useItemExplain({
+    topInset: insets.top,
+    bottomInset: insets.bottom,
+  });
+  const stampCraftItem = useMemo(() => {
+    if (pendingStamp === 'echo_well') return labItemInfo('craft', 'craft-echo-well');
+    if (pendingStamp === 'power') return labItemInfo('craft', 'craft-tile-power');
+    return null;
+  }, [pendingStamp]);
 
   const clampedSize = Math.max(
     MIN_BOARD_SLOTS,
@@ -133,13 +146,17 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
     [run.floor, run.difficulty, run.seed, run.floorEnemySlugs, run.selectedBossSlug, run.floorTraitPlan]
   );
 
+  const previewTraits = useMemo(
+    () => resolveFloorBaseAttributes(run, nextEnemy.startTraits, run.floor),
+    [run, nextEnemy.startTraits]
+  );
+
   const previewCards: VisualCard[] = useMemo(() => {
     const deck = run.deck ?? [];
-    const activeTraits = nextEnemy.startTraits;
     return Array.from({ length: clampedSize }, (_, idx) => {
       const src = deck[idx];
       if (src) {
-        return deckCardToBoardCard(src, `forge-slot-${idx}`, { activeTraits });
+        return deckCardToBoardCard(src, `forge-slot-${idx}`, { activeTraits: previewTraits });
       }
       return projectCardToActiveTraits(
         {
@@ -150,10 +167,10 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
           shading: FALLBACK_SHADINGS[idx % 3],
           selected: false,
         },
-        activeTraits
+        previewTraits
       );
     });
-  }, [run.deck, clampedSize, nextEnemy.startTraits]);
+  }, [run.deck, clampedSize, previewTraits]);
 
   const selectableSlots = useMemo(
     () =>
@@ -186,7 +203,10 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
   const boardHeight = Math.min(Math.max(240, rows * 96), Math.max(220, availHeight - 230));
 
   const close = () => { sfx('click'); onClose(); };
-  useAndroidBackHandler(() => { onClose(); return true; }, visible);
+  useEffect(() => {
+    if (!visible) forgetExplain();
+  }, [visible, forgetExplain]);
+  useAndroidBackHandler(() => { onClose(); return true; }, visible && !explainOpen);
   if (!modal.rendered) return null;
 
   return (
@@ -228,6 +248,17 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
                   {payWithHeart ? '1♥' : stampMeta.cost}
                 </Text>
               </View>
+              {stampCraftItem && (
+                <TactilePressable
+                  testID="lab-board-forge-why"
+                  onPress={() => explain({ item: stampCraftItem })}
+                  style={s.whyBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel={`How ${stampCraftItem.name} works`}
+                >
+                  <Text style={[s.whyText, { fontSize: scaleText(16, textScale) }]}>?</Text>
+                </TactilePressable>
+              )}
               <TactilePressable testID="lab-board-forge-close" onPress={close} style={s.close} accessibilityRole="button" accessibilityLabel="Cancel">
                 <Icon name="lorc/cross-mark" size={18} color={INK} noShadow />
               </TactilePressable>
@@ -249,7 +280,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
             <View style={[s.boardFrame, { height: boardHeight }]} testID="lab-board-forge-grid">
               <LabBoard
                 run={run}
-                fight={{ board: previewCards, activeAttributes: [...nextEnemy.startTraits], slotPower: run.slotPower, boardSlotStamps: run.boardSlotStamps }}
+                fight={{ board: previewCards, activeAttributes: [...previewTraits], slotPower: run.slotPower, boardSlotStamps: run.boardSlotStamps }}
                 selectableSlots={selectableSlots}
                 onSelectSlot={slotIndex => {
                   sfx('confirm');
@@ -268,7 +299,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
                     .map(d => {
                       const parts: string[] = [];
                       if (d.power > 0) parts.push(`+${d.power}`);
-                      if (d.stamp === 'echo_well') parts.push('Echo');
+                      if (d.stamp === 'echo_well') parts.push('Replay');
                       if (d.stamp === 'cairn') parts.push('Cairn');
                       return `Spot ${d.slotIndex + 1} (${parts.join(' · ')})`;
                     })
@@ -279,6 +310,7 @@ export const LabBoardForgeModal: React.FC<LabBoardForgeModalProps> = ({
           </ScrollView>
         </Animated.View>
       </View>
+      {explainPage}
     </MotionModal>
   );
 };
@@ -325,6 +357,8 @@ const s = StyleSheet.create({
     borderColor: PAPER.goldDark,
   },
   costText: { fontFamily: MONO_FONT, fontWeight: '900', color: '#4A3208', fontVariant: ['tabular-nums'] },
+  whyBtn: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#CFE6EE', borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#5F98AC' },
+  whyText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#14485A' },
   close: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFAEE', borderBottomWidth: 4, borderColor: '#CBB28B' },
   body: { flexGrow: 0 },
   content: { padding: 12, paddingBottom: 16, gap: 10 },

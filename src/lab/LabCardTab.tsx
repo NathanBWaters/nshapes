@@ -34,9 +34,9 @@ export const LabCardTab: React.FC<{
 export const cardTabs = StyleSheet.create({
   column: { zIndex: 1, width: 50, marginLeft: -5, gap: 6, paddingVertical: 8, justifyContent: 'center' },
   slim: { width: 45, paddingVertical: 2, gap: 3 },
-  /** Four jobs: the first two share a row, so the column is a little wider. */
-  wide: { width: 66 },
-  pair: { flexDirection: 'row', flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 34, maxHeight: 58 },
+  /** Four jobs: the first two share a row, so the column is wider for comfortable taps. */
+  wide: { width: 78 },
+  pair: { flexDirection: 'row', gap: 3, flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 34, maxHeight: 58 },
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 34, maxHeight: 58 },
   card: { flex: 1, minWidth: 0, zIndex: 2 },
   row: { flexDirection: 'row', alignItems: 'stretch' },
@@ -45,7 +45,7 @@ export const cardTabs = StyleSheet.create({
 const st = StyleSheet.create({
   side: { flexGrow: 1, flexBasis: 0, minHeight: 42, maxHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 0, paddingLeft: 5, paddingRight: 2, paddingVertical: 2, borderTopRightRadius: 13, borderBottomRightRadius: 13, borderWidth: 1.5, borderLeftWidth: 0, borderBottomWidth: 3.5 },
   sideSmall: { minHeight: 34, paddingLeft: 5, paddingRight: 0, paddingVertical: 0, borderBottomWidth: 3 },
-  sideBare: { maxHeight: 'auto', paddingLeft: 3, paddingRight: 0 },
+  sideBare: { maxHeight: 'auto', paddingLeft: 2, paddingRight: 2, borderLeftWidth: 1.5, borderRadius: 11 },
   side_plain: { backgroundColor: '#EAD7B2', borderColor: '#A98654' },
   side_on: { backgroundColor: '#C8641B', borderColor: '#7F3B0B' },
   side_heart: { backgroundColor: '#F7DDD2', borderColor: '#C07B6B' },

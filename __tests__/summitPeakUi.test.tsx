@@ -19,6 +19,7 @@ import { LabBuildDrawer } from '@/lab/LabBuildDrawer';
 import { LabBoardOverlay,LabHiddenChestUnderlay } from '@/lab/LabChainOverlay';
 import { LabEvoModal } from '@/lab/LabEvoModal';
 import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from '@/lab/LabAutoBuyLedger';
+import { LabPausePage } from '@/lab/LabPausePage';
 import { LabShopView,type LabShopViewProps } from '@/lab/LabShopView';
 import { LabTreasureChestModal } from '@/lab/LabTreasureChestModal';
 import { getLabFighterPassive,LAB_FIGHTER_PASSIVES,LAB_RARITY_MAP } from '@/lab/catalog';
@@ -28,7 +29,10 @@ createLabRunForFighter,
 createLabTreasurePreview,
 resolveLabMatch,
 startLabFloor,
+type LabFightRuntimeState,
 } from '@/lab/engine';
+import { ITEM } from '@/lab/itemNumbers';
+import { labHeroBullets } from '@/lab/itemBullets';
 import { allSets } from '@/utils/setMath';
 import { LAB_DIFFICULTIES } from '@/lab/difficulty';
 import { loadSummitProgress,markDemoDone,markTaught } from '@/lab/progress';
@@ -141,7 +145,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
 
     const drawerText = collectText(screen.toJSON());
     expect(drawerText).toContain('Floor 1 damage');
-    expect(drawerText).toContain('Your Sets');
+    expect(drawerText).toContain('Your Matches');
     expect(drawerText).not.toMatch(/\bDMG\b/);
     expect(drawerText).not.toMatch(BANNED_TRADEMARK);
 
@@ -410,7 +414,7 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
         shop: { ...baseShopRun.shop!, offers: initialOffers, freeRerollsLeft: 0, rerollCost: 5 },
       };
 
-      const buyCalls: Array<{ idx: number; streak?: number }> = [];
+      const buyCalls: { idx: number; streak?: number }[] = [];
       const rerollCalls: number[] = [];
       const onAutoBuyStart = jest.fn();
 
@@ -550,5 +554,199 @@ describe('Summit Peak — UI Consolidation, Damage Graph & Co-Op Integration', (
 
     fireEvent.press(view.getByTestId('lab-auto-buy-ledger-dismiss'));
     expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives Tile Anvil (+50) dynamically & uses Replay in LabBoardForgeModal, and shows ALL hero perks + tradeoffs on LabSetupScreen', () => {
+    const base = createLabRunForFighter('Sleepy Sloth', 4242);
+    const forge = render(
+      wrap(<LabBoardForgeModal visible run={base} fightBoardSize={12} pendingStamp="power" onPickSlot={noop} onClose={noop} />)
+    );
+    const forgeText = collectText(forge.toJSON());
+    expect(forgeText).toContain(`Place Tile Anvil (+${ITEM.tileAnvil.damage})`);
+    expect(forgeText).toContain(`Every Match using this spot deals +${ITEM.tileAnvil.damage} more damage all climb.`);
+    expect(forgeText).not.toContain('(+8)');
+    expect(forgeText).not.toMatch(/\bsets?\b/i);
+    forge.unmount();
+
+    const forgeReplayRun: LabRunState = {
+      ...base,
+      boardSlotStamps: [...Array(12).fill('none'), 'echo_well'],
+      slotPower: Array(13).fill(0),
+    };
+    const forgeReplay = render(
+      wrap(<LabBoardForgeModal visible run={forgeReplayRun} fightBoardSize={12} pendingStamp="echo_well" onPickSlot={noop} onClose={noop} />)
+    );
+    expect(JSON.stringify(forgeReplay.toJSON())).toContain('lorc/cycle');
+    expect(collectText(forgeReplay.getByTestId('lab-board-forge-dormant'))).toContain('Replay');
+    expect(collectText(forgeReplay.getByTestId('lab-board-forge-dormant'))).not.toContain('Echo');
+    forgeReplay.unmount();
+
+    // LabSetupScreen renders ALL good perks AND red tradeoff line (never slicing to good[0]).
+    const setup = render(wrap(<LabMode onExit={noop} />));
+    expect(collectText(setup.getByTestId('lab-hero-loadout'))).toContain(labHeroBullets('Panda').bad!.text);
+    fireEvent.press(setup.getByTestId(`lab-fighter-${getLabFighterPassive('Axolotl').id}`));
+    const axolotlText = collectText(setup.getByTestId('lab-hero-loadout'));
+    for (const b of labHeroBullets('Axolotl').good) {
+      expect(axolotlText).toContain(b.text);
+    }
+    fireEvent.press(setup.getByTestId(`lab-fighter-${getLabFighterPassive('Orange Tabby').id}`));
+    expect(collectText(setup.getByTestId('lab-hero-loadout'))).toContain(labHeroBullets('Orange Tabby').bad!.text);
+    setup.unmount();
+  });
+
+  it('surfaces Shop status banners, Abyssal Hook/Mirror corner badges, Blood Shop hearts, Bone Dice roll heart warning, and Black Market FREE gifts', () => {
+    const won = wonShop('Orange Tabby', 9191);
+    const shopRun: LabRunState = {
+      ...won,
+      coins: 20,
+      hearts: 6,
+      maxHearts: 6,
+      relics: ['prism-veil', 'cursed-hook', 'bone-dice'],
+      prismVeilNextFloor: won.floor,
+      activeDares: ['glass_vow'],
+      attrs: { ...won.attrs, nextRelicDuplicate: 1 },
+      shop: {
+        ...won.shop!,
+        freeRerollsLeft: 2,
+        offers: [
+          { id: 's0', kind: 'relic', itemId: 'lucky-clover', rarity: 1, price: 10, preLockPrice: 20, locked: true, lockedFromPrevShop: true, sold: false },
+          { id: 's1', kind: 'relic', itemId: 'loaded-dice', rarity: 3, price: 32, sold: false },
+          { id: 's2', kind: 'relic', itemId: 'prism-shard', rarity: 2, price: 0, preLockPrice: 24, gift: true, sold: false },
+        ],
+      },
+    };
+    const shopScreen = render(shopView(shopRun, { onboardingStage: 3, onBuyWithHeart: noop }));
+    expect(collectText(shopScreen.getByTestId('lab-shop-prism-veil-banner'))).toContain('+1 trait next floor');
+    expect(collectText(shopScreen.getByTestId('lab-shop-mirror-banner'))).toContain('Next buy ×2');
+    expect(collectText(shopScreen.getByTestId('lab-shop-dare-pill-glass_vow'))).toContain('Glass Vow · +35%¢');
+    expect(shopScreen.getByTestId('lab-shop-hook-badge-0')).toBeTruthy();
+    expect(collectText(shopScreen.getByTestId('lab-shop-hook-badge-0'))).toBe('−35% · +30%');
+    expect(shopScreen.getByTestId('lab-shop-dup-badge-0')).toBeTruthy();
+    expect(shopScreen.getByTestId('lab-shop-buy-heart-1')).toBeTruthy();
+    expect(collectText(shopScreen.getByTestId('lab-shop-price-2'))).toContain('Free');
+    const rollText = collectText(shopScreen.getByTestId('lab-shop-reroll'));
+    expect(rollText).toContain('Free ×2');
+    expect(rollText).toContain('1');
+    shopScreen.unmount();
+
+    // Prism Veil banner hides cleanly on 4-trait floors
+    const floor5Run: LabRunState = {
+      ...shopRun,
+      floor: 5,
+      prismVeilNextFloor: 5,
+      floorTraitPlan: { 5: { start: ['shape', 'color', 'number', 'shading'] } },
+    };
+    const floor5Shop = render(shopView(floor5Run, { onboardingStage: 3 }));
+    expect(floor5Shop.queryByTestId('lab-shop-prism-veil-banner')).toBeNull();
+    floor5Shop.unmount();
+  });
+
+  it('surfaces Build Drawer Iron Bamboo ×2, Understudy ! & neighbor border, Active Dares, Lane Mults, Receipt → sanitize & ? Info, and Calm Pause Page Match copy', () => {
+    const base = createLabRunForFighter('Corgi', 8080);
+    const run: LabRunState = {
+      ...base,
+      weapons: ['understudy', 'blast-powder', 'field-stone'],
+      weaponSlots: [
+        { uid: 'w0', id: 'understudy', level: 1 },
+        { uid: 'w1', id: 'blast-powder', level: 2 },
+        { uid: 'w2', id: 'field-stone', evolvedBranch: 'B', level: 3 },
+      ],
+      evolvedWeapons: ['field-stone'],
+      evolvedBranches: { 'field-stone': 'B' },
+      relics: ['iron-bamboo', 'iron-bamboo', 'copper-coil', 'inferno-core', 'bingo-card'],
+      activeDares: ['glass_vow'],
+      attrs: { ...base.attrs, bingoCount: 1 },
+    };
+    const started = startLabFloor(run);
+    const startedRt = started.fight as LabFightRuntimeState;
+    const fight: LabFightRuntimeState = {
+      ...startedRt,
+      bingoCount: 1,
+      dareRuntime: { ...startedRt.dareRuntime!, glassVowActiveThisFloor: false },
+      matchHistory: [
+        {
+          matchNum: 1,
+          elapsedMs: 2000,
+          cards: started.fight.board.slice(0, 3),
+          matchedSlots: [0, 1, 2],
+          activeAttributes: started.fight.activeAttributes,
+          foeHpBefore: 500,
+          foeHpAfter: 360,
+          slotPowers: [0, 0, 0],
+          totalDamage: 140,
+          totalCoins: 7,
+          foeDefeated: false,
+          isRainbow: false,
+          isAllUnique: false,
+          isAllSameEverything: false,
+          isAllBolts: false,
+          steps: [
+            {
+              id: 'arrow-step', kind: 'blast' as const, sourceRef: 'weapon:blast-powder', sourceName: 'Blast Powder',
+              icon: 'lorc/powder' as const, accent: '#C93B36', causeText: '3rd Match → +140 damage!',
+              badge: '+140', damageDelta: 140, coinsDelta: 7, affectedSlots: [0], vfx: 'explosion' as const, sound: 'blast' as const,
+            },
+          ],
+        },
+      ],
+    };
+
+    const drawer = render(wrap(<LabBuildDrawer visible initialTab="build" run={run} fight={fight} onClose={noop} />));
+    expect(drawer.getByTestId('lab-build-lane-mults')).toBeTruthy();
+    expect(drawer.getByTestId('lab-build-understudy-warn-0')).toBeTruthy();
+    expect(drawer.getByTestId('lab-build-bamboo-1')).toBeTruthy();
+    const buildGlass = drawer.getByTestId('lab-build-dare-glass_vow');
+    expect(collectText(buildGlass)).toContain('Glass Vow · +35%¢');
+    expect(StyleSheet.flatten(buildGlass.props.style).backgroundColor).toBe('#ECFDF5');
+
+    // Breakdown tab sanitizes raw → to ": " and exposes ? Info on receipt steps
+    fireEvent.press(drawer.getByTestId('lab-drawer-tab-breakdown'));
+    fireEvent.press(drawer.getByTestId('lab-receipt-step-0'));
+    const detailText = collectText(drawer.getByTestId('lab-receipt-step-detail-0'));
+    expect(detailText).toContain('3rd Match: +140 damage!');
+    expect(detailText).not.toContain('→');
+    fireEvent.press(drawer.getByTestId('lab-receipt-step-why-0'));
+    expect(drawer.getByTestId('lab-item-explain')).toBeTruthy();
+    drawer.unmount();
+
+    // Pure-Understudy scan-through highlights copied left/right neighbors in purple (#7C3AED)
+    const scanRun: LabRunState = {
+      ...base,
+      weapons: ['blast-powder', 'understudy', 'understudy', 'flint-spark'],
+      weaponSlots: [
+        { uid: 'u0', id: 'blast-powder' },
+        { uid: 'u1', id: 'understudy', evolvedBranch: 'A' },
+        { uid: 'u2', id: 'understudy' },
+        { uid: 'u3', id: 'flint-spark' },
+      ],
+      evolvedWeapons: ['understudy'],
+      evolvedBranches: { understudy: 'A' },
+    };
+    const scanDrawer = render(wrap(<LabBuildDrawer visible initialTab="build" run={scanRun} fight={null} onClose={noop} />));
+    expect(StyleSheet.flatten(scanDrawer.getByTestId('lab-build-weapon-blast-powder').props.style).borderColor).toBe('#7C3AED');
+    expect(StyleSheet.flatten(scanDrawer.getByTestId('lab-build-weapon-flint-spark').props.style).borderColor).toBe('#7C3AED');
+    scanDrawer.unmount();
+
+    // Calm Fight Top Pause Page uses "What is a Match?" (zero "Set"/"Sets")
+    const pause = render(
+      wrap(
+        <LabPausePage
+          open
+          onClose={noop}
+          onSettings={noop}
+          onLeave={noop}
+          floor={2}
+          hero="Corgi"
+          traits={['color', 'shape', 'number']}
+          clockRuns={false}
+          topInset={0}
+          bottomInset={0}
+        />
+      )
+    );
+    const pauseText = collectText(pause.toJSON());
+    expect(pauseText).toContain('What is a Match?');
+    expect(pauseText).not.toMatch(/\bsets?\b/i);
+    pause.unmount();
   });
 });

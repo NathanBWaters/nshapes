@@ -792,7 +792,7 @@ const SettingsSheetBody: React.FC<SettingsSheetProps> = ({
                         else SpotlightStorage.setDisabled(nextDisabled);
                       }} />} />
                   <SettingRow icon="lorc/cross-mark" iconSize={20} title="Explain wrong picks" textScale={textScale}
-                    subtitle="The game stops and shows why it was not a Set"
+                    subtitle="The game stops and shows why it was not a Match"
                     right={<ToggleBtn testID="options-explain-misses-toggle" role="switch" on={missSheetOn} textScale={textScale}
                       onPress={() => { triggerHaptic('light'); MissSheetStorage.set(!missSheetOn); }} />} />
                   <SettingRow icon="lorc/open-book" iconSize={20} title="Show the tips again" textScale={textScale}

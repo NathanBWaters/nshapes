@@ -4,7 +4,7 @@
  * (docs/plans/2027-01-01-calm-fight-design.md). Whatever else there is to know is one tap away: on your hero, on the foe,
  * in the build, on the pause page. What matters only now and then comes up as one line over the scene and goes again.
  *
- * Three shapes, one set of pieces: `top` over the board of a phone or a tablet held upright, `side` beside the board of a
+ * Three shapes, one group of pieces: `top` over the board of a phone or a tablet held upright, `side` beside the board of a
  * phone on its side, `tall` beside the board of a laptop or a tablet on its side.
  *
  * Its size never changes during a fight, so the board never moves.
@@ -32,6 +32,7 @@ import { labFoeAlso, labFoeSays } from './foeSays';
 import { foeNowLabel, foeWarning } from './foeNow';
 import type { LabFightRuntimeState, LabRunRuntimeState } from './engine';
 import { labHeroBullets } from './itemBullets';
+import { LAB_WEAPON_ART_MAP } from './itemArt';
 import { LabBullets } from './LabBullets';
 import { LabChestCarried } from './LabChestFlight';
 import { LabEnemySquadStage } from './LabEnemySquadStage';
@@ -90,7 +91,7 @@ export interface LabFightHudProps {
   offline?: string | null;
   /** The demo's coach. While it is here, everything a first fight does not need stays away. */
   demo?: React.ReactNode;
-  /** Still learning the traits: the Set check comes up while you pick. */
+  /** Still learning the traits: the Match check comes up while you pick. */
   learning?: boolean;
   /** The first floors of somebody new: nothing about the hero's habit yet. */
   calm?: boolean;
@@ -99,11 +100,13 @@ export interface LabFightHudProps {
   /** What to do now, for somebody who is new or stuck. */
   tip?: string | null;
   onSkipDemo?: () => void;
+  /** Opens the full hero `? Info` modal from the tapped hero inspect card. */
+  onExplainHero?: () => void;
   inspect?: LabInspect | null;
   onInspectChange?: (next: LabInspect | null) => void;
 }
 
-/** Looking this long without a Set calls the hint, and then again after every such pause. */
+/** Looking this long without a Match calls the hint, and then again after every such pause. */
 const HINT_CALL = { afterMs: 12000, againMs: 9000 } as const;
 /** So many seconds before the clock turns red the hint is worth a look too. */
 const HINT_BEFORE_HOT_SECS = 10;
@@ -157,7 +160,7 @@ const DemoWeapon: React.FC<{ id: string; now: boolean; reduced: boolean }> = ({ 
   const hop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
     <Animated.View testID={`lab-belt-weapon-${id}`} style={[s.demoWeapon, hop]} accessible accessibilityLabel={`Your ${weapon?.name ?? 'weapon'}`}>
-      <WeaponArtIcon weaponId={id} fallbackIcon={weapon?.icon ?? 'lorc/crossed-swords'} size={32} color={weapon?.accent ?? INK} />
+      <WeaponArtIcon weaponId={LAB_WEAPON_ART_MAP[id] ?? id} fallbackIcon={weapon?.icon ?? 'lorc/crossed-swords'} size={32} color={weapon?.accent ?? INK} />
     </Animated.View>
   );
 };
@@ -179,7 +182,7 @@ const sizesFor = (shape: 'top' | 'side' | 'tall', w: number, h: number, team: bo
 export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud({
   run, fight, anchors, biomeId, displayHp, hitNonce, lastHitDmg, displaySquadIdx, koVisualIdx = null, step,
   onPause, onOpenBuild, onHint, onExit, shieldNotice, traitNotice, chest = false, chestNotice = false,
-  live, reduced, topInset, roomW, roomH, wide, coop = false, team, news = null, offline = null, demo, onSkipDemo, learning = false, calm = false, hotSecs = 15, tip = null,
+  live, reduced, topInset, roomW, roomH, wide, coop = false, team, news = null, offline = null, demo, onSkipDemo, onExplainHero, learning = false, calm = false, hotSecs = 15, tip = null,
   inspect: controlledInspect, onInspectChange,
 }) {
   const textScale = useTextScale();
@@ -342,7 +345,25 @@ export const LabFightHud: React.FC<LabFightHudProps> = memo(function LabFightHud
               <>
                 <FighterAvatar character={run.fighter} size={58} mood="idle" animate={false} lightweight paperCutout />
                 <View style={s.inspectCol}>
-                  <Text style={[s.inspectTitle, { fontSize: scaleText(17, textScale) }]}>{passive.title}</Text>
+                  <View style={s.inspectTitleRow}>
+                    <Text style={[s.inspectTitle, s.inspectTitleFlex, { fontSize: scaleText(17, textScale) }]}>{passive.title}</Text>
+                    {onExplainHero && (
+                      <TactilePressable
+                        testID="lab-inspect-hero-why"
+                        translateY={BTN_PRESS.smallTranslateY}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        style={s.inspectWhy}
+                        onPress={() => {
+                          setInspect(null);
+                          onExplainHero();
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`How ${run.fighter} works`}
+                      >
+                        <Text style={[s.inspectWhyText, { fontSize: scaleText(12, textScale) }]}>? Info</Text>
+                      </TactilePressable>
+                    )}
+                  </View>
                   <LabBullets bullets={labHeroBullets(run.fighter)} size={15} testID="lab-inspect-bullets" />
                   {coop && <Text style={[s.inspectKind, { fontSize: scaleText(12.5, textScale) }]}>{run.fighter} (you)</Text>}
                 </View>
@@ -420,7 +441,11 @@ const s = StyleSheet.create({
   inspectWrap: { position: 'absolute', left: 8, right: 8, top: '100%', zIndex: 40, alignItems: 'center' },
   inspect: { width: '100%', maxWidth: 560, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: '#FFFAEE', borderWidth: 2.5, borderBottomWidth: 5 },
   inspectCol: { flex: 1, minWidth: 0, gap: 6 },
+  inspectTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   inspectTitle: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  inspectTitleFlex: { flex: 1, minWidth: 0 },
+  inspectWhy: { paddingHorizontal: 9, paddingVertical: 3.5, borderRadius: 10, backgroundColor: '#CFE6EE', borderWidth: 1.25, borderBottomWidth: 2.5, borderColor: '#5F98AC' },
+  inspectWhyText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#14485A' },
   inspectKind: { fontFamily: BODY_FONT, fontWeight: '800', color: '#6B5744' },
   foeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   foeRowKo: { opacity: 0.52 },

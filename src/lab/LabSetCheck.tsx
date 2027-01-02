@@ -117,7 +117,7 @@ const Marks: React.FC<{ line: SetLine; size: number; gap: number; needs: boolean
 const ANSWER = { same: 'all the same', different: 'all different', broken: '2 and 1', open: '' } as const;
 const SHORT = { same: 'Same', different: 'Different', broken: '2 and 1', open: '' } as const;
 /** For a screen reader. The answer is only read out once it is on screen too. */
-const saysLine = (l: SetLine, answers: boolean): string => `${TRAIT_NAME[l.trait]}: ${!answers || l.verdict === 'open' ? l.values.map(v => (v === null ? 'any' : l.trait === 'color' ? cardColorLabel(v) : NAMES[v] ?? v)).join(', ') : l.verdict === 'broken' ? `${sayBroken(l)}, not a Set` : ANSWER[l.verdict]}`;
+const saysLine = (l: SetLine, answers: boolean): string => `${TRAIT_NAME[l.trait]}: ${!answers || l.verdict === 'open' ? l.values.map(v => (v === null ? 'any' : l.trait === 'color' ? cardColorLabel(v) : NAMES[v] ?? v)).join(', ') : l.verdict === 'broken' ? `${sayBroken(l)}, not a Match` : ANSWER[l.verdict]}`;
 const NAMES: Readonly<Record<string, string>> = { oval: 'circle', diamond: 'triangle', squiggle: 'bolt', open: 'empty' };
 
 export interface LabSetCheckProps {
@@ -214,7 +214,7 @@ export const LabRuleTable: React.FC<{ traits: readonly AttributeName[]; narrow?:
     </View>
   );
   return (
-    <View style={[s.table, big && s.tableBig]} testID={testID} accessible accessibilityLabel={`A Set is three cards. ${rows.map(t => `${TRAIT_NAME[t]}: all the same, or all different`).join('. ')}. Never two alike and one odd`}>
+    <View style={[s.table, big && s.tableBig]} testID={testID} accessible accessibilityLabel={`A Match is three cards. ${rows.map(t => `${TRAIT_NAME[t]}: all the same, or all different`).join('. ')}. Never two alike and one odd`}>
       <View style={s.row}>
         <View style={[s.rowName, narrow && s.nameNarrow]} />
         {word('All the same', true)}{word('All different', true)}{word('2 and 1', false)}

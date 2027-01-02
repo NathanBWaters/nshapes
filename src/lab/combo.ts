@@ -1,7 +1,7 @@
 /** The items of one Set, in the order they went off, as the seats above the big number show them. */
 import { addGains, gainShort, gainWords } from './growth';
 import { whoIs } from './story';
-import type { ChainStep, LabGain } from './types';
+import type { ChainStep, LabGain, LabRunState } from './types';
 import type { IconName } from '@/components/Icon';
 
 /** The step of a chain that finds a Treasure Chest. It has its own show (`LabChestFlight`) and no seat: no item did it. */
@@ -41,19 +41,28 @@ export const sayStep = (step: ChainStep): string => {
   if (step.damageDelta > 0) return `${step.isSuperCrit ? 'SUPER ' : step.isCrit ? 'CRIT ' : ''}+${step.damageDelta.toLocaleString('en-US')}`;
   if (step.coinsDelta > 0) return `+${step.coinsDelta} coins`;
   if (step.gains?.length) return gainWords(step.gains[0]);
-  return step.badge.length <= 18 && /^[\w\s+\-−×!%./]+$/.test(step.badge) ? step.badge : '';
+  return step.badge.length <= 22 && /^[\wÀ-ÿ\s+\-−×!%./·♥]+$/.test(step.badge) ? step.badge : '';
 };
 
 const shortly = (step: ChainStep): string =>
   step.coinsDelta > 0 ? `+${step.coinsDelta}¢` : step.kind !== 'boost' && step.gains?.length ? gainShort(step.gains[0]) : /[×+−][\d.,]+%?/.exec(sayStep(step))?.[0] ?? '';
 
-export const comboAt = (steps: readonly ChainStep[], idx: number): ComboState => {
+const whoIsWithRun = whoIs as (
+  ref: string,
+  run?: Pick<LabRunState, 'evolvedWeapons' | 'evolvedBranches' | 'weaponSlots'>,
+) => ReturnType<typeof whoIs>;
+
+export const comboAt = (
+  steps: readonly ChainStep[],
+  idx: number,
+  run?: Pick<LabRunState, 'evolvedWeapons' | 'evolvedBranches' | 'weaponSlots'>,
+): ComboState => {
   const seats: ComboSeat[] = [];
   let gains: LabGain[] = [];
   let now = -1;
   for (const step of steps.slice(0, idx + 1).filter(seated)) {
     now = seats.findIndex(s => s.ref === step.sourceRef);
-    if (now < 0) now = seats.push({ ref: step.sourceRef, ...(whoIs(step.sourceRef) ?? { name: step.sourceName, icon: step.icon, accent: step.accent }), damage: 0, coins: 0, hits: 0, did: '' }) - 1;
+    if (now < 0) now = seats.push({ ref: step.sourceRef, ...(whoIsWithRun(step.sourceRef, run) ?? { name: step.sourceName, icon: step.icon, accent: step.accent }), damage: 0, coins: 0, hits: 0, did: '' }) - 1;
     const seat = seats[now];
     if (step.kind !== 'boost') seat.damage += step.damageDelta;
     seat.coins += step.coinsDelta;

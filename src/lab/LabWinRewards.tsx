@@ -20,7 +20,9 @@ import { DISPLAY_FONT } from '@/utils/fonts';
 import { MS, SPRING } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { labDifficulty } from './difficulty';
+import { cardTabs, LabCardTab } from './LabCardTab';
 import { LabItemCard, labItemInfo } from './LabItemCard';
+import { explainHero, useItemExplain, type ExplainedItem } from './LabItemExplain';
 import { dressedIn, LookPiece, wears, withPiece } from './LabLookPieces';
 import { labLook, type LabLook } from './looks';
 import { nextLook, type SummitProgress, type SummitRewards } from './progress';
@@ -117,11 +119,15 @@ export const LabWinPrize: React.FC<{
   prize: WinPrize; hero: CharacterName;
   /** The hero above has something new on. */
   onWorn: () => void;
+  /** Optional parent-owned explain modal callback (falls back to a local one if omitted). */
+  onExplain?: (item: ExplainedItem) => void;
   /** The first one, right as the screen opens. */
   waits: boolean;
-}> = ({ prize, hero, onWorn, waits }) => {
+}> = ({ prize, hero, onWorn, onExplain, waits }) => {
   const textScale = useTextScale();
   const { getLoadout, setLoadout } = useWardrobe();
+  const localExplain = useItemExplain();
+  const explain = onExplain ?? localExplain.explain;
   const rig = resolveRigCharacterId(hero);
   const wear = (loadout: WardrobeLoadout, on: boolean) => {
     if (!rig) return;
@@ -138,11 +144,16 @@ export const LabWinPrize: React.FC<{
       )}
       {prize.kind === 'hero' && (
         <Prize key="hero" testID="lab-reward-hero" waits={waits}>
-          <View style={[s.card, s.friend]}>
-            <FighterAvatar character={prize.hero} size={92} mood="victory" paperCutout showStandeeBase />
-            <View style={s.words}>
-              <Text style={[s.eyebrow, { fontSize: scaleText(13, textScale) }]}>New hero!</Text>
-              <Text style={[s.name, { fontSize: scaleText(22, textScale) }]} numberOfLines={2}>{prize.hero}</Text>
+          <View style={cardTabs.row}>
+            <View style={[cardTabs.card, s.card, s.friend]}>
+              <FighterAvatar character={prize.hero} size={92} mood="victory" paperCutout showStandeeBase />
+              <View style={s.words}>
+                <Text style={[s.eyebrow, { fontSize: scaleText(13, textScale) }]}>New hero!</Text>
+                <Text style={[s.name, { fontSize: scaleText(22, textScale) }]} numberOfLines={2}>{prize.hero}</Text>
+              </View>
+            </View>
+            <View style={cardTabs.column}>
+              <LabCardTab testID="lab-reward-hero-why" icon="why" word="Info" tone="why" onPress={() => explain(explainHero(prize.hero))} accessibilityLabel={`How ${prize.hero} works`} />
             </View>
           </View>
         </Prize>
@@ -151,10 +162,18 @@ export const LabWinPrize: React.FC<{
         <Prize key="item" testID="lab-reward-item" waits={waits}>
           <View style={s.card}>
             <Heading text="New in the Shop!" />
-            <LabItemCard item={prize.item} layout="row" testID={`lab-reward-item-${prize.item.id}`} />
+            <View style={cardTabs.row}>
+              <View style={cardTabs.card}>
+                <LabItemCard item={prize.item} layout="row" testID={`lab-reward-item-${prize.item.id}`} />
+              </View>
+              <View style={cardTabs.column}>
+                <LabCardTab testID={`lab-reward-item-why-${prize.item.id}`} icon="why" word="Info" tone="why" onPress={() => explain({ item: prize.item })} accessibilityLabel={`How ${prize.item.name} works`} />
+              </View>
+            </View>
           </View>
         </Prize>
       )}
+      {!onExplain && localExplain.page}
     </View>
   );
 };

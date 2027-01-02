@@ -4,8 +4,8 @@
  */
 import type { CharacterName } from '@/types';
 
-/** A fast Set, for every item that asks for one. */
-export const HERO_FAST_MS = 5000;
+/** A fast Match window on 2–3 traits (`8s`; 4-trait floors use `HERO.foxFast4tMs` = `12s`, and Match #1 counts). */
+export const HERO_FAST_MS = 8000;
 
 /** Pinned logical slot index for Cairn Turtle's Middle Spot (exists on all 6–18 boards!). */
 export const HERO_CAIRN_SLOT = 4;
@@ -30,8 +30,8 @@ export const HERO = {
   turtleGrow: 32,
   turtleOther: 0.9,
 
-  // 2. Emperor Penguin: a Rainbow fires a free Laser, one more for every few Rainbows; a price on other Sets
-  penguinOther: 0.75,
+  // 2. Emperor Penguin: a Rainbow fires a free Laser, one more for every few Rainbows; a price on other Matches
+  penguinOther: 0.8,
   penguinRainbowsPerLaser: 10,
 
   // 3. Axolotl: Echoes hit harder and heal; a hair off the Sets you make
@@ -51,10 +51,10 @@ export const HERO = {
   platypusBaseMult: 0,
   platypusGearMult: 3,
 
-  // 7. March Hare: every 3rd Set Crits, hits harder and fires the chain again; a price on the Sets between
+  // 7. March Hare: every 3rd Match Crits, hits harder and fires the chain again; a price on the Matches between
   hareBeat: 3,
   hareOnBeat: 3,
-  hareSalvoReplays: 5,
+  hareSalvoReplays: 3,
   hareOffBeat: 0.9,
 
   // 8. Sleepy Sloth: a slow clock, waiting pays, rushing costs; the buffer keeps the stall rule away while it waits
@@ -102,7 +102,7 @@ export const HERO = {
   tigerFires: 3,
   tigerOther: 0.9,
 
-  // 15. Chill Capybara: an all Bolt Set zaps Bolts and turns a deck card into one; a price on other Sets
+  // 15. Chill Capybara: an all Bolt Match zaps Bolts and turns a deck card into one; a price on other Matches
   capybaraOther: 0.4,
   capybaraDeckConverts: 1,
 } as const;

@@ -108,6 +108,17 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
                     <Text style={[st.keepsText, { fontSize: scaleText(11.5, textScale) }]}>Keeps Lv {weaponLv}!</Text>
                   </View>
                 )}
+                <TactilePressable
+                  testID="lab-evo-why-base"
+                  translateY={BTN_PRESS.smallTranslateY}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  style={st.baseWhy}
+                  onPress={() => explain({ item: plain, level: weaponLv })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`How ${plain.name} works`}
+                >
+                  <Text style={[st.baseWhyText, { fontSize: scaleText(12.5, textScale) }]}>? Info</Text>
+                </TactilePressable>
               </View>
               <Rises key={weapon} tight={tight}>
                 {(['A', 'B'] as const).map(branch => {
@@ -126,7 +137,7 @@ export const LabEvoModal: React.FC<LabEvoModalProps> = ({ run, onPickBranch, onD
                           accessibilityLabel={`Make ${plain.name} into ${item.name} at level ${weaponLv}, for free`}
                         />
                       </View>
-                      <View style={cardTabs.column}>
+                      <View style={[cardTabs.column, short && cardTabs.slim]}>
                         <LabCardTab
                           testID={`lab-evo-why-${branch}`}
                           icon="why"
@@ -172,6 +183,8 @@ const st = StyleSheet.create({
   name: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, textAlign: 'center' },
   keepsPill: { paddingHorizontal: 9, paddingVertical: 2.5, borderRadius: 999, backgroundColor: '#15803D', borderWidth: 1.25, borderColor: '#14532D' },
   keepsText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
+  baseWhy: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 11, backgroundColor: '#CFE6EE', borderWidth: 1.5, borderBottomWidth: 3, borderColor: '#5F98AC' },
+  baseWhyText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#14485A' },
   cards: { gap: 14 },
   cardsTight: { gap: 8 },
   later: { maxWidth: 420 },

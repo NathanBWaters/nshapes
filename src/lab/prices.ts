@@ -13,9 +13,9 @@ import type { LabAttrId } from './types';
 /** Damage that comes from one kind of effect. */
 export type PricedLane = 'laser' | 'blast' | 'fire' | 'ricochet' | 'echo';
 
-/** Sets that pay. */
+/** Matches that pay. */
 export type PricedSet =
-  /** Not a fast Set: over 5 seconds. */
+  /** Not a fast Match: over the fast-Match window (8s on 2–3 traits, 12s on 4 traits). */
   | 'slower'
   /** Under 4 seconds. */
   | 'rushed'

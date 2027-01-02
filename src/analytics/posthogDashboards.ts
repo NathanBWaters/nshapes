@@ -117,7 +117,7 @@ SELECT ${DIFFICULTY} AS difficulty, ${i64('level_order')} AS floor, count() AS a
   round(avg(${f64('foe_hp_pct_left')}) * 100, 1) AS avg_foe_hp_left_pct, round(median(${f64('max_drought_ms')}) / 1000, 1) AS median_drought_sec
 FROM events WHERE ${CLIMB}
 GROUP BY difficulty, floor HAVING attempts >= 5 ORDER BY losses + abandons DESC`),
-      tile('funnel-pacing-and-drought', `Find Time & Board Drought by Floor (v${ALL_VER}+)`, 'funnel', 'How long a Set takes to spot as the climb goes on.', `
+      tile('funnel-pacing-and-drought', `Find Time & Board Drought by Floor (v${ALL_VER}+)`, 'funnel', 'How long a Match takes to spot as the climb goes on.', `
 SELECT ${i64('level_order')} AS floor, count() AS fights, round(median(${f64('median_find_ms')}) / 1000, 2) AS median_find_sec,
   round(quantileExact(0.9)(${f64('max_drought_ms')}) / 1000, 1) AS p90_drought_sec, round(avg(${f64('mistakes')}), 2) AS avg_mistakes
 FROM events WHERE ${CLIMB}

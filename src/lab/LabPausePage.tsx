@@ -95,10 +95,10 @@ export const LabPausePage: React.FC<LabPausePageProps> = ({ open, onClose, onSet
                   {!across && go}
                   <View style={s.tiles}>
                     <Tile testID="lab-quick-mute" icon="speaker" word="Sound" now={sound.muted ? 'off' : 'on'} off={sound.muted} disabled={sound.locked} onPress={sound.toggle} label={sound.locked ? 'The site has turned the sound off' : sound.muted ? 'Sound is off. Turn it on' : 'Sound is on. Turn it off'} />
-                    <Tile testID="lab-speed-toggle" mark={fast ? '2×' : '1×'} word="Speed" onPress={() => FastChainsStorage.set(!fast)} label={fast ? 'Sets play at double speed. Tap for normal' : 'Sets play at normal speed. Tap for double'} />
+                    <Tile testID="lab-speed-toggle" mark={fast ? '2×' : '1×'} word="Speed" onPress={() => FastChainsStorage.set(!fast)} label={fast ? 'Matches play at double speed. Tap for normal' : 'Matches play at normal speed. Tap for double'} />
                     <Tile testID="lab-pause-settings" icon="gear" word="Settings" onPress={onSettings} label="Settings" />
                   </View>
-                  <StitchedButton testID="lab-rule-btn" variant="cream" size="md" fullWidth label="What is a Set?" onPress={() => setRule(true)} />
+                  <StitchedButton testID="lab-rule-btn" variant="cream" size="md" fullWidth label="What is a Match?" onPress={() => setRule(true)} />
                   <StitchedButton testID="lab-fight-exit" variant="cream" size="md" fullWidth label={clockRuns ? 'Leave' : 'Main menu'} onPress={onLeave} />
                   {!clockRuns && <Text style={[s.saved, { fontSize: scaleText(13, textScale) }]}>Your climb is saved.</Text>}
                 </View>

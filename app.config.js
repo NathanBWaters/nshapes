@@ -169,7 +169,7 @@ export default {
       icon: './assets/icon.png',
       name: 'TrioEvo',
       shortName: 'TrioEvo',
-      description: 'Spot 3-card trios, set off huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike.',
+      description: 'Spot 3-card trios, trigger huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike.',
       backgroundColor: '#F3EAD8',
       themeColor: '#F3EAD8',
       display: 'standalone',

@@ -39,7 +39,7 @@ export interface DemoLesson {
 }
 
 export const DEMO_LESSONS: readonly DemoLesson[] = [
-  { id: 'rule', traits: ['color'], hpFloor: 1, open: `A Set is 3 cards. ${SET_RULE}`, done: '', goals: [] },
+  { id: 'rule', traits: ['color'], hpFloor: 1, open: `A Match is 3 cards. ${SET_RULE}`, done: '', goals: [] },
   {
     id: 'color', traits: ['color'], hpFloor: 0.75,
     open: 'Your turn! Tap 3 cards of the same color.',
@@ -70,7 +70,7 @@ export const DEMO_LESSONS: readonly DemoLesson[] = [
   { id: 'quiz', traits: ['shape', 'color'], hpFloor: 0.4, open: DEMO_ASKS[0].say!, done: 'You know the rule! You win a bomb!', goals: [] },
   {
     id: 'weapon', traits: ['shape', 'color'], hpFloor: 0,
-    open: 'Your bomb works by itself. Just find any Set!',
+    open: 'Your bomb works by itself. Just find any Match!',
     done: '', goals: [],
   },
 ];
@@ -185,9 +185,9 @@ export function playDemoSet(demo: DemoState, run: LabRunState, fight: LabFightSt
   const alive = lesson.hpFloor > 0;
   const foeHp = Math.max(floor, result.fight.foeHp);
   // The very first one is given its name.
-  const cheer = lesson.id === 'color' && next.sets === 1 ? 'That’s a Set!' : CHEERS[(next.sets + demo.lesson) % CHEERS.length];
+  const cheer = lesson.id === 'color' && next.sets === 1 ? 'That’s a Match!' : CHEERS[(next.sets + demo.lesson) % CHEERS.length];
   const line = turning ? lesson.done
-    : lesson.id === 'weapon' ? (foeHp > 0 ? 'BOOM! Your bomb did that. One more Set!' : 'You did it!')
+    : lesson.id === 'weapon' ? (foeHp > 0 ? 'BOOM! Your bomb did that. One more Match!' : 'You did it!')
     : `${cheer} ${goal?.ask ?? ''}`.trim();
   return {
     demo: { ...next, turning, line },

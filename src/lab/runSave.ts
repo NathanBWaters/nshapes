@@ -298,6 +298,10 @@ const sanitizePendingTreasure = (raw: unknown): LabPendingTreasureChest | null =
   const peakRarity = raw.peakRarity === 1 || raw.peakRarity === 2 || raw.peakRarity === 3 || raw.peakRarity === 4
     ? raw.peakRarity
     : choices.reduce<1 | 2 | 3 | 4>((acc, c) => (c.rarity > acc ? c.rarity : acc), 1);
+  const mapBonusCoins =
+    typeof raw.mapBonusCoins === 'number' && Number.isFinite(raw.mapBonusCoins) && raw.mapBonusCoins > 0
+      ? clampInt(raw.mapBonusCoins, 0, 0, 100_000)
+      : undefined;
   return {
     id: raw.id,
     floor: clampInt(raw.floor, 1, 1, 9999),
@@ -305,6 +309,7 @@ const sanitizePendingTreasure = (raw: unknown): LabPendingTreasureChest | null =
     peakRarity,
     choices,
     skipCoins: clampInt(raw.skipCoins, 15, 0, 100_000),
+    ...(mapBonusCoins !== undefined ? { mapBonusCoins } : null),
   };
 };
 

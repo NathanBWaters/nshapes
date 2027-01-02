@@ -69,7 +69,7 @@ describe('the quiz', () => {
     let q = startQuiz(DEMO_ASKS, 4);
     while (!quizDone(q)) q = nextQuestion(answerQuiz(q, q.at < 2 ? !quizQuestion(q)!.isSet : quizQuestion(q)!.isSet));
     expect(q.questions.map(x => Boolean(x.again))).toEqual([...DEMO_ASKS.slice(1).map(() => false), true, true, false]);
-    expect(quizLine({ ...q, at: q.questions.length - 1, said: true }).line).toBe('Yes! 2 traits, all different. A Set!');
+    expect(quizLine({ ...q, at: q.questions.length - 1, said: true }).line).toBe('Yes! 2 traits, all different. A Match!');
     expect(quizShare(q)).toBe(1);
   });
 

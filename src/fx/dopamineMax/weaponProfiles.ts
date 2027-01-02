@@ -453,4 +453,30 @@ export const WEAPON_DOPAMINE_PROFILES: Readonly<Record<string, WeaponVfxProfile>
     'lorc/fire-ring', 1.2,
     { slashAngleDeg: -55, tertiary: 'ember', path: 'corkscrew-helix', flipMode: 'tumble-y', flutterAmp: 56, flutterFreq: 14, restitution: 0.68, waveStaggerMs: 36 },
   ),
+
+  // ═══ BOARD SHAPERS (Co-Op ally volleys) ═══════════════════════════════════
+  'mirror-splitter': vfx(
+    ['#0284C7', '#E0F2FE', '#FFFFFF', '#0B1B2B'], ['mirror-fracture', 'prism-beam', 'beam'],
+    ['lens-ring', 'shard', 26, 'cross-slash', 220, 450, 0, 0.93, 6, 14.5, 600, 7.4, ['#0284C7', '#38BDF8', '#E0F2FE', '#FFFFFF']],
+    'lorc/mirror-mirror', 1.25,
+    { slashAngleDeg: 45, tertiary: 'prism-tri', path: 'prism-refract', flipMode: 'bank-align', flutterAmp: 22, flutterFreq: 15, restitution: 0.88, waveStaggerMs: 24, pathParam: 0.5 },
+  ),
+  'oil-canister': vfx(
+    ['#B91C1C', '#1E1410', '#FDE68A', '#140A08'], ['inferno-char', 'inferno-wave', 'ribbon'],
+    ['tar-blob', 'flame-tongue', 28, 'domino-wave', 150, 330, 160, 0.93, 6.5, 15, 660, 4.8, ['#1E1410', '#B91C1C', '#FF6B1A', '#FDE68A']],
+    'trioevo/oil-spill', 1.25,
+    { tertiary: 'ember', path: 'stall-drop', flipMode: 'flutter-rock', flutterAmp: 30, flutterFreq: 11, restitution: 0.58, waveStaggerMs: 38 },
+  ),
+  'proximity-mine': vfx(
+    ['#C2410C', '#FACC15', '#FFF7ED', '#1C1008'], ['shatter-blast', 'blast-crater', 'pulse'],
+    ['spark-fuse', 'pebble-chip', 30, 'seismic-ripple', 190, 420, 220, 0.92, 6.5, 15.5, 640, 8.2, ['#C2410C', '#FACC15', '#FF5A1F', '#3D3530']],
+    'lorc/time-bomb', 1.3,
+    { tertiary: 'smoke', path: 'stall-drop', flipMode: 'tumble-y', flutterAmp: 18, flutterFreq: 12, restitution: 0.66, waveStaggerMs: 30, secondaryPop: true },
+  ),
+  'bonsai-sapling': vfx(
+    ['#15803D', '#A3E635', '#F7FEE7', '#0B1F12'], ['botanical-bloom', 'vine-lash', 'ribbon'],
+    ['seed-pod', 'clover', 24, 'bloom-petals', 130, 290, -40, 0.94, 6, 14, 700, 3.6, ['#15803D', '#22C55E', '#A3E635', '#FDE68A']],
+    'lorc/sprout', 1.2,
+    { tertiary: 'petal', path: 'pendulum-sway', flipMode: 'flutter-rock', flutterAmp: 44, flutterFreq: 9, restitution: 0.74, waveStaggerMs: 44 },
+  ),
 };

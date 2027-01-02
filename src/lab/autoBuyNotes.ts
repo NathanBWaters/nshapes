@@ -89,16 +89,16 @@ const pickUnused = (
 
 const CRAFT_SPECIAL_TEMPLATES: Readonly<Record<string, readonly NoteTemplate[]>> = {
   'craft-retrigger': [
-    () => 'Making a card fire twice — double the zap!',
-    () => 'Stamping a double-fire boost right into our deck!',
-    () => 'Twice the trigger on one lucky card — yes please!',
-    () => 'Giving our deck an extra double-pop surprise!',
+    () => 'Stamping Replay on 3 cards so Matches score twice!',
+    () => 'Giving 3 deck cards a Replay stamp for double Match scoring!',
+    () => 'Adding Replay to 3 cards — extra Match scoring right in the deck!',
+    () => 'Three fresh Replay cards so our Matches count an extra time!',
   ],
   'craft-echo-well': [
-    () => 'Stamping a cozy Echo spot right in the middle!',
-    () => 'Turning a safe center tile into an Echo fountain!',
-    () => 'Adding a bouncy Echo spot where Sets love to land!',
-    () => 'Putting an Echo spring right in prime board turf!',
+    () => 'Stamping a cozy Replay spot right in the middle!',
+    () => 'Turning a safe center tile into a Replay spot!',
+    () => 'Adding a Replay spot where Matches love to land!',
+    () => 'Putting a Replay tile right in prime board turf!',
   ],
   'craft-tile-power': [
     c => `Piling extra punch onto our best ${c.build.name} spot!`,
@@ -119,9 +119,9 @@ const CRAFT_SPECIAL_TEMPLATES: Readonly<Record<string, readonly NoteTemplate[]>>
     () => 'Early Gold cards = richer shops all climb!',
   ],
   'craft-gold-card': [
-    () => 'Minting a fresh Gold card for extra pocket change!',
-    () => 'Adding a gleaming Gold card to keep coins flowing!',
-    () => 'More Gold cards now means more shopping later!',
+    () => 'Minting a +20 coin card for extra pocket change!',
+    () => 'Adding a +20 coin card to keep coins flowing!',
+    () => 'One +20 coin card now means more shopping later!',
   ],
   'craft-remove-5': [
     () => 'Trimming deck fluff so our best cards show up faster!',
@@ -170,22 +170,22 @@ const CRAFT_SPECIAL_TEMPLATES: Readonly<Record<string, readonly NoteTemplate[]>>
     () => 'Tying extra Links together for our Links build!',
   ],
   'craft-wild-2': [
-    () => 'Tucking handy Wild cards in for breezy Sets!',
+    () => 'Tucking handy Wild cards in for breezy Matches!',
     () => 'Two Wild cards so tricky boards melt like butter!',
-    () => 'Pocket Wilds to keep our Set streak rolling!',
+    () => 'Pocket Wilds to keep our Match streak rolling!',
   ],
   'craft-repaint-8': [
     c => `Painting 8 cards one color so our ${c.build.tag} goes wild!`,
-    () => 'Matching deck colors so easy Sets jump right off the board!',
+    () => 'Matching deck colors so easy Matches jump right off the board!',
     () => 'Splashing matching paint across 8 cards — combo fuel!',
   ],
   'craft-mirror-3': [
-    () => 'Adding mirrored cards to spark extra Clone & Holo hits!',
-    c => `Shiny mirror cards right on cue for our ${c.build.tag}!`,
-    () => 'Double-vision deck upgrade — extra shiny Sets ahead!',
+    () => 'Adding Copy marks to make more identical cards!',
+    c => `Handy Copy marks right on cue for our ${c.build.tag}!`,
+    () => 'Double-vision deck upgrade — Copy marks for identical Matches!',
   ],
   'craft-time-3': [
-    () => 'Buying extra clock breathing room for calmer Sets!',
+    () => 'Buying extra clock breathing room for calmer Matches!',
     () => 'Winding up bonus seconds so we never feel rushed!',
     () => 'More time on the clock — cozy and stress-free!',
   ],
@@ -248,9 +248,9 @@ const REASON_TEMPLATES: Readonly<Record<AutoBuyReasonKind, readonly NoteTemplate
   ],
   lucky_bunny: [
     () => 'Free Rolls every Shop? This bunny pays for itself!',
-    () => 'Hopping on Lucky Bunny for sweeter future shelves!',
-    () => 'More luck & free rolls — adorable AND thrifty!',
-    () => 'Adopting this lucky bunny for extra Shop magic!',
+    () => 'Hopping on Clover Bunny for extra free Shop Rolls!',
+    () => 'Two free Rolls every Shop — adorable AND thrifty!',
+    () => 'Adopting Clover Bunny for extra free Rolls every visit!',
   ],
   lane_multiplier: [
     c => c.sameLane
@@ -282,7 +282,7 @@ const REASON_TEMPLATES: Readonly<Record<AutoBuyReasonKind, readonly NoteTemplate
     c => c.sameLane
       ? `Boosting our ${c.lane} engine since we're a ${c.build.tag}!`
       : `Adding juicy ${c.lane} punch to back up our ${c.build.tag}!`,
-    c => `Sweet ${c.lane} synergy — makes every Set hit harder!`,
+    c => `Sweet ${c.lane} synergy — makes every Match hit harder!`,
     c => c.sameLane
       ? `Built for a ${c.build.tag}! Turning up the ${c.lane} dial!`
       : `Great ${c.lane} helper to power up our ${c.build.tag}!`,
@@ -296,7 +296,7 @@ const REASON_TEMPLATES: Readonly<Record<AutoBuyReasonKind, readonly NoteTemplate
     () => 'A trusty all-star weapon that makes any belt shine!',
     c => `Handy helper that plays super nice with our ${c.build.tag}!`,
     () => 'Great all-rounder to round out our weapon rack!',
-    () => 'Bonus value on every Set — easy yes!',
+    () => 'Bonus value on every Match — easy yes!',
     () => 'Crowd-favorite gear that lifts the whole squad!',
   ],
   tile_forge: [
@@ -308,7 +308,7 @@ const REASON_TEMPLATES: Readonly<Record<AutoBuyReasonKind, readonly NoteTemplate
   deck_craft: [
     c => `Upgrading our deck to cheer on our ${c.build.tag}!`,
     () => 'Giving our cards a cozy little workshop tune-up!',
-    () => 'Polishing the deck so future Sets pop even harder!',
+    () => 'Polishing the deck so future Matches pop even harder!',
     c => `Fresh deck upgrade tuned right for our ${c.lane} plan!`,
   ],
   survival_gem: [
@@ -328,7 +328,7 @@ const REASON_TEMPLATES: Readonly<Record<AutoBuyReasonKind, readonly NoteTemplate
   power_gem: [
     c => `Solid power boost that lifts our whole ${c.build.tag}!`,
     () => 'Clean all-around upgrade with zero downside!',
-    () => 'Easy damage bump — every Set just got chunkier!',
+    () => 'Easy damage bump — every Match just got chunkier!',
     c => `Nice extra punch to help our ${c.build.tag} soar!`,
     () => 'Tucking a reliable power gem right into our pocket!',
     () => 'Simple, strong, zero catch — straight in the bag!',
@@ -408,7 +408,7 @@ export const formatAutoBuyNote = (params: {
 
 const DONE_BOUGHT_TEMPLATES: readonly ((n: number, floor: number, build: AutoBuyBuildIdentity) => string)[] = [
   (n, f) => `${n === 1 ? '1 goodie' : `${n} goodies`} bagged for Floor\u00A0${f}!`,
-  (n, f, b) => `All set! ${b.tag} ready for Floor\u00A0${f}!`,
+  (n, f, b) => `Locked in! ${b.tag} ready for Floor\u00A0${f}!`,
   (n, f) => `Cozy haul of ${n} — off to Floor\u00A0${f}!`,
   (n, f, b) => `${n} shiny ${n === 1 ? 'pick' : 'picks'} — ${b.name} time on Floor\u00A0${f}!`,
   (n, f) => `Done! ${n} ${n === 1 ? 'upgrade' : 'upgrades'} ready for Floor\u00A0${f}!`,

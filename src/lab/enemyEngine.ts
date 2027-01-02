@@ -352,7 +352,10 @@ const isProtectedTargetSlot = (fight: LabFightState, slot: number): boolean => {
     card.isBrainCard ||
     card.isGleam ||
     card.isGleamCard ||
-    card.isCrystalLocked
+    card.isCrystalLocked ||
+    // Mirror Splitter & Oil Canister cards: a Frost lock would hide their badge.
+    card.isMirrorSplitter ||
+    card.stamps?.includes('oil')
   ) {
     return true;
   }
@@ -1398,9 +1401,15 @@ export const tickEnemyAbilities = (
       events.push({
         type: 'stall_strike',
         message:
-          hit.shieldsBroken > 0
-            ? 'Your Shield blocked it!'
-            : `Too slow! −${strikeHearts} heart${strikeHearts > 1 ? 's' : ''}!`,
+          hit.revivedBy === 'nine-lives'
+            ? 'Nine Lives! Back on your feet at 1 heart!'
+            : hit.revivedBy === 'phoenix-feather'
+              ? 'Phoenix Feather! Back with 1 heart!'
+              : hit.shieldsBroken > 0 && hit.heartsLost === 0
+                ? 'Your Shield blocked it!'
+                : hit.shieldsBroken > 0
+                  ? `Shield blocked ${hit.shieldsBroken}, −${hit.heartsLost} heart${hit.heartsLost > 1 ? 's' : ''}!`
+                  : `Too slow! −${hit.heartsLost} heart${hit.heartsLost > 1 ? 's' : ''}!`,
         heartsDelta: -hit.heartsLost,
         byAbility: abilities.includes('boss_void_maw') ? 'boss_void_maw' : 'stall_striker',
       });
@@ -1511,9 +1520,13 @@ export const tickEnemyAbilities = (
         events.push({
           type: 'bomb_explode',
           message:
-            hit.shieldsBroken > 0
-              ? 'Your Shield blocked the bomb!'
-              : 'Boom! −1 heart!',
+            hit.revivedBy === 'nine-lives'
+              ? 'Nine Lives! Back on your feet at 1 heart!'
+              : hit.revivedBy === 'phoenix-feather'
+                ? 'Phoenix Feather! Back with 1 heart!'
+                : hit.shieldsBroken > 0 && hit.heartsLost === 0
+                  ? 'Your Shield blocked the bomb!'
+                  : 'Boom! −1 heart!',
           heartsDelta: -hit.heartsLost,
           affectedSlots: [bomb.slot],
           byAbility: 'bomb_trapper',
@@ -1609,7 +1622,7 @@ export const applyEnemyOnMistake = (
 
   events.push({
     type: 'mistake_damage',
-    message: dmgRes.shieldsBroken > 0 ? 'Your Shield blocked it!' : 'Not a Set! −1 heart!',
+    message: dmgRes.shieldsBroken > 0 ? 'Your Shield blocked it!' : 'Not a Match! −1 heart!',
     heartsDelta: -dmgRes.heartsLost,
   });
 
@@ -1758,9 +1771,15 @@ export const applyEnemyOnSetResolved = (
       events.push({
         type: 'spike_hit',
         message:
-          hit.shieldsBroken > 0
-            ? 'Your Shield blocked the spikes!'
-            : `Spikes! −${spikedHits} heart${spikedHits > 1 ? 's' : ''}!`,
+          hit.revivedBy === 'nine-lives'
+            ? 'Nine Lives! Back on your feet at 1 heart!'
+            : hit.revivedBy === 'phoenix-feather'
+              ? 'Phoenix Feather! Back with 1 heart!'
+              : hit.shieldsBroken > 0 && hit.heartsLost === 0
+                ? 'Your Shield blocked the spikes!'
+                : hit.shieldsBroken > 0
+                  ? `Shield blocked ${hit.shieldsBroken}, −${hit.heartsLost} heart${hit.heartsLost > 1 ? 's' : ''}!`
+                  : `Spikes! −${hit.heartsLost} heart${hit.heartsLost > 1 ? 's' : ''}!`,
         heartsDelta: -hit.heartsLost,
         byAbility: 'spike_trapper',
       });
@@ -1891,7 +1910,7 @@ export const applyEnemyOnSetResolved = (
           message:
             zap.shieldsBroken > 0
               ? 'Your Shield blocked the zap!'
-              : 'No Brain in 3 Sets! −1 heart!',
+              : 'No Brain in 3 Matches! −1 heart!',
           heartsDelta: -zap.heartsLost,
           byAbility: 'boss_all_brains',
         });

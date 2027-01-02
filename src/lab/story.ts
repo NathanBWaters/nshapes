@@ -1,7 +1,7 @@
 /**
- * Who did what in a Set, so the fight can show it.
+ * Who did what in a Match, so the fight can show it.
  *
- * The engine works a Set out in one go: 12, plus the spots, times the traits, times the hero, times five items. Told as
+ * The engine works a Match out in one go: 12, plus the spots, times the traits, times the hero, times five items. Told as
  * one number that is a riddle. So the engine also writes down the parts (`StoryPart`), in the order they count, and
  * `tellChain` turns one hit into beats: 12, +20, ×2, ×1.75, CRIT, each with the picture of whoever did it.
  * Nothing here changes a number: the beats of a hit always add up to that hit.
@@ -18,27 +18,27 @@ export interface Who { name: string; icon: IconName; accent: string; does?: stri
 
 /** Things on the board that do something by themselves. Their ref is `card:<key>`. */
 const CARDS = {
-  rainbow: { name: 'Rainbow Set', icon: LAB_ATTR_MAP.rainbow.icon, accent: '#C026D3', does: 'Three different colors deal more damage' },
-  different: { name: 'Nothing the same', icon: LAB_ATTR_MAP.prism.icon, accent: '#7C3AED', does: 'A Set with nothing the same deals more damage' },
+  rainbow: { name: 'Rainbow Match', icon: LAB_ATTR_MAP.rainbow.icon, accent: '#C026D3', does: 'Three different colors deal more damage' },
+  different: { name: 'Nothing the same', icon: LAB_ATTR_MAP.prism.icon, accent: '#7C3AED', does: 'A Match with nothing the same deals more damage' },
   same: { name: 'Three identical cards', icon: LAB_ATTR_MAP.clones.icon, accent: '#0E7490', does: 'Three identical cards deal more damage' },
-  count: { name: 'Traits that count', icon: 'delapouite/stack', accent: '#1D4ED8', does: 'The more traits count, the more a Set is worth' },
+  count: { name: 'Traits that count', icon: 'delapouite/stack', accent: '#1D4ED8', does: 'The more traits count, the more a Match is worth' },
   spots: { name: 'Spot damage', icon: LAB_ATTR_MAP.slot_power.icon, accent: '#B45309', does: 'The numbers above the cards you picked' },
   power: { name: 'Damage on the cards', icon: 'lorc/fist', accent: '#9A3412', does: 'The extra damage written on your cards' },
   grown: { name: 'Damage you grew', icon: 'lorc/fist', accent: '#9A3412', does: 'Damage you grew on this climb' },
   bonus: { name: 'Bonus damage', icon: 'delapouite/upgrade', accent: '#C2410C', does: 'Bonus damage your items gave you for good' },
-  hint: { name: 'You used a Hint', icon: 'lorc/light-bulb', accent: '#A16207', does: 'A Set you were shown is worth less' },
-  wild: { name: 'Wild card', icon: 'delapouite/card-joker', accent: '#7C3AED', does: 'A Wild card in the Set makes it worth less' },
+  hint: { name: 'You used a Hint', icon: 'lorc/light-bulb', accent: '#A16207', does: 'A Match you were shown is worth less' },
+  wild: { name: 'Wild card', icon: 'delapouite/card-joker', accent: '#7C3AED', does: 'A Wild card in the Match makes it worth less' },
   glass: { name: 'Glass card', icon: 'lorc/crystal-shine', accent: '#0891B2', does: 'Glass cards deal more, and can break' },
   steel: { name: 'Steel cards on the board', icon: 'lorc/anvil', accent: '#475569', does: 'Steel cards that stay on the board raise your damage' },
   gold: { name: 'Gold card', icon: 'delapouite/two-coins', accent: '#A16207', does: 'Gold cards pay double coins' },
   holo: { name: 'Holo card', icon: LAB_ATTR_MAP.holo.icon, accent: '#A21CAF', does: 'Holo cards deal more damage' },
   crit: { name: 'Crit', icon: LAB_ATTR_MAP.crit.icon, accent: '#D97706', does: 'A lucky hit that deals much more' },
-  replay: { name: 'Replay', icon: 'lorc/echo-ripples', accent: '#4F46E5', does: 'The Set counts one more time' },
-  oil: { name: 'Oil card', icon: 'trioevo/oil-spill', accent: '#DC2626', does: 'An Oil card sets cards on fire' },
+  replay: { name: 'Replay', icon: 'lorc/cycle', accent: '#4F46E5', does: 'The Match counts one more time' },
+  oil: { name: 'Oil card', icon: 'trioevo/oil-spill', accent: '#DC2626', does: 'An Oil card lights cards on fire' },
   mine: { name: 'Mine card', icon: 'lorc/time-bomb', accent: '#EA580C', does: 'A Mine card blows up' },
   prism: { name: 'Prism card', icon: 'delapouite/prism', accent: '#0284C7', does: 'A Prism card fires a Laser' },
   copy: { name: 'Copy card', icon: 'lorc/body-swapping', accent: '#0E7490', does: 'A Copy card copies itself over another card' },
-  sticky: { name: 'Sticky card', icon: 'trioevo/honey-drop', accent: '#B45309', does: 'A Sticky card stays on the board for one more Set' },
+  sticky: { name: 'Sticky card', icon: 'trioevo/honey-drop', accent: '#B45309', does: 'A Sticky card stays on the board for one more Match' },
   pays: { name: 'Coins on the card', icon: 'delapouite/two-coins', accent: '#A16207', does: 'Coins written on your cards' },
   crystal: { name: 'Crystal', icon: 'lorc/shattered-glass', accent: '#0284C7', does: 'A broken crystal hurts the foe' },
   purse: { name: 'Your coins are back', icon: 'delapouite/two-coins', accent: '#CA8A04', does: 'The foe gives your coins back' },
@@ -46,19 +46,40 @@ const CARDS = {
   traits: { name: 'New traits', icon: 'delapouite/prism', accent: '#7C3AED', does: 'Other traits count now' },
   clock: { name: 'Clock card', icon: 'lorc/hourglass', accent: '#0284C7', does: 'A Clock card gives you more time' },
   shiny: { name: 'Shiny card', icon: 'delapouite/coins-pile', accent: '#A16207', does: 'A Shiny card pays coins' },
+  chest: { name: 'Treasure Chest', icon: 'skoll/open-treasure-chest', accent: '#CA8A04', does: 'Opening a Chest rewards you with treasure or coins' },
   links: { name: 'Links', icon: 'lorc/linked-rings', accent: '#0D9488', does: 'Linked cards hit together' },
 } as const satisfies Record<string, Who>;
 
 export type StoryCard = keyof typeof CARDS;
 export const STORY_CARDS = Object.keys(CARDS) as StoryCard[];
 
+const weaponBranchOf = (
+  run: Pick<LabRunState, 'evolvedWeapons' | 'evolvedBranches' | 'weaponSlots'>,
+  id: string
+): 'A' | 'B' | null => {
+  if (run.evolvedBranches?.[id]) return run.evolvedBranches[id];
+  const slot = run.weaponSlots?.find(s => s.id === id && s.evolvedBranch);
+  if (slot?.evolvedBranch) return slot.evolvedBranch;
+  return run.evolvedWeapons.includes(id) ? 'A' : null;
+};
+
 /** The name, picture and colour the player knows somebody by: always the ones of the card in the Shop. */
-export const whoIs = (ref: string): Who | null => {
+export const whoIs = (
+  ref: string,
+  run?: Pick<LabRunState, 'evolvedWeapons' | 'evolvedBranches' | 'weaponSlots'>
+): Who | null => {
   const at = ref.indexOf(':');
   const [kind, id] = [ref.slice(0, at), ref.slice(at + 1)];
   if (kind === 'card') return (CARDS as Record<string, Who>)[id] ?? null;
   if (kind === 'fighter') { const p = getLabFighterPassive(id as CharacterName); return { name: id, icon: p.icon, accent: p.accent }; }
-  const def = kind === 'relic' ? LAB_RELIC_MAP.get(id) : kind === 'weapon' ? LAB_WEAPON_MAP.get(id) : kind === 'foe' ? LAB_ENEMY_ABILITY_MAP[id as LabEnemyAbilityId] : undefined;
+  if (kind === 'weapon') {
+    const w = LAB_WEAPON_MAP.get(id);
+    if (!w) return null;
+    const branch = run ? weaponBranchOf(run, id) : null;
+    const name = branch === 'B' ? w.evolutionB.name : branch === 'A' ? w.evolutionA.name : w.name;
+    return { name, icon: w.icon, accent: w.accent };
+  }
+  const def = kind === 'relic' ? LAB_RELIC_MAP.get(id) : kind === 'foe' ? LAB_ENEMY_ABILITY_MAP[id as LabEnemyAbilityId] : undefined;
   return def ? { name: def.name, icon: def.icon, accent: def.accent } : null;
 };
 
@@ -87,7 +108,10 @@ export const storyOf = (base: number, parts: readonly StoryPart[], end: number):
 export const landsOf = (step: Pick<ChainStep, 'damageDelta' | 'lands'>): number => step.lands ?? step.damageDelta;
 
 /** Every hit that has a story, told beat by beat. All other steps stay as they are. */
-export const tellChain = (steps: readonly ChainStep[]): ChainStep[] => steps.flatMap(step => {
+export const tellChain = (
+  steps: readonly ChainStep[],
+  run?: Pick<LabRunState, 'evolvedWeapons' | 'evolvedBranches' | 'weaponSlots'>
+): ChainStep[] => steps.flatMap(step => {
   if (!step.story) return [step];
   const { from, boosts } = step.story;
   const { story: _story, isCrit: _crit, isSuperCrit: _super, ...plain } = step;
@@ -95,7 +119,7 @@ export const tellChain = (steps: readonly ChainStep[]): ChainStep[] => steps.fla
   return [
     { ...plain, ...(crits ? {} : { isCrit: step.isCrit, isSuperCrit: step.isSuperCrit }), kind: step.kind === 'crit' ? 'match' : step.kind, damageDelta: from, lands: 0 },
     ...boosts.map((b, i): ChainStep => {
-      const who = whoIs(b.ref) ?? { name: step.sourceName, icon: step.icon, accent: step.accent };
+      const who = whoIs(b.ref, run) ?? { name: step.sourceName, icon: step.icon, accent: step.accent };
       const last = i === boosts.length - 1;
       return {
         id: `${step.id}-b${i}`, kind: 'boost', sourceRef: b.ref, sourceName: who.name, icon: who.icon, accent: who.accent,
@@ -118,34 +142,82 @@ type Effect = 'blast' | 'laser' | 'bounce' | 'fire' | 'echo' | 'crit';
 
 /** Everybody who raises the chance of an effect. */
 const GIVERS: Record<Effect, readonly string[]> = {
-  blast: ['weapon:blast-powder', 'weapon:trash-compactor', 'relic:powder-purse', 'relic:copper-coil', 'relic:cramped-dynamite', 'relic:bolt-surge', 'relic:jackpot-crown'],
-  laser: ['weapon:prismatic-ray', 'relic:coin-beam', 'relic:prism-shard', 'relic:jackpot-crown'],
-  bounce: ['weapon:chaos-shard', 'relic:bouncer-pin'],
-  fire: ['weapon:flint-spark', 'relic:gilded-ember', 'relic:cramped-dynamite', 'relic:speed-sparks'],
-  echo: ['weapon:echo-stone', 'fighter:Axolotl', 'relic:golden-catalyst', 'relic:bolt-surge', 'relic:immortal-bloom', 'relic:aegis-nova'],
-  crit: ['weapon:keen-dagger', 'weapon:sniper-lens', 'relic:sharp-whetstone', 'relic:executioners-crown', 'relic:glass-lance', 'relic:heart-siphon', 'relic:crit-shrapnel', 'relic:crit-echo', 'relic:razor-links', 'relic:immortal-bloom', 'relic:blood-pact'],
+  blast: ['weapon:blast-powder', 'weapon:trash-compactor', 'weapon:prism-compass', 'relic:powder-purse', 'relic:cramped-dynamite', 'relic:bolt-surge', 'relic:jackpot-crown'],
+  laser: ['weapon:prismatic-ray', 'weapon:prism-compass', 'relic:coin-beam', 'relic:jackpot-crown'],
+  bounce: ['weapon:chaos-shard', 'weapon:war-drum:A'],
+  fire: ['weapon:flint-spark', 'relic:gilded-ember', 'relic:speed-sparks'],
+  echo: ['weapon:echo-stone', 'weapon:prism-compass:A', 'fighter:Axolotl', 'relic:golden-catalyst', 'relic:bolt-surge', 'relic:immortal-bloom', 'relic:aegis-nova', 'relic:chain-reaction', 'relic:smelters-echo', 'relic:crit-echo'],
+  crit: ['weapon:keen-dagger', 'weapon:sniper-lens', 'weapon:war-drum:B', 'weapon:understudy:B', 'relic:sharp-whetstone', 'relic:executioners-crown', 'relic:glass-lance', 'relic:heart-siphon', 'relic:crit-shrapnel', 'relic:crit-echo', 'relic:razor-links', 'relic:immortal-bloom', 'relic:blood-pact'],
 };
 /** When nobody owned gives the chance (it grew, or was a gift), whoever has most to do with it. */
 const ELSE: Partial<Record<Effect, readonly string[]>> = {
-  laser: ['weapon:prism-compass', 'weapon:mirror-splitter', 'relic:pure-optics-rig', 'fighter:Emperor Penguin'],
-  bounce: ['relic:thunderhead', 'relic:super-ball'],
-  fire: ['weapon:oil-canister', 'fighter:Ember Tiger'],
-  echo: ['relic:lightning-tail', 'relic:crit-echo', 'relic:volatile-tethers', 'relic:smelters-echo'],
+  laser: [
+    'weapon:prism-compass', 'weapon:mirror-splitter', 'weapon:magnet:A', 'weapon:rally-horn:A', 'weapon:rally-horn:B', 'weapon:crossbow-sight:B',
+    'relic:pure-optics-rig', 'relic:storm-capacitor', 'relic:chroma-supernova', 'relic:glass-lance', 'relic:ricochet-prism', 'relic:northern-lights',
+    'relic:union-storm-beam', 'relic:union-zenith-prism', 'relic:union-nova-cannon', 'fighter:Emperor Penguin',
+  ],
+  blast: [
+    'weapon:prism-compass', 'weapon:snowball:A', 'weapon:aegis-ward:B',
+    'relic:holo-fuse', 'relic:chroma-supernova', 'relic:crit-shrapnel', 'relic:sticky-shrapnel', 'relic:tar-detonator', 'relic:overheal-cannon', 'relic:pinball-bombs',
+    'relic:union-avalanche-peak', 'relic:union-nova-cannon', 'relic:union-chain-crater',
+  ],
+  bounce: ['weapon:war-drum:A', 'relic:thunderhead', 'relic:super-ball', 'relic:arc-conductor', 'relic:web-conductor', 'relic:union-arc-pinball'],
+  fire: ['weapon:oil-canister', 'relic:union-scorched-alley', 'relic:union-solar-refinery', 'fighter:Ember Tiger'],
+  echo: [
+    'weapon:magnet:B', 'weapon:twin-seed:A', 'weapon:prism-compass:A',
+    'relic:chain-reaction', 'relic:lightning-tail', 'relic:crit-echo', 'relic:volatile-tethers', 'relic:smelters-echo', 'relic:mirror-echo', 'relic:chain-bounty',
+    'relic:union-sonic-boom',
+  ],
+};
+
+const baseRef = (ref: string): string => {
+  const parts = ref.split(':');
+  return parts.length > 2 ? `${parts[0]}:${parts[1]}` : ref;
 };
 
 /** Who an effect of chance is shown under. Several items sharing one chance take turns, so all of them are seen at work. */
-export const giverOf = (effect: Effect, nth: number, run: LabRunState, fight: LabFightState, owns: (weaponId: string) => boolean): string => {
-  const has = (ref: string): boolean => {
-    const id = ref.slice(ref.indexOf(':') + 1);
-    if (ref.startsWith('weapon:')) return owns(id);
-    if (ref.startsWith('fighter:')) return run.fighter === id;
-    if (id === 'immortal-bloom' && run.hearts < run.maxHearts) return false;
-    if (id === 'aegis-nova' && fight.shields <= 0) return false;
-    if (id === 'blood-pact' && run.hearts >= 8) return false;
-    if (id === 'razor-links' && fight.connections.length === 0) return false;
-    if (id === 'speed-sparks' && fight.tempFireBonusPct <= 0) return false;
+export const giverOf = (
+  effect: Effect,
+  nth: number,
+  run: LabRunState,
+  fight: LabFightState,
+  owns: (weaponId: string) => boolean,
+  opts?: { coinsEarnedSnapshot?: number; luck?: number }
+): string => {
+  const coinsBasis = opts?.coinsEarnedSnapshot ?? run.attrs.totalCoinsEarned;
+  const luckBasis = opts?.luck ?? run.attrs.luck;
+  const has = (ref: string, strict = true): boolean => {
+    const [kind, id, branch] = ref.split(':');
+    if (kind === 'weapon') {
+      if (!owns(id) || (branch && weaponBranchOf(run, id) !== branch)) return false;
+      if (strict) {
+        if (id === 'prism-compass' && effect === 'blast' && run.attrs.bonusBlastPct <= 0) return false;
+        if (id === 'prism-compass' && effect === 'laser' && run.attrs.bonusLaserPct <= 0) return false;
+        if (id === 'prism-compass' && effect === 'echo' && (run.attrs.bonusEchoPct <= 0 || run.attrs.uniqueCount <= 0)) return false;
+        if (id === 'war-drum' && branch === 'A' && effect === 'bounce' && fight.tempRicochetBonusPct <= 0) return false;
+        if (id === 'war-drum' && branch === 'B' && effect === 'crit' && fight.tempCritBonusPct <= 0) return false;
+      }
+      return true;
+    }
+    if (kind === 'fighter') return run.fighter === id;
+    if (strict) {
+      if (id === 'immortal-bloom' && run.hearts < run.maxHearts) return false;
+      if (id === 'aegis-nova' && fight.shields <= 0) return false;
+      if (id === 'blood-pact' && run.hearts >= 8) return false;
+      if (id === 'razor-links' && fight.connections.length === 0) return false;
+      if (id === 'speed-sparks' && fight.tempFireBonusPct <= 0) return false;
+      if ((id === 'powder-purse' || id === 'coin-beam' || id === 'gilded-ember') && coinsBasis < 60) return false;
+      if (id === 'golden-catalyst' && coinsBasis < 200) return false;
+      if (id === 'bolt-surge' && run.attrs.boltCharge < 15) return false;
+      if (id === 'jackpot-crown' && (effect === 'blast' || effect === 'laser') && luckBasis < 10) return false;
+      if (id === 'chain-reaction' && effect === 'echo' && (run.attrs.chainReactionEchoPct ?? 0) <= 0) return false;
+      if (id === 'smelters-echo' && effect === 'echo' && (run.attrs.smeltersEchoPct ?? 0) <= 0) return false;
+      if (id === 'crit-echo' && effect === 'echo' && (fight.critEchoBonusPct ?? fight.tempEchoBonusPct) <= 0) return false;
+    }
     return run.relics.includes(id);
   };
-  const givers = GIVERS[effect].filter(has);
-  return givers.length > 0 ? givers[nth % givers.length] : ELSE[effect]?.find(has) ?? (effect === 'crit' ? 'card:crit' : 'board');
+  const givers = GIVERS[effect].filter(ref => has(ref, true));
+  if (givers.length > 0) return baseRef(givers[nth % givers.length]);
+  const fallback = ELSE[effect]?.find(ref => has(ref, false));
+  return fallback ? baseRef(fallback) : effect === 'crit' ? 'card:crit' : 'board';
 };

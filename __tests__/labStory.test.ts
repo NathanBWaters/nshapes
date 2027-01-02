@@ -1,10 +1,12 @@
-/** The fight tells its story: whatever changes a Set is seen, named and heard, and the beats add up to the hit. */
+/** The fight tells its story: whatever changes a Match is seen, named and heard, and the beats add up to the hit. */
+import * as fs from 'fs';
+import * as path from 'path';
 import { CUE_NAMES } from '@/audio/band';
 import { auditStory, storySubjects } from '@/lab/balance/storyAudit';
 import { comboAt, sayStep } from '@/lab/combo';
 import { createLabRunForFighter, findValidLabSets, resolveLabMatch, startLabFloor } from '@/lab/engine';
 import { stepCues } from '@/lab/stepSound';
-import { landsOf, STORY_CARDS, storyOf, tellChain, whoIs, type StoryPart } from '@/lab/story';
+import { giverOf, landsOf, STORY_CARDS, storyOf, tellChain, whoIs, type StoryPart } from '@/lab/story';
 import type { ChainStep } from '@/lab/types';
 
 jest.setTimeout(60_000);
@@ -78,4 +80,49 @@ it('counts every Fire for Eternal Flame, whoever is shown for it', () => {
     fight = res.fight;
   }
   expect(burned).toBe(true);
+});
+
+describe('Round 3 live causeText, badge & giverOf hygiene', () => {
+  it('never emits raw → arrows in live causeText or forbidden CLIMB! badges in engine.ts / bigBrainEngine.ts', () => {
+    const engineSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'lab', 'engine.ts'), 'utf8');
+    const bbSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'lab', 'bigBrainEngine.ts'), 'utf8');
+    const arrowCauseLines = [...engineSrc.split('\n'), ...bbSrc.split('\n')].filter(
+      line => /causeText\s*:/.test(line) && line.includes('→')
+    );
+    expect(arrowCauseLines).toEqual([]);
+    expect(engineSrc).not.toContain('CLIMB!');
+    expect(bbSrc).not.toContain('CLIMB!');
+  });
+
+  it('registers CARDS.chest, uses lorc/cycle on CARDS.replay, and guards prism-compass:A & coin-threshold givers', () => {
+    expect(STORY_CARDS).toContain('chest');
+    expect(whoIs('card:chest')?.icon).toBe('skoll/open-treasure-chest');
+    expect(whoIs('card:replay')?.icon).toBe('lorc/cycle');
+
+    const base = createLabRunForFighter('Corgi', 901);
+    const started = startLabFloor({
+      ...base,
+      weapons: ['prism-compass'],
+      evolvedWeapons: ['prism-compass'],
+      evolvedBranches: { 'prism-compass': 'A' },
+      relics: ['chain-reaction', 'powder-purse'],
+      attrs: { ...base.attrs, bonusEchoPct: 0, chainReactionEchoPct: 15, uniqueCount: 0, totalCoinsEarned: 80 },
+    });
+    // prism-compass:A must NOT steal Echo credit when uniqueCount === 0 (echo came from chain-reaction)
+    expect(giverOf('echo', 0, started.run, started.fight, id => started.run.weapons.includes(id))).toBe('relic:chain-reaction');
+    // chain-reaction must NOT steal Echo credit from prism-compass:A when chainReactionEchoPct === 0
+    const compassOnly = startLabFloor({
+      ...base,
+      weapons: ['prism-compass'],
+      evolvedWeapons: ['prism-compass'],
+      evolvedBranches: { 'prism-compass': 'A' },
+      relics: ['chain-reaction'],
+      attrs: { ...base.attrs, bonusEchoPct: 15, chainReactionEchoPct: 0, uniqueCount: 1 },
+    });
+    expect(giverOf('echo', 0, compassOnly.run, compassOnly.fight, id => compassOnly.run.weapons.includes(id))).toBe('weapon:prism-compass');
+    // powder-purse must respect startOfSetTotalCoins snapshot (< 60 -> not credited!)
+    expect(
+      giverOf('blast', 0, started.run, started.fight, id => started.run.weapons.includes(id), { coinsEarnedSnapshot: 40 })
+    ).not.toBe('relic:powder-purse');
+  });
 });

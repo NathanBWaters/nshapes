@@ -111,7 +111,7 @@ const UsernameModal: React.FC<UsernameModalProps> = ({
                   <View style={st.headerIcon}><Icon name="delapouite/scroll-quill" size={18} color={PAPER.ink} noShadow /></View>
                   <View style={st.headerCopy}>
                     <Text style={st.eyebrow}>LEADERBOARD IDENTITY</Text>
-                    <Text style={st.title} numberOfLines={1} testID="username-modal-title">{title ?? (hasCustomName ? 'Edit Username' : 'Set Your Username')}</Text>
+                    <Text style={st.title} numberOfLines={1} testID="username-modal-title">{title ?? (hasCustomName ? 'Edit Username' : 'Choose Your Username')}</Text>
                   </View>
                 </View>
               }

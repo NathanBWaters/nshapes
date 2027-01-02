@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import {
   BADGE_GAP,
   COMPACT_CARD_H,
@@ -19,6 +19,7 @@ import {
   matTabLayout,
 } from '@/components/cardBadges';
 import Card, { StaticCardFace, type VisualCard } from '@/components/Card';
+import { getReachableWithinHops } from '@/components/BoardLinkTethers';
 import { STAMP_MARK } from '@/components/cardMarks';
 import GameBoard from '@/components/GameBoard';
 import { CardCellProvider } from '@/components/cardCell';
@@ -176,7 +177,7 @@ describe('Card 375px Visual Budget: Materials, Corner Anchors & Border Rule', ()
     expect(frozen.getByTestId('card-frozen-face')).toBeTruthy();
     expect(frozen.getByTestId('card-frost-badge')).toBeTruthy();
     expect(frozen.getByText('FROZEN')).toBeTruthy();
-    expect(frozen.getByText('2 SETS')).toBeTruthy();
+    expect(frozen.getByText('2 MATCHES')).toBeTruthy();
     // Frozen unmatchable coverplate hides the card's match shapes (no shape SVG Circle/Polygon inside #card-shapes)
     expect(frozen.UNSAFE_queryAllByType('Circle' as never)).toHaveLength(0);
     const frozenCardStyle = StyleSheet.flatten(frozen.getByTestId('card-oval-red-2-solid').props.style);
@@ -229,7 +230,8 @@ describe('Card 375px Visual Budget: Materials, Corner Anchors & Border Rule', ()
   it('renders Top-Right Retrigger / Bomb countdown, Bottom-Right Pop-Off Stamps / Orchard, and Bottom-Left Frost / Ball / Phantom', () => {
     const retrig = render(React.createElement(Card, { card: mkCard('r1', { retriggerCount: 2 }), onClick: jest.fn() }));
     expect(retrig.getByTestId('card-retrigger-badge')).toBeTruthy();
-    expect(retrig.getByText('↻2')).toBeTruthy();
+    expect(retrig.getByTestId('icon-lorc/cycle')).toBeTruthy();
+    expect(retrig.getByText('2')).toBeTruthy();
 
     const bomb = render(
       React.createElement(Card, { card: mkCard('b1', { isTrapBomb: true }), bombCountdownSec: 18, onClick: jest.fn() }),
@@ -438,10 +440,56 @@ describe('GameBoard Dynamic Sizes, Mat Tabs, Mirror Seam & Slot Picker Mode', ()
     expect(onMatch).toHaveBeenCalledTimes(1);
     expect(onInvalid).not.toHaveBeenCalled();
   });
+
+  it('scopes BoardLinkTethers hop preview to 1-hop / 2-hop instead of ∞-hop and filters inactive wildMask traits on 2T boards', () => {
+    const chain = [
+      { id: 'e0', positionA: 0, positionB: 1, createdAt: 0 },
+      { id: 'e1', positionA: 1, positionB: 2, createdAt: 0 },
+      { id: 'e2', positionA: 2, positionB: 3, createdAt: 0 },
+    ];
+    const hop1 = getReachableWithinHops(chain, [0], 1);
+    expect([...hop1.reachableSlots].sort()).toEqual([0, 1]);
+    expect([...hop1.reachableEdgeIndices].sort()).toEqual([0]);
+
+    const hop2 = getReachableWithinHops(chain, [0], 2);
+    expect([...hop2.reachableSlots].sort()).toEqual([0, 1, 2]);
+    expect([...hop2.reachableEdgeIndices].sort()).toEqual([0, 1]);
+
+    // 2-trait board (color + shape): inactive shading wildMask should NOT draw card-wild-shading.
+    const cards: VisualCard[] = [
+      mkCard('w-dead', { wildMask: { shading: true } }),
+      ...mkBoardCards(5),
+    ];
+    const view = render(
+      React.createElement(GameBoard, {
+        cards,
+        columns: 3,
+        activeAttributes: ['color', 'shape'],
+        onMatch: jest.fn(),
+        onInvalidSelection: jest.fn(),
+      }),
+    );
+    expect(view.queryByTestId('card-wild-shading')).toBeNull();
+    view.unmount();
+
+    // Card power badge and Gold Foil 2×¢ badge use distinct palettes from Coins and weak BoardSlotMatTab.
+    const powerView = render(React.createElement(Card, { card: mkCard('pwr', { bonusPoints: 12 }), onClick: jest.fn() }));
+    const powerBg = StyleSheet.flatten(powerView.getByTestId('card-power-badge').props.style).backgroundColor;
+    powerView.unmount();
+
+    const coinGoldView = render(React.createElement(Card, { card: mkCard('cg', { material: 'gold', bonusMoney: 4 }), onClick: jest.fn() }));
+    const goldBg = StyleSheet.flatten(coinGoldView.getByTestId('card-gold-foil-badge').props.style).backgroundColor;
+    const coinBg = StyleSheet.flatten(coinGoldView.getByTestId('card-coin-badge').props.style).backgroundColor;
+    coinGoldView.unmount();
+
+    expect(goldBg).not.toBe(coinBg);
+    expect(powerBg).not.toBe('#EFECE6');
+  });
 });
 
 describe('what the foe put on a card', () => {
   const MARKS: [string, Partial<VisualCard>][] = [
+    ['card-bombed-chest-badge', { isBombedChest: true, isTrapBomb: true }],
     ['card-trap-bomb-badge', { isTrapBomb: true }],
     ['card-trap-spike-badge', { isTrapSpike: true }],
     ['card-brain-badge', { isBrainCard: true }],
@@ -456,5 +504,45 @@ describe('what the foe put on a card', () => {
       expect([w, h, view.queryAllByTestId(testID).length]).toEqual([w, h, 1]);
       view.unmount();
     }
+  });
+});
+
+describe('Round 3 sole-chip & Greedy Chest B overflow regression + Best spot mat tab', () => {
+  it('formats greedy-chest:B (+4352·+384¢) compactly and NEVER collapses a sole chip into +1 at 90x64 demo scale', () => {
+    for (const [w, h] of [[90, 64], [104, 76], [72, 60], [110, 120]]) {
+      const chestCard = mkCard('gc-b', { orchardKind: 'greedy_chest', chest: 4352, chestCoins: 384 });
+      const view = render(
+        React.createElement(CardCellProvider, { w, h }, React.createElement(Card, { card: chestCard, onClick: jest.fn() })),
+      );
+      expect(view.getByTestId('card-orchard-badge')).toBeTruthy();
+      expect(view.getByTestId('icon-delapouite/mimic-chest')).toBeTruthy();
+      expect(view.queryByTestId('card-state-overflow')).toBeNull();
+      expect(view.getByText(/4\.4k.*384¢/)).toBeTruthy();
+      view.unmount();
+    }
+  });
+
+  it('keeps BoardSlotMatTab isBest clean: stacked stone cairn icon + spot number without redundant anvil or dead Best text', () => {
+    const cards = mkBoardCards(12);
+    const slotPower = Array.from({ length: 12 }, (_, i) => (i === 4 ? 20 : i === 2 ? 6 : 0));
+    const view = render(
+      React.createElement(GameBoard, {
+        cards,
+        columns: 3,
+        activeAttributes: ['shape', 'color', 'number'],
+        slotPower,
+        showBestSpot: true,
+        onMatch: jest.fn(),
+        onInvalidSelection: jest.fn(),
+      }),
+    );
+    const bestTab = view.getByTestId('board-slot-mat-tab-4');
+    expect(view.getByTestId('board-slot-best-4')).toBeTruthy();
+    expect(view.getByText('+20')).toBeTruthy();
+    expect(view.queryByText(/Best/)).toBeNull();
+    // Best spot shows stone cairn (`lorc/turtle`), not a redundant second anvil icon beside it
+    expect(within(bestTab).getByTestId('icon-lorc/turtle')).toBeTruthy();
+    expect(within(bestTab).queryByTestId('icon-lorc/anvil')).toBeNull();
+    view.unmount();
   });
 });

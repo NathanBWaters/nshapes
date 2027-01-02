@@ -1,8 +1,8 @@
 /** What a card says: at most two good lines and one bad one, short, plain, with its own glossary words stored right on the card. */
 import { LAB_CRIMSON_DARES, LAB_FIGHTER_PASSIVES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } from '@/lab/catalog';
 import {
-  LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_EXTRA_WORDS, LAB_HERO_BULLETS, LAB_RELIC_BULLETS,
-  LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS, labBulletsText, labWeaponBullets,
+  isLabLaneCard, LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_EXTRA_WORDS, LAB_HERO_BULLETS, LAB_LANE_CARDS, LAB_RELIC_BULLETS,
+  LAB_SET_WORDS, LAB_WEAPON_BULLETS, LAB_WEAPON_EVO_BULLETS, LAB_WEAPON_EVO_B_BULLETS, LAB_WORD_MEANINGS, labBulletsText, labWeaponBullets,
 } from '@/lab/itemBullets';
 import { labWordInfo, labWordsIn } from '@/lab/LabBullets';
 import type { LabBullets, LabWeaponLevel } from '@/lab/types';
@@ -34,7 +34,7 @@ describe('Summit Peak item bullets', () => {
 
   it('scales every weapon cleanly across Lv 1..5 in Base, Evo A, and Evo B forms', () => {
     const levels: LabWeaponLevel[] = [1, 2, 3, 4, 5];
-    const forms: Array<{ label: string; evolved: boolean; branch?: 'A' | 'B' }> = [
+    const forms: { label: string; evolved: boolean; branch?: 'A' | 'B' }[] = [
       { label: 'base', evolved: false },
       { label: 'evoA', evolved: true, branch: 'A' },
       { label: 'evoB', evolved: true, branch: 'B' },
@@ -71,8 +71,9 @@ describe('Summit Peak item bullets', () => {
   });
 
   it('uses the words players know', () => {
-    const banned = /\b(proc|procs|DMG|KO|trio|trios|ricochet|overshield|reroll|relic|slot power|spot power|card power|bolt charge|max hearts?|chain damage|match damage|pts|snaps?|weaves?|stamps?|fresh|ripe|refills?|safe set|clean set)\b/i;
-    expect(failing(b => banned.test(labBulletsText(b)))).toEqual([]);
+    const banned = /\b(procs?|DMG|KO|trio|trios|ricochet|overshield|reroll|relic|slot power|spot power|card power|bolt charge|max hearts?|chain damage|match damage|pts|snaps?|weaves?|stamps?|fresh|ripe|refills?|safe set|clean set)\b/i;
+    const rawShorthand = /\bCLIMB!|\b(?:Turned off|Eased)\s+(?:number|shape|color|shading)\b/;
+    expect(failing(b => banned.test(labBulletsText(b)) || rawShorthand.test(labBulletsText(b)))).toEqual([]);
   });
 
   it('shows every bad thing as bad', () => {
@@ -96,6 +97,98 @@ describe('Summit Peak item bullets', () => {
     expect(Object.keys(LAB_EXTRA_WORDS).length).toBeGreaterThanOrEqual(25);
   });
 
+  it('never uses "Set" or "Sets" anywhere in card bullets, pattern labels, Lv 1..5 upgrades, or glossary text', () => {
+    const setRe = /\bsets?\b/i;
+    expect(failing(b => setRe.test(labBulletsText(b)))).toEqual([]);
+    for (const w of LAB_WEAPONS) {
+      for (const lv of [1, 2, 3, 4, 5] as const) {
+        for (const [evolved, branch] of [[false, undefined], [true, 'A'], [true, 'B']] as const) {
+          const txt = labBulletsText(labWeaponBullets(w.id, evolved, branch, lv)!);
+          expect([`${w.id}:${branch ?? 'base'}:L${lv}`, txt.match(setRe)?.[0]]).toEqual([`${w.id}:${branch ?? 'base'}:L${lv}`, undefined]);
+        }
+      }
+    }
+    for (const [k, v] of Object.entries(LAB_SET_WORDS)) expect([k, v.match(setRe)?.[0]]).toEqual([k, undefined]);
+    for (const [k, v] of Object.entries(LAB_WORD_MEANINGS)) expect([k, v.match(setRe)?.[0]]).toEqual([k, undefined]);
+    for (const [k, v] of Object.entries(LAB_EXTRA_WORDS)) {
+      expect([k, v.label.match(setRe)?.[0]]).toEqual([k, undefined]);
+      expect([k, v.meaning.match(setRe)?.[0]]).toEqual([k, undefined]);
+    }
+  });
+
+  it('keeps shared glossary entries truthful to the live engine', () => {
+    expect(LAB_EXTRA_WORDS.replay.meaning).not.toMatch(/weapons and all/i);
+    expect(LAB_WORD_MEANINGS.luck).not.toMatch(/Gold cards/i);
+    expect(LAB_WORD_MEANINGS.luck).toMatch(/coin cards/i);
+    expect(LAB_WORD_MEANINGS.marks).toMatch(/Mines.*Piñatas.*Chests/i);
+    expect(LAB_WORD_MEANINGS.crit).toMatch(/Super Crits/i);
+    expect(LAB_EXTRA_WORDS.fast_set.label).toBe('Fast Match');
+    expect(LAB_EXTRA_WORDS.fast_set.meaning).toContain('8 seconds');
+    expect(LAB_EXTRA_WORDS.fast_set.meaning).toContain('12 seconds');
+    expect(LAB_EXTRA_WORDS.fast_set.meaning).not.toMatch(/resets your count/i);
+    expect(LAB_EXTRA_WORDS.mine.meaning).not.toMatch(/or blast/i);
+    expect(LAB_EXTRA_WORDS.line.meaning).toMatch(/diagonal/i);
+    // Spike trap uses claw-slashes (never royal crown spiked-halo); Gold aligns with two-coins badge; Replay aligns with cycle
+    expect(LAB_EXTRA_WORDS.spike_trap.icon).toBe('lorc/claw-slashes');
+    expect(LAB_EXTRA_WORDS.gold.icon).toBe('delapouite/two-coins');
+    expect(LAB_EXTRA_WORDS.replay.icon).toBe('lorc/cycle');
+    expect(LAB_EXTRA_WORDS.growing.meaning).toMatch(/pays off or powers up/i);
+    // Replay crafts, dare, and relic use the Replay recycle icon (never Echo rings)
+    expect(LAB_CRAFT_BULLETS['craft-retrigger'].good.every(g => g.icon === 'replay')).toBe(true);
+    expect(LAB_CRAFT_BULLETS['craft-echo-well'].good.every(g => g.icon === 'replay')).toBe(true);
+    expect(LAB_DARE_BULLETS.clockwork_snare.good[0].icon).toBe('replay');
+    expect(LAB_RELIC_BULLETS['count-cadence'].good[0].icon).toBe('replay');
+    // Nine Lives omits spurious 'vitality' glossary word
+    expect(LAB_RELIC_BULLETS['nine-lives'].words).toEqual(['this_floor']);
+  });
+
+  it('keeps evolved weapon cards self-contained with accurate triggers, payoffs, and glossary words', () => {
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['blast-powder'])).toMatch(/65% \+ 1 on 3 circles/);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['trash-compactor'])).toMatch(/−3 cards on the board/);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['golden-goose'])).toMatch(/Matching the Egg breaks it/);
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['wild-card'])).toMatch(/Wild Matches deal half damage/);
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['wild-card'])).toMatch(/next non-Wild Match/);
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['world-brush'])).toMatch(/\+100%/);
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['world-brush'])).toMatch(/\+125%/);
+    expect(LAB_WEAPON_BULLETS['world-brush'].words ?? []).not.toContain('trait');
+    expect(LAB_WEAPON_EVO_BULLETS['world-brush'].words ?? []).not.toContain('trait');
+    expect(LAB_WEAPON_EVO_B_BULLETS['world-brush'].words ?? []).not.toContain('trait');
+    expect(LAB_WEAPON_EVO_B_BULLETS['bonsai-sapling'].when).toMatch(/tree/i);
+    expect(LAB_WEAPON_EVO_BULLETS['rally-horn'].words).toContain('all_climb');
+    expect(LAB_WEAPON_EVO_B_BULLETS['rally-horn'].words).toContain('all_climb');
+    expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['aegis-ward'])).toMatch(/\+12/);
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['aegis-ward'])).toMatch(/\+12/);
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['pinata'])).toMatch(/Match both to wipe the board/);
+    expect(LAB_HERO_BULLETS['Sly Fox']?.words).toContain('fast_set');
+  });
+
+  it('classifies damage lanes by card text rather than bullet icons or the verb "Fires", and tracks evolved weapons and promoted Relics', () => {
+    expect(LAB_LANE_CARDS.fire.has('relic:chroma-supernova')).toBe(false);
+    expect(LAB_LANE_CARDS.blast.has('relic:phoenix-feather')).toBe(false);
+    expect(LAB_LANE_CARDS.echo.has('relic:count-cadence')).toBe(false);
+    expect(LAB_LANE_CARDS.blast.has('weapon:blast-powder')).toBe(true);
+    expect(LAB_LANE_CARDS.blast.has('weapon:proximity-mine')).toBe(true);
+    expect(isLabLaneCard('fire', 'weapon', 'blast-powder', 'A')).toBe(true);
+    expect(isLabLaneCard('laser', 'weapon', 'magnet', 'A')).toBe(true);
+    expect(isLabLaneCard('echo', 'weapon', 'magnet', 'B')).toBe(true);
+    expect(isLabLaneCard('blast', 'weapon', 'snowball', 'A')).toBe(true);
+    expect(isLabLaneCard('blast', 'weapon', 'oil-canister', 'B')).toBe(true);
+    expect(isLabLaneCard('laser', 'weapon', 'rally-horn', 'A')).toBe(true);
+    expect(isLabLaneCard('laser', 'weapon', 'rally-horn', 'B')).toBe(true);
+    expect(isLabLaneCard('ricochet', 'weapon', 'war-drum', 'A')).toBe(true);
+    expect(isLabLaneCard('blast', 'weapon', 'aegis-ward', 'B')).toBe(true);
+    expect(isLabLaneCard('laser', 'weapon', 'crossbow-sight', 'B')).toBe(true);
+    // Promoted standalone `union-*` Relics whose effect grants a lane are included in LAB_LANE_CARDS and isLabLaneCard
+    expect(LAB_LANE_CARDS.blast.has('relic:union-avalanche-peak')).toBe(true);
+    expect(isLabLaneCard('blast', 'relic', 'union-avalanche-peak')).toBe(true);
+    expect(isLabLaneCard('fire', 'relic', 'union-avalanche-peak')).toBe(false);
+    expect(isLabLaneCard('blast', 'relic', 'union-nova-cannon')).toBe(true);
+    expect(isLabLaneCard('laser', 'relic', 'union-storm-beam')).toBe(true);
+    expect(isLabLaneCard('fire', 'relic', 'union-storm-beam')).toBe(false);
+    expect(isLabLaneCard('ricochet', 'relic', 'union-pinball-tether')).toBe(true);
+    expect(isLabLaneCard('echo', 'relic', 'union-sonic-boom')).toBe(true);
+  });
+
   it('reads card-stored glossary words in order, covering game-unique terms a new player would ask about', () => {
     expect(labWordsIn([LAB_RELIC_BULLETS['holo-fuse'], LAB_RELIC_BULLETS['razor-links']])).toEqual(['holo', 'blast', 'crit', 'links', 'laser']);
     expect(labWordsIn([LAB_RELIC_BULLETS['midas-debt']])).toEqual([]);
@@ -109,10 +202,10 @@ describe('Summit Peak item bullets', () => {
     expect(labWordsIn([LAB_RELIC_BULLETS['kintsugi-gold']])).toEqual(['glass', 'all_climb']);
     expect(labWordsIn([LAB_RELIC_BULLETS['smelt-hammer']])).toEqual(['blast', 'steel', 'deck']);
     expect(labWordsIn([LAB_RELIC_BULLETS['silver-bullet']])).toEqual(['elite_boss']);
-    expect(labWordsIn([LAB_RELIC_BULLETS['harvest-scythe']])).toEqual(['growing']);
+    expect(labWordsIn([LAB_RELIC_BULLETS['harvest-scythe']])).toEqual(['growing', 'all_climb']);
     expect(labWordsIn([LAB_RELIC_BULLETS['tardigrade-shell']])).toEqual(['shields', 'spike_trap', 'deck']);
     expect(labWordsIn([LAB_CRAFT_BULLETS['craft-sticky-7']])).toEqual(['deck', 'sticky']);
     expect(labWordsIn([LAB_CRAFT_BULLETS['craft-retrigger']])).toEqual(['deck', 'replay']);
-    expect(labWordsIn([LAB_DARE_BULLETS['guillotine_crown']])).toEqual(['timed_trap', 'all_climb']);
+    expect(labWordsIn([LAB_DARE_BULLETS['guillotine_crown']])).toEqual(['timed_trap', 'all_climb', 'hint']);
   });
 });

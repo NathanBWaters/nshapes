@@ -58,7 +58,7 @@ export type LabSetPattern =
 /** The picture in front of a bullet: one of the 20 attributes, or one of a few plain things. */
 export type LabBulletIcon =
   | LabAttrId
-  | 'hit' | 'roll' | 'shading' | 'paint' | 'eye' | 'mistake' | 'hourglass' | 'copy' | 'wild' | 'circle' | 'chest' | 'foe' | 'lock' | 'evolve';
+  | 'hit' | 'roll' | 'shading' | 'paint' | 'eye' | 'mistake' | 'hourglass' | 'copy' | 'wild' | 'circle' | 'chest' | 'foe' | 'lock' | 'evolve' | 'replay';
 
 export interface LabBullet { icon: LabBulletIcon; text: string }
 
@@ -231,6 +231,7 @@ export type LabCard = Card & {
   stickyCharges?: number;
   orchardKind?: LabOrchardKind;
   orchardStacks?: number;
+  chestCoins?: number;
   isGoldenBall?: boolean;
   isTrapBomb?: boolean;
   isTrapSpike?: boolean;
@@ -601,6 +602,8 @@ export interface LabRunAttributes {
   bingoCount?: number;
   /** Independent Smelter's Echo contribution (fixes Bug B11 global cap lockout). */
   smeltersEchoPct?: number;
+  /** Independent Chain Reaction Echo % contribution so story attribution never bleeds from Prism Compass:A. */
+  chainReactionEchoPct?: number;
   /** Pending Shop Mirror relic duplications (each duplicates the next Shop Relic bought for free!). */
   nextRelicDuplicate: number;
   /** Cumulative run counters that fuel cross-floor converters. */
@@ -645,6 +648,8 @@ export interface LabFloorEntrySnapshot {
   penguinRainbows?: number;
   axolotlEchoBonus?: number;
   attrs: LabRunAttributes;
+  burnedCardsCarry?: number;
+  horizonStickyCleared?: number;
   stats: LabRunState['stats'];
   floorDamageHistoryLen: number;
   rngState: number;
@@ -895,6 +900,8 @@ export interface LabPendingTreasureChest {
   choices: LabTreasureChestChoice[];
   /** Fallback bonus Coins if the player chooses to recycle all 3 offers. */
   skipCoins: number;
+  /** Optional Treasure Map bonus coins (+20¢ per copy) granted on open (claim or skip). */
+  mapBonusCoins?: number;
 }
 
 export type LabShopOfferKind = 'weapon' | 'relic' | 'craft' | 'dare';
@@ -1000,7 +1007,7 @@ export interface LabFloorSummary {
 
 /** The numbers of a climb that stay up once they have gone up (`growth.ts`). */
 export type LabGrowthId =
-  | 'crit' | 'crit_damage' | 'holo' | 'blast' | 'blast_damage' | 'fire' | 'laser' | 'ricochet' | 'echo'
+  | 'crit' | 'crit_damage' | 'holo' | 'blast' | 'blast_damage' | 'fire' | 'laser' | 'ricochet' | 'bounce_damage' | 'echo'
   | 'damage' | 'effects' | 'luck' | 'coins_a_set' | 'bolts' | 'hearts'
   | 'spots' | 'rainbows' | 'uniques' | 'clones'
   | 'heal' | 'shield' | 'seconds' | 'hint';
@@ -1303,6 +1310,8 @@ export interface LabFightState {
   caged?: boolean;
   /** Live per-fight bonuses ramped by weapons/converters/passives. */
   tempEchoBonusPct: number;
+  /** Per-fight Echo % contributed specifically by Crit Echo (isolated from Echo Stone:B). */
+  critEchoBonusPct?: number;
   tempFireBonusPct: number;
   tempBlastBonusPct: number;
   tempLaserBonusPct: number;

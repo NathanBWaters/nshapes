@@ -5,6 +5,7 @@ import { CoopDamageComparisonCard } from '@/coop/components/CoopDamageComparison
 import { bootLabState } from '@/dev/labBoot';
 import { bestItems, creditsOf, dealtBy, seatRef } from '@/lab/credit';
 import { advanceAfterLabFloorWin, resolveLabMatch } from '@/lab/engine';
+import { LabEndScreen } from '@/lab/LabEndScreen';
 import { LabWinScreen } from '@/lab/LabWinScreen';
 import { useFitDensity } from '@/lab/useFitDensity';
 import { purseWeight, winShow } from '@/lab/winShow';
@@ -56,7 +57,7 @@ describe('who dealt the damage', () => {
       .toEqual(['weapon:flint-spark', 'weapon:war-drum', 'relic:union-nova-cannon', 'board']);
   });
 
-  it('puts weapons and items on the podium, the best one first, never the hero or a plain Set', () => {
+  it('puts weapons and items on the podium, the best one first, never the hero or a plain Match', () => {
     const best = bestItems({ lastFloorSourceDamage: { board: 900, 'fighter:Panda': 800, 'weapon:a': 40.4, 'relic:b': 70, 'relic:c': 5, 'relic:d': 1, 'relic:e': 0 } });
     expect(best).toEqual([{ ref: 'relic:b', damage: 70 }, { ref: 'weapon:a', damage: 40 }, { ref: 'relic:c', damage: 5 }]);
   });
@@ -127,6 +128,38 @@ describe('the screen', () => {
     expect(screen.queryByTestId('lab-win-best')).toBeNull();
     expect(screen.getByLabelText('61 coins from this floor')).toBeTruthy();
     fireEvent.press(screen.getByTestId('lab-win-next'));
+  });
+
+  it('uses "Best Match" (never "Best Set") on LabEndScreen', () => {
+    const { run } = boot('shop', 4, 7);
+    const defeatedRun: LabRunState = {
+      ...run,
+      phase: 'defeat',
+      stats: { ...run.stats, biggestChainDamage: 320 },
+    };
+    const end = render(
+      <LabEndScreen
+        run={defeatedRun}
+        foeHpLeft={150}
+        coop={{ on: false, host: true }}
+        crew={[]}
+        topInset={0}
+        bottomInset={0}
+        onRetry={jest.fn()}
+        onEndless={jest.fn()}
+        onRematch={jest.fn()}
+        onNewClimb={jest.fn()}
+        onExit={jest.fn()}
+        onBuild={jest.fn()}
+      >
+        {null}
+      </LabEndScreen>
+    );
+    fireEvent.press(end.getByTestId('lab-end-numbers'));
+    const text = JSON.stringify(end.toJSON());
+    expect(text).toContain('Best Match');
+    expect(text).not.toContain('Best Set');
+    end.unmount();
   });
 });
 

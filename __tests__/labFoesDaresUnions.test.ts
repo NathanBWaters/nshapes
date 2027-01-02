@@ -9,7 +9,6 @@ import type { AttributeName, Color, Shading, Shape } from '@/types';
 import { allSets } from '@/utils/setMath';
 import { createMulberry32 } from '@/utils/prng';
 import {
-  enemyForLabFloor,
   LAB_ALIEN_POOL,
   LAB_BIG_BRAIN_CHALLENGES,
   LAB_CRIMSON_DARES,
@@ -27,14 +26,12 @@ import type {
   LabRunAttributes,
   LabRunState,
   LabWeaponLevel,
-  LabWeaponSlot,
 } from '@/lab/types';
 
 import {
   applyEnemyOnMistake,
   applyEnemyOnSetResolved,
   applyLabHeartDamage,
-  createEnemyRuntimeState,
   getActiveEnemyAbilities,
   getBoardOccupancyLimits,
   getBossTrapConfig,
@@ -594,7 +591,7 @@ describe('bigBrainEngine: 8 Opt-In Big-Brain Relics, Safe Breathers & Hint Cap 5
     expect(r3.completions.map(c => c.challengeId)).toEqual(
       expect.arrayContaining(['color_waltz', 'count_cadence', 'shape_carousel'])
     );
-    expect(r3.replaysGranted).toBe(4); // Count Cadence plays 5 times (Wave 0 + 4 replays)!
+    expect(r3.replaysGranted).toBe(2); // Count Cadence plays 3 times (Wave 0 + 2 replays = REPLAY ×3!)
     expect(r3.run.attrs.bonusMatchDmgPct).toBe(135); // +100% Waltz + +35% Carousel
     expect(r3.run.attrs.bonusCritPct).toBe(0);
   });

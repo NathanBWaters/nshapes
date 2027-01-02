@@ -157,6 +157,7 @@ async function main(): Promise<void> {
   const engine = await import('../src/lab/engine');
   const heroRules = await import('../src/lab/heroRules');
   const itemBullets = await import('../src/lab/itemBullets');
+  const weaponUpgrades = await import('../src/lab/weaponUpgrades');
   const damageStory = await import('../src/lab/damageStory');
   const runSave = await import('../src/lab/runSave');
   const progress = await import('../src/lab/progress');
@@ -578,7 +579,8 @@ async function main(): Promise<void> {
     b[2] = mkCard('b2', 'squiggle', 'purple');
     const res = engine.resolveLabMatch(st.run, { ...st.fight, board: b, activeAttributes: ['shape', 'color'], baseAttributes: ['shape', 'color'] }, [b[0], b[1], b[2]]);
     const refilledBolts = [res.fight.board[0], res.fight.board[1], res.fight.board[2]].filter(c => c.shape === 'squiggle').length;
-    if (refilledBolts < 3) return { refuted: `overvolt-coil refilled ${refilledBolts}/3 bolts (dead Bolt refill bug!)` };
+    const expectedOvervoltBolts = weaponUpgrades.WEAPON_UPGRADES['overvolt-coil'].refillBolts[0];
+    if (refilledBolts < expectedOvervoltBolts) return { refuted: `overvolt-coil refilled ${refilledBolts}/${expectedOvervoltBolts} bolts (dead Bolt refill bug!)` };
 
     const rLv5Sb = {
       ...engine.createLabRunForFighter('Corgi', 405),

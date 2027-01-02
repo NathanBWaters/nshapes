@@ -2,7 +2,7 @@ import React, { memo, useState, useEffect, useCallback, useRef, useMemo } from '
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Line, Path, Polygon } from 'react-native-svg';
 import type { AttributeName, BoardConnection, Card as CardType } from '@/types';
-import type { BoardSlotStamp, CardStamp } from '@/lab/types';
+import type { BoardSlotStamp, CardStamp, WildTraitMask } from '@/lab/types';
 import { isCardUnmatchable, isValidLabSetWithWilds } from '@/lab/deckEngine';
 import Card, { isCardSticky, type VisualCard } from './Card';
 import { CardBack } from './CardBack';
@@ -10,12 +10,12 @@ import { COMPACT_CARD_H, matTabLayout } from './cardBadges';
 import { CardCellProvider } from './cardCell';
 import { CARD_MARKS, type MarkLook, SPOT_MARK_ORDER, SPOT_MARKS, SPOT_STAMPS, STAMP_MARK, type SpotMarkId } from './cardMarks';
 import CardMotion, { CARD_MOTION } from './CardMotion';
-import { BoardLinkTethers } from './BoardLinkTethers';
+import { BoardLinkTethers, getReachableWithinHops } from './BoardLinkTethers';
 import Icon, { type IconName } from './Icon';
 import { getLinkedDestructionPositions } from '@/utils/connectionUtils';
 import { recordComponentRender } from '@/utils/perfWatchdog';
 import { isValidCombination } from '@/utils/gameUtils';
-import { PAPER, PAPER_SHADOW, RADIUS } from '@/utils/colors';
+import { PAPER_SHADOW, RADIUS } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
 import { STAGGER } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
@@ -42,12 +42,16 @@ export interface GameBoardProps {
   activeAttributes: AttributeName[];
   isPlayerTurn?: boolean;
   onMatch?: (trio: CardType[]) => void;
-  /** The moment a Set is found, before `onMatch`. */
+  /** The moment a Match is found, before `onMatch`. */
   onMatchStart?: () => void;
   onInvalidSelection?: (trio: CardType[]) => void;
   /** Every change of what is picked, also when it is put down again. */
   onSelectionChange?: (picked: readonly CardType[]) => void;
   connections?: BoardConnection[];
+  /** Hop limit for Link previews & tap consumption (`1` base/B, `2` Neural Web Evo A; defaults to full connected component). */
+  linkMaxHops?: number;
+  /** Armed Crimson Dare lethal trap on the board (gives instant-KO traps distinct Guillotine / Clockwork visuals). */
+  lethalTrap?: { slot: number; cardId?: string; kind: 'guillotine_crown' | 'clockwork_snare' } | null;
   hintCardIds?: readonly string[];
   /** The board as a picture: these cards are shown as picked, and a tap does nothing. */
   picked?: readonly string[];
@@ -73,20 +77,22 @@ export interface GameBoardProps {
   gleamSlot?: number | null;
   /** The middle spot, for somebody whose item is about it. */
   hotSlot?: number | null;
-  /** The spots of the last Set, for an item that wants the same spot again. */
+  /** The spots of the last Match, for an item that wants the same spot again. */
   againSlots?: readonly number[];
   /** The spots used so far, for a bingo card. */
   usedSlots?: readonly number[];
   /** Point out the strongest spot, for an item that is about it. */
   showBestSpot?: boolean;
-  /** How many Sets a Bonsai has to be left alone. */
+  /** How many Matches a Bonsai has to be left alone. */
   treeSets?: number;
+  /** Stored damage per Match inside a Golden Egg (Golden Motherlode Evo B = 110). */
+  eggStoredStep?: number;
   /** Calm Left ↔ Right mirror seam underlay behind the board for Monkey (`mirrorBoard`). */
   mirrorSeamActive?: boolean;
   /**
    * Interactive Slot Picker Mode (e.g., `LabBoardForgeModal` reusing the real `GameBoard`):
    * when provided alongside `onSelectSlot`, tapping any slot in `selectableSlots` immediately invokes
-   * `onSelectSlot(slotIndex)` instead of accumulating a 3-card Set.
+   * `onSelectSlot(slotIndex)` instead of accumulating a 3-card Match.
    */
   selectableSlots?: readonly number[] | ReadonlySet<number>;
   /** Highlighted slot index while in Interactive Slot Picker Mode. */
@@ -150,9 +156,11 @@ const BoardSlotMatTab: React.FC<{
   const geom = matTabLayout({ compact, textScale });
   const meta = effectiveStamp !== 'none' ? matLook(effectiveStamp) : null;
   const lead = marks[0] ? SPOT_MARKS[marks[0]] : null;
-  const strong = { bg: '#EDE9FE', border: '#6D28D9', ink: '#4C1D95' }, weak = { bg: '#F6EEDB', border: '#A6885E', ink: PAPER.ink };
+  // Stone-slate weak spot tab vs royal-purple strong spot tab — both visually distinct from warm-orange Card Power pills!
+  const strong = { bg: '#EDE9FE', border: '#6D28D9', ink: '#4C1D95' }, weak = { bg: '#EFECE6', border: '#78716C', ink: '#44403C' };
   const { bg, border, ink } = meta ?? lead ?? (roundedPower >= 15 ? strong : weak);
-  const icon: IconName | null = meta ? meta.icon : roundedPower > 0 ? 'lorc/anvil' : null;
+  // Avoid double-icon clutter on tiny tabs when `again` or `best` (stone cairn) leads a powered spot.
+  const icon: IconName | null = meta ? meta.icon : roundedPower > 0 && !isAgain && !isBest ? 'lorc/anvil' : null;
   const iconSize = compact ? 9 : 10;
   // The anvil of a hot spot is the anvil of its number: once is enough.
   const pictures = marks.filter(id => id !== 'used' && !(id === 'hot' && icon === 'lorc/anvil'));
@@ -287,12 +295,32 @@ const BoardMirrorSeam: React.FC<{
   );
 });
 
-/** The cards you play with: picking three, telling a Set from a miss, and dealing new cards in. What a Set does is the engine's job. */
+/** Filter a card's single-trait wild mask to active board traits so 2T boards never draw dead wild traits. */
+const activeWildMaskOf = (card: VisualCard, activeSet: ReadonlySet<AttributeName>): WildTraitMask | undefined => {
+  const mask = card.wildMask;
+  if (!mask) return undefined;
+  let hasInactive = false;
+  const out: WildTraitMask = {};
+  let hasActive = false;
+  for (const key of ['color', 'shape', 'number', 'shading'] as const) {
+    if (!mask[key]) continue;
+    if (activeSet.has(key)) {
+      out[key] = true;
+      hasActive = true;
+    } else {
+      hasInactive = true;
+    }
+  }
+  if (!hasInactive) return undefined;
+  return hasActive ? out : {};
+};
+
+/** The cards you play with: picking three, telling a Match from a miss, and dealing new cards in. What a Match does is the engine's job. */
 const GameBoard: React.FC<GameBoardProps> = ({
   cards, columns: cols, activeAttributes, isPlayerTurn = true, onMatch, onMatchStart, onInvalidSelection, onSelectionChange,
-  connections = NO_LINKS, hintCardIds = NO_HINTS, picked, keepMissed = false, faceDown = false, tapRef, slotRef, onSlotLayout,
+  connections = NO_LINKS, linkMaxHops, lethalTrap = null, hintCardIds = NO_HINTS, picked, keepMissed = false, faceDown = false, tapRef, slotRef, onSlotLayout,
   slotPower, slotStamps, cairnSlot = null, oiledSlots, bombCountdowns, gleamSlot = null, mirrorSeamActive = false,
-  hotSlot = null, againSlots, usedSlots, showBestSpot = false, treeSets,
+  hotSlot = null, againSlots, usedSlots, showBestSpot = false, treeSets, eggStoredStep,
   selectableSlots, selectedSlotIndex = null, onSelectSlot,
 }) => {
   recordComponentRender('GameBoard');
@@ -311,7 +339,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
   const [tappedCards, selectedCardsRef, setSelectedCardsSync] = useSyncedState<VisualCard[]>([]);
   const selectedCards = useMemo(() => (picked ? cards.filter(c => picked.includes(c.id)) : tappedCards), [picked, cards, tappedCards]);
   useEffect(() => { onSelectionChange?.(selectedCards); }, [onSelectionChange, selectedCards]);
-  /** Cards of a Set already played, until the engine deals over them: they cannot be picked again. */
+  /** Cards of a Match already played, until the engine deals over them: they cannot be picked again. */
   const playedIdsRef = useRef<Set<string>>(new Set());
 
   const [missedCardIds, setMissedCardIds] = useState<string[]>([]);
@@ -414,10 +442,18 @@ const GameBoard: React.FC<GameBoardProps> = ({
     if (isTrioValidSet(trio, activeAttributes)) {
       onMatchStart?.();
       playSound('matchValid');
-      const visited = new Set<number>();
-      const linked = trio
-        .flatMap(c => getLinkedDestructionPositions(connections, board.findIndex(b => b.id === c.id), visited))
-        .map(pos => board[pos]).filter(c => c && !trioIds.has(c.id));
+      const trioSlots = trio.map(c => board.findIndex(b => b.id === c.id)).filter(i => i >= 0);
+      const linked = linkMaxHops !== undefined
+        ? [...getReachableWithinHops(connections, trioSlots, linkMaxHops).reachableSlots]
+            .map(pos => board[pos])
+            .filter((c): c is VisualCard => Boolean(c) && !trioIds.has(c.id))
+        : (() => {
+            const visited = new Set<number>();
+            return trioSlots
+              .flatMap(pos => getLinkedDestructionPositions(connections, pos, visited))
+              .map(pos => board[pos])
+              .filter((c): c is VisualCard => Boolean(c) && !trioIds.has(c.id));
+          })();
       if (linked.length > 0) playLinkBurst(linked.length);
       const consumedIds = new Set([...trio, ...linked].filter(c => !isCardSticky(c)).map(c => c.id));
       consumedIds.forEach(id => playedIdsRef.current.add(id));
@@ -538,6 +574,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
     };
   }, [connections, cards, selectedCards, isSlotPickerMode, selectedSlotIndex]);
 
+  const activeAttrSet = useMemo(() => new Set<AttributeName>(activeAttributes), [activeAttributes]);
   const bestPower = showBestSpot ? Math.max(0, ...(slotPower ?? []).slice(0, cards.length)) : 0;
   const hasAnyMatTab = Boolean(slotPower || slotStamps || cairnSlot !== null || hotSlot !== null || againSlots?.length || usedSlots?.length || (oiledSlots && oiledSlots.length > 0));
 
@@ -559,6 +596,7 @@ const GameBoard: React.FC<GameBoardProps> = ({
               connections={connections}
               cards={cards}
               selectedSlots={selectedSlots}
+              maxHops={linkMaxHops}
               gridW={gridDims.w}
               gridH={gridDims.h}
               rowCount={rowCount}
@@ -581,6 +619,15 @@ const GameBoard: React.FC<GameBoardProps> = ({
                 const bombSec = bombCountdowns && Object.prototype.hasOwnProperty.call(bombCountdowns, boardIndex)
                   ? bombCountdowns[boardIndex]
                   : undefined;
+                const slotLethalKind =
+                  card.lethalTrapKind ??
+                  (lethalTrap &&
+                  card.isTrapBomb &&
+                  !card.isBombedChest &&
+                  (lethalTrap.slot === boardIndex || (lethalTrap.cardId !== undefined && lethalTrap.cardId === card.id))
+                    ? lethalTrap.kind
+                    : null);
+                const filteredWildMask = activeWildMaskOf(card, activeAttrSet);
 
                 return (
                   <View key={`${rowIndex}-${colIndex}`} ref={slotRef?.(boardIndex)} collapsable={false} onLayout={onSlotLayout}
@@ -614,9 +661,12 @@ const GameBoard: React.FC<GameBoardProps> = ({
                       keepMissed={keepMissed}
                       spaciousSingle={spaciousSingleBoard}
                       bombCountdownSec={bombSec}
+                      lethalTrapKind={slotLethalKind}
+                      wildMaskOverride={filteredWildMask}
                       isOiled={isSlotOiled && rawStamp !== 'oil'}
                       isGleam={gleamSlot === boardIndex || Boolean(card.isGleamCard)}
                       treeSets={treeSets}
+                      eggStoredStep={eggStoredStep}
                       isSlotPickerMode={isSlotPickerMode}
                       isSlotSelectable={isSlotSelectable}
                       onClick={stableHandleCardClick}
@@ -649,9 +699,12 @@ interface BoardSlotContentProps {
   keepMissed: boolean;
   spaciousSingle: boolean;
   bombCountdownSec?: number;
+  lethalTrapKind?: 'guillotine_crown' | 'clockwork_snare' | null;
+  wildMaskOverride?: WildTraitMask;
   isOiled: boolean;
   isGleam: boolean;
   treeSets?: number;
+  eggStoredStep?: number;
   isSlotPickerMode: boolean;
   isSlotSelectable: boolean;
   onClick: (card: CardType) => void;
@@ -660,7 +713,7 @@ interface BoardSlotContentProps {
 
 const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlotContent({
   boardIndex, card, isSelected, isHint, isMissed, isConnected, dealDelayMs, isPlayerTurn, keepMissed,
-  spaciousSingle, bombCountdownSec, isOiled, isGleam, treeSets, isSlotPickerMode, isSlotSelectable, onClick, onSelectSlot,
+  spaciousSingle, bombCountdownSec, lethalTrapKind, wildMaskOverride, isOiled, isGleam, treeSets, eggStoredStep, isSlotPickerMode, isSlotSelectable, onClick, onSelectSlot,
 }) {
   const handlePress = useCallback((c: CardType) => {
     if (isSlotPickerMode) onSelectSlot(boardIndex);
@@ -681,9 +734,12 @@ const BoardSlotContent: React.FC<BoardSlotContentProps> = memo(function BoardSlo
         hideSelectionCheck={isMissed}
         spaciousSingle={spaciousSingle}
         bombCountdownSec={bombCountdownSec}
+        lethalTrapKind={lethalTrapKind}
+        wildMask={wildMaskOverride}
         isOiled={isOiled}
         isGleam={isGleam}
         treeSets={treeSets}
+        eggStoredStep={eggStoredStep}
       />
     </CardMotion>
   );

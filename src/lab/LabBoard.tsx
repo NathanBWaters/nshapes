@@ -19,7 +19,7 @@ export interface LabBoardProps extends BoardUse {
   run: LabRunState;
   /** The fight, or as much of one as there is. */
   fight: LaidOut;
-  /** The beat of a Set's chain that is on now: its cards light up. */
+  /** The beat of a Match's chain that is on now: its cards light up. */
   step?: ChainStep | null;
   stepDurationMs?: number;
   /** The cards of a beat stay lit until the next one, where it is read and not played. */

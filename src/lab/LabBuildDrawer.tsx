@@ -3,7 +3,7 @@
  *
  *  Build:   the hero, the weapons (3, 6 or 9 places), the items, your numbers, and what feeds what.
  *  Deck:    how many cards of each kind (`LabDeckTab.tsx`), then every card, the most changed first (`LabDeckCards.tsx`).
- *  Damage:  the shared damage story, then every Set you made: its cards, its sum, and each thing that added to it.
+ *  Damage:  the shared damage story, then every Match you made: its cards, its sum, and each thing that added to it.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -25,8 +25,9 @@ import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { BTN_PRESS } from '@/utils/motion';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import { getBigBrainHudPips } from './bigBrainEngine';
-import { getLabFighterPassive, LAB_RARITIES } from './catalog';
+import { getLabFighterPassive, LAB_CRIMSON_DARE_MAP, LAB_RARITIES } from './catalog';
 import { buildLabFloorDamageStory } from './damageStory';
+import * as engineMod from './engine';
 import {
   formatLabStatValue,
   getLabWeaponEvoBranch,
@@ -36,13 +37,15 @@ import {
   isLabStatOverflow,
   maxLabWeaponsFor,
   normalizeWeaponSlots,
+  relicCount,
   summarizeLabBuild,
   understudyStatus,
   type LabFightRuntimeState,
+  type LabRunRuntimeState,
 } from './engine';
-import { LAB_WORD_MEANINGS, labHeroBullets } from './itemBullets';
+import { labHeroBullets } from './itemBullets';
 import { gainWords } from './growth';
-import { LabBullets, labSourceCopy } from './LabBullets';
+import { LabBullets, labSourceCopy, labWordInfo } from './LabBullets';
 import { dealtBy } from './credit';
 import { tellChain, whoIs } from './story';
 import type { ChangedDeckCard } from './deckChanges';
@@ -58,8 +61,25 @@ import {
   type LabItemKind,
 } from './LabItemCard';
 import { cardTabs, LabCardTab } from './LabCardTab';
-import { explainSlot, useItemExplain, type ExplainedItem } from './LabItemExplain';
+import { explainHero, explainRelic, explainSlot, useItemExplain, type ExplainedItem } from './LabItemExplain';
 import type { ChainStep, LabAttrId, LabAttrMeta, LabBullets as Bullets, LabFightState, LabMatchRecord, LabRunState, LabWeaponSlot } from './types';
+
+const understudyCopiedSlotIndicesSafe = (run: LabRunState, slots: readonly LabWeaponSlot[]): Set<number> => {
+  const fn = (engineMod as { understudyCopiedSlotIndices?: (r: LabRunState) => Set<number> }).understudyCopiedSlotIndices;
+  if (typeof fn === 'function') return fn(run);
+  const targets = new Set(getUnderstudyTargets(run));
+  const out = new Set<number>();
+  slots.forEach((sl, idx) => {
+    if (targets.has(sl.id)) out.add(idx);
+  });
+  return out;
+};
+
+const understudyStatusSafe = (run: LabRunState, slotIdx: number): ReturnType<typeof understudyStatus> =>
+  (understudyStatus as (r: LabRunState, idx?: number) => ReturnType<typeof understudyStatus>)(run, slotIdx);
+
+const tellChainSafe = (steps: readonly ChainStep[], run: LabRunState): ChainStep[] =>
+  (tellChain as (s: readonly ChainStep[], r?: LabRunState) => ChainStep[])(steps, run);
 
 export type LabDrawerTab = 'build' | 'deck' | 'breakdown';
 
@@ -114,17 +134,18 @@ const DidLine: React.FC<{ did: Did; when: string }> = ({ did, when }) => {
 /** One of your numbers. Tap it to read what the word means. */
 const StatChip: React.FC<{ attr: LabAttrMeta; value: string; hot: boolean; on: boolean; onPress: () => void }> = ({ attr, value, hot, on, onPress }) => {
   const textScale = useTextScale();
+  const label = labWordInfo(attr.id).label;
   return (
     <TactilePressable testID={`lab-build-stat-${attr.id}`} onPress={onPress} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 3, bottom: 3 }}
-      style={[s.stat, { backgroundColor: attr.bg }, hot && s.statHot, on && s.statOn]} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${attr.label} ${value}. What it means`}>
+      style={[s.stat, { backgroundColor: attr.bg }, hot && s.statHot, on && s.statOn]} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${label} ${value}. What it means`}>
       <Icon name={attr.icon} size={17} color={attr.color} noShadow />
-      <Text style={[s.statLabel, { fontSize: scaleText(12.5, textScale) }]}>{attr.label.replace(/ %$/, '')}</Text>
+      <Text style={[s.statLabel, { fontSize: scaleText(12.5, textScale) }]}>{label}</Text>
       <Text style={[s.statValue, { fontSize: scaleText(14, textScale) }]}>{value}</Text>
     </TactilePressable>
   );
 };
 
-/** What this card brought to its Set besides its shape. */
+/** What this card brought to its Match besides its shape. */
 const cardExtras = (card: CardType, slotPower: number): string | null => {
   const power = slotPower + (card.bonusPoints ?? 0);
   const parts = [
@@ -155,10 +176,17 @@ const stepRule = (step: ChainStep, run: LabRunState): Bullets | string => {
   }
   if (kind === 'relic') return labItemInfo('relic', id, false)?.bullets ?? step.causeText;
   if (kind === 'fighter') return labHeroBullets(run.fighter);
-  return whoIs(step.sourceRef)?.does ?? (step.sourceRef === 'board' ? 'A Set deals 12 damage before anything is added' : step.causeText);
+  return whoIs(step.sourceRef)?.does ?? (step.sourceRef === 'board' ? 'A Match deals 12 damage before anything is added' : step.causeText);
 };
 
 const StepRule: React.FC<{ rule: Bullets | string }> = ({ rule }) => (typeof rule === 'string' ? <LabSentence text={rule} size={13.5} /> : <LabBullets bullets={rule} size={13.5} />);
+
+const formatBuildCritValue = (st: { critPct: number; critMult: number }): string => {
+  const fmtX = (m: number) => `×${Math.round(m * 100) / 100}`;
+  if (st.critPct > 100) return `${st.critPct}% ${fmtX(st.critMult * 1.5)}!`;
+  if (st.critMult > 2.01) return `${st.critPct}% ${fmtX(st.critMult)}`;
+  return `${st.critPct}%`;
+};
 
 const BuildTab: React.FC<{
   run: LabRunState;
@@ -177,8 +205,90 @@ const BuildTab: React.FC<{
   const summary = useMemo(() => summarizeLabBuild(run, fight), [run, fight]);
   const attrs = useMemo(() => getVisibleLabAttributes(run, fight, summary.stats, null), [run, fight, summary.stats]);
   const gift = getLabFighterPassive(run.fighter);
-  const copied = new Set(getUnderstudyTargets(run));
-  const understudy = understudyStatus(run);
+  const copiedSlotIndices = useMemo(() => understudyCopiedSlotIndicesSafe(run, slots), [run, slots]);
+  const hasIronBamboo = relicCount(run, 'iron-bamboo') > 0;
+  const dareRt = (fight as LabFightRuntimeState | null)?.dareRuntime ?? (run as LabRunRuntimeState).dareRuntime;
+  const glassVowActiveThisFloor = Boolean(dareRt?.glassVowActiveThisFloor);
+  const activeDares = useMemo(
+    () => (run.activeDares ?? []).map(id => LAB_CRIMSON_DARE_MAP.get(id)).filter((d): d is NonNullable<typeof d> => Boolean(d)),
+    [run.activeDares]
+  );
+  const fmtMult = (m: number) => `×${Math.round(m * 100) / 100}`;
+  const echoDamageMult = useMemo(() => {
+    const engineEcho = (summary.stats as typeof summary.stats & { echoDamageMult?: number }).echoDamageMult;
+    if (typeof engineEcho === 'number') return engineEcho;
+    const highTideCount = relicCount(run, 'high-tide');
+    const hasUnpaidBowlingBall = slots.some(
+      sl => sl.id === 'bowling-ball' && !sl.evolvedBranch && !run.evolvedWeapons.includes('bowling-ball')
+    );
+    const echoPenalty =
+      (hasUnpaidBowlingBall ? 0.5 : 1) *
+      Math.pow(0.5, relicCount(run, 'mark-dominion') + relicCount(run, 'kinetic-coil'));
+    const echoCards =
+      highTideCount +
+      run.weapons.filter(id => id === 'echo-stone').length +
+      run.relics.filter(id => ['echo-mint', 'crit-echo', 'mirror-echo', 'chain-reaction', 'smelters-echo', 'golden-catalyst', 'aegis-nova', 'immortal-bloom', 'union-mirage-chorus'].includes(id)).length;
+    return (1 + highTideCount * 0.2 * Math.max(1, echoCards)) * echoPenalty;
+  }, [summary, slots, run]);
+  const pureOpticsLocked = Boolean(summary.stats.pureOpticsLocked || relicCount(run, 'pure-optics-rig') > 0);
+  const laneMultPills = useMemo(() => {
+    const out: { id: string; label: string; value: string; tone: 'good' | 'tradeoff' }[] = [];
+    const check = (id: string, label: string, mult: number) => {
+      if (mult > 1.01) out.push({ id, label, value: fmtMult(mult), tone: 'good' });
+      else if (mult < 0.99) out.push({ id, label, value: fmtMult(mult), tone: 'tradeoff' });
+    };
+    if (!pureOpticsLocked) {
+      check('blast-mult', 'Blast damage', summary.stats.blastDamageMult);
+      check('fire-mult', 'Fire damage', summary.stats.fireDamageMult);
+    }
+    check('laser-mult', 'Laser damage', summary.stats.laserDamageMult);
+    check('bounce-mult', 'Bounce damage', summary.stats.bounceDamageMult);
+    check('echo-mult', 'Echo damage', echoDamageMult);
+    return out;
+  }, [pureOpticsLocked, summary.stats.blastDamageMult, summary.stats.fireDamageMult, summary.stats.laserDamageMult, summary.stats.bounceDamageMult, echoDamageMult]);
+  const displayModifiers = useMemo(() => {
+    const normalized = summary.modifiers
+      .filter(m => !pureOpticsLocked || (m.id !== 'blast-mult' && m.id !== 'blast-dn' && m.id !== 'fire-mult' && m.id !== 'fire-dn'))
+      .map(m => (m.id === 'gold-spawn' ? { ...m, label: 'Coin card chance' } : m));
+    const existingIds = new Set(normalized.map(m => m.id));
+    const extra: typeof summary.modifiers = [];
+    const addLane = (goodId: string, badId: string, label: string, mult: number) => {
+      if (existingIds.has(goodId) || existingIds.has(badId)) return;
+      if (mult > 1.01) extra.push({ id: goodId, label, value: fmtMult(mult), tone: 'good' });
+      else if (mult < 0.99) extra.push({ id: badId, label, value: fmtMult(mult), tone: 'tradeoff' });
+    };
+    if (!pureOpticsLocked) {
+      addLane('blast-mult', 'blast-dn', 'Blast damage', summary.stats.blastDamageMult);
+      addLane('fire-mult', 'fire-dn', 'Fire damage', summary.stats.fireDamageMult);
+    }
+    addLane('bounce-mult', 'bounce-dn', 'Bounce damage', summary.stats.bounceDamageMult);
+    addLane('echo-mult', 'echo-dn', 'Echo damage', echoDamageMult);
+    const hasCoinConverter =
+      relicCount(run, 'powder-purse') > 0 ||
+      relicCount(run, 'coin-beam') > 0 ||
+      relicCount(run, 'gilded-ember') > 0 ||
+      relicCount(run, 'golden-catalyst') > 0;
+    if (hasCoinConverter && !existingIds.has('coins-earned-climb')) {
+      extra.push({
+        id: 'coins-earned-climb',
+        label: 'Coins earned all climb',
+        value: `${Math.floor(summary.stats.totalCoinsEarned)}¢`,
+        tone: 'good',
+      });
+    }
+    const bingoCopies = relicCount(run, 'bingo-card');
+    if (bingoCopies > 0 && !existingIds.has('bingo-next-dmg')) {
+      const bingosDone = fight?.bingoCount ?? run.attrs.bingoCount ?? 0;
+      const nextBingoDmg = (30 + 10 * bingosDone) * bingoCopies;
+      extra.push({
+        id: 'bingo-next-dmg',
+        label: 'Next Bingo line damage',
+        value: `+${nextBingoDmg}`,
+        tone: 'good',
+      });
+    }
+    return [...normalized, ...extra];
+  }, [summary, run, fight, echoDamageMult, pureOpticsLocked]);
   const canReorder = Boolean(onReorderWeapon) && slots.length >= 2;
   const odds = run.phase === 'shop' ? run.shop?.rarityOdds : undefined;
 
@@ -195,18 +305,30 @@ const BuildTab: React.FC<{
     const firstOfId = !seenWeaponIds.has(slot.id);
     seenWeaponIds.add(slot.id);
     const tid = firstOfId ? `lab-build-weapon-${slot.id}` : `lab-build-weapon-${slot.id}-${idx}`;
+    const bambooDoubled = hasIronBamboo && idx < 2;
+    const slotUnderstudy = slot.id === 'understudy' ? understudyStatusSafe(run, idx) : null;
+    const understudyWarn = Boolean(slotUnderstudy?.warn);
     return (
       <View key={slot.uid} style={weaponCellStyle}>
         <TactilePressable
           testID={tid}
           translateY={BTN_PRESS.smallTranslateY}
           onPress={() => { sfx('click'); setOpen(on ? null : ref); }}
-          style={[s.pic, on && s.picOn, copied.has(slot.id) && s.picCopied]}
+          style={[s.pic, on && s.picOn, copiedSlotIndices.has(idx) && s.picCopied]}
           accessibilityRole="button"
           accessibilityState={{ expanded: on }}
-          accessibilityLabel={`${item.name}, level ${level}${evolved ? `, evolved branch ${branch ?? 'A'}` : ''}`}
+          accessibilityLabel={`${item.name}, level ${level}${evolved ? `, evolved branch ${branch ?? 'A'}` : ''}${understudyWarn ? ', needs a weapon to its left' : ''}${bambooDoubled ? ', doubled by Iron Bamboo' : ''}`}
         >
           <LabItemArt item={item} size={46} evolved={evolved} />
+          {understudyWarn ? (
+            <View testID={`lab-build-understudy-warn-${idx}`} style={s.understudyWarnBadge}>
+              <Text style={[s.countText, { fontSize: scaleText(10, textScale) }]}>!</Text>
+            </View>
+          ) : bambooDoubled ? (
+            <View testID={`lab-build-bamboo-${idx}`} style={s.bambooBadge}>
+              <Text style={[s.countText, { fontSize: scaleText(10, textScale) }]}>×2</Text>
+            </View>
+          ) : null}
           {level > 1 && (
             <View style={[s.count, s.lvTag, level >= 5 && s.lvTagMax]}>
               <Text style={[s.countText, { fontSize: scaleText(10.5, textScale) }]}>L{level}</Text>
@@ -239,12 +361,12 @@ const BuildTab: React.FC<{
     );
   };
 
-  const withInfo = (about: ExplainedItem | undefined, card: React.ReactNode) => (
+  const withInfo = (about: ExplainedItem | undefined, card: React.ReactNode, testID = 'lab-build-why') => (
     <View style={cardTabs.row}>
       <View style={cardTabs.card}>{card}</View>
       {about && (
         <View style={cardTabs.column}>
-          <LabCardTab testID="lab-build-why" icon="why" word="Info" tone="why" onPress={() => onExplain(about)} accessibilityLabel={`How ${about.item.name} works`} />
+          <LabCardTab testID={testID} icon="why" word="Info" tone="why" onPress={() => onExplain(about)} accessibilityLabel={`How ${about.item.name} works`} />
         </View>
       )}
     </View>
@@ -260,6 +382,7 @@ const BuildTab: React.FC<{
     if (!resolved) return null;
     const { item, evolved, branch, level } = resolved;
     const branchLabel = branch === 'B' ? 'Branch B' : branch === 'A' ? 'Branch A' : null;
+    const slotUnderstudy = slot.id === 'understudy' ? understudyStatusSafe(run, at) : null;
     return withInfo(explainSlot(run, slot),
       <LabItemCard
         item={item}
@@ -274,8 +397,8 @@ const BuildTab: React.FC<{
         ) : undefined}
         footer={
           <>
-            {slot.id === 'understudy' && understudy && (
-              <Text testID="lab-understudy-status" style={[s.copies, understudy.warn && s.copiesWarn, { fontSize: scaleText(12.5, textScale) }]}>{understudy.text}</Text>
+            {slotUnderstudy && (
+              <Text testID="lab-understudy-status" style={[s.copies, slotUnderstudy.warn && s.copiesWarn, { fontSize: scaleText(12.5, textScale) }]}>{slotUnderstudy.text}</Text>
             )}
             <DidLine did={didOf(`weapon:${slot.id}`)} when={when} />
             {canReorder && (
@@ -316,19 +439,24 @@ const BuildTab: React.FC<{
   };
 
   const stats = (when_: 'run' | 'wave') => attrs.filter(a => a.persistence === when_).map(a => (
-    <StatChip key={a.id} attr={a} value={a.id === 'board' ? `${summary.stats.boardSize} cards` : formatLabStatValue(a.id, summary.stats, fight, Boolean(fight))} hot={isLabStatOverflow(a.id, summary.stats)}
+    <StatChip key={a.id} attr={a} value={a.id === 'board' ? `${summary.stats.boardSize} cards` : a.id === 'crit' ? formatBuildCritValue(summary.stats) : formatLabStatValue(a.id, summary.stats, fight, Boolean(fight))} hot={isLabStatOverflow(a.id, summary.stats)}
       on={word === a.id} onPress={() => { sfx('click'); setWord(w => (w === a.id ? null : a.id)); }} />
   ));
   const waveStats = stats('wave');
 
   return (
     <>
-      <View style={s.hero}>
-        <FighterAvatar character={run.fighter} size={76} mood="idle" lightweight paperCutout showStandeeBase />
-        <View style={s.heroText}>
-          <Text style={[s.heroName, { fontSize: scaleText(17, textScale) }]}>{gift.title}</Text>
-          <LabBullets bullets={labHeroBullets(run.fighter)} size={14} />
-          <DidLine did={didOf(`fighter:${run.fighter}`)} when={when} />
+      <View style={cardTabs.row}>
+        <View style={[cardTabs.card, s.hero]}>
+          <FighterAvatar character={run.fighter} size={76} mood="idle" lightweight paperCutout showStandeeBase />
+          <View style={s.heroText}>
+            <Text style={[s.heroName, { fontSize: scaleText(17, textScale) }]}>{gift.title}</Text>
+            <LabBullets bullets={labHeroBullets(run.fighter)} size={14} />
+            <DidLine did={didOf(`fighter:${run.fighter}`)} when={when} />
+          </View>
+        </View>
+        <View style={[cardTabs.column, cardTabs.slim]}>
+          <LabCardTab testID="lab-build-hero-why" icon="why" word="Info" tone="why" small onPress={() => onExplain(explainHero(run.fighter))} accessibilityLabel={`How ${run.fighter} works`} />
         </View>
       </View>
 
@@ -344,12 +472,12 @@ const BuildTab: React.FC<{
       </View>
 
       <View style={s.section} testID="lab-build-relics">
-        <Heading text="Items" note={run.relics.length ? String(run.relics.length) : undefined} />
+        <Heading text="Items" note={run.relics.length ? `${run.relics.length} · tap any` : undefined} />
         {summary.groupedRelics.length ? (
           <View style={s.grid}>{summary.groupedRelics.map(r => relicPicture(r.id, r.count))}</View>
         ) : <Text style={[s.quiet, { fontSize: scaleText(13.5, textScale) }]}>None yet. The Shop sells them.</Text>}
         {readingRelic()}
-        {/* Items that want one Set after another: which one is next. */}
+        {/* Items that want one Match after another: which one is next. */}
         {fight && getBigBrainHudPips(run, fight).map(want => {
           const item = labItemInfo('relic', want.relicId, false);
           const says = want.status === 'complete' ? 'Done!' : want.status === 'missed_floor' ? 'Not on this floor any more' : `Next: ${want.nextLabel}`;
@@ -363,24 +491,64 @@ const BuildTab: React.FC<{
         })}
       </View>
 
+      {activeDares.length > 0 && (
+        <View style={s.section} testID="lab-build-dares">
+          <Heading text="Active Dares" />
+          <View style={s.stats}>
+            {activeDares.map(d => {
+              const glassVowCleared = d.id === 'glass_vow' && !glassVowActiveThisFloor;
+              const chipLabel = glassVowCleared ? 'Glass Vow · +35%¢' : d.name;
+              return (
+                <TactilePressable
+                  key={d.id}
+                  testID={`lab-build-dare-${d.id}`}
+                  translateY={BTN_PRESS.smallTranslateY}
+                  style={[s.dareChip, glassVowCleared && s.dareChipWon]}
+                  onPress={() => {
+                    sfx('click');
+                    const item = labItemInfo('dare', d.id);
+                    if (item) onExplain({ item });
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={glassVowCleared ? 'Glass Vow won: +35% coins all climb. How it works' : `Active Dare: ${d.name}. How it works`}
+                >
+                  <Icon name={glassVowCleared ? 'delapouite/two-coins' : d.icon} size={15} color={glassVowCleared ? '#15703A' : '#FFFDF7'} noShadow />
+                  <Text style={[s.dareChipText, glassVowCleared && s.dareChipWonText, { fontSize: scaleText(12.5, textScale) }]} numberOfLines={1}>{chipLabel}</Text>
+                </TactilePressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
       <View style={s.section} testID="lab-build-stats">
         <Heading text="Your numbers" />
-        <Text testID="lab-build-word" style={[s.wordSays, !word && s.wordHint, { fontSize: scaleText(14, textScale) }]}>{word ? LAB_WORD_MEANINGS[word] : 'Tap one to see what it means'}</Text>
+        <Text testID="lab-build-word" style={[s.wordSays, !word && s.wordHint, { fontSize: scaleText(14, textScale) }]}>{word ? labWordInfo(word).meaning : 'Tap one to see what it means'}</Text>
         <View style={s.stats}>{stats('run')}</View>
+        {laneMultPills.length > 0 && (
+          <View style={s.stats} testID="lab-build-lane-mults">
+            {laneMultPills.map(m => (
+              <View key={m.id} testID={`lab-build-lane-${m.id}`} style={[s.lanePill, m.tone === 'tradeoff' && s.lanePillBad]}>
+                <Text style={[s.statLabel, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>{m.label}</Text>
+                <Text style={[s.lanePillVal, m.tone === 'tradeoff' && s.cost, { fontSize: scaleText(13.5, textScale) }]} numberOfLines={1}>{m.value}</Text>
+              </View>
+            ))}
+          </View>
+        )}
         {waveStats.length > 0 && (
           <>
             <Text style={[s.subhead, { fontSize: scaleText(12.5, textScale) }]}>Only this floor</Text>
             <View style={s.stats}>{waveStats}</View>
           </>
         )}
-        {summary.modifiers.length > 0 && (
+        {displayModifiers.length > 0 && (
           <>
             <TactilePressable testID="lab-build-more-numbers" translateY={0} onPress={() => { sfx('click'); setMore(m => !m); }} style={s.moreBtn} accessibilityRole="button" accessibilityState={{ expanded: more }}>
               <Text style={[s.moreText, { fontSize: scaleText(13.5, textScale) }]}>{more ? 'Fewer numbers' : 'More numbers'}</Text>
             </TactilePressable>
             <AnimatedDisclosure visible={more}>
               <View style={s.table}>
-                {summary.modifiers.map(mod => (
+                {displayModifiers.map(mod => (
                   <View key={mod.id} style={s.tableRow}>
                     <Text style={[s.tableLabel, { fontSize: scaleText(13.5, textScale) }]}>{mod.label}</Text>
                     <Text style={[s.tableValue, mod.tone === 'tradeoff' && s.cost, { fontSize: scaleText(14, textScale) }]}>{mod.value}</Text>
@@ -431,21 +599,40 @@ const BuildTab: React.FC<{
   );
 };
 
-const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; history: LabMatchRecord[]; floor?: number; foe?: string }> = ({ run, fight, history, floor, foe }) => {
+const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; history: LabMatchRecord[]; floor?: number; foe?: string; onExplain: (item: ExplainedItem) => void }> = ({ run, fight, history, floor, foe, onExplain }) => {
   const textScale = useTextScale();
   const [picked, setPicked] = useState(history.length - 1);
   const [openStep, setOpenStep] = useState<string | null>(null);
   const story = useMemo(() => buildLabFloorDamageStory(run, history, floor, foe), [run, history, floor, foe]);
-  const set = history[Math.max(0, Math.min(history.length - 1, picked))];
-  if (!set) {
+  const slots = useMemo(() => normalizeWeaponSlots(run), [run]);
+  const match = history[Math.max(0, Math.min(history.length - 1, picked))];
+  if (!match) {
     return (
       <View style={s.none}>
         <CraftIcon name="target" size={56} />
-        <Text style={[s.quiet, { fontSize: scaleText(15, textScale) }]}>Make a Set to see what it did</Text>
+        <Text style={[s.quiet, { fontSize: scaleText(15, textScale) }]}>Make a Match to see what it did</Text>
       </View>
     );
   }
-  const special = set.isAllSameEverything ? '3 identical cards' : set.isAllUnique ? 'All different' : set.isRainbow ? 'Rainbow' : set.isAllBolts ? 'All Bolts' : null;
+  const special = match.isAllSameEverything ? '3 identical cards' : match.isAllUnique ? 'All different' : match.isRainbow ? 'Rainbow' : match.isAllBolts ? 'All Bolts' : null;
+  const stepExplain = (sourceRef: string): ExplainedItem | undefined => {
+    const colon = sourceRef.indexOf(':');
+    if (colon < 0) return undefined;
+    const kind = sourceRef.slice(0, colon);
+    const id = sourceRef.slice(colon + 1);
+    if (kind === 'weapon') {
+      const slot = slots.find(sl => sl.id === id);
+      if (slot) return explainSlot(run, slot);
+      const rawBranch = getLabWeaponEvoBranch(run, id);
+      const evolved = Boolean(rawBranch || run.evolvedWeapons.includes(id));
+      const lv = getLabWeaponLevel(run, id);
+      const info = labItemInfo('weapon', id, evolved, rawBranch ?? 'A', lv);
+      return info ? { item: info, branch: evolved ? (rawBranch ?? 'A') : undefined, level: lv } : undefined;
+    }
+    if (kind === 'relic') return explainRelic(id);
+    if (kind === 'fighter') return explainHero(run.fighter);
+    return undefined;
+  };
   return (
     <>
       {story.totalDamage > 0 && (
@@ -453,13 +640,13 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
           resolveSourceCopy={labSourceCopy(run)} testID="lab-damage-story" muted />
       )}
       <View style={s.section} testID="lab-match-receipt">
-        <Heading text="Your Sets" note={`${history.length}`} />
+        <Heading text="Your Matches" note={`${history.length}`} />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.setRow}>
           {history.map((m, i) => {
-            const on = m === set;
+            const on = m === match;
             return (
               <TactilePressable key={m.matchNum} testID={`lab-breakdown-match-${m.matchNum}`} translateY={BTN_PRESS.smallTranslateY} onPress={() => { sfx('click'); setPicked(i); setOpenStep(null); }}
-                style={[s.setChip, on && s.setChipOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Set ${m.matchNum}: ${m.totalDamage} damage${m.foeDefeated ? ', the winning Set' : ''}`}>
+                style={[s.setChip, on && s.setChipOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Match ${m.matchNum}: ${m.totalDamage} damage${m.foeDefeated ? ', the winning Match' : ''}`}>
                 {m.foeDefeated && <CraftIcon name="crown" size={17} />}
                 <Text style={[s.setChipText, { fontSize: scaleText(15, textScale) }]}>{m.totalDamage}</Text>
               </TactilePressable>
@@ -469,10 +656,10 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
 
         <View style={s.receipt}>
           <View style={s.cards}>
-            {set.cards.map((card, i) => {
-              const extras = cardExtras(card, set.slotPowers[i] ?? 0);
+            {match.cards.map((card, i) => {
+              const extras = cardExtras(card, match.slotPowers[i] ?? 0);
               return (
-                <View key={`${set.matchNum}-${i}`} style={s.cardCol} testID={`lab-receipt-card-${i}`}>
+                <View key={`${match.matchNum}-${i}`} style={s.cardCol} testID={`lab-receipt-card-${i}`}>
                   <View style={s.card}><Card card={{ ...card, bonusPoints: undefined, bonusMoney: undefined }} onClick={() => {}} disabled /></View>
                   {extras && <Text style={[s.cardExtra, { fontSize: scaleText(12, textScale) }]}>{extras}</Text>}
                 </View>
@@ -481,24 +668,25 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
           </View>
           <View style={s.total} testID="lab-receipt-equation">
             {special && <View style={s.special}><Text style={[s.specialText, { fontSize: scaleText(12.5, textScale) }]}>{special}</Text></View>}
-            {set.traitMult !== undefined && set.traitMult !== 1 && (
-              <View style={[s.special, set.hinted ? s.hintedMultPill : s.traitMultPill]}>
+            {match.traitMult !== undefined && match.traitMult !== 1 && (
+              <View style={[s.special, match.hinted ? s.hintedMultPill : s.traitMultPill]}>
                 <Text style={[s.specialText, { fontSize: scaleText(12.5, textScale) }]}>
-                  ×{set.traitMult}{set.hinted ? ' Hinted' : ''}
+                  ×{match.traitMult}{match.hinted ? ' Hinted' : ''}
                 </Text>
               </View>
             )}
-            <Text style={[s.totalText, { fontSize: scaleText(24, textScale) }]}>{set.totalDamage} damage</Text>
-            {set.totalCoins > 0 && <View style={s.didPart}><CraftIcon name="coin" size={18} /><Text style={[s.didText, { fontSize: scaleText(15, textScale) }]}>+{set.totalCoins}</Text></View>}
+            <Text style={[s.totalText, { fontSize: scaleText(24, textScale) }]}>{match.totalDamage} damage</Text>
+            {match.totalCoins > 0 && <View style={s.didPart}><CraftIcon name="coin" size={18} /><Text style={[s.didText, { fontSize: scaleText(15, textScale) }]}>+{match.totalCoins}</Text></View>}
           </View>
           <View style={s.table}>
-            {tellChain(set.steps).map((step, i) => {
+            {tellChainSafe(match.steps, run).map((step, i) => {
               const gain = stepGain(step);
               const on = openStep === step.id;
               const [kind, id] = [step.sourceRef.slice(0, step.sourceRef.indexOf(':')), step.sourceRef.slice(step.sourceRef.indexOf(':') + 1)];
               const branch = kind === 'weapon' ? (getLabWeaponEvoBranch(run, id) ?? 'A') : 'A';
               const lv = kind === 'weapon' ? getLabWeaponLevel(run, id) : 1;
               const item = kind === 'weapon' || kind === 'relic' ? labItemInfo(kind as LabItemKind, id, run.evolvedWeapons.includes(id), branch, lv) : null;
+              const about = stepExplain(step.sourceRef);
               return (
                 <View key={step.id}>
                   <TactilePressable testID={`lab-receipt-step-${i}`} translateY={0} onPress={() => { sfx('click'); setOpenStep(on ? null : step.id); }} style={s.tableRow}
@@ -509,7 +697,24 @@ const DamageTab: React.FC<{ run: LabRunState; fight: LabFightState | null; histo
                   </TactilePressable>
                   <AnimatedDisclosure visible={on} testID={`lab-receipt-step-detail-${i}`}>
                     <View style={s.stepSays}>
-                      <Text style={[s.stepCause, { fontSize: scaleText(13, textScale) }]}>{step.causeText}</Text>
+                      <View style={s.stepSaysHead}>
+                        <Text style={[s.stepCause, { fontSize: scaleText(13, textScale) }]}>
+                          {step.causeText.replace(/\s*→\s*/g, ': ')}
+                        </Text>
+                        {about && (
+                          <TactilePressable
+                            testID={`lab-receipt-step-why-${i}`}
+                            onPress={() => onExplain(about)}
+                            translateY={BTN_PRESS.smallTranslateY}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                            style={s.stepInfoPill}
+                            accessibilityRole="button"
+                            accessibilityLabel={`How ${about.item.name} works`}
+                          >
+                            <Text style={[s.stepInfoText, { fontSize: scaleText(12, textScale) }]}>? Info</Text>
+                          </TactilePressable>
+                        )}
+                      </View>
                       <StepRule rule={stepRule(step, run)} />
                     </View>
                   </AnimatedDisclosure>
@@ -537,7 +742,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const coins = live?.sourceCoins ?? run.lastFloorSourceCoins ?? {};
   const times = live?.sourceTriggers ?? run.lastFloorSourceTriggers ?? {};
   const close = () => { sfx('click'); onClose(); };
-  const { explain, page: explainPage } = useItemExplain({ topInset: insets.top, bottomInset: insets.bottom, clockRuns });
+  const { explain, isOpen: explainOpen, forget: forgetExplain, page: explainPage } = useItemExplain({ topInset: insets.top, bottomInset: insets.bottom, clockRuns });
 
   const padTop = Math.max(16, insets.top + 14);
   const padBottom = Math.max(16, insets.bottom + 14);
@@ -545,8 +750,11 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
   const padRight = Math.max(10, insets.right + 8);
   const sheetHeight = Math.min(Math.max(0, height - padTop - padBottom), 820);
 
-  useEffect(() => { if (visible) { setTab(initialTab); setPicked(null); } }, [visible, initialTab]);
-  useAndroidBackHandler(() => { onClose(); return true; }, visible);
+  useEffect(() => {
+    if (visible) { setTab(initialTab); setPicked(null); }
+    else forgetExplain();
+  }, [visible, initialTab, forgetExplain]);
+  useAndroidBackHandler(() => { onClose(); return true; }, visible && !explainOpen);
   if (!modal.rendered) return null;
 
   return (
@@ -587,7 +795,7 @@ export const LabBuildDrawer: React.FC<LabBuildDrawerProps> = ({ visible, initial
               : tab === 'deck'
               ? <LabDeckTab deck={run.deck ?? []} drawPile={fight && run.phase === 'fight' ? (fight as LabFightRuntimeState).deckState?.drawPile : undefined}
                   picked={picked} onPick={setPicked} />
-              : <DamageTab run={run} fight={fight} history={history} floor={(live ? live.floor : run.lastFloorNumber) ?? undefined} foe={(live ? live.enemy.name : run.lastFloorEnemyName) ?? undefined} />}
+              : <DamageTab run={run} fight={fight} history={history} floor={(live ? live.floor : run.lastFloorNumber) ?? undefined} foe={(live ? live.enemy.name : run.lastFloorEnemyName) ?? undefined} onExplain={explain} />}
           </ScrollView>
           {tab === 'deck' && <LabDeckReading of={picked} maxHeight={Math.round(sheetHeight * 0.48)} onClose={() => setPicked(null)} onHeight={setReadingH} />}
         </Animated.View>
@@ -640,6 +848,8 @@ const s = StyleSheet.create({
   picUnion: { borderColor: '#B45309', backgroundColor: '#FEF3C7' },
   empty: { width: 46, height: 46, margin: 4.5, borderRadius: 12, borderWidth: 1.75, borderStyle: 'dashed', borderColor: '#B59B78' },
   count: { position: 'absolute', right: -3, bottom: -4, paddingHorizontal: 5, borderRadius: 9, backgroundColor: INK },
+  bambooBadge: { position: 'absolute', left: -4, top: -4, paddingHorizontal: 4, borderRadius: 8, backgroundColor: '#15803D', borderWidth: 1, borderColor: '#DCFCE7' },
+  understudyWarnBadge: { position: 'absolute', left: -4, top: -4, minWidth: 16, alignItems: 'center', paddingHorizontal: 4, borderRadius: 8, backgroundColor: '#B42318', borderWidth: 1, borderColor: '#FECACA' },
   lvTag: { backgroundColor: '#15803D', borderWidth: 1, borderColor: '#FFFDF7' },
   lvTagMax: { backgroundColor: '#B45309' },
   branchCorner: { left: -3, right: undefined, bottom: -4 },
@@ -666,8 +876,15 @@ const s = StyleSheet.create({
   wordSays: { fontFamily: BODY_FONT, fontWeight: '700', color: INK },
   wordHint: { color: '#6B5744', fontWeight: '600' },
   statHot: { borderWidth: 2, borderColor: '#C2410C' },
-  statLabel: { fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#4A3826' },
-  statValue: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  statLabel: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '800', color: '#4A3826' },
+  statValue: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK, fontVariant: ['tabular-nums'] },
+  lanePill: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#ECFDF5', borderWidth: 1.25, borderColor: '#86EFAC' },
+  lanePillBad: { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' },
+  lanePillVal: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#15703A', fontVariant: ['tabular-nums'] },
+  dareChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#991B1B', borderWidth: 1.25, borderColor: '#450A0A' },
+  dareChipWon: { backgroundColor: '#ECFDF5', borderColor: '#16A34A' },
+  dareChipText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFDF7' },
+  dareChipWonText: { color: '#15703A' },
   moreBtn: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   moreText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#0F6B62', textDecorationLine: 'underline' },
 
@@ -699,8 +916,11 @@ const s = StyleSheet.create({
   stepIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6EBD2' },
   stepName: { flex: 1, fontFamily: DISPLAY_FONT, fontWeight: '800', color: INK },
   stepGain: { fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
-  stepSays: { gap: 3, paddingVertical: 9, paddingHorizontal: 11, marginVertical: 6, borderRadius: 12, backgroundColor: '#F6EBD2' },
-  stepCause: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  stepSays: { gap: 4, paddingVertical: 9, paddingHorizontal: 11, marginVertical: 6, borderRadius: 12, backgroundColor: '#F6EBD2' },
+  stepSaysHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  stepCause: { flex: 1, minWidth: 0, fontFamily: DISPLAY_FONT, fontWeight: '900', color: INK },
+  stepInfoPill: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 10, backgroundColor: '#CFE6EE', borderWidth: 1.25, borderBottomWidth: 2.5, borderColor: '#5F98AC' },
+  stepInfoText: { fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#14485A' },
 });
 
 export default LabBuildDrawer;

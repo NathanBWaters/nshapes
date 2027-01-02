@@ -68,6 +68,8 @@ const giveRelicStorySetup = (relicId: string, from: readonly string[]) => (run: 
     return { ...run, weaponSlots: undefined, weapons: MARK_BELT, relics: [relicId] };
   }
   if (
+    from.includes('bolts') ||
+    relicId === 'bolt-surge' ||
     relicId === 'union-arc-pinball' ||
     relicId === 'union-storm-beam' ||
     relicId === 'union-voltaic-tether'

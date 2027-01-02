@@ -114,13 +114,14 @@ const ART_MAP_ICON_LOCK = require('../../assets/papercraft/map-icon-lock.webp') 
 const ART_MAP_ICON_QUESTION = require('../../assets/papercraft/map-icon-question.webp') as ImageSourcePropType;
 const ART_MAP_ICON_STAR = require('../../assets/papercraft/map-icon-star.webp') as ImageSourcePropType;
 const ART_PASSIVES_BIG_SCOOP = require('../../assets/papercraft/passives/big_scoop.webp') as ImageSourcePropType;
-const ART_PASSIVES_CHROMATIC_LADDER = require('../../assets/papercraft/passives/chromatic_ladder.webp') as ImageSourcePropType;
 const ART_PASSIVES_COILED_AMBUSH = require('../../assets/papercraft/passives/coiled_ambush.webp') as ImageSourcePropType;
 const ART_PASSIVES_COUNTERFEIT_STAMP = require('../../assets/papercraft/passives/counterfeit_stamp.webp') as ImageSourcePropType;
 const ART_PASSIVES_CRUCIBLE_BLAZE = require('../../assets/papercraft/passives/crucible_blaze.webp') as ImageSourcePropType;
 const ART_PASSIVES_DEEP_FREEZE = require('../../assets/papercraft/passives/deep_freeze.webp') as ImageSourcePropType;
 const ART_PASSIVES_FETCH = require('../../assets/papercraft/passives/fetch.webp') as ImageSourcePropType;
 const ART_PASSIVES_FOUR_FOUR_POCKET = require('../../assets/papercraft/passives/four_four_pocket.webp') as ImageSourcePropType;
+const ART_PASSIVES_FOX_PHANTOM_HEIST = require('../../assets/papercraft/passives/fox_phantom_heist.webp') as ImageSourcePropType;
+const ART_PASSIVES_FROG_SPECTRUM_CASCADE = require('../../assets/papercraft/passives/frog_spectrum_cascade.webp') as ImageSourcePropType;
 const ART_PASSIVES_LIVING_MONUMENT = require('../../assets/papercraft/passives/living_monument.webp') as ImageSourcePropType;
 const ART_PASSIVES_THICK_HIDE = require('../../assets/papercraft/passives/thick_hide.webp') as ImageSourcePropType;
 const ART_PASSIVES_THIRD_CARD_CROWN = require('../../assets/papercraft/passives/third_card_crown.webp') as ImageSourcePropType;
@@ -131,8 +132,10 @@ const ART_SUMMIT_ICON_SKULL = require('../../assets/papercraft/summit-icon-skull
 const ART_WEAPONS_AMPLIFIER_COIL = require('../../assets/papercraft/weapons/amplifier-coil.webp') as ImageSourcePropType;
 const ART_WEAPONS_BLAST_POWDER = require('../../assets/papercraft/weapons/blast-powder.webp') as ImageSourcePropType;
 const ART_WEAPONS_BOUNTY_POSTER = require('../../assets/papercraft/weapons/bounty-poster.webp') as ImageSourcePropType;
+const ART_WEAPONS_CASCADE_CORE = require('../../assets/papercraft/weapons/cascade-core.webp') as ImageSourcePropType;
 const ART_WEAPONS_CATALYST_PRISM = require('../../assets/papercraft/weapons/catalyst-prism.webp') as ImageSourcePropType;
 const ART_WEAPONS_CHAIN_GANG = require('../../assets/papercraft/weapons/chain-gang.webp') as ImageSourcePropType;
+const ART_WEAPONS_CHAOS_SHARD = require('../../assets/papercraft/weapons/chaos-shard.webp') as ImageSourcePropType;
 const ART_WEAPONS_CLARITY_LENS = require('../../assets/papercraft/weapons/clarity-lens.webp') as ImageSourcePropType;
 const ART_WEAPONS_COLLECTORS_ALBUM = require('../../assets/papercraft/weapons/collectors-album.webp') as ImageSourcePropType;
 const ART_WEAPONS_CONNECTOR = require('../../assets/papercraft/weapons/connector.webp') as ImageSourcePropType;
@@ -161,13 +164,16 @@ const ART_WEAPONS_PINATA = require('../../assets/papercraft/weapons/pinata.webp'
 const ART_WEAPONS_PRISMATIC_RAY = require('../../assets/papercraft/weapons/prismatic-ray.webp') as ImageSourcePropType;
 const ART_WEAPONS_RAINBOW_CHARM = require('../../assets/papercraft/weapons/rainbow-charm.webp') as ImageSourcePropType;
 const ART_WEAPONS_RALLY_HORN = require('../../assets/papercraft/weapons/rally-horn.webp') as ImageSourcePropType;
+const ART_WEAPONS_REVENGE_LINKER = require('../../assets/papercraft/weapons/revenge-linker.webp') as ImageSourcePropType;
 const ART_WEAPONS_RUST = require('../../assets/papercraft/weapons/rust.webp') as ImageSourcePropType;
 const ART_WEAPONS_SNOWBALL = require('../../assets/papercraft/weapons/snowball.webp') as ImageSourcePropType;
+const ART_WEAPONS_SOUL_HARVEST = require('../../assets/papercraft/weapons/soul-harvest.webp') as ImageSourcePropType;
 const ART_WEAPONS_TAR_PIT = require('../../assets/papercraft/weapons/tar-pit.webp') as ImageSourcePropType;
 const ART_WEAPONS_TEMPORAL_RIFT = require('../../assets/papercraft/weapons/temporal-rift.webp') as ImageSourcePropType;
 const ART_WEAPONS_THORN_BUSH = require('../../assets/papercraft/weapons/thorn-bush.webp') as ImageSourcePropType;
 const ART_WEAPONS_TIGHTROPE = require('../../assets/papercraft/weapons/tightrope.webp') as ImageSourcePropType;
 const ART_WEAPONS_TWIN_SEED = require('../../assets/papercraft/weapons/twin-seed.webp') as ImageSourcePropType;
+const ART_WEAPONS_UNDERSTUDY = require('../../assets/papercraft/weapons/understudy.webp') as ImageSourcePropType;
 const ART_WEAPONS_WAR_DRUM = require('../../assets/papercraft/weapons/war-drum.webp') as ImageSourcePropType;
 const ART_WEAPONS_WEB_WEAVER = require('../../assets/papercraft/weapons/web-weaver.webp') as ImageSourcePropType;
 const ART_WEAPONS_WILD_CARD = require('../../assets/papercraft/weapons/wild-card.webp') as ImageSourcePropType;
@@ -181,7 +187,6 @@ const ART_WEAPONS_TRASH_COMPACTOR = require('../../assets/papercraft/weapons/tra
 const ART_WEAPONS_GIANT_CARD = require('../../assets/papercraft/weapons/giant-card.webp') as ImageSourcePropType;
 const ART_WEAPONS_PAINT_ROLLER = require('../../assets/papercraft/weapons/paint-roller.webp') as ImageSourcePropType;
 const ART_WEAPONS_NEAT_FREAK = require('../../assets/papercraft/weapons/neat-freak.webp') as ImageSourcePropType;
-const ART_WEAPONS_POLAR_OPPOSITES = require('../../assets/papercraft/weapons/polar-opposites.webp') as ImageSourcePropType;
 const ART_WEAPONS_KEYSTONE_CROWN = require('../../assets/papercraft/weapons/keystone-crown.webp') as ImageSourcePropType;
 const ART_WEAPONS_GOLDEN_GOOSE = require('../../assets/papercraft/weapons/golden-goose.webp') as ImageSourcePropType;
 
@@ -201,7 +206,7 @@ const ICON_REGISTRY = {
   'caro-asercion/hedgehog': ART_ICONS_CRITTER_BEAST,
   'caro-asercion/sloth': ART_PASSIVES_COILED_AMBUSH,
   'delapouite/tiger-head': ART_PASSIVES_CRUCIBLE_BLAZE,
-  'lorc/pig-face': ART_PASSIVES_CHROMATIC_LADDER,
+  'lorc/pig-face': ART_WEAPONS_FORTUNES_BLESSING,
   'ui/platypus': ART_PASSIVES_THREE_SHELL_FINALE,
   'caro-asercion/capybara': ART_PASSIVES_VOLTAIC_STORM,
   'delapouite/jumping-dog': ART_PASSIVES_ZOOMIES,
@@ -226,7 +231,7 @@ const ICON_REGISTRY = {
   'lorc/uncertainty': ART_MAP_ICON_QUESTION,
   'carl-olsen/spider-face': ART_WEAPONS_WEB_WEAVER,
   'lorc/turtle': ART_PASSIVES_LIVING_MONUMENT,
-  'lorc/turtle-shell': ART_PASSIVES_LIVING_MONUMENT,
+  'lorc/turtle-shell': ART_ICONS_UPGRADE_TOUGH_HIDE,
   'darkzaitzev/chameleon-glyph': ART_ICONS_CRITTER_DRAGON,
   'lorc/monkey': ART_PASSIVES_THIRD_CARD_CROWN,
   'caro-asercion/boar': ART_ICONS_CRITTER_BEAST,
@@ -293,7 +298,7 @@ const ICON_REGISTRY = {
   'lorc/crystal-shine': ART_ICONS_UI_CRYSTAL_SHINE,
   'lorc/laser-warning': ART_ICONS_UI_WARNING,
   'lorc/shining-heart': ART_ICONS_UI_HEART,
-  'lorc/chained-arrow-heads': ART_ICONS_UI_BOOMERANG,
+  'lorc/chained-arrow-heads': ART_WEAPONS_REVENGE_LINKER,
   'lorc/echo-ripples': ART_WEAPONS_ECHO_CHAMBER,
   'lorc/lightning-branches': ART_ICONS_UI_LIGHTNING,
   'lorc/lightning-helix': ART_ICONS_SYN_BOLT,
@@ -311,7 +316,7 @@ const ICON_REGISTRY = {
   'lorc/stone-block': ART_WEAPONS_FIELD_STONE,
   'lorc/big-wave': ART_ICONS_UI_WAVE,
   'lorc/crystal-ball': ART_WEAPONS_CRYSTAL_ORB,
-  'lorc/flowers': ART_WEAPONS_GROWTH_SEED,
+  'lorc/flowers': ART_ICONS_UI_ROSE,
   'lorc/cracked-ball-dunk': ART_ICONS_UI_STONE_PILE,
   'lorc/padlock': ART_MAP_ICON_LOCK,
   'lorc/gear-hammer': ART_ICONS_UNLOCK_WORKSHOP,
@@ -320,6 +325,7 @@ const ICON_REGISTRY = {
   'discord-symbol': DiscordSymbol,
   'trioevo/honey-drop': ART_ICONS_UI_HONEY_DROP,
   'trioevo/oil-spill': ART_ICONS_UI_OIL_SPILL,
+  'trioevo/twin-seed': ART_WEAPONS_TWIN_SEED,
   'lorc/sword-clash': ART_ICONS_UI_SWORD_CLASH,
   'lorc/checked-shield': ART_ICONS_UI_SHIELD_CHECK,
   'lorc/cross-mark': ART_ICONS_UI_CROSS_MARK,
@@ -347,8 +353,8 @@ const ICON_REGISTRY = {
   'lorc/mountaintop': ART_HOME_ICON_SUMMIT,
   'delapouite/falling-star': ART_ICONS_SYN_SPARKLES,
   'lorc/comet-spark': ART_ICONS_SYN_SPARKLES,
-  'lorc/scythe': ART_ICONS_CRITTER_SKULL_BOSS,
-  'delapouite/fire-gem': ART_ICONS_SYN_GEMS,
+  'lorc/scythe': ART_WEAPONS_SOUL_HARVEST,
+  'delapouite/fire-gem': ART_WEAPONS_CASCADE_CORE,
   'delapouite/angry-eyes': ART_ICONS_UI_THIRD_EYE,
   'delapouite/backward-time': ART_ICONS_SYN_RECYCLE,
   'delapouite/barrel': ART_WEAPONS_BLAST_POWDER,
@@ -391,10 +397,10 @@ const ICON_REGISTRY = {
   'lorc/anvil': ART_ICONS_UI_ANVIL,
   'lorc/beam-wake': ART_WEAPONS_PRISMATIC_RAY,
   'lorc/bleeding-heart': ART_ICONS_UI_BROKEN_HEART,
-  'lorc/body-swapping': ART_ICONS_UI_GHOST,
+  'lorc/body-swapping': ART_ICONS_UI_CARD_EXCHANGE,
   'lorc/bombing-run': ART_ICONS_UI_EXPLOSION,
   'lorc/book-cover': ART_MAP_ICON_GUIDE,
-  'lorc/bouncing-sword': ART_ICONS_UI_SWORD_CLASH,
+  'lorc/bouncing-sword': ART_WEAPONS_CHAOS_SHARD,
   'lorc/broken-shield': ART_ICONS_UI_BROKEN_SHIELD,
   'lorc/burning-book': ART_MAP_ICON_GUIDE,
   'lorc/burning-eye': ART_ICONS_UI_THIRD_EYE,
@@ -418,12 +424,12 @@ const ICON_REGISTRY = {
   'lorc/flower-pot': ART_ICONS_UI_ROSE,
   'lorc/flower-twirl': ART_ICONS_UI_ROSE,
   'lorc/frozen-orb': ART_ICONS_UI_SNOWFLAKE,
-  'lorc/gem-chain': ART_ICONS_SYN_GEMS,
+  'lorc/gem-chain': ART_WEAPONS_CHAIN_GANG,
   'lorc/gem-pendant': ART_ICONS_SYN_GEMS,
   'lorc/ghost': ART_ICONS_UI_GHOST,
-  'lorc/glass-heart': ART_ICONS_UI_HEART,
+  'lorc/glass-heart': ART_ICONS_UI_BROKEN_HEART,
   'lorc/gold-scarab': ART_ICONS_UI_GOLD_BAR,
-  'lorc/guillotine': ART_WEAPONS_GLASS_SWORD,
+  'lorc/guillotine': ART_SUMMIT_ICON_SKULL,
   'lorc/heart-organ': ART_ICONS_UI_HEART,
   'lorc/laser-precision': ART_WEAPONS_PRISMATIC_RAY,
   'lorc/lightning-arc': ART_ICONS_UI_LIGHTNING,
@@ -442,7 +448,7 @@ const ICON_REGISTRY = {
   'lorc/satellite': ART_ICONS_UI_CLOCKWORK,
   'lorc/scroll-unfurled': ART_ICONS_UI_SCROLL,
   'lorc/sewing-needle': ART_WEAPONS_CARD_LASSO,
-  'lorc/shattered-glass': ART_WEAPONS_GLASS_SWORD,
+  'lorc/shattered-glass': ART_WEAPONS_MIRROR_SHARD,
   'lorc/shield-reflect': ART_ICONS_UI_SHIELD_REFLECT,
   'lorc/shouting': ART_ICONS_UI_SOUND_ON,
   'lorc/smoking-orb': ART_ICONS_UI_FLUFFY_CLOUD,
@@ -453,7 +459,7 @@ const ICON_REGISTRY = {
   'lorc/spectacle-lenses': ART_WEAPONS_CLARITY_LENS,
   'lorc/spider-web': ART_WEAPONS_WEB_WEAVER,
   'lorc/spiked-halo': ART_ICONS_UI_CROWN,
-  'lorc/spiral-arrow': ART_ICONS_UI_UPGRADE_ARROW,
+  'lorc/spiral-arrow': ART_WEAPONS_CHAOS_SHARD,
   'lorc/sprout': ART_WEAPONS_GROWTH_SEED,
   'lorc/star-swirl': ART_ICONS_SYN_SPARKLES,
   'lorc/stone-sphere': ART_ICONS_UI_STONE_PILE,
@@ -483,10 +489,10 @@ const ICON_REGISTRY = {
   'lorc/snowman': ART_WEAPONS_SNOWBALL,
   'delapouite/post-stamp': ART_WEAPONS_COLLECTORS_ALBUM,
   'delapouite/card-joker': ART_WEAPONS_WILD_CARD,
-  'delapouite/gemini': ART_WEAPONS_TWIN_SEED,
+  'delapouite/gemini': ART_ICONS_UI_CARD_EXCHANGE,
   'lorc/shard-sword': ART_WEAPONS_GLASS_SWORD,
   'lorc/lantern-flame': ART_WEAPONS_FOG_LANTERN,
-  'lorc/two-shadows': ART_WEAPONS_DECOY,
+  'lorc/two-shadows': ART_WEAPONS_UNDERSTUDY,
   'delapouite/theater-curtains': ART_WEAPONS_ENCORE_MASK,
   'delapouite/fog': ART_ICONS_UI_FLUFFY_CLOUD,
   'lorc/magnet-blast': ART_WEAPONS_MAGNET,
@@ -497,7 +503,7 @@ const ICON_REGISTRY = {
   'lorc/snowing': ART_ICONS_UI_SNOWFLAKE,
   'delapouite/notebook': ART_WEAPONS_COLLECTORS_ALBUM,
   'delapouite/jester-hat': ART_WEAPONS_WILD_CARD,
-  'lorc/twin-shell': ART_WEAPONS_TWIN_SEED,
+  'lorc/twin-shell': ART_PASSIVES_FOX_PHANTOM_HEIST,
   'lorc/anvil-impact': ART_ICONS_UI_ANVIL,
   'delapouite/fog-light': ART_WEAPONS_FOG_LANTERN,
   'delapouite/theater': ART_WEAPONS_ENCORE_MASK,
@@ -506,7 +512,7 @@ const ICON_REGISTRY = {
   'lorc/manacles': ART_ICONS_UI_CHAINED_HEART,
   'lorc/rose': ART_ICONS_UI_ROSE,
   'delapouite/amphora': ART_WEAPONS_LIFE_VESSEL,
-  'delapouite/swamp': ART_WEAPONS_TAR_PIT,
+  'delapouite/swamp': ART_ICONS_UI_HONEY_DROP,
   'lorc/fedora': ART_ICONS_UI_FEDORA_MASK,
   'delapouite/alarm-clock': ART_ICONS_UI_STOPWATCH,
   'delapouite/iceberg': ART_WEAPONS_ICE_BLOCK,
@@ -527,7 +533,7 @@ const ICON_REGISTRY = {
   'quoting/card-pickup': ART_ICONS_UI_CARD_EXCHANGE,
   'lorc/backup': ART_ICONS_UI_GHOST,
   'lorc/double-face-mask': ART_ICONS_UI_FEDORA_MASK,
-  'lorc/bowie-knife': ART_ICONS_UI_CLAW_SLASHES,
+  'lorc/bowie-knife': ART_ICONS_UI_SWORD_CLASH,
   'darkzaitzev/smoke-bomb': ART_ICONS_UI_FLUFFY_CLOUD,
   'lorc/fluffy-cloud': ART_ICONS_UI_FLUFFY_CLOUD,
   'delapouite/hand-ok': ART_ICONS_UI_THUMB_UP,
@@ -576,7 +582,7 @@ const ICON_REGISTRY = {
   'delapouite/giant-card': ART_WEAPONS_GIANT_CARD,
   'delapouite/paint-roller': ART_WEAPONS_PAINT_ROLLER,
   'delapouite/feather-duster': ART_WEAPONS_NEAT_FREAK,
-  'delapouite/polar-star': ART_WEAPONS_POLAR_OPPOSITES,
+  'delapouite/polar-star': ART_PASSIVES_FROG_SPECTRUM_CASCADE,
   'delapouite/keystone-crown': ART_WEAPONS_KEYSTONE_CROWN,
   'delapouite/golden-egg': ART_WEAPONS_GOLDEN_GOOSE,
 } as const satisfies Record<string, ImageSourcePropType | React.FC<SvgProps>>;

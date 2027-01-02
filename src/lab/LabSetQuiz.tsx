@@ -129,8 +129,8 @@ export const LabSetQuiz: React.FC<LabSetQuizProps> = ({ quiz, onAnswer, onNext, 
           <StitchedButton testID="lab-quiz-next" variant="gold" size="lg" fullWidth label={right ? 'Next' : 'Got it!'} onPress={next} style={s.answer} />
         ) : (
           <>
-            <StitchedButton testID="lab-quiz-no" variant="cream" size="lg" fullWidth label="Not a Set" onPress={() => onAnswer(false)} style={s.answer} />
-            <StitchedButton testID="lab-quiz-yes" variant="teal" size="lg" fullWidth label="It’s a Set!" onPress={() => onAnswer(true)} style={s.answer} />
+            <StitchedButton testID="lab-quiz-no" variant="cream" size="lg" fullWidth label="Not a Match" onPress={() => onAnswer(false)} style={s.answer} />
+            <StitchedButton testID="lab-quiz-yes" variant="teal" size="lg" fullWidth label="It’s a Match!" onPress={() => onAnswer(true)} style={s.answer} />
           </>
         )}
       </View>

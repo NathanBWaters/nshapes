@@ -6,11 +6,12 @@
  *  - When previewing a weapon upgrade (`upgradeFrom`), improved numbers highlight inline (`old → new`) so
  *    players see immediately what gets stronger!
  *  - Good and bad differ by place, picture color and number color, and a bad line says what is lost.
- *  - A Set to look for is drawn as three small cards (`LabSetPicture`).
+ *  - A Match to look for is drawn as three small cards (`LabSetPicture`).
  */
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, G, Line, Polygon, Rect } from 'react-native-svg';
+import { CARD_MARKS } from '@/components/cardMarks';
 import Icon, { type IconName } from '@/components/Icon';
 import { INK } from '@/components/ui';
 import type { Color, Shading, Shape } from '@/types';
@@ -21,13 +22,14 @@ import { scaleText, useTextScale } from '@/utils/textSizeStorage';
 import type { DamageSourceSummary } from '@/components/damageStory/story';
 import { LAB_ATTR_MAP } from './catalog';
 import { describeLabDamageSource } from './damageStory';
+import { HERO } from './heroNumbers';
 import { LAB_EXTRA_WORDS, LAB_SET_WORDS, LAB_WORD_MEANINGS, labBulletsText } from './itemBullets';
 import type { LabAttrId, LabBullet, LabBulletIcon, LabBullets as Bullets, LabGlossaryTermMeta, LabRunState, LabSetPattern, LabWordId } from './types';
 
 const GOOD = '#1C6B43';
 const BAD = '#B42318';
 
-// ─── The Set to look for ─────────────────────────────────────────────────────
+// ─── The Match to look for ───────────────────────────────────────────────────
 
 export type MiniCard = readonly [Shape, Color, 1 | 2 | 3, Shading];
 const three = (a: MiniCard, b: MiniCard, c: MiniCard) => [a, b, c] as const;
@@ -48,7 +50,7 @@ const SET_CARDS: Readonly<Record<LabSetPattern, readonly MiniCard[]>> = {
   shapes: colored('green'),
   rainbow: shaped('oval'),
   identical: same('diamond', 'green', 2),
-  different: three(['oval', 'red', 1, 'solid'], ['diamond', 'green', 2, 'solid'], ['squiggle', 'purple', 3, 'solid']),
+  different: three(['oval', 'red', 1, 'solid'], ['diamond', 'green', 2, 'striped'], ['squiggle', 'purple', 3, 'open']),
   orangeCircles: same('oval', 'red'), blueBolts: same('squiggle', 'green'), purpleTriangles: same('diamond', 'purple'),
 };
 
@@ -100,7 +102,7 @@ export const LabMiniCards: React.FC<{ cards: readonly MiniCard[]; height?: numbe
   );
 });
 
-/** Three small cards: the Set to look for. */
+/** Three small cards: the Match to look for. */
 export const LabSetPicture: React.FC<{ set: LabSetPattern; height?: number }> = ({ set, height }) => <LabMiniCards cards={SET_CARDS[set]} height={height} />;
 
 // ─── The bullets ─────────────────────────────────────────────────────────────
@@ -109,8 +111,8 @@ const PLAIN_ICONS: Readonly<Record<Exclude<LabBulletIcon, LabAttrId>, readonly [
   hit: ['lorc/fist', '#9A3412'], roll: ['delapouite/rolling-dices', '#4A3826'], shading: ['delapouite/stamper', '#6D28D9'],
   paint: ['delapouite/paint-roller', '#C026D3'], eye: ['lorc/sheikah-eye', '#0284C7'], mistake: ['lorc/cross-mark', '#B42318'],
   hourglass: ['lorc/hourglass', '#8A5A0B'], copy: ['lorc/body-swapping', '#0E7490'], wild: ['delapouite/card-joker', '#7C3AED'],
-  circle: ['lorc/bright-explosion', '#C2410C'], chest: ['skoll/open-treasure-chest', '#A16207'], foe: ['lorc/daemon-skull', '#4A3826'],
-  lock: ['lorc/padlock', '#8A5A0B'], evolve: ['delapouite/sparkles', '#7C3AED'],
+  circle: ['delapouite/plain-circle', '#C2410C'], chest: ['skoll/open-treasure-chest', '#A16207'], foe: ['lorc/daemon-skull', '#4A3826'],
+  lock: ['lorc/padlock', '#8A5A0B'], evolve: ['delapouite/sparkles', '#7C3AED'], replay: ['lorc/cycle', '#4F46E5'],
 };
 const isAttr = (id: LabBulletIcon): id is LabAttrId => id in LAB_ATTR_MAP;
 const iconOf = (id: LabBulletIcon): readonly [IconName, string] => (isAttr(id) ? [LAB_ATTR_MAP[id].icon, LAB_ATTR_MAP[id].color] : PLAIN_ICONS[id]);
@@ -260,6 +262,50 @@ export const labSourceCopy = (run: LabRunState) => (src: DamageSourceSummary) =>
 
 // ─── What the words mean ─────────────────────────────────────────────────────
 
+/** Extra explain-only glossary terms for card marks not yet in `LabGlossaryTermId`. */
+export type LabExplainExtraWordId = 'prism_stamp' | 'clock_stamp' | 'mirror_card' | 'twin_card';
+export type LabExplainWordId = LabWordId | LabExplainExtraWordId;
+
+const LAB_EXPLAIN_EXTRA_WORDS: Readonly<Record<LabExplainExtraWordId, LabGlossaryTermMeta>> = {
+  prism_stamp: {
+    label: 'Prism',
+    icon: 'delapouite/prism',
+    color: '#0284C7',
+    bg: '#E0F2FE',
+    meaning: 'A special mark on a card. Match it to fire a Laser across a whole line',
+  },
+  clock_stamp: {
+    label: 'Clock',
+    icon: 'lorc/hourglass',
+    color: '#8A5A0B',
+    bg: '#FEF3C7',
+    meaning: 'A special mark on a card. Match it to add extra seconds to the fight clock',
+  },
+  mirror_card: {
+    label: 'Mirror',
+    icon: 'lorc/mirror-mirror',
+    color: '#FFFFFF',
+    bg: '#0369A1',
+    meaning: 'Stands on a card. Match it to fire a Laser across a row; other Lasers hitting it bend across its column',
+  },
+  twin_card: {
+    label: 'Twin',
+    icon: CARD_MARKS.twin.icon,
+    color: CARD_MARKS.twin.ink,
+    bg: CARD_MARKS.twin.bg,
+    meaning: 'A card that looks identical to another card on the board. Match its look-alike and the Twin pops too for bonus damage',
+  },
+};
+
+/** Defensively replaces player-facing "Set"/"Sets" with "Match"/"Matches" in glossary strings. */
+export const sanitizeSetWord = (text: string): string =>
+  text
+    .replace(/\bset its whole row on Fire\b/g, 'light its whole row on Fire')
+    .replace(/\bSets\b/g, 'Matches')
+    .replace(/\bSet\b/g, 'Match')
+    .replace(/\bsets\b/g, 'matches')
+    .replace(/\bset\b/g, 'match');
+
 /** The game-specific words stored on these cards, each once, in card reading order. */
 export const labWordsIn = (all: readonly Bullets[]): LabWordId[] => {
   const seen = new Set<LabWordId>();
@@ -269,31 +315,155 @@ export const labWordsIn = (all: readonly Bullets[]): LabWordId[] => {
   return [...seen];
 };
 
-const isAttrWord = (id: LabWordId): id is LabAttrId => id in LAB_ATTR_MAP;
+/** Keyword matchers for plain-English info copy (`itemHow`, Hero guides, Lv 1-5 track lines) so no game term goes unexplained. */
+const TEXT_WORD_MATCHERS: readonly (readonly [LabExplainWordId, RegExp])[] = [
+  ['crit', /\bCrits?\b|\blucky hits?\b/],
+  ['echo', /\bEcho(?:es)?\b(?!\s+Well\b)|\b[Ff]ree extra (?:Set|Match)(?:es)?\b/],
+  ['links', /\bLinks?\b|\bties? (?:2|two) cards?\b|\btied together\b/],
+  ['marks', /\bMarks?\b|\bMarked\b|\bwith a target\b|\bget[s]? a target\b|\btargets? on\b|\bother targets?\b|\bround target\b/],
+  ['holo', /\bHolo\b|\bshiny\b/i],
+  ['sticky', /\bSticky\b/],
+  ['glass', /\bGlass\b/],
+  ['steel', /\bSteel\b/],
+  ['gold', /\bGold\b|\bshiny and golden\b/],
+  ['wild', /\bWilds?\b|\bwild trait\b/],
+  ['bolts', /\bBolt\s+(?:damage|effects?|zaps?)\b/],
+  ['rainbow', /\bRainbows?\b|\ball 3 colors\b/],
+  ['prism', /\bUnique\b|\ball[- ]different\b|\bevery (?:active )?trait is different\b|\bnothing is the same\b/i],
+  ['prism_stamp', /\bPrisms?\b(?!\s+(?:Veil|Chrysalis|Compass|Lens|Lattice|Focus|Reflection|Pinball)\b)/],
+  ['shields', /\bShields?\b/],
+  ['slot_power', /\bSlot Power\b|\bSpot Power\b|\b[Ss]pot damage\b|\bnumber above (?:a |the )?spot\b|\bhow strong (?:a )?spot is\b|\bspots? (?:of the board )?gets? stronger\b|\bstrongest spot\b|\bmiddle spot\b|\bstrengthens? (?:its |their |every |all 3 )?spots?\b|\bleaves? a stronger spot\b|\bpowers? up (?:it|its 3 board spots|all 3 spots)\b/i],
+  ['hint', /\bHints?\b/],
+  ['luck', /\bLuck\b/],
+  ['blast', /\bBlasts?\b|\bblow(?:s|ing)? (?:(?:every |all |nearby |the )?cards? )?up\b|\bblow(?:s|ing)? up\b/],
+  ['fire', /\bFire\b|\bFires\b(?!\s+(?:a|an|one|it|them|again|twice|once|more|your|all|\d+|two|three|free|its|Lasers?|Blasts?|Bounces?|Echoes?)\b)|\b[Cc]atch(?:es)? fire\b|\b[Bb]urn(?:s|ed|ing)?\b(?!\s+fuse)/],
+  ['laser', /\bLasers?\b/],
+  ['ricochet', /\bBounces?\b|\blightning (?:jumps?|can jump)\b/],
+  ['mine', /\bMines?\b/],
+  ['oil', /\bOil\b/],
+  ['mirror_card', /\bMirror\s+(?:stand|on|badge|card|cards|Lasers?)\b|\bMirrors?\s+(?:stand|on|appear|lie)\b/],
+  ['twin_card', /\btwins?\b/i],
+  ['copy_mark', /\b[Cc]opy marks?\b/],
+  ['clock_stamp', /\bClocks? on\b|\bcards? get a clock\b|\bClock card\b|\ba Clock onto\b/],
+  ['replay', /\bReplays?\b|\bscores? (?:again|a second time|an extra time|1 more time)\b|\bcounts? (?:again|one more time)\b|\bplays? (?:the (?:Set|Match) )?again\b|\bscores? its own damage[^.!?]*again\b/i],
+  ['pinata', /\bPiñatas?\b/i],
+  ['hidden_chest', /\b(?:Treasure|Hidden) Chests?\b/i],
+  ['growing', /\b(?:Egg|Nest|Chrysalis|cocoon)\b|\bsmall tree\b|\bgrown tree\b|\bthe tree\b/],
+  ['spike_trap', /\bSpike(?:s| trap)\b|\bgets spikes\b|\bspiky trap\b/i],
+  ['timed_trap', /\bTrap with a clock\b|\bMatch the Trap\b|\bburning fuse\b|\bticking (?:Trap|Chest)\b/i],
+  ['roll', /\bRolls?\b/],
+  ['lock', /\bLock\b/],
+  ['evolve', /\bEvolve[sd]?\b/],
+  ['elite_boss', /\bElites?\b|\bBoss(?:es)?\b/],
+  ['board_wipe', /\bwhole board (?:is cleared|is wiped)\b|\bwipes? the (?:whole )?board\b|\bclears? the board\b/i],
+  ['deck', /\bdeck\b/i],
+  ['trait', /\btraits?\b/i],
+  ['all_climb', /\bwhole climb\b|\ball climb\b/i],
+  ['this_floor', /\bthis floor\b|\buntil the end of the floor\b/i],
+  ['touch', /\bcards? that touch\b|\bTouching cards?\b|\btouching cards?\b/i],
+  ['line', /\bwhole line\b|\bin a line\b|\ball 3 in one line\b|\bof one line\b|\brow, column, or diagonal\b/i],
+  ['between', /\bcaught between\b|\bstand between them\b|\binside the rectangle\b/i],
+  ['fast_set', /\bfast (?:Set|Match)(?:es|s)?\b|\bunder (?:5|7|8) seconds?\b|\bunder (?:5|7|8)s\b/i],
+  ['clones', /\b3 cards that look (?:the exact|exactly the) same\b|\bidentical (?:cards?|Matches?)\b/i],
+  ['board', /\bboard is (?:bigger|smaller|very small)\b|\bfewer cards (?:are )?on the board\b|\bOnly 6 cards on\b/i],
+  ['full_hearts', /\bno heart is missing\b|\ball your hearts\b|\bfull hearts\b/i],
+];
+
+/**
+ * Strips waived-penalty reassurance clauses (e.g. "with no Blast or Laser penalty",
+ * "the Half Fire penalty is gone", "your Lasers deal full damage again") before scanning
+ * prose for glossary keywords, so reassuring players a downside is gone never injects
+ * unrelated glossary terms. Active card `bullets.words` are always preserved.
+ */
+const stripWaivedPenaltyClauses = (text: string): string =>
+  text
+    .replace(/\b(?:(?:with\s+)?no|without(?:\s+(?:a|any))?)\s+[^.,;!?()]+?\s+penalt(?:y|ies)\b/gi, '')
+    .replace(/\b(?:the\s+|your\s+)?[^.,;!?()]+?\s+penalt(?:y|ies)\s+(?:is|are)\s+gone\b/gi, '')
+    .replace(/\b(?:your\s+)?(?:Lasers|Blasts|Fires|Bounces|Echoes|Rainbows)\s+deal\s+full\s+damage\s+again\b/gi, '');
+
+/**
+ * Every special game word that appears on the card OR in the plain-English info copy (`how`, Hero guide, Lv 1–5 track),
+ * deduplicated in reading order so no player ever hits an unexplained term in the info modal.
+ */
+export const labWordsInTexts = (
+  bullets: readonly Bullets[],
+  texts: readonly (string | null | undefined)[] = [],
+  opts?: { kind?: string }
+): LabExplainWordId[] => {
+  const seen = new Set<LabExplainWordId>(labWordsIn(bullets));
+  const combined = stripWaivedPenaltyClauses(
+    [
+      ...bullets.map(b => labBulletsText(b)),
+      ...texts.filter((t): t is string => Boolean(t && t.trim())),
+    ].join(' ')
+  );
+  if (combined) {
+    for (const [id, re] of TEXT_WORD_MATCHERS) {
+      if (seen.has(id)) continue;
+      if (re.test(combined)) seen.add(id);
+    }
+    if (!seen.has('growing') && !seen.has('hidden_chest') && !/\bburning fuse\b/i.test(combined) && /\bChests?\b/.test(combined)) {
+      seen.add('growing');
+    }
+    if (opts?.kind !== 'weapon' && !seen.has('weapon') && /\bweapons?\b/i.test(combined)) {
+      seen.add('weapon');
+    }
+  }
+  return [...seen];
+};
+
+const isAttrWord = (id: LabExplainWordId): id is LabAttrId => id in LAB_ATTR_MAP;
+const isExplainExtraWord = (id: LabExplainWordId): id is LabExplainExtraWordId => id in LAB_EXPLAIN_EXTRA_WORDS;
 
 /** Display label, icon, color, background, and plain-English meaning for any glossary word. */
 export const labWordInfo = (id: LabWordId): LabGlossaryTermMeta => {
   if (isAttrWord(id)) {
     const a = LAB_ATTR_MAP[id];
     return {
-      label: a.label.replace(/ %$/, ''),
+      label: sanitizeSetWord(a.label.replace(/ %$/, '')),
       icon: a.icon,
       color: a.color,
       bg: a.bg,
-      meaning: LAB_WORD_MEANINGS[id],
+      meaning: sanitizeSetWord(LAB_WORD_MEANINGS[id]),
     };
   }
-  return LAB_EXTRA_WORDS[id];
+  const extra = LAB_EXTRA_WORDS[id];
+  if (id === 'fast_set') {
+    return {
+      ...extra,
+      label: 'Fast Match',
+      meaning: `Under ${Math.round(HERO.foxFastMs / 1000)}s (${Math.round(HERO.foxFast4tMs / 1000)}s on 4-trait floors; Match 1 always counts).`,
+    };
+  }
+  if (id === 'replay') {
+    return {
+      ...extra,
+      icon: 'lorc/cycle',
+      color: '#4F46E5',
+      bg: '#EEF2FF',
+      label: sanitizeSetWord(extra.label),
+      meaning: sanitizeSetWord(extra.meaning),
+    };
+  }
+  return {
+    ...extra,
+    label: sanitizeSetWord(extra.label),
+    meaning: sanitizeSetWord(extra.meaning),
+  };
 };
 
+/** Display metadata for any explain-modal glossary word (attributes, extra words, and card-mark stamps). */
+export const labExplainWordInfo = (id: LabExplainWordId): LabGlossaryTermMeta =>
+  isExplainExtraWord(id) ? LAB_EXPLAIN_EXTRA_WORDS[id] : labWordInfo(id);
+
 /** One line for each word: its picture, the word, what it does. */
-export const LabWordList: React.FC<{ words: readonly LabWordId[]; testID?: string }> = memo(function LabWordList({ words, testID }) {
+export const LabWordList: React.FC<{ words: readonly LabExplainWordId[]; testID?: string }> = memo(function LabWordList({ words, testID }) {
   const textScale = useTextScale();
   const px = scaleText(14, textScale);
   return (
     <View style={s.words} testID={testID}>
       {words.map(id => {
-        const w = labWordInfo(id);
+        const w = labExplainWordInfo(id);
         return (
           <View key={id} style={s.word} accessible accessibilityLabel={`${w.label}: ${w.meaning}`}>
             <View style={[s.dot, s.wordDot, { backgroundColor: w.bg }]}><Icon name={w.icon} size={20} color={w.color} noShadow /></View>

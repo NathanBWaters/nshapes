@@ -84,7 +84,7 @@ describe('a first climb', () => {
     expect(loadLabRun()!.run).toMatchObject({ difficulty: 'relaxed', fighter: LAB_FIRST_HERO, isFirstRun: true });
     expect(screen.getByTestId('lab-enemy-hp')).toBeTruthy();
     for (const id of ['lab-speed-toggle', 'lab-hero-tell']) expect([id, screen.queryByTestId(id)]).toEqual([id, null]);
-    expect(collectText(screen.toJSON())).toMatch(/Find any Set/);
+    expect(collectText(screen.toJSON())).toMatch(/Find any Match/);
   });
 });
 

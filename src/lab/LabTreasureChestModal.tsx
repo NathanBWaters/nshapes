@@ -46,18 +46,68 @@ import {
   volumeScale,
 } from '@/utils/motion';
 import { triggerHaptic } from '@/utils/haptics';
-import { getLabWeaponEvoBranch, getLabWeaponLevel, hasLabWeapon, MAX_WEAPON_LEVEL } from './engine';
+import { scaleText, useTextScale } from '@/utils/textSizeStorage';
+import { getLabWeaponEvoBranch, getLabWeaponLevel, hasLabWeapon, MAX_WEAPON_LEVEL, relicCount } from './engine';
 import { labWeaponBullets } from './itemBullets';
 import { cardTabs, LabCardTab } from './LabCardTab';
 import { LabItemCard, LabPriceTag, labItemInfo } from './LabItemCard';
 import { useItemExplain, type ExplainedItem } from './LabItemExplain';
 import { BurstMote, type BurstMoteSpec } from './LabBurstMote';
+import { canPayHearts, heartPrice } from './prices';
 import { useFitDensity, type CardDensity } from './useFitDensity';
-import type { LabPendingTreasureChest, LabRarity, LabRunState, LabWeaponLevel } from './types';
+import type { LabPendingTreasureChest, LabRarity, LabRunState, LabTreasureChestChoice, LabWeaponLevel } from './types';
+
+type ChestRunLike = Pick<LabRunState, 'relics'> & Partial<Omit<LabRunState, 'relics'>>;
+type ExtendedChestChoice = LabTreasureChestChoice & { branch?: 'A' | 'B' };
+
+const resolveChestChoice = (
+  raw: LabTreasureChestChoice,
+  run?: ChestRunLike
+): {
+  resolved: ExplainedItem;
+  isWeapon: boolean;
+  isUpgrade: boolean;
+  curLv: number;
+  previewLv: LabWeaponLevel;
+  evolved: boolean;
+  prevBullets: ReturnType<typeof labWeaponBullets>;
+} | null => {
+  const choice = raw as ExtendedChestChoice;
+  const isWeapon = choice.kind === 'weapon';
+  const fullRun = run?.weapons ? (run as LabRunState) : undefined;
+  const ownedWeapon = Boolean(fullRun && isWeapon && hasLabWeapon(fullRun, choice.itemId));
+  const curLv = ownedWeapon && fullRun ? getLabWeaponLevel(fullRun, choice.itemId) : 0;
+  const isUpgrade = ownedWeapon && curLv < MAX_WEAPON_LEVEL;
+  const evoBranch = isWeapon
+    ? (ownedWeapon && fullRun ? getLabWeaponEvoBranch(fullRun, choice.itemId) : null) ?? choice.branch ?? undefined
+    : undefined;
+  const evolved = Boolean(evoBranch);
+  const previewLv = (isUpgrade ? curLv + 1 : 1) as LabWeaponLevel;
+  const item = labItemInfo(choice.kind, choice.itemId, evolved, evoBranch ?? 'A', previewLv);
+  if (!item) return null;
+  const prevBullets = isUpgrade ? labWeaponBullets(choice.itemId, evolved, evoBranch ?? 'A', curLv) : undefined;
+  return {
+    resolved: {
+      item: { ...item, rarity: choice.rarity },
+      ...(evoBranch ? { branch: evoBranch } : {}),
+      ...(isWeapon ? { level: previewLv } : {}),
+      ...(isUpgrade ? { upgradeFromLevel: curLv } : {}),
+    },
+    isWeapon,
+    isUpgrade,
+    curLv,
+    previewLv,
+    evolved,
+    prevBullets,
+  };
+};
 
 export interface LabTreasureChestModalProps {
   chest: LabPendingTreasureChest;
-  run?: LabRunState;
+  /** Optional Treasure Map coin bonus (+20¢ per copy) granted on open (claim or skip). */
+  mapBonusCoins?: number;
+  /** Optional run used for weapon Lv 1–5 previews, heart-cost affordability, and Treasure Map bonus fallback. */
+  run?: ChestRunLike;
   onClaimChoice: (choiceIndex: number) => void;
   onSkipForCoins: () => void;
   topInset?: number;
@@ -104,16 +154,19 @@ const BURST_MOTES: readonly BurstMoteSpec[] = [
 /** Staggered rarity-colored draft card emerging straight out of the chest's golden glow. */
 const TreasureChoiceCard: React.FC<{
   choice: LabPendingTreasureChest['choices'][number];
-  run?: LabRunState;
+  run?: ChestRunLike;
   index: number;
   visible: boolean;
+  canPay: boolean;
   claimingState: 'idle' | 'chosen' | 'dismissed';
+  explainOpen: boolean;
   reduced: boolean;
   compact: boolean;
+  smallTab: boolean;
   density: CardDensity;
   onClaim: () => void;
   onExplain: (item: ExplainedItem) => void;
-}> = memo(function TreasureChoiceCard({ choice, run, index, visible, claimingState, reduced, compact, density, onClaim, onExplain }) {
+}> = memo(function TreasureChoiceCard({ choice, run, index, visible, canPay, claimingState, explainOpen, reduced, compact, smallTab, density, onClaim, onExplain }) {
   const prog = useSharedValue(visible ? 1 : 0);
   const op = useSharedValue(visible ? 1 : 0);
   const claimScale = useSharedValue(1);
@@ -179,56 +232,56 @@ const TreasureChoiceCard: React.FC<{
     };
   });
 
-  const isWeapon = choice.kind === 'weapon';
-  const ownedWeapon = Boolean(run && isWeapon && hasLabWeapon(run, choice.itemId));
-  const curLv = ownedWeapon && run ? getLabWeaponLevel(run, choice.itemId) : 0;
-  const isUpgrade = ownedWeapon && curLv < MAX_WEAPON_LEVEL;
-  const evoBranch = ownedWeapon && run ? getLabWeaponEvoBranch(run, choice.itemId) : null;
-  const evolved = Boolean(evoBranch);
-  const previewLv = (isUpgrade ? curLv + 1 : 1) as LabWeaponLevel;
-  const item = labItemInfo(choice.kind === 'relic' ? 'relic' : 'weapon', choice.itemId, evolved, evoBranch ?? 'A', previewLv);
-  if (!item) return null;
-  const prevBullets = isUpgrade ? labWeaponBullets(choice.itemId, evolved, evoBranch ?? 'A', curLv) : undefined;
+  const meta = resolveChestChoice(choice, run);
+  if (!meta) return null;
+  const { resolved, isWeapon, isUpgrade, curLv, previewLv, evolved, prevBullets } = meta;
+  const { item } = resolved;
+  const choiceHeartCost = Math.max(0, heartPrice(choice.kind, choice.itemId));
+  const locked = !visible || claimingState !== 'idle' || explainOpen;
+  const cardDisabled = locked || !canPay;
   return (
     <Animated.View style={[compact ? st.choiceCardWrapFull : st.choiceCardWrapThird, cardTabs.row, animStyle]}>
       <View style={cardTabs.card}>
       <LabItemCard
         testID={`lab-treasure-choice-${index}`}
-        item={{ ...item, rarity: choice.rarity }}
+        item={item}
         layout={compact ? 'row' : 'tile'}
-        density={compact ? density : 'roomy'}
+        density={density}
         style={compact ? undefined : st.choiceTall}
         evolved={evolved}
         level={isWeapon ? previewLv : undefined}
         upgradeFromLevel={isUpgrade ? curLv : undefined}
         upgradeFromBullets={prevBullets}
         borderColor={claimingState === 'chosen' ? '#FACC15' : undefined}
-        price={<LabPriceTag word="FREE" tone="free" slim={compact && density === 'tight'} />}
+        dimmed={!canPay}
+        price={
+          <LabPriceTag
+            word={canPay ? 'FREE' : 'Low hearts'}
+            tone={canPay ? 'free' : 'quiet'}
+            slim={density === 'tight'}
+            heartCost={choiceHeartCost > 0 ? choiceHeartCost : undefined}
+          />
+        }
         onPress={onClaim}
-        disabled={!visible || claimingState !== 'idle'}
+        disabled={cardDisabled}
         accessibilityLabel={
-          isUpgrade
-            ? `Upgrade ${item.name} from level ${curLv} to level ${previewLv} for free`
-            : `Take ${item.name} for free`
+          !canPay
+            ? `${item.name}, low hearts${choiceHeartCost > 0 ? ` (needs more than ${choiceHeartCost} ${choiceHeartCost === 1 ? 'heart' : 'hearts'})` : ''}`
+            : isUpgrade
+              ? `Upgrade ${item.name} from level ${curLv} to level ${previewLv} for free`
+              : `Take ${item.name} for free${choiceHeartCost > 0 ? ` (costs ${choiceHeartCost} max ${choiceHeartCost === 1 ? 'heart' : 'hearts'})` : ''}`
         }
       />
       </View>
-      <View style={[cardTabs.column, density === 'tight' && cardTabs.slim]}>
+      <View style={[cardTabs.column, smallTab && cardTabs.slim]}>
         <LabCardTab
           testID={`lab-treasure-why-${index}`}
           icon="why"
           word="Info"
           tone="why"
-          small={density === 'tight'}
-          disabled={!visible || claimingState !== 'idle'}
-          onPress={() =>
-            onExplain({
-              item: { ...item, rarity: choice.rarity },
-              ...(evoBranch ? { branch: evoBranch } : {}),
-              ...(isWeapon ? { level: previewLv } : {}),
-              ...(isUpgrade ? { upgradeFromLevel: curLv } : {}),
-            })
-          }
+          small={smallTab}
+          disabled={locked}
+          onPress={() => onExplain(resolved)}
           accessibilityLabel={`How ${item.name} works`}
         />
       </View>
@@ -238,24 +291,37 @@ const TreasureChoiceCard: React.FC<{
 
 export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
   chest,
+  mapBonusCoins,
   run,
   onClaimChoice,
   onSkipForCoins,
   topInset = 0,
   bottomInset = 0,
 }) => {
+  const bonusCoins = Math.max(
+    0,
+    Math.round(mapBonusCoins ?? chest.mapBonusCoins ?? (run ? relicCount(run as LabRunState, 'treasure-map') * 20 : 0)),
+  );
+  const totalSkipCoins = chest.skipCoins + bonusCoins;
   const reduced = useReducedMotion();
+  const textScale = useTextScale();
   const { width: winW, height: winH } = useWindowDimensions();
   /** What is left between the notch and the home bar: chest, three cards and the coins fit in it, nothing scrolls. */
   const roomH = winH - topInset - bottomInset;
+  const across = winW > winH && roomH < 560;
   const tinyScreen = roomH < 620;
   const shortScreen = roomH < 720;
   /** Room for the open lid on a phone. */
   const phoneScreen = !shortScreen && roomH < 900;
-  const compactCards = winW < 540;
-  const { density, fit } = useFitDensity(roomH < 640 ? 'tight' : roomH < 720 ? 'snug' : roomH < 830 ? 'compact' : 'roomy', `${winW}x${roomH}`);
+  const compactCards = !across && winW < 640;
+  const { density, fit } = useFitDensity(
+    across ? 'tight' : roomH < 640 ? 'tight' : roomH < 720 ? 'snug' : roomH < 830 ? 'compact' : 'roomy',
+    `${winW}x${roomH}`
+  );
+  const cardDensity: CardDensity = compactCards ? density : across ? 'tight' : shortScreen ? 'compact' : 'roomy';
+  const smallTab = cardDensity === 'tight' || cardDensity === 'snug' || across || (!compactCards && winW < 760);
   const edge = shortScreen ? 8 : 16;
-  const { explain, page: explainPage } = useItemExplain({ topInset, bottomInset });
+  const { explain, isOpen: explainOpen, forget: forgetExplain, page: explainPage } = useItemExplain({ topInset, bottomInset });
   const aura = useMemo(() => chestAuraForRarity(chest.peakRarity), [chest.peakRarity]);
 
   const [isOpen, setIsOpen] = useState(Boolean(reduced || IS_TEST));
@@ -326,9 +392,20 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
     lidRot, lidY, seamGlowOp, raysOp, raysScale, titleOp, titleY, skipOp,
   ]);
 
+  const canPayChoice = useCallback(
+    (choice: LabTreasureChestChoice | undefined): boolean => {
+      if (!choice) return false;
+      if (!run || run.hearts === undefined || run.maxHearts === undefined) return true;
+      return canPayHearts({ hearts: run.hearts, maxHearts: run.maxHearts }, choice.kind, choice.itemId);
+    },
+    [run]
+  );
+
   const handleSelectChoice = useCallback(
     (idx: number) => {
-      if (claimingRef.current !== null) return;
+      if (claimingRef.current !== null || explainOpen) return;
+      if (!canPayChoice(chest.choices[idx])) return;
+      forgetExplain();
       if (IS_TEST) {
         onClaimChoice(idx);
         return;
@@ -356,11 +433,12 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
         }, exitDur)
       );
     },
-    [clearTimers, onClaimChoice, reduced, titleOp, skipOp, raysOp, backdropOp, heroScale]
+    [canPayChoice, chest.choices, clearTimers, explainOpen, forgetExplain, onClaimChoice, reduced, titleOp, skipOp, raysOp, backdropOp, heroScale]
   );
 
   const handleSelectSkip = useCallback(() => {
-    if (claimingRef.current !== null) return;
+    if (claimingRef.current !== null || explainOpen) return;
+    forgetExplain();
     if (IS_TEST) {
       onSkipForCoins();
       return;
@@ -384,10 +462,11 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
         onSkipForCoins();
       }, exitDur)
     );
-  }, [clearTimers, onSkipForCoins, reduced, titleOp, skipOp, raysOp, backdropOp, heroScale]);
+  }, [clearTimers, explainOpen, forgetExplain, onSkipForCoins, reduced, titleOp, skipOp, raysOp, backdropOp, heroScale]);
 
   useEffect(() => {
     clearTimers();
+    forgetExplain();
     claimingRef.current = null;
     setClaiming(null);
 
@@ -547,6 +626,7 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
     chest.id,
     reduced,
     clearTimers,
+    forgetExplain,
     backdropOp,
     heroLiftY,
     heroScale,
@@ -566,17 +646,18 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
     skipOp,
   ]);
 
-  // Escape/Space/Enter skips opening animation (never accidentally discards free loot!)
+  // Escape/Space/Enter skips opening animation (never accidentally discards free loot or fights with open Info modal!)
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const onKey = (e: KeyboardEvent) => {
+      if (explainOpen) return;
       if ((e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') && !cardsReady) {
         snapToOpenAndCards();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cardsReady, snapToOpenAndCards]);
+  }, [cardsReady, explainOpen, snapToOpenAndCards]);
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOp.value }));
   const heroStageStyle = useAnimatedStyle(() => ({
@@ -631,12 +712,12 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
         showsVerticalScrollIndicator={false}
         bounces={false}
       >
-        <View style={[st.stageColumn, shortScreen && st.stageColumnShort]}>
+        <View style={[st.stageColumn, !compactCards && (across ? st.stageColumnAcross : st.stageColumnWide), shortScreen && st.stageColumnShort]}>
           {/* Hero Treasure Chest Stage — Dead-center over dark vignette, then rises smoothly to crown the 3 cards! */}
-          <Animated.View style={[st.heroStageWrap, shortScreen && st.heroStageShort, tinyScreen && st.heroStageTiny, phoneScreen && st.heroStagePhone, heroStageStyle]}>
+          <Animated.View style={[st.heroStageWrap, shortScreen && st.heroStageShort, (tinyScreen || across) && st.heroStageTiny, phoneScreen && st.heroStagePhone, heroStageStyle]}>
             <Pressable
               onPress={!cardsReady ? snapToOpenAndCards : undefined}
-              style={[st.heroStage, shortScreen && st.heroStageSmall, tinyScreen && st.heroStageSmallest, phoneScreen && st.heroStageMedium]}
+              style={[st.heroStage, shortScreen && st.heroStageSmall, (tinyScreen || across) && st.heroStageSmallest, phoneScreen && st.heroStageMedium]}
               testID="lab-treasure-chest-hero"
             >
               {/* Soft Golden Halo Disc Behind Chest */}
@@ -765,9 +846,17 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
           <Animated.View style={[st.titleBlock, titleStyle]}>
             <View style={[st.ribbonPill, PAPER_SHADOW.md, { backgroundColor: aura.badgeBg }]}>
               <Icon name="skoll/open-treasure-chest" size={14} color="#FEF08A" noShadow />
-              <Text style={st.ribbonText}>{aura.label}</Text>
+              <Text style={[st.ribbonText, { fontSize: scaleText(14, textScale) }]}>{aura.label}</Text>
             </View>
-            <Text style={st.subtitle}>Pick one</Text>
+            <Text style={[st.subtitle, { fontSize: scaleText(12.5, textScale) }]}>Pick one</Text>
+            {bonusCoins > 0 && (
+              <View testID="lab-treasure-map-bonus" style={[st.mapBonusPill, PAPER_SHADOW.sm]}>
+                <Icon name="lorc/treasure-map" size={14} color="#78350F" noShadow />
+                <Text style={[st.mapBonusText, { fontSize: scaleText(12, textScale) }]}>
+                  {`Treasure Map: +${bonusCoins} coins`}
+                </Text>
+              </View>
+            )}
           </Animated.View>
 
           {/* 3 Staggered Rarity-Colored Free Item Cards */}
@@ -779,12 +868,15 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
                 run={run}
                 index={idx}
                 visible={cardsReady}
+                canPay={canPayChoice(choice)}
                 claimingState={
                   claiming === null ? 'idle' : claiming === idx ? 'chosen' : 'dismissed'
                 }
+                explainOpen={explainOpen}
                 reduced={Boolean(reduced)}
                 compact={compactCards}
-                density={density}
+                smallTab={smallTab}
+                density={cardDensity}
                 onClaim={() => handleSelectChoice(idx)}
                 onExplain={explain}
               />
@@ -792,17 +884,19 @@ export const LabTreasureChestModal: React.FC<LabTreasureChestModalProps> = ({
           </View>
 
           {/* Fallback Recycle Option (for players who want Coins instead of a trade-off!) */}
-          <Animated.View style={[st.skipWrap, skipStyle]} pointerEvents={cardsReady && claiming === null ? 'auto' : 'none'}>
+          <Animated.View style={[st.skipWrap, skipStyle]} pointerEvents={cardsReady && claiming === null && !explainOpen ? 'auto' : 'none'}>
             <TactilePressable
               testID="lab-treasure-skip"
               onPress={handleSelectSkip}
-              disabled={!cardsReady || claiming !== null}
+              disabled={!cardsReady || claiming !== null || explainOpen}
               style={[st.skipBtn, PAPER_SHADOW.sm]}
               accessibilityRole="button"
-              accessibilityLabel={`Take ${chest.skipCoins} coins instead`}
+              accessibilityLabel={`Take ${totalSkipCoins} coins instead`}
             >
               <CraftIcon name="coin" size={20} />
-              <Text style={st.skipBtnText}>Take {chest.skipCoins} coins instead</Text>
+              <Text style={[st.skipBtnText, { fontSize: scaleText(12.5, textScale) }]}>
+                {`Take ${totalSkipCoins} coins instead`}
+              </Text>
             </TactilePressable>
           </Animated.View>
         </View>
@@ -834,6 +928,13 @@ const st = StyleSheet.create({
     maxWidth: 580,
     alignItems: 'center',
     gap: 10,
+  },
+  stageColumnWide: {
+    maxWidth: 820,
+  },
+  stageColumnAcross: {
+    maxWidth: 920,
+    gap: 6,
   },
   stageColumnShort: { gap: 6 },
   heroStageShort: { height: 112 },
@@ -949,6 +1050,24 @@ const st = StyleSheet.create({
     fontWeight: '800',
     color: '#FEF3C7',
     textAlign: 'center',
+  },
+  mapBonusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 3.5,
+    borderRadius: 999,
+    backgroundColor: '#FEF08A',
+    borderWidth: 1.5,
+    borderColor: '#CA8A04',
+  },
+  mapBonusText: {
+    fontFamily: DISPLAY_FONT,
+    fontSize: 12,
+    fontWeight: '900',
+    color: '#78350F',
+    fontVariant: ['tabular-nums'],
   },
   choicesRow: {
     width: '100%',

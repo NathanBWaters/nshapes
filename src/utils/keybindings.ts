@@ -28,7 +28,7 @@ const mkMeta = (action: KeyAction, label: string, shortLabel: string, descriptio
 export const KEY_ACTION_META: Readonly<Record<KeyAction, KeyActionMeta>> = Object.fromEntries([
   mkMeta('confirm', 'Confirm / Play', 'Confirm', 'Mash-to-play, open frontier fight, confirm modals & claim unlocks', 'menu'),
   mkMeta('cancel', 'Pause / Back', 'Back', 'Pause live battles or close the topmost modal/sheet', 'menu'),
-  mkMeta('hint', 'Hint', 'Hint', 'Highlight a card from a valid Set when hints are available', 'battle'),
+  mkMeta('hint', 'Hint', 'Hint', 'Highlight a card from a valid Match when hints are available', 'battle'),
   mkMeta('retry', 'Instant Retry', 'Retry', 'Restart immediately from Defeat Overlay or Results', 'battle'),
   mkMeta('sacrifice', 'Swap 1♥ (Redraw)', 'Swap 1♥', 'Spend 1 heart to sweep clogged cards and deal fresh ones', 'battle'),
   mkMeta('clear', 'Clear Selection', 'Clear', 'Deselect all currently picked cards on the board', 'battle'),

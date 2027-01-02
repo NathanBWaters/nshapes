@@ -33,7 +33,7 @@ export const foeWarning = (fight: LabFightState, run: LabRunState): { key: strin
   for (const id of now) {
     if (id === 'stall_striker' || id === 'boss_void_maw') {
       const left = strikesIn(fight, run);
-      if (left <= FOE_WARNS_SECS) return { key: 'strike', text: `Find a Set! ${id === 'boss_void_maw' ? '−2♥' : '−1♥'} in ${left}` };
+      if (left <= FOE_WARNS_SECS) return { key: 'strike', text: `Find a Match! ${id === 'boss_void_maw' ? '−2♥' : '−1♥'} in ${left}` };
     }
     if (id === 'boss_all_brains' && BRAIN_EVERY_SETS - rt.setsSinceBrainMatch <= 1) return { key: 'brain', text: 'Match a Brain now!' };
   }
@@ -48,7 +48,7 @@ export const foeNowLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: La
   const rt = (fight as LabFightRuntimeState).enemyRuntime;
   if (!rt) return null;
   const traits = fight.activeAttributes.length;
-  const inSets = (n: number) => `${n} Set${n === 1 ? '' : 's'}`;
+  const inMatches = (n: number) => `${n} Match${n === 1 ? '' : 'es'}`;
   const shrinksIn = () => secondsLeft(fight, rt.lastShrinkAtMs, getBoardShrinkIntervalSeconds(traits, run.difficulty));
   switch (id) {
     case 'stall_striker': return `−1♥ in ${strikesIn(fight, run)}s`;
@@ -70,7 +70,7 @@ export const foeNowLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: La
     case 'spike_trapper': return `Spikes: ${fight.board.filter(c => c.isTrapSpike).length}`;
     case 'boss_all_brains': {
       const left = BRAIN_EVERY_SETS - rt.setsSinceBrainMatch;
-      return left <= 1 ? 'Brain now!' : `Brain in ${inSets(left)}`;
+      return left <= 1 ? 'Brain now!' : `Brain in ${inMatches(left)}`;
     }
     case 'boss_chrono_zero': {
       const { phase, phaseRemainingMs } = getChronoArchitectPhase(coop ? Date.now() : fight.elapsedMs);
@@ -78,7 +78,7 @@ export const foeNowLabel = (id: LabEnemyAbilityId, fight: LabFightState, run: La
       return phase === 'fast' ? `+40% · ${sec}s` : `${coop ? 'No bonus' : 'Clock stopped'} · ${sec}s`;
     }
     case 'boss_void_maw': return `${fight.board.length <= BOARD_SHRINKER_MIN_SIZE ? `${fight.board.length} cards` : `−1 card ${shrinksIn()}s`} · −2♥ ${strikesIn(fight, run)}s`;
-    case 'boss_draconis': return `New traits in ${inSets(DRACONIS_EVERY_SETS - rt.draconisSetsSinceShift)}`;
+    case 'boss_draconis': return `New traits in ${inMatches(DRACONIS_EVERY_SETS - rt.draconisSetsSinceShift)}`;
     default: return null;
   }
 };

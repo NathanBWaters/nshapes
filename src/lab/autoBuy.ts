@@ -24,18 +24,31 @@ import {
   LAB_WEAPON_MAP,
 } from './catalog';
 import { getDeckSummary } from './deckEngine';
+import { labDifficulty } from './difficulty';
 import {
   canRollLabShop,
   canUpgradeLabWeapon,
+  countUpgradedDeckCards,
   getLabWeaponEvoBranch,
   getLabWeaponLevel,
+  hasHarvestableOrchardBuild,
+  hasLabShadingEnabler,
   hasLabWeapon,
+  hasMultiMarkSource,
+  hasNonBlastStickyPayoff,
+  isRelicBlockedByPureOptics,
   LAB_MAX_ACTIVE_LINKS,
+  LAB_UNION_GRANTED_LANES,
+  labCraftHasEffect,
   MAX_WEAPON_LEVEL,
   maxLabWeaponsFor,
   normalizeWeaponSlots,
+  PURE_OPTICS_BLOCKED_CRAFTS,
+  PURE_OPTICS_BLOCKED_WEAPONS,
   relicCount,
+  SELF_ENABLING_RELIC_IDS,
   targetLabBoardSize,
+  unevolvedOwnedWeaponIds,
 } from './engine';
 import { canPayHearts, LAB_LANE_GIFTS, LAB_PRICES, type PricedLane } from './prices';
 import type { LabAttrId, LabRunState, LabShopOffer } from './types';
@@ -116,16 +129,16 @@ const HERO_PRIMARY_LANES: Readonly<Record<CharacterName, readonly LabAttrId[]>> 
   Axolotl: ['echo', 'vitality'],
   Monkey: ['clones', 'marks'],
   Panda: ['blast', 'board'],
-  'Crafty Platypus': ['ricochet', 'blast'],
+  'Crafty Platypus': ['ricochet', 'slot_power'],
   'March Hare': ['crit', 'marks'],
   'Sleepy Sloth': ['crit', 'slot_power'],
   'Plump Pig': ['coins', 'holo'],
   'Bandit Raccoon': ['luck', 'coins'],
-  'Orange Tabby': ['links', 'vitality', 'blast'],
-  'Sly Fox': ['streak', 'blast'],
+  'Orange Tabby': ['links', 'vitality'],
+  'Sly Fox': ['streak'],
   Corgi: ['holo', 'board', 'shields'],
   'Ember Tiger': ['fire', 'blast'],
-  'Chill Capybara': ['bolts', 'ricochet'],
+  'Chill Capybara': ['bolts', 'board'],
 };
 
 /** Relics that are always skipped by Auto Buy because they inject traps, extra traits, hurt damage/foes, or drain HP on rolls. */
@@ -137,18 +150,18 @@ const ALWAYS_SKIP_RELIC_IDS: ReadonlySet<string> = new Set([
   'executioners-crown', // −4 Max Hearts glass-cannon gamble
   'midas-debt', // −20% damage hurts casual clears
   'dread-banner', // +10% foe HP hurts casual clears
-  'clarity-lens', // −20% damage every Set
+  'clarity-lens', // −20% damage every Match
 ]);
 
 /** Real primary Blast generators (excludes pure passive % boosters like Prism Compass). */
 const REAL_BLAST_SOURCES: ReadonlySet<string> = new Set([
   'blast-powder', 'proximity-mine', 'trash-compactor',
-  'holo-fuse', 'crit-shrapnel', 'marked-column', 'pinball-bombs', 'tar-detonator', 'sticky-shrapnel', 'overheal-cannon',
+  'cramped-dynamite', 'holo-fuse', 'crit-shrapnel', 'marked-column', 'pinball-bombs', 'tar-detonator', 'sticky-shrapnel', 'overheal-cannon', 'powder-purse', 'union-avalanche-peak',
 ]);
 
-/** Real Marks generators (excludes Chests which don't count as Marked cards for Mark payoffs). */
+/** Real Marks generators synced 1:1 with `engine.ts:isLabCardMarked` (`marked || magnet || chest || bounty || powder`). */
 const REAL_MARKS_SOURCES: ReadonlySet<string> = new Set([
-  'magnet', 'crossbow-sight', 'mark-spread',
+  'magnet', 'crossbow-sight', 'proximity-mine', 'pinata', 'greedy-chest', 'union-bounty-corral',
 ]);
 
 /** Exact Max-Heart loss applied on purchase (`engine.ts:applyLabItemHeartDelta`). */
@@ -165,17 +178,6 @@ const RELIC_HEART_COST: Readonly<Record<string, number>> = {
 
 const HARD_DEP_ATTRS: ReadonlySet<LabAttrId> = new Set([
   'links', 'ricochet', 'bolts', 'fire', 'blast', 'laser', 'echo', 'shields', 'marks', 'clones', 'holo',
-]);
-
-const SELF_ENABLING_RELICS: ReadonlySet<string> = new Set([
-  'copper-coil', 'prism-shard', 'bouncer-pin', 'shield-mint', 'sharp-whetstone', 'medic-pouch',
-  'speed-sparks', 'cramped-dynamite', 'tardigrade-shell', 'glass-lance', 'heart-siphon',
-  'static-mint', 'arc-conductor', 'tar-detonator', 'bulwark-bash', 'aegis-nova', 'blood-pact',
-  'hot-spot', 'tempo-engine', 'gilded-deck', 'pure-optics-rig', 'chroma-supernova',
-  'jackpot-crown', 'thunderhead',
-  'union-gilded-dragon', 'union-accordion-grid', 'union-twin-kaleidoscope', 'union-avalanche-peak',
-  'union-streamer-pinata', 'union-mural-master', 'union-scorched-alley', 'union-bounty-corral',
-  'union-chain-crater', 'union-twin-joker', 'union-woven-grid', 'union-gilded-canvas', 'union-crushed-bulwark',
 ]);
 
 const STICKY_PAYOFF_RELICS: ReadonlySet<string> = new Set([
@@ -256,8 +258,11 @@ export const getAutoBuyBuildIdentity = (run: LabRunState): AutoBuyBuildIdentity 
   const heroLanes = HERO_PRIMARY_LANES[run.fighter] ?? passive.synergies;
   const heroLaneSet = new Set<LabAttrId>(heroLanes);
   const weights = new Map<LabAttrId, number>();
+  const pureOpticsOwned = run.relics.includes('pure-optics-rig');
+  const isDeadLane = (lane: LabAttrId) => pureOpticsOwned && (lane === 'blast' || lane === 'fire');
   const addWeight = (lane: LabAttrId, w: number) => {
     if (lane === 'board') return;
+    if (isDeadLane(lane)) return;
     if (UTILITY_LANES.has(lane) && !heroLaneSet.has(lane)) return;
     weights.set(lane, (weights.get(lane) ?? 0) + w);
   };
@@ -279,7 +284,7 @@ export const getAutoBuyBuildIdentity = (run: LabRunState): AutoBuyBuildIdentity 
     for (const a of r.from) addWeight(a, 0.6);
   }
 
-  let bestLane: LabAttrId = heroLanes.find(l => l !== 'board') ?? 'blast';
+  let bestLane: LabAttrId = heroLanes.find(l => l !== 'board' && !isDeadLane(l)) ?? (pureOpticsOwned ? 'laser' : 'blast');
   let bestScore = -1;
   for (const [lane, weight] of weights.entries()) {
     if (weight > bestScore) {
@@ -293,6 +298,13 @@ export const getAutoBuyBuildIdentity = (run: LabRunState): AutoBuyBuildIdentity 
 
 // ─── Build Profile Inspection ────────────────────────────────────────────────
 
+/** The run as if it did not own `id` at all (used to drop weapons that a relic switches off). */
+const withoutWeapon = (run: LabRunState, id: string): LabRunState => ({
+  ...run,
+  weapons: run.weapons.filter(w => w !== id),
+  weaponSlots: run.weaponSlots?.filter(s => s.id !== id),
+});
+
 interface AutoBuyBuildProfile {
   primaryLanes: Set<LabAttrId>;
   produced: Set<LabAttrId>;
@@ -305,14 +317,21 @@ interface AutoBuyBuildProfile {
   hasEcho: boolean;
   hasCrit: boolean;
   hasMarks: boolean;
+  hasMultiMarks: boolean;
   hasBolts: boolean;
   hasLinks: boolean;
   hasShields: boolean;
   hasSticky: boolean;
+  hasNonBlastStickyPayoff: boolean;
   hasGlass: boolean;
   hasSteel: boolean;
   hasOrchard: boolean;
+  hasHarvestableOrchard: boolean;
   hasHealer: boolean;
+  hasBoltGrower: boolean;
+  hasSlotPower: boolean;
+  hasUnevolvedWeapon: boolean;
+  canTrackThreeTraits: boolean;
   deckTrimmed: number;
   upgradedCards: number;
   boltShare: number;
@@ -322,25 +341,78 @@ interface AutoBuyBuildProfile {
 
 const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
   const passive = getLabFighterPassive(run.fighter);
+  const pureOpticsOwned = run.relics.includes('pure-optics-rig');
+  // Pure Optics Rig turns off every Blast, so Proximity Mine plants nothing that Marks or powers a spot.
+  const deadMines = pureOpticsOwned && hasLabWeapon(run, 'proximity-mine');
   const primaryLanes = new Set<LabAttrId>(HERO_PRIMARY_LANES[run.fighter] ?? passive.synergies);
-  const produced = new Set<LabAttrId>(passive.synergies);
+  const produced = new Set<LabAttrId>();
   const consumed = new Set<LabAttrId>(passive.synergies);
+  // Mirror `engine.ts:buildCurrentProfile`: seed only real innate hero productions (never phantom Ember Tiger Blast!).
+  if (run.fighter === 'Chill Capybara') produced.add('bolts');
+  else if (run.fighter === 'Ember Tiger') produced.add('fire');
+  else if (run.fighter === 'Emperor Penguin') { produced.add('rainbow'); produced.add('laser'); }
+  else if (run.fighter === 'Axolotl') { produced.add('echo'); produced.add('vitality'); }
+  else if (run.fighter === 'Cairn Turtle') produced.add('slot_power');
+  else if (run.fighter === 'Orange Tabby') { produced.add('vitality'); produced.add('links'); }
+  else if (run.fighter === 'Corgi') produced.add('holo');
+  else if (run.fighter === 'Sly Fox') produced.add('streak');
+  else if (run.fighter === 'March Hare') produced.add('crit');
+  else if (run.fighter === 'Monkey') { produced.add('clones'); produced.add('marks'); }
+  else if (run.fighter === 'Plump Pig') { produced.add('coins'); }
+  else if (run.fighter === 'Bandit Raccoon') { produced.add('luck'); produced.add('coins'); }
+
   const laneCardCount: Partial<Record<PricedLane, number>> = {};
   const bumpLane = (a: LabAttrId) => {
     if (a === 'laser' || a === 'blast' || a === 'fire' || a === 'ricochet' || a === 'echo') {
       laneCardCount[a] = (laneCardCount[a] ?? 0) + 1;
     }
   };
-  for (const a of passive.synergies) bumpLane(a);
 
   const slots = normalizeWeaponSlots(run);
   const seenWeaponIds = slots.map(sl => sl.id);
   for (const wid of seenWeaponIds) {
     const w = LAB_WEAPON_MAP.get(wid);
     if (!w) continue;
+    const branch = getLabWeaponEvoBranch(run, wid);
+    const skipGooseBHoloCoins = wid === 'golden-goose' && branch === 'B';
     for (const a of w.produces) {
+      if (skipGooseBHoloCoins && (a === 'holo' || a === 'coins')) continue;
+      if (deadMines && wid === 'proximity-mine' && a === 'marks') continue;
       produced.add(a);
       bumpLane(a);
+    }
+    if (branch) {
+      const addEvo = (a: LabAttrId) => { produced.add(a); bumpLane(a); };
+      if (wid === 'blast-powder' && branch === 'A') { addEvo('fire'); addEvo('slot_power'); }
+      if (wid === 'falling-tiles' && branch === 'A') addEvo('coins');
+      if (wid === 'neat-freak' && branch === 'A') addEvo('slot_power');
+      if (wid === 'field-stone' && branch === 'A') addEvo('slot_power');
+      if (wid === 'magnet' && branch === 'A') addEvo('laser');
+      if (wid === 'magnet' && branch === 'B') addEvo('echo');
+      if (wid === 'war-drum' && branch === 'A') { addEvo('ricochet'); addEvo('slot_power'); }
+      if (wid === 'war-drum' && branch === 'B') addEvo('crit');
+      if (wid === 'snowball' && branch === 'A') addEvo('blast');
+      if (wid === 'oil-canister' && branch === 'B') addEvo('blast');
+      if (wid === 'rally-horn') addEvo('laser');
+      if (wid === 'aegis-ward' && branch === 'B') addEvo('blast');
+      if (wid === 'crossbow-sight' && branch === 'B') addEvo('laser');
+      if (wid === 'bowling-ball' && branch === 'A') addEvo('slot_power');
+      if (wid === 'twin-seed' && branch === 'A') addEvo('echo');
+      if (wid === 'proximity-mine' && branch === 'B' && !deadMines) addEvo('slot_power');
+      if (wid === 'prism-compass' && branch === 'A') addEvo('echo');
+      if (wid === 'understudy' && branch === 'B') addEvo('crit');
+      if (wid === 'world-brush' && branch === 'B') addEvo('coins');
+      if (
+        (wid === 'echo-stone' && branch === 'A') ||
+        wid === 'paint-roller' ||
+        (wid === 'pinata' && branch === 'A') ||
+        wid === 'clone-mirror' ||
+        (wid === 'world-brush' && branch === 'A') ||
+        (wid === 'chaos-shard' && branch === 'A') ||
+        (wid === 'mirror-splitter' && branch === 'B')
+      ) {
+        addEvo('holo');
+      }
     }
   }
   const ownedRelics = new Set(run.relics);
@@ -349,24 +421,40 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
     if (!r) continue;
     for (const a of r.from) consumed.add(a);
     for (const a of r.to) {
+      // Gilded Canvas turns 2 cards Gold (never Holo); avoid leaking phantom Holo into Auto Buy.
+      if (rid === 'union-gilded-canvas' && a === 'holo') continue;
+      produced.add(a);
+      bumpLane(a);
+    }
+    for (const a of LAB_UNION_GRANTED_LANES[rid] ?? []) {
       produced.add(a);
       bumpLane(a);
     }
   }
 
   const deckSum = run.deck && run.deck.length > 0 ? getDeckSummary(run.deck) : null;
+  if ((deckSum?.holoCount ?? 0) > 0 || (run.attrs.bonusHoloPct ?? 0) > 0) {
+    produced.add('holo');
+  }
+  if ((deckSum?.stamps.prism ?? 0) > 0) {
+    produced.add('laser');
+    bumpLane('laser');
+  }
+  if ((deckSum?.stamps.oil ?? 0) > 0) {
+    produced.add('fire');
+    bumpLane('fire');
+  }
+  if ((deckSum?.stamps.powder ?? 0) > 0) {
+    produced.add('blast');
+    produced.add('marks');
+    bumpLane('blast');
+  }
+  if ((deckSum?.stamps.mirror ?? 0) > 0) {
+    produced.add('clones');
+  }
   const deckTrimmed = deckSum ? Math.max(0, 81 - deckSum.totalCards) : 0;
   const boltShare = deckSum && deckSum.totalCards > 0 ? deckSum.byShape.squiggle / deckSum.totalCards : 0.33;
-  const upgradedCards = deckSum
-    ? deckSum.glassCount +
-      deckSum.goldCount +
-      deckSum.steelCount +
-      deckSum.holoCount +
-      deckSum.stickyCount +
-      deckSum.singleWildCount +
-      deckSum.retriggerCardCount +
-      deckSum.totalPopOffStamps
-    : 0;
+  const upgradedCards = countUpgradedDeckCards(run.deck);
 
   const hasSticky =
     hasLabWeapon(run, 'pinata') ||
@@ -379,18 +467,47 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
   const hasOrchard =
     seenWeaponIds.some(w => ORCHARD_GENERATOR_WEAPONS.has(w)) ||
     run.relics.some(r => ORCHARD_GENERATOR_RELICS.has(r));
+  const hasHarvestableOrchard = hasHarvestableOrchardBuild(run);
   const hasHealer =
     run.fighter === 'Axolotl' || run.relics.some(r => HEALER_RELICS.has(r));
+  const hasBoltGrower =
+    (run.attrs.boltCharge ?? 0) > 0 ||
+    hasLabWeapon(run, 'rally-horn') ||
+    ownedRelics.has('static-mint') ||
+    ownedRelics.has('lightning-rod') ||
+    ownedRelics.has('union-voltaic-tether');
+  const hasSlotPower = produced.has('slot_power') || run.slotPower.some(v => v > 0);
+  const hasUnevolvedWeapon = unevolvedOwnedWeaponIds(run).length > 0;
+  const canTrackThreeTraits =
+    run.floor >= 3 || Boolean(labDifficulty(run.difficulty).extraTrait) || hasLabShadingEnabler(run, run.floor);
+
+  if (pureOpticsOwned) {
+    produced.delete('blast');
+    produced.delete('fire');
+    primaryLanes.delete('blast');
+    primaryLanes.delete('fire');
+    consumed.delete('blast');
+    consumed.delete('fire');
+    laneCardCount.blast = 0;
+    laneCardCount.fire = 0;
+  }
 
   const hasRealBlast =
-    primaryLanes.has('blast') ||
-    seenWeaponIds.some(w => REAL_BLAST_SOURCES.has(w)) ||
-    run.relics.some(r => REAL_BLAST_SOURCES.has(r));
+    !pureOpticsOwned &&
+    (seenWeaponIds.some(w => REAL_BLAST_SOURCES.has(w)) ||
+      ownedRelics.has('union-avalanche-peak') ||
+      (hasLabWeapon(run, 'snowball') && getLabWeaponEvoBranch(run, 'snowball') === 'A') ||
+      (hasLabWeapon(run, 'oil-canister') && getLabWeaponEvoBranch(run, 'oil-canister') === 'B') ||
+      (hasLabWeapon(run, 'aegis-ward') && getLabWeaponEvoBranch(run, 'aegis-ward') === 'B') ||
+      (hasLabWeapon(run, 'prism-compass') && getLabWeaponEvoBranch(run, 'prism-compass') === 'B') ||
+      (run.attrs.bonusBlastPct ?? 0) > 0 ||
+      run.relics.some(r => REAL_BLAST_SOURCES.has(r)) ||
+      (deckSum?.stamps.powder ?? 0) > 0);
   const hasRealMarks =
     primaryLanes.has('marks') ||
-    seenWeaponIds.some(w => REAL_MARKS_SOURCES.has(w)) ||
+    seenWeaponIds.some(w => REAL_MARKS_SOURCES.has(w) && !(deadMines && w === 'proximity-mine')) ||
     run.relics.some(r => REAL_MARKS_SOURCES.has(r)) ||
-    Boolean(run.deck?.some(c => c.marked));
+    Boolean(run.deck?.some(c => c.marked || c.stamps?.includes('powder')));
 
   return {
     primaryLanes,
@@ -399,19 +516,26 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
     laneCardCount,
     hasLaser: produced.has('laser') || primaryLanes.has('laser'),
     hasBlast: hasRealBlast,
-    hasFire: produced.has('fire') || primaryLanes.has('fire'),
+    hasFire: !pureOpticsOwned && (produced.has('fire') || primaryLanes.has('fire')),
     hasBounce: produced.has('ricochet') || primaryLanes.has('ricochet'),
     hasEcho: produced.has('echo') || primaryLanes.has('echo'),
     hasCrit: produced.has('crit') || primaryLanes.has('crit') || run.fighter === 'March Hare' || run.fighter === 'Sleepy Sloth',
     hasMarks: hasRealMarks,
+    hasMultiMarks: hasMultiMarkSource(deadMines ? withoutWeapon(run, 'proximity-mine') : run),
     hasBolts: produced.has('bolts') || primaryLanes.has('bolts') || hasLabWeapon(run, 'rally-horn') || hasLabWeapon(run, 'overvolt-coil'),
     hasLinks: produced.has('links') || primaryLanes.has('links') || (run.attrs.startingLinks ?? 0) >= 2,
     hasShields: produced.has('shields') || primaryLanes.has('shields') || hasLabWeapon(run, 'aegis-ward'),
     hasSticky,
+    hasNonBlastStickyPayoff: hasNonBlastStickyPayoff(run),
     hasGlass,
     hasSteel,
     hasOrchard,
+    hasHarvestableOrchard,
     hasHealer,
+    hasBoltGrower,
+    hasSlotPower,
+    hasUnevolvedWeapon,
+    canTrackThreeTraits,
     deckTrimmed,
     upgradedCards,
     boltShare,
@@ -490,11 +614,17 @@ const clashesWithBuildPrice = (run: LabRunState, profile: AutoBuyBuildProfile, r
 const isDeadRelic = (id: string, profile: AutoBuyBuildProfile): boolean => {
   const r = LAB_RELIC_MAP.get(id);
   if (!r) return true;
+  if (profile.ownedRelics.has('pure-optics-rig')) {
+    if (isRelicBlockedByPureOptics(r)) return true;
+    if (id === 'tar-detonator' && !profile.hasNonBlastStickyPayoff) return true;
+  }
   if (STICKY_PAYOFF_RELICS.has(id) && !profile.hasSticky) return true;
   if (id === 'kintsugi-gold' && !profile.hasGlass) return true;
   if (id === 'smelt-hammer' && !(profile.hasSteel && profile.hasBlast)) return true;
-  if ((id === 'miracle-fertilizer' || id === 'harvest-scythe') && !profile.hasOrchard) return true;
+  if (id === 'miracle-fertilizer' && !profile.hasOrchard) return true;
+  if (id === 'harvest-scythe' && !profile.hasHarvestableOrchard) return true;
   if (id === 'overheal-cannon' && !profile.hasHealer) return true;
+  if ((id === 'chain-bounty' || id === 'target-surge') && !profile.hasMultiMarks) return true;
   if (MARKS_PAYOFF_RELICS.has(id) && !profile.hasMarks) return true;
   if (id === 'copper-coil' && !profile.hasBlast) return true;
   if (id === 'inferno-core' && !profile.hasFire) return true;
@@ -506,7 +636,12 @@ const isDeadRelic = (id: string, profile: AutoBuyBuildProfile): boolean => {
   if (id === 'unique-snowball' && !profile.hasBlast) return true;
   if (id === 'pressure-cooker' && profile.boardSize >= 12) return true;
   if (id === 'slim-deck-blade' && profile.deckTrimmed < 4) return true;
-  if (r.from.length === 0 || SELF_ENABLING_RELICS.has(id)) return false;
+  if (id === 'bolt-surge' && !profile.hasBoltGrower) return true;
+  if (id === 'gilded-deck' && profile.upgradedCards === 0) return true;
+  if ((id === 'omega-anvil' || id === 'living-mountain') && !profile.hasSlotPower) return true;
+  if (id === 'ascending-ladder' && !profile.canTrackThreeTraits) return true;
+  if (id === 'master-anvil' && !profile.hasUnevolvedWeapon) return true;
+  if (r.from.length === 0 || SELF_ENABLING_RELIC_IDS.has(id)) return false;
   const hardFrom = r.from.filter(a => HARD_DEP_ATTRS.has(a));
   if (hardFrom.length === 0) return false;
   return !hardFrom.some(a => profile.produced.has(a));
@@ -553,6 +688,7 @@ export const scoreAutoBuyOffer = (
   let score = (offer.rarity - 1) * 7;
   if (isFreeGift) score += 24;
   if (offer.locked) score += 22; // Respect a card the player deliberately locked!
+  if (offer.locked && offer.lockedFromPrevShop && profile.ownedRelics.has('cursed-hook')) score += 20;
   if (offer.signature) score += 40;
   if (offer.synergyCallout) score += 14;
 
@@ -560,6 +696,9 @@ export const scoreAutoBuyOffer = (
   if (offer.kind === 'weapon') {
     const w = LAB_WEAPON_MAP.get(offer.itemId);
     if (!w) return reject('unknown_weapon');
+    if (profile.ownedRelics.has('pure-optics-rig') && PURE_OPTICS_BLOCKED_WEAPONS.has(w.id)) {
+      return reject('pure_optics_locked');
+    }
 
     const isOwned = hasLabWeapon(run, w.id);
     if (isOwned && !canUpgradeLabWeapon(run, w.id)) return reject('max_level');
@@ -613,7 +752,7 @@ export const scoreAutoBuyOffer = (
     if (w.id === 'wild-card') score -= 12;
     if (w.id === 'keen-dagger' && run.fighter === 'Plump Pig') score -= 18; // −20% coins hurts Pig
 
-    // Mild caution on fast-Set weapons for non-Fox players (penalty if slower than 5s)
+    // Mild caution on fast-Match weapons for non-Fox players (penalty if slower than 8s)
     if (w.id === 'war-drum' && run.fighter !== 'Sly Fox') score -= 10;
 
     const matchedLane = primaryMatch ?? consumedMatch ?? producedMatch ?? specificProduces[0];
@@ -639,6 +778,11 @@ export const scoreAutoBuyOffer = (
   if (offer.kind === 'craft') {
     const c = LAB_SHOP_CRAFT_MAP.get(offer.itemId);
     if (!c) return reject('unknown_craft');
+    if (profile.ownedRelics.has('pure-optics-rig') && PURE_OPTICS_BLOCKED_CRAFTS.has(c.id)) {
+      return reject('pure_optics_locked');
+    }
+    // Same-shelf buys (Pure Optics Rig, a board shrink) can leave a craft with nothing to do.
+    if (!labCraftHasEffect(run, c.id)) return reject('craft_no_effect');
 
     // Never repaint 8 cards one color on Emperor Penguin / Rainbow builds!
     if (c.id === 'craft-repaint-8' && (run.fighter === 'Emperor Penguin' || profile.primaryLanes.has('rainbow'))) {
@@ -685,7 +829,7 @@ export const scoreAutoBuyOffer = (
         score += 36;
         break;
       case 'craft-steel-2':
-        if (!profile.ownedRelics.has('smelt-hammer') && !profile.hasBlast) return reject('no_steel_synergy');
+        if (!profile.hasBlast) return reject('no_steel_synergy');
         score += profile.ownedRelics.has('smelt-hammer') ? 46 : 18;
         break;
       case 'craft-repaint-8':
@@ -750,11 +894,10 @@ export const scoreAutoBuyOffer = (
   if (ALWAYS_SKIP_RELIC_IDS.has(r.id)) return reject('unsafe_relic');
   if (isDeadRelic(r.id, profile)) return reject('dead_relic');
 
-  // Heart-costing relic safety (accounts for Duplicator Mirror doubling the penalty!)
+  // Heart-costing relic safety (Duplicator Mirror charges item heart cost ONCE, matching engine.ts!)
   const baseHeartCost = RELIC_HEART_COST[r.id] ?? 0;
   if (baseHeartCost > 0) {
-    const dupMult = (run.attrs.nextRelicDuplicate ?? 0) > 0 && (r.maxStacks === undefined || relicCount(run, r.id) + 1 < r.maxStacks) ? 2 : 1;
-    const totalHeartCost = baseHeartCost * dupMult;
+    const totalHeartCost = baseHeartCost;
     const projectedMax = run.maxHearts - totalHeartCost;
     const projectedCur = Math.min(run.hearts, projectedMax);
     if (projectedMax < 5 || projectedCur < 5) return reject('heart_unsafe');
@@ -843,7 +986,6 @@ export const scoreAutoBuyOffer = (
     score += 36;
   }
   if (r.id === 'heavy-purse' && (run.fighter === 'Plump Pig' || run.coins >= 80)) score += 28;
-  if (r.id === 'cursed-hook' && offer.locked) score += 20;
 
   // Universal high-value economy, utility & survivability gems
   switch (r.id) {
@@ -858,7 +1000,7 @@ export const scoreAutoBuyOffer = (
       score += 36;
       break;
     case 'master-anvil':
-      score += run.weapons.some(w => !run.evolvedWeapons.includes(w)) ? 44 : 10;
+      score += profile.hasUnevolvedWeapon ? 44 : 10;
       break;
     case 'black-market':
       score += run.floor <= 5 ? 34 : 8;
@@ -928,7 +1070,7 @@ export const scoreAutoBuyOffer = (
     meta = { reason: 'loop_bridge', bridgeFrom: fromProduced, bridgeTo: toConsumed, matchedLane: toConsumed };
   } else if (fromHitsPrimary || toHitsPrimary || fromHitsProduced || toHitsConsumed) {
     meta = { reason: 'primary_relic', matchedLane };
-  } else if (r.id === 'phoenix-feather' || r.id === 'nine-lives' || r.id === 'immortal-bloom' || r.id === 'iron-bamboo') {
+  } else if (r.id === 'phoenix-feather' || r.id === 'nine-lives' || r.id === 'immortal-bloom') {
     meta = { reason: 'survival_gem', matchedLane };
   } else if (r.id === 'black-market' || r.id === 'piggy-bank' || r.id === 'treasure-map' || r.id === 'heavy-purse' || r.id === 'lucky-clover') {
     meta = { reason: 'econ_gem', matchedLane };
@@ -1014,8 +1156,8 @@ export const chooseNextAutoBuyAction = (
         : { reason: 'roll_paid', wasFreeRoll: false, rollCost: cost };
 
   if (isFreeRoll) {
-    // Don't waste a free roll if you're totally broke with no Black Market to spawn a 0¢ gift!
-    if (spendableCoins >= 12 || relicCount(run, 'black-market') > 0) {
+    // Don't waste a free roll if you're totally broke (Black Market only grants a 0¢ gift on the opening shelf, rerolls === 0!)
+    if (spendableCoins >= 12) {
       return { type: 'roll', cost: 0, wasFree: true, meta: rollMeta(0, true) };
     }
     return null;

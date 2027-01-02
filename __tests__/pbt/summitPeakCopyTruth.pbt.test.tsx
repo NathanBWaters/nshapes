@@ -227,7 +227,7 @@ describe('Summit Peak Copy-Truth & Mounted UI PBT', () => {
 
     // 1d. Reworked Weapon Evo, Relic, and Hero copy-vs-runtime truth (prevents Piñata/Marks/Sap copy drift!)
     expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['pinata'])).toMatch(/2 Piñatas/i);
-    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['pinata'])).toMatch(/clear the board/i);
+    expect(labBulletsText(LAB_WEAPON_EVO_B_BULLETS['pinata'])).toMatch(/(?:wipe|clear) the board/i);
     expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['pinata'])).toMatch(/8/);
     expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['pinata'])).toMatch(/×2\.5/i);
     expect(labBulletsText(LAB_WEAPON_EVO_BULLETS['crossbow-sight'])).toMatch(/3/);

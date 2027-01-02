@@ -241,7 +241,7 @@ export const generateRunTraitPlan = (
 
     plan[1] = { start: f1 };
     plan[2] = { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'New traits!' };
-    plan[3] = { start: f3Start, shift: ALL_FOUR, shiftAtPct: 0.8, banner: 'All 4 traits! Sets hit ×8!' };
+    plan[3] = { start: f3Start, shift: ALL_FOUR, shiftAtPct: 0.8, banner: 'All 4 traits! Matches hit ×8!' };
     plan[4] = { start: ALL_FOUR };
     plan[5] = { start: ALL_FOUR };
     plan[6] = { start: ALL_FOUR };
@@ -274,10 +274,10 @@ export const generateRunTraitPlan = (
   plan[2] = f2ActuallyShifts
     ? { start: f2Start, shift: f2Shift, shiftAtPct: 0.5, banner: 'New traits!' }
     : { start: f2Start };
-  plan[3] = { start: f3Start, shift: f3Shift, shiftAtPct: 0.8, banner: 'A third trait! Sets hit ×2!' };
+  plan[3] = { start: f3Start, shift: f3Shift, shiftAtPct: 0.8, banner: 'A third trait! Matches hit ×2!' };
   plan[4] = { start: f4 };
   plan[5] = { start: f5 };
-  plan[6] = { start: f6Start, shift: ALL_FOUR, shiftAtPct: 0.85, banner: 'All 4 traits! Sets hit ×8!' };
+  plan[6] = { start: f6Start, shift: ALL_FOUR, shiftAtPct: 0.85, banner: 'All 4 traits! Matches hit ×8!' };
   return plan;
 };
 
@@ -344,7 +344,7 @@ export const labEnemyFor = (
       startTraits: planEntry.start,
       shiftAtHpPct: planEntry.shift ? (planEntry.shiftAtPct ?? 0.5) : undefined,
       shiftTraits: planEntry.shift,
-      shiftBanner: planEntry.shift ? (planEntry.banner ?? (planEntry.shift.length >= 4 ? 'All 4 traits! Sets hit ×8!' : 'The traits changed!')) : undefined,
+      shiftBanner: planEntry.shift ? (planEntry.banner ?? (planEntry.shift.length >= 4 ? 'All 4 traits! Matches hit ×8!' : 'The traits changed!')) : undefined,
     };
   }
 
@@ -361,7 +361,7 @@ export const labEnemyFor = (
     shiftAtHpPct: shifts ? foe.shiftAtHpPct : undefined,
     shiftTraits: shifts ? shiftTraits : undefined,
     shiftBanner: shifts
-      ? (shiftTraits!.length >= 4 ? 'All 4 traits! Sets hit ×8!' : 'The traits changed!')
+      ? (shiftTraits!.length >= 4 ? 'All 4 traits! Matches hit ×8!' : 'The traits changed!')
       : undefined,
   };
 };

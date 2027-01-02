@@ -73,7 +73,7 @@ export const LabMissSheet: React.FC<LabMissSheetProps> = ({ miss, onGotIt, onNev
     </View>
   );
   return (
-    <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onGotIt} accessibilityLabel={`Not a Set. ${why}`} testID="lab-miss-sheet">
+    <MotionModal visible={modal.rendered} interactive={!modal.closing} onRequestClose={onGotIt} accessibilityLabel={`Not a Match. ${why}`} testID="lab-miss-sheet">
       <View style={[s.over, { paddingTop: topInset + 10, paddingBottom: bottomInset + 10 }]} pointerEvents={modal.closing ? 'none' : 'auto'}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.dark, modal.backdropStyle]} />
         {/* A tap beside the page does nothing: it is easy to hit while you are still tapping cards. */}
@@ -81,7 +81,7 @@ export const LabMissSheet: React.FC<LabMissSheetProps> = ({ miss, onGotIt, onNev
         <Animated.View style={[s.page, PAPER_SHADOW.lg, { width: pageW }, short && s.pageShort, modal.panelStyle]}>
           <View style={s.head}>
             <SetVerdictIcon good={false} size={short ? 26 : 32} />
-            <Text style={[s.title, { fontSize: scaleText(short ? 23 : 28, textScale) }]} numberOfLines={1}>Not a Set!</Text>
+            <Text style={[s.title, { fontSize: scaleText(short ? 23 : 28, textScale) }]} numberOfLines={1}>Not a Match!</Text>
           </View>
           <View style={side ? s.sides : [s.stack, short && s.stackShort]}>
             <View style={[s.part, side && s.half, short && s.stackShort]}>

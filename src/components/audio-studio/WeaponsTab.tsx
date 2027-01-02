@@ -21,7 +21,7 @@ type WeaponCfg = AudioConfig['weapons'][string];
 const WEAPON_BOOLS: readonly ['enabled' | 'riffEnabled' | 'stingEnabled' | 'drumEnabled', string, string?][] = [
   ['enabled', 'Master Enabled'],
   ['riffEnabled', 'Background Band Riff', 'Plays 1-bar riff during band spotlight turns'],
-  ['stingEnabled', 'Fire Sting SFX', 'Plays quick run when weapon triggers on a Set'],
+  ['stingEnabled', 'Fire Sting SFX', 'Plays quick run when weapon triggers on a Match'],
   ['drumEnabled', 'Percussion Beat Layer', 'Plays optional Drum 1 / Drum 2 beat'],
 ];
 const WEAPON_SLIDERS: readonly SliderField<NumericKey<WeaponCfg>>[] = [

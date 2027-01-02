@@ -58,8 +58,8 @@ export const CuesTab: React.FC<CuesTabProps> = ({ cfg }) => {
 
   return (
     <View style={studioSt.col}>
-      <SectionCard title="Set Payouts & Cascade Chain Timing" subtitle="Tier 0–3 hit loudness curve, damage size breakpoints, jackpot chain length & picture sync" icon="lorc/bright-explosion" modified={!deepEqual(cfg.payouts, FACTORY_AUDIO_CONFIG.payouts)} onReset={() => AudioConfigStore.resetSection('payouts')}>
-        <ToggleRow label="Set Payout Audio Enabled" value={cfg.payouts.enabled} modified={cfg.payouts.enabled !== FACTORY_AUDIO_CONFIG.payouts.enabled} onChange={(on) => AudioConfigStore.update((d) => { d.payouts.enabled = on; })} />
+      <SectionCard title="Match Payouts & Cascade Chain Timing" subtitle="Tier 0–3 hit loudness curve, damage size breakpoints, jackpot chain length & picture sync" icon="lorc/bright-explosion" modified={!deepEqual(cfg.payouts, FACTORY_AUDIO_CONFIG.payouts)} onReset={() => AudioConfigStore.resetSection('payouts')}>
+        <ToggleRow label="Match Payout Audio Enabled" value={cfg.payouts.enabled} modified={cfg.payouts.enabled !== FACTORY_AUDIO_CONFIG.payouts.enabled} onChange={(on) => AudioConfigStore.update((d) => { d.payouts.enabled = on; })} />
         <View style={studioSt.wrap}>
           {(['Tap (T0)', 'Thump (T1)', 'Slam (T2)', 'MEGA (T3)'] as const).map((lbl, idx) => (
             <StudioChip key={lbl} label={`Test ${lbl}`} small accent="yellow" onPress={() => { unlockAudio(); band.payout({ combo: idx * 2 + 1, tier: idx }); }} />

@@ -670,7 +670,7 @@ describe('Summit Peak Engine', () => {
     expect(res200.steps[0].damageDelta).toBe(Math.round(baseDmg * 3));
     expect(res200.fight.superCritsThisFight).toBe(1);
 
-    // 2. Executioner's Crown doubles Crit damage (4× Crit, 5× Super Crit)!
+    // 2. Executioner's Crown doubles Crit damage (4× Crit, 6× Super Crit)!
     const crownRun100 = {
       ...start0.run,
       relics: ['executioners-crown'],
@@ -689,7 +689,7 @@ describe('Summit Peak Engine', () => {
     };
     const crownRes35 = resolveLabMatch(crownRun200, { ...start0.fight, board, foeHp: 999, foeMaxHp: 999 }, trio);
     expect(crownRes35.steps[0].isSuperCrit).toBe(true);
-    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 5));
+    expect(crownRes35.steps[0].damageDelta).toBe(Math.round(baseDmg * 6));
 
     // 3. Crossbow Sight guarantees Crit on Marked cards and Marks another card (without flat Crit %)!
     const xbowRun = { ...start0.run, weapons: ['crossbow-sight'], relics: [] };
@@ -700,7 +700,7 @@ describe('Summit Peak Engine', () => {
     for (let s = 1; s <= 15; s++) {
       const xr = resolveLabMatch({ ...xbowRun, rngState: s * 31 }, { ...start0.fight, board: markedBoard, foeHp: 999, foeMaxHp: 999 }, markedTrio);
       expect(xr.steps[0].isCrit).toBe(true);
-      expect(xr.fight.board.filter(c => Boolean(c.marked)).length).toBeGreaterThanOrEqual(2);
+      expect(xr.fight.board.filter(c => Boolean(c.marked)).length).toBe(1);
     }
 
     // 4. Glass Lance (folded relic) fires a free fresh Laser on Crit + Sniper Lens stamps +3 Spot Power on Crit!

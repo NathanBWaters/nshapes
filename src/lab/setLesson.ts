@@ -72,10 +72,10 @@ export function makeQuestion(ask: Ask, seed: number): SetQuestion {
  * the other, one of them broken, and everything different at the end.
  */
 export const DEMO_ASKS: readonly Ask[] = [
-  { color: 'broken', say: 'Quick quiz! Is this a Set?' },
-  { color: 'different', shape: 'same', say: 'Check color, then shape. Is this a Set?' },
+  { color: 'broken', say: 'Quick quiz! Is this a Match?' },
+  { color: 'different', shape: 'same', say: 'Check color, then shape. Is this a Match?' },
   { color: 'same', shape: 'broken' },
-  { color: 'different', shape: 'different', say: 'This one looks crazy! Is it a Set?' },
+  { color: 'different', shape: 'different', say: 'This one looks crazy! Is it a Match?' },
 ];
 
 /** A new trait alone, then one trait more in every question, up to all of the floor's. A few about each when several are new. */
@@ -107,7 +107,7 @@ export function answerQuiz(q: SetQuiz, said: boolean): SetQuiz {
   const right = said === now.isSet, questions = [...q.questions];
   // Asked again once, with other cards: a quiz always ends. It comes before the last question, which is the big one.
   if (!right && !now.again) {
-    const again = { ...makeQuestion({ ...now.ask, fresh: undefined, say: 'One more like that. Is this a Set?' }, q.seed + 977 + q.at * 31), again: true };
+    const again = { ...makeQuestion({ ...now.ask, fresh: undefined, say: 'One more like that. Is this a Match?' }, q.seed + 977 + q.at * 31), again: true };
     questions.splice(Math.max(q.at + 1, questions.length - 1), 0, again);
   }
   return { ...q, said, right: q.right + (right ? 1 : 0), filled: q.filled + (right || now.again ? 1 : 0), questions };
@@ -120,14 +120,14 @@ const upper = (s: string): string => `${s[0].toUpperCase()}${s.slice(1)}`;
 export function quizLine(q: SetQuiz): { line: string; tone: 'ask' | 'cheer' | 'oops' } {
   const now = quizQuestion(q);
   if (!now) return { line: 'You know the rule!', tone: 'cheer' };
-  if (q.said === null) return { line: now.ask.say ?? 'Is this a Set?', tone: 'ask' };
+  if (q.said === null) return { line: now.ask.say ?? 'Is this a Match?', tone: 'ask' };
   const right = wasRight(q);
   const lines = checkSet(now.cards, now.traits), broken = lines.find(l => l.verdict === 'broken');
   const alike = lines.every(l => l.verdict === lines[0].verdict);
   if (broken) return { line: `${right ? 'Right! ' : ''}${upper(sayBroken(broken))}. ${NEVER_TWO}`, tone: right ? 'cheer' : 'oops' };
-  const why = lines.length === 1 ? `all ${HOW[lines[0].verdict as 'same' | 'different']}. A Set`
-    : alike ? `${lines.length} traits, all ${HOW[lines[0].verdict as 'same' | 'different']}. A Set`
-    : lines.length > 2 ? 'every trait is all the same or all different. A Set'
-    : `${lines.map(l => `${TRAIT_NAME[l.trait].toLowerCase()} ${HOW[l.verdict as 'same' | 'different']}`).join(', ')}. A Set`;
+  const why = lines.length === 1 ? `all ${HOW[lines[0].verdict as 'same' | 'different']}. A Match`
+    : alike ? `${lines.length} traits, all ${HOW[lines[0].verdict as 'same' | 'different']}. A Match`
+    : lines.length > 2 ? 'every trait is all the same or all different. A Match'
+    : `${lines.map(l => `${TRAIT_NAME[l.trait].toLowerCase()} ${HOW[l.verdict as 'same' | 'different']}`).join(', ')}. A Match`;
   return { line: right ? `Yes! ${upper(why)}!` : `Look: ${why}!`, tone: right ? 'cheer' : 'oops' };
 }

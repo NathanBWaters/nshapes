@@ -28,7 +28,7 @@ const costly = Object.keys(LAB_HEART_PRICES).map(ref => ref.replace('relic:', ''
 describe('A heart is a price', () => {
   it('is what the card says, for every card that says it', () => {
     for (const relic of LAB_RELICS) {
-      const said = /^−(\d+) hearts?$/.exec(labItemInfo('relic', relic.id)?.bullets.bad?.text ?? '');
+      const said = /^−(\d+) hearts?(?: all climb)?$/.exec(labItemInfo('relic', relic.id)?.bullets.bad?.text ?? '');
       expect([relic.id, heartPrice('relic', relic.id)]).toEqual([relic.id, said ? Number(said[1]) : 0]);
     }
     expect(costly.every(id => LAB_RELIC_MAP.has(id))).toBe(true);
@@ -47,7 +47,17 @@ describe('A heart is a price', () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 400; seed++) {
       for (const hearts of [1, 2, 4, 8]) {
-        const base = { ...createLabRunForFighter('Corgi', seed), hearts, maxHearts: 8, floor: 2 + (seed % 4), coins: 200, phase: 'shop' as const };
+        // Build with Crit, Blast, and Orchard so heart-priced relics are eligible when hearts allow.
+        const base = {
+          ...createLabRunForFighter('Corgi', seed),
+          weapons: ['keen-dagger', 'blast-powder', 'greedy-chest'],
+          weaponSlots: undefined,
+          hearts,
+          maxHearts: 8,
+          floor: 2 + (seed % 4),
+          coins: 200,
+          phase: 'shop' as const,
+        };
         const { shop } = generateLabShop(base, 0);
         for (const o of shop.offers) {
           expect([seed, hearts, o.itemId, canPayHearts(base, o.kind, o.itemId)]).toEqual([seed, hearts, o.itemId, true]);
@@ -68,11 +78,11 @@ describe('A heart is a price', () => {
     expect(buyLabShopOffer(one, 0, { payWithHeart: true })).toBe(one);
   });
 
-  it('stops a second copy that could not be paid, and keeps it for the next item', () => {
+  it('charges hearts only once when Duplicator Mirror doubles a heart-priced relic', () => {
     const run = inShop({ hearts: 2, maxHearts: 8 }, [{ itemId: 'loaded-dice' }]);
     const bought = buyLabShopOffer({ ...run, attrs: { ...run.attrs, nextRelicDuplicate: 1 } }, 0);
-    expect(bought.relics.filter(r => r === 'loaded-dice')).toHaveLength(1);
-    expect([bought.hearts, bought.attrs.nextRelicDuplicate]).toEqual([1, 1]);
+    expect(bought.relics.filter(r => r === 'loaded-dice')).toHaveLength(2);
+    expect([bought.hearts, bought.maxHearts, bought.attrs.nextRelicDuplicate]).toEqual([1, 7, 0]);
   });
 
   it('is what a Roll costs with Bone Dice: no heart to spare, no Roll, free ones too', () => {

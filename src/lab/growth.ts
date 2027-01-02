@@ -36,11 +36,12 @@ export const LAB_GROWS: readonly Grows[] = [
   { id: 'fire', label: 'Fire', look: 'fire', unit: '%', kept: r => r.attrs.bonusFirePct, floor: f => f.tempFireBonusPct, live: s => s.firePct },
   { id: 'laser', label: 'Laser', look: 'laser', unit: '%', kept: r => r.attrs.bonusLaserPct, floor: f => f.tempLaserBonusPct, live: s => s.laserPct },
   { id: 'ricochet', label: 'Bounce', look: 'ricochet', unit: '%', kept: r => r.attrs.bonusRicochetPct, floor: f => f.tempRicochetBonusPct, live: s => s.ricochetPct },
-  { id: 'echo', label: 'Echo', look: 'echo', unit: '%', kept: r => r.attrs.bonusEchoPct + (r.attrs.smeltersEchoPct ?? 0) + (r.axolotlEchoBonus ?? 0), floor: f => f.tempEchoBonusPct, live: s => s.echoPct },
+  { id: 'bounce_damage', label: 'Bounce damage', look: 'ricochet', unit: '%', kept: r => r.attrs.bonusRicochetDmgPct ?? 0, live: s => s.bounceDamageMult * 100 },
+  { id: 'echo', label: 'Echo', look: 'echo', unit: '%', kept: r => r.attrs.bonusEchoPct + (r.attrs.smeltersEchoPct ?? 0) + (r.attrs.chainReactionEchoPct ?? 0) + (r.axolotlEchoBonus ?? 0), floor: f => f.tempEchoBonusPct, live: s => s.echoPct },
   { id: 'damage', label: 'Damage', look: 'slot_power', icon: 'lorc/fist', unit: '', kept: r => (r.attrs.bonusBaseDmg ?? 0) + (r.attrs.snowballDmg ?? 0), live: s => s.bonusBaseDmg + s.snowballDmg },
   { id: 'effects', label: 'Bonus damage', look: 'blast', unit: '%', kept: r => (r.attrs.bonusChainPct ?? 0) + (r.attrs.bonusMatchDmgPct ?? 0), live: (_, r) => (r.attrs.bonusChainPct ?? 0) + (r.attrs.bonusMatchDmgPct ?? 0) },
   { id: 'luck', label: 'Luck', look: 'luck', unit: '', kept: r => r.attrs.luck, live: s => s.luck },
-  { id: 'coins_a_set', label: 'Coins a Set', look: 'coins', unit: '', kept: r => r.attrs.bonusCoinPerMatch ?? 0, live: (_, r) => r.attrs.bonusCoinPerMatch ?? 0 },
+  { id: 'coins_a_set', label: 'Coins a Match', look: 'coins', unit: '', kept: r => r.attrs.bonusCoinPerMatch ?? 0, live: (_, r) => r.attrs.bonusCoinPerMatch ?? 0 },
   { id: 'bolts', label: 'Bolt damage', look: 'bolts', unit: '', kept: r => r.attrs.boltCharge, live: s => s.boltCharge },
   { id: 'hearts', label: 'Max hearts', look: 'vitality', unit: '', kept: r => r.maxHearts, live: s => s.maxHearts },
   { id: 'heal', label: 'Hearts', look: 'vitality', icon: 'lorc/heart-inside', unit: '', kept: r => r.hearts, live: () => 0, instant: true },
@@ -49,9 +50,9 @@ export const LAB_GROWS: readonly Grows[] = [
   { id: 'hint', label: 'Hints', look: 'luck', icon: 'lorc/light-bulb', unit: '', kept: r => r.hints, live: () => 0, instant: true },
   // Told for a whole floor only: on a single Set they would be there every time.
   { id: 'spots', label: 'Spot damage', look: 'slot_power', unit: '', kept: () => 0, live: s => s.slotPowerTotal },
-  { id: 'rainbows', label: 'Rainbow Sets', look: 'rainbow', unit: '', kept: () => 0, live: s => s.rainbowCount, onlyIfUsed: true },
+  { id: 'rainbows', label: 'Rainbow Matches', look: 'rainbow', unit: '', kept: () => 0, live: s => s.rainbowCount, onlyIfUsed: true },
   { id: 'uniques', label: 'Nothing the same', look: 'prism', unit: '', kept: () => 0, live: s => s.uniqueCount, onlyIfUsed: true },
-  { id: 'clones', label: 'Identical Sets', look: 'clones', unit: '', kept: () => 0, live: s => s.cloneCount, onlyIfUsed: true },
+  { id: 'clones', label: 'Identical Matches', look: 'clones', unit: '', kept: () => 0, live: s => s.cloneCount, onlyIfUsed: true },
 ];
 
 const GROWS = Object.fromEntries(LAB_GROWS.map(g => [g.id, g])) as Record<LabGrowthId, Grows>;

@@ -49,7 +49,7 @@ export function labFoeSays(ability: LabEnemyAbilityId, { traits, difficulty, fig
   const stall = () => getStallStrikeSeconds(traits.length, difficulty, fighter);
   switch (ability) {
     case 'gleam_warmup': return `Match my shiny card for +${GLEAM_WARMUP_COINS} coins!`;
-    case 'stall_striker': return `Find a Set in ${stall()} seconds or lose 1 heart!`;
+    case 'stall_striker': return `Find a Match in ${stall()} seconds or lose 1 heart!`;
     case 'clock_thief': return `Make a mistake and I steal ${getClockThiefSeconds(difficulty)} seconds!`;
     case 'board_shrinker': return `I take away a card every ${getBoardShrinkIntervalSeconds(traits.length, difficulty)} seconds!`;
     case 'thick_shell': return `Hits under ${formatShellSize(getThickShellSize(foe))} deal half damage. Not Crits!`;
@@ -58,14 +58,14 @@ export function labFoeSays(ability: LabEnemyAbilityId, { traits, difficulty, fig
     case 'coin_pickpocket': return 'I steal your coins. Beat me to get double back!';
     case 'bomb_trapper': return `Match my bomb in ${getBombFuseSeconds(traits.length, difficulty, fighter)} seconds or lose 1 heart!`;
     case 'spike_trapper': return `I put spikes on ${getSpikeCount(difficulty)} cards. They cost 1 heart!`;
-    case 'boss_tri_hydra': return `Rainbows deal +${Math.round((HYDRA_RAINBOW_MULT - 1) * 100)}%! Other Sets deal less!`;
-    case 'boss_all_brains': return 'Match a Brain every 3 Sets or lose 1 heart!';
+    case 'boss_tri_hydra': return `Rainbows deal +${Math.round((HYDRA_RAINBOW_MULT - 1) * 100)}%! Other Matches deal less!`;
+    case 'boss_all_brains': return 'Use a Brain every 3 Matches or lose 1 heart!';
     case 'boss_chrono_zero': return coop
       ? `${CHRONO_FAST_MS / 1000} seconds of +40% damage, then ${(CHRONO_CYCLE_MS - CHRONO_FAST_MS) / 1000} without!`
       : 'Fast clock: +40% damage! Then the clock stops!';
     case 'boss_void_maw': return `I eat a card every ${getBoardShrinkIntervalSeconds(traits.length, difficulty)}s. Wait ${stall()}s, lose 2 hearts!`;
     case 'boss_quill_star': return 'Break my 3 crystals! Each blocks 20% damage!';
-    case 'boss_draconis': return 'I change the traits every 3 Sets!';
+    case 'boss_draconis': return 'I change the traits every 3 Matches!';
   }
 }
 

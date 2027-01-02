@@ -41,6 +41,7 @@ export type VisualCard = CardType & {
   stickyCharges?: number;
   orchardKind?: LabOrchardKind;
   orchardStacks?: number;
+  chestCoins?: number;
   isGoldenBall?: boolean;
   isTrapBomb?: boolean;
   isTrapSpike?: boolean;
@@ -53,6 +54,7 @@ export type VisualCard = CardType & {
   isMirrorSplitter?: boolean;
   isGleamCard?: boolean;
   bombCountdownSec?: number;
+  lethalTrapKind?: 'guillotine_crown' | 'clockwork_snare';
   phantomWildOverlay?: boolean;
   phantomWildTrait?: 'color' | 'shape' | 'number' | 'shading';
   ephemeral?: boolean;
@@ -60,9 +62,15 @@ export type VisualCard = CardType & {
 
 const CARD_TEST_ID = (c: CardType) => `card-${c.shape}-${c.color}-${c.number}-${c.shading}`;
 
+/** Remaining Sticky hits: explicit `stickyCharges` (or `health`) overrides the `'sticky'` deck stamp so Match 1 drops 2 → 1. */
+const stickyHitsOf = (card: VisualCard): number => {
+  if (card.stickyCharges !== undefined) return Math.max(0, Math.round(card.stickyCharges));
+  if (card.health !== undefined) return Math.max(0, Math.round(card.health));
+  return card.stamps?.includes('sticky') ? 2 : 1;
+};
+
 /** A card stays on the board when it is matched, until it runs out of hits. */
-export const isCardSticky = (card: VisualCard): boolean => (card.stickyCharges ?? card.health ?? 1) > 1;
-const stickyHitsOf = (card: VisualCard): number => Math.max(card.stickyCharges ?? 0, card.health ?? 1);
+export const isCardSticky = (card: VisualCard): boolean => stickyHitsOf(card) > 1;
 const retriggerCountOf = (card: VisualCard): number => {
   const raw = Math.max(card.retriggerCount ?? 0, card.stamps?.includes('retrigger') ? 1 : 0);
   return Math.min(2, Math.max(0, Math.round(raw)));
@@ -412,10 +420,14 @@ const CardSurfaceLayers: React.FC<{
   );
 };
 
-const markChipMeta = (flavor: MarkFlavor, card: VisualCard, markCount: number): { icon: IconName; label?: string } => {
+const markChipMeta = (flavor: MarkFlavor, card: VisualCard, markCount: number): { icon: IconName; label?: string; cracked?: boolean } => {
   const multi = markCount > 1 ? `×${markCount}` : undefined;
   switch (flavor) {
-    case 'pinata': { const b = `+${Math.round(card.bounty ?? 0)}`; return { icon: 'delapouite/pinata', label: multi ? `${b} · ${multi}` : b }; }
+    case 'pinata': {
+      const hits = Math.max(1, card.stickyCharges ?? card.health ?? 1);
+      const b = hits > 1 ? `+${Math.round(card.bounty ?? 0)} (${hits})` : `+${Math.round(card.bounty ?? 0)}!`;
+      return { icon: 'delapouite/pinata', label: multi ? `${b} · ${multi}` : b, cracked: hits <= 1 };
+    }
     case 'chest': { const b = `+${Math.round(card.chest ?? 0)}`; return { icon: 'delapouite/mimic-chest', label: multi ? `${b} · ${multi}` : b }; }
     default: return { icon: 'lorc/archery-target', label: multi };
   }
@@ -584,14 +596,14 @@ const FrozenIceFace: React.FC<{ turns: number; compact: boolean; textScale: numb
   textScale,
   withTestIds = true,
 }) {
-  const pillLabel = compact ? `${turns}` : `${turns} ${turns === 1 ? 'SET' : 'SETS'}`;
+  const pillLabel = compact ? `${turns}` : `${turns} ${turns === 1 ? 'MATCH' : 'MATCHES'}`;
   return (
     <View testID={withTestIds ? 'card-frozen-face' : undefined} style={styles.coverplateFace}>
       <Icon name="lorc/ice-cube" size={compact ? 28 : 38} color="#0369A1" noShadow />
       {!compact && <Text style={[styles.coverplateTitle, styles.frozenTitle, { fontSize: scaleText(10.5, textScale) }]} numberOfLines={1}>FROZEN</Text>}
       <View testID={withTestIds ? 'card-frost-badge' : undefined} style={styles.frozenLockPill}>
         <Icon name="lorc/padlock" size={compact ? 9 : 11} color="#F0F9FF" noShadow />
-        <Text style={[styles.frozenLockPillText, { fontSize: scaleText(compact ? 10 : 11, textScale) }]} numberOfLines={1}>{pillLabel}</Text>
+        <Text style={[styles.frozenLockPillText, { fontSize: scaleText(compact ? 10 : 10, textScale) }]} numberOfLines={1}>{pillLabel}</Text>
       </View>
     </View>
   );
@@ -620,42 +632,57 @@ const CrystalLockFace: React.FC<{ hits: number; compact: boolean; textScale: num
 
 interface PrioritizedChip { key: string; priority: number; summary: string; width: number; node: React.ReactNode; }
 
+const formatCompactOrchardNum = (n: number): string => {
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (abs >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  return `${Math.round(n)}`;
+};
+
 const buildOrchardChip = (
   card: VisualCard,
   treeSets: number,
+  eggStoredStep: number,
   chipH: ViewStyle,
   scaled11: number,
   textScale: number,
   withTestIds: boolean,
+  railW = Infinity,
+  compact = false,
 ): PrioritizedChip | null => {
   const stacks = card.orchardStacks ?? 0;
-  if (card.isBombedChest || card.isCursedChest) {
-    const label = card.isBombedChest ? 'BOMB' : '−15s';
+  if (card.isCursedChest) {
+    const label = '−15s';
     return {
       key: 'orchard-hazard-chest',
       priority: BADGE_PRIORITY.hazardChest,
-      summary: card.isBombedChest ? 'Bombed Chest' : 'Cursed Chest',
+      summary: 'Cursed Chest',
       width: badgeWidth(label, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
       node: (
         <View key="orchard-hazard-chest" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
           style={[styles.stateIndicator, styles.trapBombChip, chipH]}>
-          <Icon name={card.isBombedChest ? 'delapouite/time-dynamite' : 'lorc/locked-chest'} size={CARD_HAZARD_ICON_SIZE - 1} color="#FFFFFF" noShadow />
+          <Icon name="lorc/locked-chest" size={CARD_HAZARD_ICON_SIZE - 1} color="#FFFFFF" noShadow />
           <Text style={[styles.trapBombText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
         </View>
       ),
     };
   }
   if (card.goldenEgg || card.orchardKind === 'golden_egg') {
+    const rawStored = eggStoredStep > 0 && stacks > 0 ? Math.round(stacks * eggStoredStep) : 0;
+    const fullStored = rawStored > 0 ? `+${rawStored}` : 'EGG';
+    const stored = rawStored >= 1000 && (compact || badgeWidth(fullStored, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 6 }) > railW)
+      ? `+${formatCompactOrchardNum(rawStored)}`
+      : fullStored;
     return {
       key: 'golden-egg',
       priority: 17,
-      summary: 'Golden Egg',
-      width: badgeWidth('EGG', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 6 }),
+      summary: fullStored === 'EGG' ? 'Golden Egg' : `Golden Egg ${fullStored}`,
+      width: badgeWidth(stored, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 6 }),
       node: (
         <View key="golden-egg" testID={withTestIds ? 'card-golden-egg-badge' : undefined} pointerEvents="none"
           style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
           <Icon name="delapouite/golden-egg" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
-          <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]} numberOfLines={1}>EGG</Text>
+          <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]} numberOfLines={1}>{stored}</Text>
         </View>
       ),
     };
@@ -693,31 +720,55 @@ const buildOrchardChip = (
     };
   }
   if (card.orchardKind === 'greedy_chest') {
-    const label = card.chest ? `+${Math.round(card.chest)}` : undefined;
+    const rawDmg = card.chest ? Math.round(card.chest) : 0;
+    const rawCoins = card.chestCoins ? Math.round(card.chestCoins) : 0;
+    const fullDmg = rawDmg ? `+${rawDmg}` : '';
+    const fullCoins = rawCoins ? `+${rawCoins}¢` : '';
+    const fullLabel = fullDmg && fullCoins ? `${fullDmg}·${fullCoins}` : fullDmg || fullCoins || undefined;
+    const compactDmg = rawDmg ? formatCompactOrchardNum(rawDmg) : '';
+    const compactCoins = rawCoins ? `${formatCompactOrchardNum(rawCoins)}¢` : '';
+    const iconSz = compact ? 11 : CARD_HAZARD_ICON_SIZE;
+    const pad = compact ? 3.5 : 5;
+    let label = fullLabel;
+    if (fullLabel && (rawDmg >= 1000 || rawCoins >= 1000 || badgeWidth(fullLabel, { textScale, icon: iconSz, pad }) > railW)) {
+      const plusBoth = compactDmg && compactCoins ? `+${compactDmg}·${compactCoins}` : compactDmg ? `+${compactDmg}` : compactCoins ? `+${compactCoins}` : undefined;
+      const tightBoth = compactDmg && compactCoins ? `${compactDmg}·${compactCoins}` : plusBoth;
+      if (plusBoth && badgeWidth(plusBoth, { textScale, icon: iconSz, pad }) <= railW) {
+        label = plusBoth;
+      } else if (tightBoth) {
+        label = tightBoth;
+      }
+    }
+    const chipFont = compact && label && label.length >= 8 ? Math.max(8.5, scaled11 - 1) : scaled11;
+    const chipW = label
+      ? Math.min(railW, badgeWidth(label, { textScale: textScale * (chipFont / Math.max(1, scaled11)), icon: iconSz, pad }))
+      : badgeWidth('', { textScale, icon: iconSz, pad });
     return {
       key: 'orchard-greedy-chest',
       priority: 17,
-      summary: label ? `Greedy Chest ${label}` : 'Greedy Chest',
-      width: badgeWidth(label ?? '', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+      summary: fullLabel ? `Greedy Chest ${fullLabel}` : 'Greedy Chest',
+      width: chipW,
       node: (
         <View key="orchard-greedy-chest" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
-          style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
-          <Icon name="delapouite/mimic-chest" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
-          {label && <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>}
+          style={[styles.stateIndicator, styles.goldenEggChip, compact && styles.orchardCompactChip, chipH]}>
+          <Icon name="delapouite/mimic-chest" size={iconSz} color="#854D0E" noShadow />
+          {label && <Text style={[styles.goldenEggChipText, { fontSize: chipFont }]} numberOfLines={1}>{label}</Text>}
         </View>
       ),
     };
   }
   if (card.orchardKind === 'piggy_nest') {
+    const rate = `+${5 + stacks * 3}¢`;
     return {
       key: 'orchard-piggy-nest',
       priority: 17,
-      summary: 'Piggy Nest',
-      width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+      summary: `Piggy Nest ${rate}`,
+      width: badgeWidth(rate, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
       node: (
         <View key="orchard-piggy-nest" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
           style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
           <Icon name="lorc/pig-face" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
+          <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]} numberOfLines={1}>{rate}</Text>
         </View>
       ),
     };
@@ -756,11 +807,48 @@ const buildTopRightCandidates = (
   withTestIds: boolean,
   compact = false,
   hasLockedCover = false,
+  lethalTrapKind?: 'guillotine_crown' | 'clockwork_snare' | null,
 ): PrioritizedChip[] => {
   const out: PrioritizedChip[] = [];
   const iconSz = compact ? 11 : CARD_HAZARD_ICON_SIZE - 1;
-  const hasBomb = Boolean(card.isTrapBomb) || bombSec !== null;
-  if (hasBomb) {
+  const effectiveLethal = lethalTrapKind ?? card.lethalTrapKind ?? null;
+  const hasBomb = Boolean(card.isTrapBomb) || bombSec !== null || Boolean(effectiveLethal);
+  if (card.isBombedChest) {
+    const label = bombSec !== null ? `${Math.max(0, Math.ceil(bombSec))}s` : 'CHEST';
+    out.push({
+      key: 'bombed-chest',
+      priority: BADGE_PRIORITY.trapBomb,
+      summary: bombSec !== null ? `Bombed Chest ${label}` : 'Bombed Chest',
+      width: badgeWidth(label, { textScale, icon: iconSz, pad: compact ? 4 : 5 }),
+      node: (
+        <View key="bombed-chest" testID={withTestIds ? 'card-bombed-chest-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.trapBombChip, chipH]}>
+          <Icon name="lorc/locked-chest" size={iconSz} color="#FFFFFF" noShadow />
+          <Text style={[styles.trapBombText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
+        </View>
+      ),
+    });
+  } else if (effectiveLethal) {
+    const isGuillotine = effectiveLethal === 'guillotine_crown';
+    const secPart = bombSec !== null ? `${Math.max(0, Math.ceil(bombSec))}s` : '';
+    const label = secPart ? `KO ${secPart}` : 'KO';
+    const icon: IconName = isGuillotine ? 'lorc/guillotine' : 'lorc/time-trap';
+    out.push({
+      key: 'lethal-trap',
+      priority: BADGE_PRIORITY.trapBomb,
+      summary: isGuillotine
+        ? (secPart ? `Deadly Guillotine ${secPart}` : 'Deadly Guillotine Trap')
+        : (secPart ? `Deadly Clockwork ${secPart}` : 'Deadly Clockwork Trap'),
+      width: badgeWidth(label, { textScale, icon: iconSz, pad: compact ? 4 : 5 }),
+      node: (
+        <View key="lethal-trap" testID={withTestIds ? 'card-lethal-trap-badge' : undefined} pointerEvents="none"
+          style={[styles.stateIndicator, styles.lethalTrapChip, chipH]}>
+          <Icon name={icon} size={iconSz} color="#FEF08A" noShadow />
+          <Text style={[styles.lethalTrapText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
+        </View>
+      ),
+    });
+  } else if (hasBomb) {
     const label = bombSec !== null ? `${Math.max(0, Math.ceil(bombSec))}s` : '';
     out.push({
       key: 'trap-bomb',
@@ -794,15 +882,16 @@ const buildTopRightCandidates = (
   }
   const retrigger = retriggerCountOf(card);
   if (retrigger > 0 && !hasLockedCover) {
-    const label = `↻${retrigger}`;
+    const label = `${retrigger}`;
     out.push({
       key: 'retrigger',
       priority: BADGE_PRIORITY.retrigger,
-      summary: `Replay ${label}`,
-      width: badgeWidth(label, { textScale, pad: 5 }),
+      summary: `Replay ×${retrigger}`,
+      width: badgeWidth(label, { textScale, icon: iconSz, pad: compact ? 4 : 4.5 }),
       node: (
         <View key="retrigger" testID={withTestIds ? 'card-retrigger-badge' : undefined} pointerEvents="none"
           style={[styles.stateIndicator, styles.retriggerChip, chipH]}>
+          <Icon name={CARD_MARKS.replay.icon} size={iconSz} color={CARD_MARKS.replay.ink} noShadow />
           <Text style={[styles.retriggerText, { fontSize: scaled11 }]} numberOfLines={1}>{label}</Text>
         </View>
       ),
@@ -885,17 +974,21 @@ export interface CardProps {
   wildMask?: WildTraitMask;
   /** Optional live Bomb / Lethal Trap countdown seconds (calm crimson corner pill, never strobing). */
   bombCountdownSec?: number | null;
+  /** Optional Crimson Dare lethal trap kind (`guillotine_crown` / `clockwork_snare`) to distinguish instant-KO traps from 1-heart bombs. */
+  lethalTrapKind?: 'guillotine_crown' | 'clockwork_snare' | null;
   /** Optional flag indicating this card sits on an oiled board slot. */
   isOiled?: boolean;
-  /** How many Sets the Bonsai has to be left alone: an evolved one grows faster. */
+  /** How many Matches the Bonsai has to be left alone: an evolved one grows faster. */
   treeSets?: number;
+  /** Stored damage per Match inside a Golden Egg (Golden Motherlode Evo B = 110). */
+  eggStoredStep?: number;
   /** Optional calm steady Gleam Warm-Up highlight cue (never pulses/strobes). */
   isGleam?: boolean;
 }
 
 const Card: React.FC<CardProps> = ({
   card, onClick, disabled = false, isConnected = false, hideSelectionCheck = false,
-  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, isOiled = false, treeSets = 3, isGleam = false,
+  spaciousSingle = false, selected = false, isHint = false, wildMask, bombCountdownSec, lethalTrapKind, isOiled = false, treeSets = 3, eggStoredStep = 0, isGleam = false,
 }) => {
   recordComponentRender('Card', 360);
   const { shape, color, number, shading } = card;
@@ -933,11 +1026,15 @@ const Card: React.FC<CardProps> = ({
   const isFullPhantomWild = !hasLockedCover && Boolean(card.phantomWildOverlay && !card.phantomWildTrait && !card.isWild);
   const isWildFace = !hasLockedCover && (Boolean(card.isWild) || isFullPhantomWild);
   const effectiveBombSec = bombCountdownSec !== undefined ? bombCountdownSec : (card.bombCountdownSec ?? null);
+  const effectiveLethalKind = lethalTrapKind ?? card.lethalTrapKind ?? null;
   const markFlavor = markFlavorOf(card);
   const totalMarkCount = markCountOf(card);
-  // On its last Set a Sticky card still is one: that is the Set which clears it, and items wait for that.
-  const isSticky = !hasLockedCover && (isCardSticky(card) || card.stickyCharges === 1);
+  const isPinata = (card.bounty ?? 0) > 0;
+  const pinataHits = isPinata ? Math.max(1, card.stickyCharges ?? card.health ?? 1) : 0;
+  // Exclude Piñatas from the honey-drop Sticky chip (matching `CARD_MARKS.sticky.on` — Piñatas show their own hit count / cracked cue!).
+  const isSticky = !hasLockedCover && !isPinata && (isCardSticky(card) || card.stickyCharges === 1);
   const stickyHits = stickyHitsOf(card);
+  const isTwin = !hasLockedCover && !isWildFace && Boolean(card.twinOf);
   const pictureMarks = hasLockedCover ? [] : pictureMarksOf(card, isOiled);
 
   const finePointer = isFinePointerWeb();
@@ -998,12 +1095,12 @@ const Card: React.FC<CardProps> = ({
 
   const cell = useCardCell();
   const hasTopRight = Boolean(
-    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike ||
+    card.isBombedChest || card.isTrapBomb || effectiveBombSec !== null || Boolean(effectiveLethalKind) || card.isTrapSpike ||
     (!hasLockedCover && (retriggerCountOf(card) > 0 || card.isBrainCard || isGleamActive || card.isWild || isGlass)),
   );
   const hasBottomSpecial = Boolean(
     (card.bonusPoints ?? 0) > 0 || Boolean(markFlavor) || isSticky ||
-    Boolean(card.twinOf) || Boolean(card.goldenEgg) || Boolean(card.orchardKind) ||
+    isTwin || Boolean(card.goldenEgg) || Boolean(card.orchardKind) ||
     Boolean(card.isCursedChest) || Boolean(card.isBombedChest) || Boolean(card.isGoldenBall) ||
     Boolean(card.phantomWildOverlay) || pictureMarks.length > 0 || selected,
   );
@@ -1017,7 +1114,7 @@ const Card: React.FC<CardProps> = ({
   const cbW = cbColorCode ? badgeWidth(cbColorCode, { textScale, pad: 3 }) : 0;
   const wildNumW = isWildNumber ? badgeWidth('1·2·3', { textScale, pad: 4 }) : 0;
   const hasCriticalHazard = Boolean(
-    card.isTrapBomb || effectiveBombSec !== null || card.isTrapSpike || frozenTurns > 0 || card.isCrystalLocked || card.isBrainCard || isGleamActive,
+    card.isBombedChest || card.isTrapBomb || effectiveBombSec !== null || Boolean(effectiveLethalKind) || card.isTrapSpike || frozenTurns > 0 || card.isCrystalLocked || card.isBrainCard || isGleamActive,
   );
   const showFoilTag = isGoldFoil && !hasCriticalHazard;
   const goldFoilW = showFoilTag ? badgeWidth('2×¢', { textScale, icon: 10, pad: 4 }) : 0;
@@ -1035,7 +1132,7 @@ const Card: React.FC<CardProps> = ({
 
   // Build Top-Right corner candidates (first claims Top-Right on non-compact cards; extras enter Bottom-Left tray)
   const cardWithGleam = isGleamActive && !card.isGleam ? { ...card, isGleam: true } : card;
-  const topRightCandidates = buildTopRightCandidates(cardWithGleam, effectiveBombSec, chipH, scaled11, textScale, true, badges.compact, hasLockedCover);
+  const topRightCandidates = buildTopRightCandidates(cardWithGleam, effectiveBombSec, chipH, scaled11, textScale, true, badges.compact, hasLockedCover, effectiveLethalKind);
   const primaryTopRight = topRightCandidates[0] ?? null;
   const holoWordW = badgeWidth('HOLO', { textScale, icon: 10, pad: 5 });
   const topRail = !badges.compact
@@ -1052,7 +1149,7 @@ const Card: React.FC<CardProps> = ({
   const spilloverTopRight = placedTopRight ? topRightCandidates.slice(1) : topRightCandidates;
 
   // Build Orchard & Pop-Off Stamp candidates (on non-compact cards, primary anchors Bottom-Right if width allows)
-  const orchardChip = buildOrchardChip(card, treeSets, chipH, scaled11, textScale, true);
+  const orchardChip = buildOrchardChip(card, treeSets, eggStoredStep, chipH, scaled11, textScale, true, badges.railW, badges.compact);
   const stampChips = pictureMarks.map(mark => buildStampChip(mark, chipH, textScale, true));
   const primaryBottomRightAnchor = orchardChip ?? stampChips[0] ?? null;
 
@@ -1065,14 +1162,16 @@ const Card: React.FC<CardProps> = ({
     const leftChips: PrioritizedChip[] = [...spilloverTopRight];
 
     if (card.isGoldenBall) {
+      const ballLabel = badges.compact ? '' : '×4';
       leftChips.push({
         key: 'golden-ball',
         priority: BADGE_PRIORITY.goldenBall,
-        summary: 'Golden Ball',
-        width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
+        summary: 'Golden Ball (×4)',
+        width: badgeWidth(ballLabel, { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 5 }),
         node: (
           <View key="golden-ball" testID="card-golden-ball-badge" pointerEvents="none" style={[styles.stateIndicator, styles.goldenBallChip, chipH]}>
-            <Icon name="delapouite/sitting-dog" size={CARD_HAZARD_ICON_SIZE} color="#92400E" noShadow />
+            <Icon name={CARD_MARKS.golden_ball.icon} size={CARD_HAZARD_ICON_SIZE} color={CARD_MARKS.golden_ball.ink} noShadow />
+            {!!ballLabel && <Text style={[styles.goldenBallText, { fontSize: scaled11 }]} numberOfLines={1}>{ballLabel}</Text>}
           </View>
         ),
       });
@@ -1123,35 +1222,35 @@ const Card: React.FC<CardProps> = ({
     }
 
     if (markFlavor) {
-      const { icon, label } = markChipMeta(markFlavor, card, totalMarkCount);
+      const { icon, label, cracked } = markChipMeta(markFlavor, card, totalMarkCount);
       const isWarmBounty = markFlavor === 'pinata' || markFlavor === 'chest';
-      const markSummary = markFlavor === 'pinata' ? 'Piñata' : markFlavor === 'chest' ? 'Chest' : 'Marked';
+      const markSummary = markFlavor === 'pinata' ? (cracked ? 'Piñata (cracked)' : 'Piñata') : markFlavor === 'chest' ? 'Chest' : 'Marked';
       leftChips.push({
         key: 'mark',
         priority: markFlavor === 'pinata' ? 18 : 21.5,
         summary: markSummary,
         width: badgeWidth(label ?? '', { textScale, icon: CARD_HAZARD_ICON_SIZE, pad: 7 }),
         node: (
-          <View key="mark" testID="card-marked-badge" pointerEvents="none" style={[styles.stateIndicator, styles.markChip, isWarmBounty && styles.bountyMarkBorder, chipH]}>
-            {isWarmBounty && <View pointerEvents="none" style={styles.bountyMarkInner} />}
+          <View key="mark" testID="card-marked-badge" pointerEvents="none" style={[styles.stateIndicator, styles.markChip, isWarmBounty && styles.bountyMarkBorder, cracked && styles.bountyCrackedBorder, chipH]}>
+            {isWarmBounty && <View pointerEvents="none" style={[styles.bountyMarkInner, cracked && styles.bountyCrackedInner]} />}
             <View style={styles.markChipContent}>
-              <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color={isWarmBounty ? '#8C4B2B' : '#FFFFFF'} noShadow />
-              {label && <Text style={[isWarmBounty ? styles.bountyMarkChipLabel : styles.markChipLabel, { fontSize: scaled11 }]}>{label}</Text>}
+              <Icon name={icon} size={CARD_HAZARD_ICON_SIZE} color={isWarmBounty ? (cracked ? '#9A3412' : '#8C4B2B') : '#FFFFFF'} noShadow />
+              {label && <Text style={[isWarmBounty ? (cracked ? styles.bountyCrackedLabel : styles.bountyMarkChipLabel) : styles.markChipLabel, { fontSize: scaled11 }]}>{label}</Text>}
             </View>
           </View>
         ),
       });
     }
 
-    if (card.twinOf) {
+    if (isTwin) {
       leftChips.push({
         key: 'twin',
         priority: 43,
         summary: 'Twin',
         width: badgeWidth('', { textScale, icon: CARD_HAZARD_ICON_SIZE }),
         node: (
-          <View key="twin" pointerEvents="none" style={[styles.stateIndicator, chipH]}>
-            <Icon name="delapouite/gemini" size={CARD_HAZARD_ICON_SIZE} color="#6D28D9" noShadow />
+          <View key="twin" testID="card-twin-badge" pointerEvents="none" style={[styles.stateIndicator, styles.twinChip, chipH]}>
+            <Icon name={CARD_MARKS.twin.icon} size={CARD_HAZARD_ICON_SIZE} color={CARD_MARKS.twin.ink} noShadow />
           </View>
         ),
       });
@@ -1224,15 +1323,18 @@ const Card: React.FC<CardProps> = ({
       room -= (leadW ? leadW + BADGE_GAP : 0) + (holoW && fold.holo ? holoW + BADGE_GAP : 0);
     }
     let shownCount = fitBadges(leftChips.map(c => c.width), Math.max(0, room), MAX_VISIBLE_STATE_CHIPS);
+    // Never collapse a card's sole chip into an empty "+1" overflow pill — keep its identity visible.
+    const soleChip = shownCount === 0 && leftChips.length === 1;
     // No room for both the foe's mark and the "+2" pill: the mark stays.
     const markOnly = shownCount === 0 && hasCriticalHazard && leftChips.length > 0 && leftChips[0].width <= room;
-    if (markOnly) shownCount = 1;
+    if (soleChip || markOnly) shownCount = 1;
     const shown = leftChips.slice(0, shownCount);
     const hidden = leftChips.slice(shownCount);
     const overflow = hidden.length;
     const hiddenSummary = hidden.map(c => c.summary).join(', ');
+    const trayMaxW = Number.isFinite(badges.railW) ? Math.max(PILL_W, bottomRail.leftAvailableW) : undefined;
     return (
-      <View style={[styles.stateIndicatorContainer, { bottom: badges.edge }]} pointerEvents="box-none">
+      <View style={[styles.stateIndicatorContainer, { bottom: badges.edge, maxWidth: trayMaxW }]} pointerEvents="box-none">
         {overflowOpen && overflow > 0 && (
           <View testID="card-state-overflow-popover" pointerEvents="none" style={styles.overflowPopover}>
             <Text style={[styles.overflowPopoverText, { fontSize: scaled11 }]} numberOfLines={2}>
@@ -1243,7 +1345,7 @@ const Card: React.FC<CardProps> = ({
         {badges.compact && topLeftBadges(fold.coinIcon, !deferCoinToTray)}
         {badges.compact && fold.holo && holoBadge}
         {shown.map(c => c.node)}
-        {overflow > 0 && fold.pill && !markOnly && (
+        {overflow > 0 && fold.pill && !markOnly && !soleChip && (
           <Pressable
             testID="card-state-overflow"
             accessibilityRole="button"
@@ -1303,7 +1405,7 @@ const Card: React.FC<CardProps> = ({
     ? 'steel dud, unmatchable, plus 30 percent damage while on board'
     : isFrozenCover
       ? [
-          `frozen card, unmatchable, ${frozenTurns} ${frozenTurns === 1 ? 'set' : 'sets'} left to thaw`,
+          `frozen card, unmatchable, ${frozenTurns} ${frozenTurns === 1 ? 'match' : 'matches'} left to thaw`,
           card.isGoldenBall && 'golden ball',
           (card.bonusPoints ?? 0) > 0 && `plus ${card.bonusPoints} power when thawed`,
         ].filter(Boolean).join(', ')
@@ -1317,23 +1419,33 @@ const Card: React.FC<CardProps> = ({
             isGoldFoil && 'gold foil, double coins',
             isHolo && 'holo card, plus 15 percent damage',
             retriggerCountOf(card) > 0 && `retriggers ${retriggerCountOf(card)} times`,
-            effectiveBombSec !== null && `bomb trap ${Math.ceil(effectiveBombSec)} seconds`,
+            effectiveLethalKind === 'guillotine_crown' && (effectiveBombSec !== null ? `deadly guillotine crown trap, ${Math.ceil(effectiveBombSec)} seconds left` : 'deadly guillotine crown trap'),
+            effectiveLethalKind === 'clockwork_snare' && (effectiveBombSec !== null ? `deadly clockwork snare trap, ${Math.ceil(effectiveBombSec)} seconds left` : 'deadly clockwork snare trap'),
+            card.isBombedChest && (effectiveBombSec !== null ? `bombed chest trap, ${Math.ceil(effectiveBombSec)} seconds left` : 'bombed chest trap'),
+            card.isCursedChest && 'cursed chest, costs 15 seconds',
+            !effectiveLethalKind && !card.isBombedChest && effectiveBombSec !== null && `bomb trap ${Math.ceil(effectiveBombSec)} seconds`,
             card.isTrapSpike && 'spike trap, costs a heart',
             card.isBrainCard && 'Brain card',
             card.isGleam && `shiny card, plus ${GLEAM_WARMUP_COINS} coins`,
-            (card.goldenEgg || card.orchardKind === 'golden_egg') && 'fragile golden egg, avoid matching',
+            (card.goldenEgg || card.orchardKind === 'golden_egg') &&
+              (eggStoredStep > 0
+                ? (card.orchardStacks ?? 0) > 0
+                  ? `golden motherlode egg, plus ${Math.round((card.orchardStacks ?? 0) * eggStoredStep)} stored damage`
+                  : 'golden motherlode egg, grows each match until matched'
+                : 'fragile golden egg, avoid matching'),
             card.orchardKind === 'bonsai' && `bonsai sapling ${Math.min(treeSets, card.orchardStacks ?? 0)} of ${treeSets}`,
-            card.isGoldenBall && 'golden ball',
+            card.isGoldenBall && 'golden ball, 4 times damage',
             isGleamActive && 'gleam bonus card, plus 10 coins',
             pictureMarks.length > 0 && pictureMarks.map(mark => CARD_MARKS[mark].name).join(', '),
-            card.twinOf && 'twin',
-            card.orchardKind === 'greedy_chest' && `chest with ${Math.round(card.chest ?? 0)} damage`,
+            isTwin && 'twin',
+            card.orchardKind === 'greedy_chest' &&
+              `chest with ${Math.round(card.chest ?? 0)} damage${(card.chestCoins ?? 0) > 0 ? ` and ${Math.round(card.chestCoins!)} coins` : ''}`,
             card.orchardKind === 'piggy_nest' && 'piggy nest',
             card.orchardKind === 'chrysalis' && `chrysalis ${card.orchardStacks ?? 0} of 3`,
-            markFlavor && (totalMarkCount > 1 ? `marked, ${totalMarkCount} marks` : 'marked'),
-            isSticky && `sticky, stays for ${stickyHits} ${stickyHits === 1 ? 'Set' : 'Sets'}`,
+            markFlavor && !isPinata && (totalMarkCount > 1 ? `marked, ${totalMarkCount} marks` : 'marked'),
+            isSticky && (stickyHits <= 1 ? 'sticky, clears on next Match' : `sticky, ${stickyHits} Matches to clear`),
             isConnected && 'linked card',
-            card.bounty && `bounty ${card.bounty}`,
+            isPinata && `piñata plus ${Math.round(card.bounty ?? 0)}, ${pinataHits <= 1 ? 'cracked, breaks on next Match' : `${pinataHits} Matches to break`}`,
           ].filter(Boolean).join(', ');
 
   // Strictly max 1 calm surface wash; unmatchable coverplates take precedence; ZERO non-selection card borders!
@@ -1618,16 +1730,16 @@ const styles = StyleSheet.create({
   bottomRightRow: { position: 'absolute', right: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 16 },
   topRightRow: { position: 'absolute', right: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 16 },
   powerBadge: {
-    borderRadius: 9, backgroundColor: '#F6EEDB', borderWidth: 1.25, borderBottomWidth: 2,
-    borderColor: '#C4A57B', borderBottomColor: '#A6885E', paddingHorizontal: 5.5, ...CENTER, ...PAPER_SHADOW.sm,
+    borderRadius: 9, backgroundColor: '#FFEDD5', borderWidth: 1.25, borderBottomWidth: 2,
+    borderColor: '#EA580C', borderBottomColor: '#9A3412', paddingHorizontal: 5.5, ...CENTER, ...PAPER_SHADOW.sm,
   },
-  powerBadgeText: { fontSize: 11, fontWeight: '900', color: PAPER.ink, ...TABULAR },
+  powerBadgeText: { fontSize: 11, fontWeight: '900', color: '#9A3412', ...TABULAR },
   topLeftInRail: { position: 'relative', top: 0, left: 0 },
   topLeftRow: { position: 'absolute', left: RAIL_EDGE, flexDirection: 'row', alignItems: 'center', gap: BADGE_GAP, zIndex: 16 },
-  coinBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FFD54A', borderWidth: 1, borderColor: '#92400E' },
-  coinBadgeText: { fontSize: 11, fontWeight: '900', color: '#451A03' },
-  goldFoilBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FCD34D', borderWidth: 1.15, borderColor: '#92400E' },
-  goldFoilBadgeText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#451A03', ...TABULAR },
+  coinBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#FEF08A', borderWidth: 1, borderColor: '#CA8A04' },
+  coinBadgeText: { fontSize: 11, fontWeight: '900', color: '#713F12' },
+  goldFoilBadge: { flexDirection: 'row', gap: 2, minWidth: 24, minHeight: 18, borderRadius: RADIUS.button, paddingHorizontal: 4, ...CENTER, backgroundColor: '#B45309', borderWidth: 1.15, borderColor: '#FDE68A' },
+  goldFoilBadgeText: { flexShrink: 1, fontSize: 10.5, fontWeight: '900', color: '#FFFBEB', ...TABULAR },
   wildNumberPill: { borderRadius: 6, paddingHorizontal: 4, ...CENTER, backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#0F172A' },
   wildNumberPillText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: '#F8FAFC', letterSpacing: 0.2, ...TABULAR },
   colorblindBadge: { minWidth: 18, minHeight: 18, borderRadius: 4, borderWidth: 1.5, ...CENTER, paddingHorizontal: 2.5 },
@@ -1642,7 +1754,7 @@ const styles = StyleSheet.create({
   crystalLockWashBg: { backgroundColor: '#DDD2FB' },
   wildWashBg: { backgroundColor: '#E8E1FE' },
   gleamWashBg: { backgroundColor: '#FEF9C3' },
-  holoBadge: { flexDirection: 'row', gap: 2, minHeight: 19, minWidth: 0, paddingHorizontal: 4.5, backgroundColor: '#7C3AED', borderColor: '#4C1D95' },
+  holoBadge: { flexDirection: 'row', gap: 2, minHeight: 19, minWidth: 0, paddingHorizontal: 4.5, backgroundColor: '#6D28D9', borderColor: '#DDD6FE' },
   holoBadgeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', letterSpacing: 0.3 },
   card: {
     position: 'relative', flexDirection: 'column', ...CENTER, paddingHorizontal: 2, paddingVertical: 3,
@@ -1690,6 +1802,8 @@ const styles = StyleSheet.create({
   retriggerText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#312E81', ...TABULAR },
   trapBombChip: { backgroundColor: '#B42318', borderColor: '#FECACA', borderBottomColor: '#7F1D1D', paddingHorizontal: 4.5 },
   trapBombText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FFFFFF', ...TABULAR },
+  lethalTrapChip: { backgroundColor: '#450A0A', borderWidth: 1.5, borderColor: '#FDE047', borderBottomColor: '#CA8A04', paddingHorizontal: 5 },
+  lethalTrapText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#FEF08A', letterSpacing: 0.2, ...TABULAR },
   trapSpikeChip: { backgroundColor: '#FEE2E2', borderColor: '#DC2626', borderBottomColor: '#991B1B', paddingHorizontal: 4 },
   trapSpikeText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#991B1B', ...TABULAR },
   brainChip: { backgroundColor: '#6D28D9', borderColor: '#C4B5FD', borderBottomColor: '#4C1D95', paddingHorizontal: 4 },
@@ -1700,18 +1814,24 @@ const styles = StyleSheet.create({
   wildHalfText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#4C1D95' },
   glassChip: { backgroundColor: '#0F766E', borderColor: '#99F6E4', borderBottomColor: '#115E59', paddingHorizontal: 4.5 },
   glassChipText: { flexShrink: 1, fontSize: 10, fontWeight: '900', color: '#FFFFFF', ...TABULAR },
-  goldenBallChip: { backgroundColor: '#FEF08A', borderColor: '#CA8A04', borderBottomColor: '#854D0E', paddingHorizontal: 4 },
+  goldenBallChip: { backgroundColor: '#FEF08A', borderColor: '#CA8A04', borderBottomColor: '#854D0E', paddingHorizontal: 4.5 },
+  goldenBallText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#92400E', ...TABULAR },
+  twinChip: { backgroundColor: '#F3E8FF', borderColor: '#A855F7', borderBottomColor: '#6B21A8', paddingHorizontal: 4 },
   phantomChip: { backgroundColor: '#EDE9FE', borderColor: '#8B5CF6', borderBottomColor: '#5B21B6', paddingHorizontal: 4 },
   orchardGreenChip: { backgroundColor: '#DCFCE7', borderColor: '#16A34A', borderBottomColor: '#166534', paddingHorizontal: 4.5 },
   orchardGreenText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#166534', ...TABULAR },
   orchardPrismChip: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED', borderBottomColor: '#5B21B6', paddingHorizontal: 4.5 },
   orchardPrismText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#5B21B6', ...TABULAR },
+  orchardCompactChip: { paddingHorizontal: 3, maxWidth: '100%' },
   markChip: { position: 'relative', minWidth: 22, minHeight: 21, borderRadius: 10.5, paddingHorizontal: 5, backgroundColor: COLORS.redSurface, borderWidth: 1.5, borderBottomWidth: 2.2, borderColor: '#FECACA', borderBottomColor: '#7F1D1D', overflow: 'hidden' },
   markChipContent: { position: 'relative', zIndex: 1, flexDirection: 'row', alignItems: 'center', gap: 2 },
   markChipLabel: { fontSize: 11, fontWeight: '900', color: '#FFFFFF', ...TABULAR, paddingRight: 1 },
   bountyMarkBorder: { borderColor: '#C6A679', borderBottomColor: '#A38357', paddingHorizontal: 5 },
+  bountyCrackedBorder: { borderColor: '#D97706', borderBottomColor: '#9A3412' },
   bountyMarkInner: { ...StyleSheet.absoluteFillObject, backgroundColor: '#F7EEDC', borderRadius: 9 },
+  bountyCrackedInner: { backgroundColor: '#FEF08A' },
   bountyMarkChipLabel: { fontSize: 11, fontWeight: '900', color: '#6E381C', ...TABULAR, paddingRight: 1 },
+  bountyCrackedLabel: { fontSize: 11, fontWeight: '900', color: '#9A3412', ...TABULAR, paddingRight: 1 },
   stickyChip: { minWidth: 20, minHeight: 20, borderRadius: 10, paddingHorizontal: 4.5, backgroundColor: '#FEF3C7', borderColor: '#D97706', borderBottomColor: '#92400E' },
   stickyChipLabel: { fontSize: 11, fontWeight: '900', color: '#78350F', ...TABULAR, paddingRight: 1 },
   overflowPill: { minWidth: 22, minHeight: 19, borderRadius: 9.5, paddingHorizontal: 4.5, backgroundColor: COLORS.slateCharcoal, borderWidth: 1, borderColor: COLORS.deepOnyx, ...CENTER },
@@ -1730,7 +1850,7 @@ const styles = StyleSheet.create({
   /** The rails already leave the air around the shape. */
   shapeContainerTight: { height: '100%' },
   shapesContainer: { flex: 1, minHeight: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly', width: '100%', zIndex: 2 },
-  badge: { position: 'absolute', borderRadius: RADIUS.button, minWidth: 20, minHeight: 20, paddingHorizontal: 4, ...CENTER, zIndex: 10, borderWidth: 1, borderColor: COLORS.slateCharcoal },
+  badge: { position: 'absolute', borderRadius: RADIUS.button, minWidth: 20, minHeight: 20, paddingHorizontal: 4, ...CENTER, zIndex: 16, borderWidth: 1, borderColor: COLORS.slateCharcoal },
   hoveredCard: { shadowRadius: 8, shadowOpacity: 0.18 },
   goldenEggChip: { flexDirection: 'row', alignItems: 'center', gap: 2.5, backgroundColor: '#FEF9C3', borderWidth: 1.4, borderColor: '#CA8A04', paddingHorizontal: 5 },
   goldenEggChipText: { flexShrink: 1, fontSize: 11, fontWeight: '900', color: '#854D0E', letterSpacing: 0.2 },
@@ -1769,7 +1889,7 @@ const areCardsShallowEqual = (a: VisualCard, b: VisualCard): boolean => {
 const areCardPropsEqual = (p: CardProps, n: CardProps): boolean =>
   p.disabled === n.disabled && p.isConnected === n.isConnected && p.hideSelectionCheck === n.hideSelectionCheck &&
   p.spaciousSingle === n.spaciousSingle && p.selected === n.selected && p.isHint === n.isHint &&
-  p.bombCountdownSec === n.bombCountdownSec && p.isOiled === n.isOiled && p.isGleam === n.isGleam && p.treeSets === n.treeSets && p.onClick === n.onClick &&
+  p.bombCountdownSec === n.bombCountdownSec && p.lethalTrapKind === n.lethalTrapKind && p.isOiled === n.isOiled && p.isGleam === n.isGleam && p.treeSets === n.treeSets && p.eggStoredStep === n.eggStoredStep && p.onClick === n.onClick &&
   areWildMasksEqual(p.wildMask, n.wildMask) &&
   areCardsShallowEqual(p.card, n.card);
 

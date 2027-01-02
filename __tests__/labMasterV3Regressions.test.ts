@@ -327,10 +327,10 @@ describe('Master Plan v3 — All 14 Fixed Live Engine Bugs (B1–B14)', () => {
     const afterF1 = advanceAfterLabFloorWin(start.run, { ...start.fight, foeHp: 0, status: 'won' });
     expect(afterF1.hints).toBe(3);
 
-    // Co-Op 'wild_card' gift stamps Holo Wild-Color card and NEVER mints a Hint!
+    // Co-Op 'wild_card' gift stamps a Holo card with an active Wild trait and NEVER mints a Hint!
     const gifted = applyCoopLabGift({ ...start.run, hints: 2 }, start.fight, 'wild_card');
     expect(gifted.run.hints).toBe(2);
-    expect(gifted.fight.board.some(c => c.holo && c.wildMask?.color)).toBe(true);
+    expect(gifted.fight.board.some(c => c.holo && Object.values(c.wildMask ?? {}).some(Boolean))).toBe(true);
 
     // Retry restores pre-floor Hints (so hints spent on a failed attempt aren't lost!) while still blocking mid-floor Hint farming, and restores challengeProgress!
     const fEntry = startLabFloor({ ...createLabRunForFighter('Orange Tabby', 43), hints: 3, challengeProgress: { clean_floor: 1 } });
@@ -684,12 +684,13 @@ describe('Master Plan v3 — All 15 Rule-Breaking Heroes Deep Invariants', () =>
     expect(bought.hearts).toBe(HERO.tabbyMaxHearts - 1);
     expect(bought.coins).toBe(0);
 
-    // Anti-infinite guard: STRICTLY rejects Max-Heart-granting relics via Blood Shop!
-    for (const idx of [1, 2]) {
-      const blocked = buyLabShopOffer(bought, idx, { payWithHeart: true });
-      expect(blocked.maxHearts).toBe(HERO.tabbyMaxHearts - 1);
-      expect(blocked.shop!.offers[idx].sold).toBe(false);
-    }
+    // Anti-infinite guard: STRICTLY rejects Max-Heart-granting relics (immortal-bloom), while allowing non-heart relics (high-tide)!
+    const blocked = buyLabShopOffer(bought, 1, { payWithHeart: true });
+    expect(blocked.maxHearts).toBe(HERO.tabbyMaxHearts - 1);
+    expect(blocked.shop!.offers[1].sold).toBe(false);
+    const allowedHighTide = buyLabShopOffer(bought, 2, { payWithHeart: true });
+    expect(allowedHighTide.relics).toContain('high-tide');
+    expect(allowedHighTide.maxHearts).toBe(HERO.tabbyMaxHearts - 2);
 
     // Hard 1 Max Heart floor: STRICTLY rejects Blood Shop purchase & Craft when maxHearts === 1!
     const oneHeart: LabRunState = { ...bloodShop, maxHearts: 1, hearts: 1, coins: 0 };

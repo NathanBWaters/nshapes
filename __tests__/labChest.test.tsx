@@ -3,17 +3,21 @@
  * words that say you won.
  */
 import React from 'react';
-import { act, fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render, within } from '@testing-library/react-native';
 import KillCamOverlay from '@/fx/KillCamOverlay';
 import { LAB_RELIC_MAP } from '@/lab/catalog';
 import {
   advanceAfterLabFloorWin, continueLabEndless, claimLabTreasureChoice, createLabRunForFighter, createLabTreasurePreview, LAB_FINAL_FLOOR, LAB_SHOP_SIZE,
   skipLabTreasureChest, startLabFloor,
 } from '@/lab/engine';
+import { itemHow } from '@/lab/itemHow';
+import { sanitizeSetWord } from '@/lab/LabBullets';
 import { LabMode } from '@/lab/LabMode';
+import { LabTreasureChestModal } from '@/lab/LabTreasureChestModal';
 import { loadLabRun, saveLabRun } from '@/lab/runSave';
-import type { LabFightState, LabRunState } from '@/lab/types';
+import type { LabFightState, LabPendingTreasureChest, LabRunState } from '@/lab/types';
 import { makeStubAnchors } from './testUtils/audioFxTestHarness';
+import { collectText } from './testUtils/coopSpireTestHarness';
 import { wrapSafeArea as wrap } from './testUtils/mockPresets';
 
 jest.mock('@react-native-async-storage/async-storage', () => require('./testUtils/mockPresets').mockAsyncStorage());
@@ -105,6 +109,188 @@ describe('the chest, on screen', () => {
     fireEvent.press(s.getByTestId('lab-treasure-choice-0'));
     expect(s.queryByTestId('lab-treasure-modal')).toBeNull();
     expect(s.getByTestId('lab-shop-view')).toBeTruthy();
+  });
+
+  it('opens ? Info above the chest for every choice kind (weapon, relic, craft, dare, evo, Lv 1..5 upgrade) without claiming or dismissing the chest', () => {
+    const mixedChest: LabPendingTreasureChest = {
+      id: 'chest-mixed-kinds',
+      floor: 3,
+      slotIndex: 4,
+      peakRarity: 4,
+      skipCoins: 21,
+      choices: [
+        { id: 'c0', kind: 'craft', itemId: 'craft-glass-6', rarity: 2 },
+        { id: 'c1', kind: 'dare', itemId: 'glass_vow', rarity: 3 },
+        { id: 'c2', kind: 'weapon', itemId: 'blast-powder', rarity: 4, branch: 'A' } as LabPendingTreasureChest['choices'][number],
+      ],
+    };
+    const onClaim = jest.fn();
+    const onSkip = jest.fn();
+    const s = render(wrap(<LabTreasureChestModal chest={mixedChest} onClaimChoice={onClaim} onSkipForCoins={onSkip} />));
+
+    // Craft choice
+    fireEvent.press(s.getByTestId('lab-treasure-why-0'));
+    let page = within(s.getByTestId('lab-item-explain'));
+    expect(collectText(page.getByTestId('lab-item-explain-how'))).toBe(sanitizeSetWord(itemHow('craft', 'craft-glass-6')!));
+    fireEvent.press(page.getByTestId('lab-item-explain-got-it'));
+
+    // Dare choice
+    fireEvent.press(s.getByTestId('lab-treasure-why-1'));
+    page = within(s.getByTestId('lab-item-explain'));
+    expect(collectText(page.getByTestId('lab-item-explain-how'))).toBe(sanitizeSetWord(itemHow('dare', 'glass_vow')!));
+    fireEvent.press(page.getByTestId('lab-item-explain-got-it'));
+
+    // Evolved weapon choice passes branch: 'A'
+    fireEvent.press(s.getByTestId('lab-treasure-why-2'));
+    page = within(s.getByTestId('lab-item-explain'));
+    expect(collectText(page.getByTestId('lab-item-explain-how'))).toBe(sanitizeSetWord(itemHow('weapon', 'blast-powder', 'A')!));
+    fireEvent.press(page.getByTestId('lab-item-explain-got-it'));
+
+    expect(onClaim).not.toHaveBeenCalled();
+    expect(onSkip).not.toHaveBeenCalled();
+    expect(s.getByTestId('lab-treasure-modal')).toBeTruthy();
+
+    // Owned weapon in chest opens Lv 1..5 upgrade preview cleanly
+    const ownedRun: LabRunState = {
+      ...createLabRunForFighter('Corgi', 19),
+      weapons: ['flint-spark'],
+      weaponSlots: [{ uid: 'w0', id: 'flint-spark', level: 2 }],
+    };
+    const upgradeChest: LabPendingTreasureChest = {
+      ...mixedChest,
+      id: 'chest-upgrade',
+      choices: [
+        { id: 'u0', kind: 'weapon', itemId: 'flint-spark', rarity: 2 },
+        { id: 'r1', kind: 'relic', itemId: 'hot-spot', rarity: 2 },
+        { id: 'r2', kind: 'relic', itemId: 'union-nova-cannon', rarity: 4 },
+      ],
+    };
+    s.rerender(wrap(<LabTreasureChestModal chest={upgradeChest} run={ownedRun} onClaimChoice={onClaim} onSkipForCoins={onSkip} />));
+    expect(collectText(s.getByTestId('lab-treasure-choice-0'))).toContain('Lv 2→3');
+    fireEvent.press(s.getByTestId('lab-treasure-why-0'));
+    page = within(s.getByTestId('lab-item-explain'));
+    expect(page.getByTestId('lab-item-explain-levels')).toBeTruthy();
+    fireEvent.press(page.getByTestId('lab-item-explain-got-it'));
+    fireEvent.press(s.getByTestId('lab-treasure-why-2'));
+    expect(collectText(s.getByTestId('lab-item-explain'))).toContain('Nova Cannon');
+    expect(onClaim).not.toHaveBeenCalled();
+  });
+
+  it('displays the Treasure Map +20¢/copy bonus pill and adds it to the skip-for-coins readout', () => {
+    const baseChest = createLabTreasurePreview(createLabRunForFighter('Corgi', 19), 2, 4);
+    const chestWithMap = { ...baseChest, mapBonusCoins: 20 };
+    const s = render(wrap(<LabTreasureChestModal chest={chestWithMap} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+    expect(collectText(s.getByTestId('lab-treasure-map-bonus'))).toContain('Treasure Map: +20 coins');
+    expect(collectText(s.getByTestId('lab-treasure-skip'))).toContain(`Take ${baseChest.skipCoins + 20} coins instead`);
+    s.unmount();
+
+    // Also supports deriving from `run` prop (2 copies = +40 coins).
+    const runWith2Maps = { ...createLabRunForFighter('Corgi', 19), relics: ['treasure-map', 'treasure-map'] };
+    const s2 = render(wrap(<LabTreasureChestModal chest={baseChest} run={runWith2Maps} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+    expect(collectText(s2.getByTestId('lab-treasure-map-bonus'))).toContain('Treasure Map: +40 coins');
+    expect(collectText(s2.getByTestId('lab-treasure-skip'))).toContain(`Take ${baseChest.skipCoins + 40} coins instead`);
+    s2.unmount();
+  });
+
+  it('flags permanent max-heart costs right beside FREE on heart-priced Treasure Chest choices', () => {
+    const heartChest: LabPendingTreasureChest = {
+      id: 'chest-heart-costs',
+      floor: 4,
+      slotIndex: 4,
+      peakRarity: 4,
+      skipCoins: 24,
+      choices: [
+        { id: 'h0', kind: 'relic', itemId: 'glass-furnace', rarity: 4 },
+        { id: 'h1', kind: 'relic', itemId: 'harvest-scythe', rarity: 3 },
+        { id: 'h2', kind: 'relic', itemId: 'hot-spot', rarity: 2 },
+      ],
+    };
+    const s = render(wrap(<LabTreasureChestModal chest={heartChest} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+    const c0 = s.getByTestId('lab-treasure-choice-0');
+    const c1 = s.getByTestId('lab-treasure-choice-1');
+    const c2 = s.getByTestId('lab-treasure-choice-2');
+    expect(collectText(c0)).toContain('FREE');
+    expect(collectText(c0)).toContain('−3');
+    expect(c0.props.accessibilityLabel).toContain('costs 3 max hearts');
+    expect(collectText(c1)).toContain('−1');
+    expect(c1.props.accessibilityLabel).toContain('costs 1 max heart');
+    expect(c2.props.accessibilityLabel).not.toContain('costs');
+    s.unmount();
+  });
+
+  it('disables and dims unaffordable heart-cost chest rewards as "Low hearts" so a 1-heart player cannot soft-lock', () => {
+    const heartChest: LabPendingTreasureChest = {
+      id: 'chest-low-hearts-lock-guard',
+      floor: 4,
+      slotIndex: 4,
+      peakRarity: 4,
+      skipCoins: 24,
+      choices: [
+        { id: 'h0', kind: 'relic', itemId: 'harvest-scythe', rarity: 3 },
+        { id: 'h1', kind: 'relic', itemId: 'glass-furnace', rarity: 4 },
+        { id: 'h2', kind: 'relic', itemId: 'hot-spot', rarity: 2 },
+      ],
+    };
+    const lowHeartRun = { ...createLabRunForFighter('Corgi', 19), hearts: 1, maxHearts: 5 };
+    const onClaim = jest.fn();
+    const onSkip = jest.fn();
+    const s = render(wrap(<LabTreasureChestModal chest={heartChest} run={lowHeartRun} onClaimChoice={onClaim} onSkipForCoins={onSkip} />));
+
+    const c0 = s.getByTestId('lab-treasure-choice-0');
+    const c1 = s.getByTestId('lab-treasure-choice-1');
+    const c2 = s.getByTestId('lab-treasure-choice-2');
+    expect(collectText(c0)).toContain('Low hearts');
+    expect(collectText(c1)).toContain('Low hearts');
+    expect(collectText(c2)).toContain('FREE');
+    expect(c0.props.accessibilityState?.disabled).toBe(true);
+    expect(c1.props.accessibilityState?.disabled).toBe(true);
+    expect(c2.props.accessibilityState?.disabled).toBe(false);
+
+    // Pressing unaffordable −1♥ / −3♥ choices does not fire onClaimChoice or lock out other actions
+    fireEvent.press(c0);
+    fireEvent.press(c1);
+    expect(onClaim).not.toHaveBeenCalled();
+
+    // ? Info still opens on unaffordable choices
+    fireEvent.press(s.getByTestId('lab-treasure-why-1'));
+    expect(s.getByTestId('lab-item-explain')).toBeTruthy();
+    fireEvent.press(within(s.getByTestId('lab-item-explain')).getByTestId('lab-item-explain-got-it'));
+
+    // Affordable choice (and skip) still work normally afterward
+    fireEvent.press(c2);
+    expect(onClaim).toHaveBeenCalledWith(2);
+    s.unmount();
+
+    // At 2 hearts: −1♥ is affordable (FREE), −3♥ stays disabled (Low hearts)
+    const twoHeartRun = { ...lowHeartRun, hearts: 2 };
+    const s2 = render(wrap(<LabTreasureChestModal chest={heartChest} run={twoHeartRun} onClaimChoice={onClaim} onSkipForCoins={onSkip} />));
+    expect(collectText(s2.getByTestId('lab-treasure-choice-0'))).toContain('FREE');
+    expect(s2.getByTestId('lab-treasure-choice-0').props.accessibilityState?.disabled).toBe(false);
+    expect(collectText(s2.getByTestId('lab-treasure-choice-1'))).toContain('Low hearts');
+    expect(s2.getByTestId('lab-treasure-choice-1').props.accessibilityState?.disabled).toBe(true);
+    s2.unmount();
+  });
+
+  it('fits compact phone (375x667), landscape phone (667x375), and desktop (1280x800) with all 3 ? Info tabs rendered', () => {
+    const dimSpy = jest.spyOn(require('react-native'), 'useWindowDimensions');
+    const chest = createLabTreasurePreview(createLabRunForFighter('Corgi', 19), 2, 4);
+    try {
+      for (const dims of [
+        { width: 375, height: 667, scale: 2, fontScale: 1 },
+        { width: 667, height: 375, scale: 2, fontScale: 1 },
+        { width: 1280, height: 800, scale: 2, fontScale: 1 },
+      ]) {
+        dimSpy.mockReturnValue(dims);
+        const s = render(wrap(<LabTreasureChestModal chest={chest} onClaimChoice={jest.fn()} onSkipForCoins={jest.fn()} />));
+        for (const i of [0, 1, 2]) {
+          expect(s.getByTestId(`lab-treasure-choice-${i}`)).toBeTruthy();
+          expect(s.getByTestId(`lab-treasure-why-${i}`)).toBeTruthy();
+        }
+        s.unmount();
+      }
+    } finally {
+      dimSpy.mockRestore();
+    }
   });
 });
 

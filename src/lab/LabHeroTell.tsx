@@ -1,6 +1,6 @@
 /**
  * The sign beside a hero whose habit is about time: a ring that empties (the fox is quick) or fills (the sloth waits), or
- * which of three Sets comes next (the hare). It turns gold and hops when a Set made now is a good one. What the other
+ * which of three Matches comes next (the hare). It turns gold and hops when a Match made now is a good one. What the other
  * heroes do stays the same all fight long, so it is one tap away, on the hero.
  */
 import React, { memo, useEffect } from 'react';

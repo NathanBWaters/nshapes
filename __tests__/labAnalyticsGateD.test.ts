@@ -328,8 +328,8 @@ describe('Gate D Telemetry on single fight_ended event', () => {
       'p1',
       ['dread-banner'],
     );
-    // 2P with 1 dread-banner: enemy.hp * 2.2 (exact single-source-of-truth)
-    expect(hostAuthoritativeHp).toBe(Math.round(soloEnemy.hp * 2.2));
+    // 2P with 1 dread-banner: enemy.hp * 2.1 (exact single-source-of-truth matching solo +10%)
+    expect(hostAuthoritativeHp).toBe(Math.round(soloEnemy.hp * 2.1));
     // Passing foeMaxHpOverride into startLabFloor for BOTH the holder and non-holder yields identical foeMaxHp!
     const holderFight = startLabFloor(
       { ...baseRun, relics: ['dread-banner'] },
@@ -449,15 +449,15 @@ describe('Co-Op F4 Bugfix Helpers (dread-banner HP, bossPhaseFloor damage clamp,
   });
 
   it('scales party boss HP linearly with party-wide dread-banner stacks (1P parity through 4P)', () => {
-    // 1P parity with Solo: 500 * (1 + 0.2) = 600
-    expect(computeCoopFloorBossHp(500, [mkPlayer('p1', 'host', 0)], 'p1', ['dread-banner'])).toBe(600);
+    // 1P parity with Solo: 500 * (1 + 0.1) = 550
+    expect(computeCoopFloorBossHp(500, [mkPlayer('p1', 'host', 0)], 'p1', ['dread-banner'])).toBe(550);
     // 2P, zero dread-banner: 500 * 2 = 1000
     expect(computeCoopFloorBossHp(500, [mkPlayer('p1', 'host', 0), mkPlayer('p2', 'guest', 0)], 'p1', [])).toBe(1000);
-    // 2P, only guest holds 1 dread-banner: 500 * (2 + 0.2) = 1100
-    expect(computeCoopFloorBossHp(500, [mkPlayer('p1', 'host', 0), mkPlayer('p2', 'guest', 1)], 'p1', [])).toBe(1100);
-    // 2P, both hold 1 dread-banner: 500 * (2 + 0.4) = 1200 (+20% of party HP, matching Solo!)
-    expect(computeCoopFloorBossHp(500, [mkPlayer('p1', 'host', 0), mkPlayer('p2', 'guest', 1)], 'p1', ['dread-banner'])).toBe(1200);
-    // 4P, host has 2 stacks + 1 ally has 1 stack: 500 * (4 + 0.6) = 2300
+    // 2P, only guest holds 1 dread-banner: 500 * (2 + 0.1) = 1050
+    expect(computeCoopFloorBossHp(500, [mkPlayer('p1', 'host', 0), mkPlayer('p2', 'guest', 1)], 'p1', [])).toBe(1050);
+    // 2P, both hold 1 dread-banner: 500 * (2 + 0.2) = 1100 (+10% of party HP, matching Solo!)
+    expect(computeCoopFloorBossHp(500, [mkPlayer('p1', 'host', 0), mkPlayer('p2', 'guest', 1)], 'p1', ['dread-banner'])).toBe(1100);
+    // 4P, host has 2 stacks + 1 ally has 1 stack: 500 * (4 + 0.3) = 2150
     expect(
       computeCoopFloorBossHp(
         500,
@@ -465,7 +465,7 @@ describe('Co-Op F4 Bugfix Helpers (dread-banner HP, bossPhaseFloor damage clamp,
         'p1',
         ['dread-banner', 'dread-banner'],
       ),
-    ).toBe(2300);
+    ).toBe(2150);
   });
 
   it('clamps Peak Boss damage sent to the DO at bossPhaseFloor before Phase 2 shift, and passes full damage after shift', () => {

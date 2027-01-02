@@ -63,7 +63,7 @@ describe('the top of a fight', () => {
     const at = (ms: number): LabFightState => ({ ...fight, elapsedMs: ms });
     expect(foeWarning(at(0), run)).toBeNull();
     const first = Array.from({ length: 120 }, (_, s) => foeWarning(at(s * 1000), run)).find(Boolean);
-    expect(first?.text).toBe(`Find a Set! −2♥ in ${FOE_WARNS_SECS}`);
+    expect(first?.text).toBe(`Find a Match! −2♥ in ${FOE_WARNS_SECS}`);
   });
 });
 

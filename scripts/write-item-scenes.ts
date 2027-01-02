@@ -1,7 +1,7 @@
 #!/usr/bin/env npx tsx
 /**
  * Finds the clearest demo of every item for the page behind its "?" and keeps the way to it (`npm run scenes:write`).
- * Run it when `__tests__/labItemExplain.test.ts` says that an item no longer does anything in its scene.
+ * Run it when `__tests__/labItemExplain.test.tsx` says that an item no longer does anything in its scene.
  *
  * Usage: npx tsx scripts/write-item-scenes.ts [--print] [--only relic:hot-spot]   (five processes, about 20 seconds)
  */
@@ -30,7 +30,10 @@ async function inParts() {
   const files = Array.from({ length: PARTS }, (_, i) => path.join(dir, `${i + 1}.json`));
   const print = process.argv.includes('--print') ? ['--print'] : [];
   await Promise.all(files.map((file, i) => new Promise<void>((resolve, reject) => {
-    execFile('npx', ['tsx', __filename, '--part', `${i + 1}/${PARTS}`, '--out', file, ...print], { maxBuffer: 1 << 26 }, (err, stdout) => { if (err) reject(err); else { if (print.length) console.log(stdout); resolve(); } });
+    execFile('npx', ['tsx', __filename, '--part', `${i + 1}/${PARTS}`, '--out', file, ...print], { maxBuffer: 1 << 26 }, (err, stdout, stderr) => {
+      if (err) reject(new Error(`${err.message}\n${stderr}`));
+      else { if (print.length) console.log(stdout); resolve(); }
+    });
   })));
   const out = Object.assign({}, ...files.map(f => JSON.parse(fs.readFileSync(f, 'utf8')))) as Record<string, unknown>;
   write(out, TARGET);
@@ -40,19 +43,25 @@ async function inParts() {
 
 async function main() {
   if (!arg('part') && !arg('only')) return inParts();
-  const { LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } = await import('../src/lab/catalog');
-  const { sayBeat, searchItemScene } = await import('../src/lab/itemScene');
+  const { LAB_CRIMSON_DARES, LAB_FIGHTER_PASSIVES, LAB_RELICS, LAB_SHOP_CRAFTS, LAB_WEAPONS } = await import('../src/lab/catalog');
+  const { sayAfter, sayBeat, searchItemScene } = await import('../src/lab/itemScene');
   const all = [
     ...LAB_WEAPONS.flatMap(w => [`weapon:${w.id}`, `weapon:${w.id}:A`, `weapon:${w.id}:B`]),
     ...LAB_RELICS.map(r => `relic:${r.id}`),
     ...LAB_SHOP_CRAFTS.map(c => `craft:${c.id}`),
+    ...LAB_CRIMSON_DARES.map(d => `dare:${d.id}`),
+    ...LAB_FIGHTER_PASSIVES.map(f => `hero:${f.fighter}`),
   ];
   const only = arg('only'), [part, parts] = (arg('part') ?? '1/1').split('/').map(Number);
   const out: Record<string, unknown> = {};
   for (const ref of all.filter((r, i) => (only ? r.startsWith(only) : i % parts === part - 1))) {
-    const found = searchItemScene(ref, 14, true);
+    const found = searchItemScene(ref, 16, true);
     if (found) out[ref] = found.recipe;
-    if (process.argv.includes('--print')) console.log(found ? `${ref}\n    ${found.scene.beats.map(b => `[${b.affectedSlots.join('.')}] ${sayBeat(b)}`).join('\n    ')}` : `${ref}\n    NO SCENE`);
+    if (process.argv.includes('--print')) {
+      console.log(found
+        ? `${ref}\n    ${found.scene.beats.map(b => `[${b.affectedSlots.join('.')}] ${sayBeat(b)}`).join('\n    ')}\n    AFTER: ${sayAfter(found.scene)}`
+        : `${ref}\n    NO SCENE`);
+    }
   }
   if (only) return;
   write(out, arg('out') ?? TARGET);

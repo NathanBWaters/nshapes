@@ -47,7 +47,7 @@ const resolveLabSourceMeta = (sourceRef: string, run: LabRunState): SourceMeta =
   if (sourceRef === 'board') {
     return {
       id: 'set:cards',
-      name: 'Your Sets',
+      name: 'Your Matches',
       kind: 'set',
       icon: 'lorc/crossed-swords',
       accent: '#B45309',
@@ -135,7 +135,7 @@ export const buildLabFloorDamageStory = (
       sources: [],
       chartSources: [],
       points: [],
-      headline: 'Match a 3-card Set to start building your Damage Graph.',
+      headline: 'Find a 3-card Match to start building your Damage Graph.',
       crescendoBeats: [],
     };
   }
@@ -189,7 +189,7 @@ export const buildLabFloorDamageStory = (
       stepDamage: stepDmg,
       peakSourceId,
       callout: rec.foeDefeated
-        ? `Knockout! Set ${rec.matchNum} dealt ${stepDmg} damage!`
+        ? `Knockout! Match ${rec.matchNum} dealt ${stepDmg} damage!`
         : peakMeta && stepDmg >= 60
           ? `${peakMeta.name} spiked +${Math.round(peakAmt)}!`
           : undefined,
@@ -237,14 +237,17 @@ export const buildLabFloorDamageStory = (
 
   const crescendoBeats: CrescendoBeat[] = peakCandidates.map(c => {
     const src = (c.peakId && sourcesById.get(c.peakId)) || sources[0];
+    const audioWeaponId = src?.id.startsWith('lab_weapon:')
+      ? (LAB_VOICE_MAP[src.id.slice(11)] ?? src.id.slice(11))
+      : undefined;
     return {
       progress: Math.max(0.08, Math.min(0.95, c.idx / totalSpan)),
       pointIndex: c.idx,
       sourceId: src?.id ?? 'set:cards',
-      weaponId: src?.weaponId,
+      weaponId: audioWeaponId,
       color: src?.color ?? STORY_PALETTE[0],
       damage: c.dmg,
-      label: c.callout ?? `${src?.name ?? 'Set'} · +${Math.round(c.dmg)} damage`,
+      label: c.callout ?? `${src?.name ?? 'Match'} · +${Math.round(c.dmg)} damage`,
     };
   });
 
@@ -439,8 +442,8 @@ export const describeLabDamageSource = (
 ): { title: string; subtitle: string; description: string; bullets: LabBullets } | null => {
   if (sourceId === 'set:cards') {
     return {
-      title: 'Your Sets',
-      subtitle: 'Every Set',
+      title: 'Your Matches',
+      subtitle: 'Every Match',
       ...said({ good: [{ icon: 'hit', text: 'Your cards with Holo and their spots' }] }),
     };
   }

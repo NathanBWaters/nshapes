@@ -218,7 +218,7 @@ describe('the demo', () => {
       expect(line).not.toMatch(/attribute|dimension/i);
     }
     const start = startDemo(3);
-    expect([demoLesson(start.demo).id, start.demo.line]).toEqual(['rule', `A Set is 3 cards. ${SET_RULE}`]);
+    expect([demoLesson(start.demo).id, start.demo.line]).toEqual(['rule', `A Match is 3 cards. ${SET_RULE}`]);
     const { fight, demo } = turnDemoPage(start.demo, start.run, start.fight);
     const pick = (c: string, n: number) => fight.board.filter(x => x.color === c).slice(0, n);
     expect(demoMistake(demo, [...pick('red', 2), ...pick('green', 1)]).line).toBe(`2 orange and 1 blue. ${NEVER_TWO}`);

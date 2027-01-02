@@ -76,10 +76,10 @@ const Note: React.FC<{ why: string; cards: Parameters<typeof checkSet>[0]; trait
   const pop = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ scale: scale.value }] }));
   return (
     <Animated.View style={[s.note, PAPER_SHADOW.md, pop]} pointerEvents={leaving ? 'none' : 'auto'} accessibilityLiveRegion="polite">
-      <TactilePressable testID="lab-miss-note" onPress={() => livePick.forget()} translateY={0} style={s.noteIn} accessibilityRole="button" accessibilityLabel={`Not a Set. ${why} Tap to close`}>
+      <TactilePressable testID="lab-miss-note" onPress={() => livePick.forget()} translateY={0} style={s.noteIn} accessibilityRole="button" accessibilityLabel={`Not a Match. ${why} Tap to close`}>
         <View style={s.said}>
           <SetVerdictIcon good={false} size={20} />
-          <Text style={[s.why, { fontSize: scaleText(narrow ? 13 : 15, textScale) }]} numberOfLines={2}>Not a Set. {why}</Text>
+          <Text style={[s.why, { fontSize: scaleText(narrow ? 13 : 15, textScale) }]} numberOfLines={2}>Not a Match. {why}</Text>
         </View>
         <LabSetCheck look="strip" lines={lines} reduced={reduced} narrow={narrow} />
       </TactilePressable>

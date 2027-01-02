@@ -12,7 +12,8 @@ import type { IconName } from './Icon';
 export type CardMarkId =
   | 'oil' | 'mine' | 'mirror' | 'prism' | 'copy' | 'clock'
   | 'replay' | 'target' | 'sticky' | 'glass' | 'steel' | 'gold' | 'holo' | 'wild' | 'twin'
-  | 'pinata' | 'chest' | 'egg' | 'tree' | 'nest' | 'chrysalis' | 'coins';
+  | 'pinata' | 'chest' | 'egg' | 'tree' | 'nest' | 'chrysalis' | 'coins'
+  | 'golden_ball' | 'cursed_chest' | 'bombed_chest' | 'lethal_guillotine' | 'lethal_clockwork' | 'trap_bomb' | 'trap_spike';
 
 export interface MarkLook { icon: IconName; bg: string; border: string; ink: string }
 export interface CardMark extends MarkLook {
@@ -34,21 +35,29 @@ export const CARD_MARKS: Readonly<Record<CardMarkId, CardMark>> = {
   copy: { name: 'Copy mark', one: 'a Copy mark', icon: 'lorc/body-swapping', bg: '#4338CA', border: '#C7D2FE', ink: '#FFFFFF', on: stamped('mirror') },
   clock: { name: 'Clock', one: 'a Clock', icon: 'lorc/hourglass', bg: '#ECFEFF', border: '#0E7490', ink: '#155E75', on: stamped('time_crystal') },
   replay: { name: 'Replay', one: 'a Replay', icon: 'lorc/cycle', bg: '#EEF2FF', border: '#4F46E5', ink: '#312E81', on: c => (c.retriggerCount ?? 0) > 0 || stamped('retrigger')(c) },
-  target: { name: 'Marked', one: 'a Mark', icon: 'lorc/archery-target', bg: '#2B2118', border: '#F6EEDB', ink: '#FFFFFF', on: c => Boolean(c.marked || c.magnet) },
-  sticky: { name: 'Sticky', one: 'a Sticky card', icon: 'trioevo/honey-drop', bg: '#FEF3C7', border: '#D97706', ink: '#78350F', on: c => ((c.stickyCharges ?? c.health ?? 1) > 1 || c.stickyCharges === 1) && !(c.bounty ?? 0) },
+  target: { name: 'Marked', one: 'a Mark', icon: 'lorc/archery-target', bg: '#C93B36', border: '#FECACA', ink: '#FFFFFF', on: c => Boolean(c.marked || c.magnet) },
+  sticky: { name: 'Sticky', one: 'a Sticky card', icon: 'trioevo/honey-drop', bg: '#FEF3C7', border: '#D97706', ink: '#78350F', on: c => ((c.stickyCharges ?? c.health ?? 1) > 1 || c.stickyCharges === 1 || (c.stickyCharges === undefined && c.health === undefined && Boolean(c.stamps?.includes('sticky')))) && !(c.bounty ?? 0) },
   glass: { name: 'Glass', one: 'a Glass card', icon: 'lorc/crystal-shine', bg: '#CCFBF1', border: '#0F766E', ink: '#115E59', on: c => c.material === 'glass' },
   steel: { name: 'Steel', one: 'a Steel card', icon: 'lorc/anvil', bg: '#CBD5E1', border: '#475569', ink: '#1E293B', on: c => c.material === 'steel' },
-  gold: { name: 'Gold', one: 'a Gold card', icon: 'delapouite/two-coins', bg: '#FDE68A', border: '#A16207', ink: '#713F12', on: c => c.material === 'gold' },
+  gold: { name: 'Gold', one: 'a Gold card', icon: 'delapouite/two-coins', bg: '#B45309', border: '#FDE68A', ink: '#FFFBEB', on: c => c.material === 'gold' },
   holo: { name: 'Holo', one: 'a Holo card', icon: 'delapouite/sparkles', bg: '#6D28D9', border: '#DDD6FE', ink: '#FFFFFF', on: c => Boolean(c.holo) },
   wild: { name: 'Wild', one: 'a Wild card', icon: 'delapouite/card-joker', bg: '#EDE9FE', border: '#7C3AED', ink: '#4C1D95', on: c => Boolean(c.isWild || c.wildMask) },
-  twin: { name: 'Twin', one: 'a Twin', icon: 'delapouite/gemini', bg: '#FAF5E8', border: '#C2A882', ink: '#6D28D9', on: c => Boolean(c.twinOf) },
+  twin: { name: 'Twin', one: 'a Twin', icon: 'trioevo/twin-seed', bg: '#F3E8FF', border: '#A855F7', ink: '#6B21A8', on: c => Boolean(c.twinOf) },
   pinata: { name: 'Piñata', one: 'the Piñata', icon: 'delapouite/pinata', bg: '#FFF4DC', border: '#C98A2B', ink: '#8C4B2B', on: c => (c.bounty ?? 0) > 0 },
   chest: { name: 'Chest', one: 'the Chest', icon: 'delapouite/mimic-chest', bg: '#FEF9C3', border: '#CA8A04', ink: '#854D0E', on: c => c.orchardKind === 'greedy_chest' },
   egg: { name: 'Egg', one: 'the Egg', icon: 'delapouite/golden-egg', bg: '#FEF9C3', border: '#CA8A04', ink: '#854D0E', on: c => Boolean(c.goldenEgg) || c.orchardKind === 'golden_egg' },
   tree: { name: 'Tree', one: 'the tree', icon: 'lorc/sprout', bg: '#DCFCE7', border: '#15803D', ink: '#166534', on: c => c.orchardKind === 'bonsai' },
   nest: { name: 'Nest', one: 'the Nest', icon: 'lorc/pig-face', bg: '#FEF9C3', border: '#CA8A04', ink: '#854D0E', on: c => c.orchardKind === 'piggy_nest' },
   chrysalis: { name: 'Chrysalis', one: 'a Chrysalis', icon: 'lorc/floating-crystal', bg: '#EDE9FE', border: '#7C3AED', ink: '#6D28D9', on: c => c.orchardKind === 'chrysalis' },
-  coins: { name: 'Coins', one: 'a card with coins', icon: 'delapouite/two-coins', bg: '#FDE68A', border: '#F59E0B', ink: '#713F12', on: c => (c.bonusMoney ?? 0) > 0 },
+  coins: { name: 'Coins', one: 'a coin card', icon: 'delapouite/two-coins', bg: '#FEF08A', border: '#CA8A04', ink: '#713F12', on: c => (c.bonusMoney ?? 0) > 0 },
+  // Note: `delapouite/sitting-dog` maps to `assets/papercraft/passives/fetch.webp` (the painted Golden Fetch Ball sticker).
+  golden_ball: { name: 'Golden Ball', one: 'the Golden Ball', icon: 'delapouite/sitting-dog', bg: '#FEF08A', border: '#CA8A04', ink: '#92400E', on: c => Boolean(c.isGoldenBall) },
+  cursed_chest: { name: 'Cursed Chest', one: 'a Cursed Chest', icon: 'lorc/locked-chest', bg: '#B42318', border: '#FECACA', ink: '#FFFFFF', on: c => Boolean(c.isCursedChest) },
+  bombed_chest: { name: 'Bombed Chest', one: 'the Bombed Chest', icon: 'lorc/locked-chest', bg: '#B42318', border: '#FECACA', ink: '#FFFFFF', on: c => Boolean(c.isBombedChest) },
+  lethal_guillotine: { name: 'Guillotine Trap', one: 'the deadly Guillotine Trap', icon: 'lorc/guillotine', bg: '#450A0A', border: '#FDE047', ink: '#FEF08A', on: c => c.lethalTrapKind === 'guillotine_crown' },
+  lethal_clockwork: { name: 'Clockwork Trap', one: 'the deadly Clockwork Trap', icon: 'lorc/time-trap', bg: '#450A0A', border: '#FDE047', ink: '#FEF08A', on: c => c.lethalTrapKind === 'clockwork_snare' },
+  trap_bomb: { name: 'Timed Trap', one: 'the Trap', icon: 'delapouite/time-dynamite', bg: '#B42318', border: '#FECACA', ink: '#FFFFFF', on: c => Boolean(c.isTrapBomb) && !c.isBombedChest && !c.lethalTrapKind },
+  trap_spike: { name: 'Spike Trap', one: 'a Spike Trap', icon: 'lorc/claw-slashes', bg: '#FEE2E2', border: '#DC2626', ink: '#991B1B', on: c => Boolean(c.isTrapSpike) },
 };
 export const CARD_MARK_IDS = Object.keys(CARD_MARKS) as CardMarkId[];
 
@@ -71,18 +80,22 @@ export interface SpotMark extends MarkLook {
 }
 export const SPOT_MARKS: Readonly<Record<SpotMarkId, SpotMark>> = {
   hot: { label: 'Hot', says: 'This is the middle spot', icon: 'lorc/anvil', bg: '#FFEDD5', border: '#C2410C', ink: '#9A3412' },
-  again: { label: 'Again', says: 'Your last Set was here', icon: 'lorc/mirror-mirror', bg: '#E0F2FE', border: '#0369A1', ink: '#075985' },
-  best: { label: 'Best', says: 'This is your strongest spot', icon: 'lorc/turtle', bg: '#DCFCE7', border: '#15803D', ink: '#166534' },
+  again: { label: 'Again', says: 'Your last Match was here', icon: 'lorc/return-arrow', bg: '#FEF3C7', border: '#B45309', ink: '#78350F' },
+  best: { label: '', says: 'This is your strongest spot', icon: 'lorc/turtle', bg: '#DCFCE7', border: '#15803D', ink: '#166534' },
   used: { label: '', says: 'You used this spot before', icon: 'delapouite/bingo', bg: '#FFF7F5', border: '#DC2626', ink: '#991B1B' },
 };
-/** What the page about an item can point at besides: a line between two cards, a strong spot, a spot with a stamp. */
+/** What the page about an item can point at besides: a line between two cards, a strong spot, a card power bonus, a spot with a stamp, a hidden chest, a larger/smaller board, or a mirror seam. */
 export const LINK_LOOK: MarkLook = { icon: 'lorc/linked-rings', bg: '#CCFBF1', border: '#0F766E', ink: '#115E59' };
 export const POWER_LOOK: MarkLook = { icon: 'lorc/anvil', bg: '#EDE9FE', border: '#6D28D9', ink: '#4C1D95' };
+export const CARD_POWER_LOOK: MarkLook = { icon: 'lorc/fist', bg: '#FFEDD5', border: '#EA580C', ink: '#9A3412' };
+export const HIDDEN_CHEST_LOOK: MarkLook = { icon: 'lorc/locked-chest', bg: '#FEF08A', border: '#B45309', ink: '#78350F' };
+export const BOARD_LOOK: MarkLook = { icon: 'delapouite/card-exchange', bg: '#E0F2FE', border: '#0369A1', ink: '#075985' };
+export const MIRROR_SEAM_LOOK: MarkLook = { icon: 'lorc/mirror-mirror', bg: '#EDE9FE', border: '#6D28D9', ink: '#4C1D95' };
 /** The picture that leads a tab when a spot matters for more than one reason. */
 export const SPOT_MARK_ORDER: readonly SpotMarkId[] = ['hot', 'again', 'best', 'used'];
 
 /** Stamped onto a spot for good. */
 export const SPOT_STAMPS: Readonly<Record<Exclude<BoardSlotStamp, 'none'>, MarkLook & { label: string }>> = {
   cairn: { icon: 'delapouite/keystone-crown', label: 'Cairn', bg: '#EFE5CF', border: '#92400E', ink: '#78350F' },
-  echo_well: { icon: 'lorc/echo-ripples', label: 'Echo', bg: '#EDE9FE', border: '#6D28D9', ink: '#4C1D95' },
+  echo_well: { icon: 'lorc/cycle', label: 'Replay', bg: '#EEF2FF', border: '#4F46E5', ink: '#312E81' },
 };

@@ -124,7 +124,7 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(snowDmg(mine)).toBe(Math.round(20 * HERO.pandaAllDmgMult));
   });
 
-  it('Living Mountain (Bug B5 FIXED): using your strongest spot counts its damage 2× (no Echo fire)', () => {
+  it('Living Mountain (Bug B5 FIXED): using your strongest spot counts its damage 2× (including Echoes)', () => {
     const withPower = (own: boolean) => {
       const s = setup('Cairn Turtle', own);
       return { ...s, fight: { ...s.fight, slotPower: s.fight.slotPower.map((_, i) => (i === 4 ? 40 : 0)) } };
@@ -136,8 +136,8 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(mine.steps.find(s => s.sourceRef === ref('Cairn Turtle'))!.damageDelta).toBe(40);
     // And nothing else: the card says one thing
     expect(mine.fight.slotPower[1]).toBe(plain.fight.slotPower[1]);
-    // Does NOT fire on Echoes or when strongest spot is not matched
-    expect(fired('Cairn Turtle', play(withPower(true), MIDDLE_ROW, true))).toBe(false);
+    // Fires on Echoes too (mirroring spot damage & omega-anvil), but NOT when strongest spot is not matched
+    expect(fired('Cairn Turtle', play(withPower(true), MIDDLE_ROW, true))).toBe(true);
     expect(fired('Cairn Turtle', play(withPower(true), ROW))).toBe(false);
   });
 
@@ -189,14 +189,13 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
       s.fight.board[0] = { ...s.fight.board[0], shape: 'squiggle' };
       return s;
     };
-    // On Chill Capybara: All-Bolt Set boosts Storm Sculptor zap (1.5×), emits relic:thunderhead & fires a free Chain Bounce!
+    // On Chill Capybara: All-Bolt Match emits unified relic:thunderhead zap step & fires a free Chain Bounce on top of Storm Sculptor!
     const capMine = play(mkBoltBoard('Chill Capybara', true), BOLTS);
     const capPlain = play(mkBoltBoard('Chill Capybara', false), BOLTS);
     expect(fired('Chill Capybara', capMine)).toBe(true);
     expect(count(capMine, 'ricochet')).toBeGreaterThanOrEqual(1);
-    expect(capMine.steps.find(s => s.sourceRef === 'fighter:Chill Capybara')!.damageDelta).toBeGreaterThan(
-      capPlain.steps.find(s => s.sourceRef === 'fighter:Chill Capybara')!.damageDelta
-    );
+    expect(capMine.totalDamage).toBeGreaterThan(capPlain.totalDamage);
+    expect(capMine.steps.find(s => s.sourceRef === 'relic:thunderhead')!.damageDelta).toBeGreaterThan(0);
 
     // As a global cameo on Orange Tabby: emits relic:thunderhead zap step & fires a free Chain Bounce!
     const cameoSetup = mkBoltBoard('Orange Tabby', false);
@@ -231,17 +230,16 @@ describe('all 15 Master Plan v3 Global Signatures', () => {
     expect(plain4.run.attrs.snowballDmg).toBe(15);
   });
 
-  it('Top Banana: 3rd tapped Left/Right card mirrors across on other heroes; Monkey Mirrors deal ×2 damage', () => {
+  it('Top Banana: 3rd tapped Left/Right card mirrors across for ×2 on ALL 15 heroes (including Monkey!)', () => {
     // Non-Monkey cameo: 3rd tapped slot is slot 6 (Left wing) -> mirrors across to slot 8!
     const cameo = play(setup('Orange Tabby', false, { relics: ['top-banana'] }), COLUMN);
     expect(fired('Monkey', cameo)).toBe(true);
     expect(cameo.steps.find(s => s.sourceRef === ref('Monkey'))!.affectedSlots).toContain(8);
 
-    // On Monkey: Top Banana raises Monkey's Mirror damage from HERO.monkeyMirrorMult -> 2!
+    // On Monkey: unified Top Banana fires its own ×2 mirror step on top of Monkey's Mirror passive!
     const [monkeyFull, monkeyBase] = both('Monkey', COLUMN);
-    const mirrorDmg = (o: typeof monkeyFull) => o.steps.find(s => s.sourceRef === 'fighter:Monkey')!.damageDelta;
-    const expectedRatio = 2 / HERO.monkeyMirrorMult;
-    expect(Math.abs(mirrorDmg(monkeyFull) - Math.round(mirrorDmg(monkeyBase) * expectedRatio))).toBeLessThanOrEqual(2);
-    expect(mirrorDmg(monkeyFull)).toBeGreaterThan(mirrorDmg(monkeyBase) * (expectedRatio - 0.08));
+    expect(fired('Monkey', monkeyFull)).toBe(true);
+    expect(monkeyFull.steps.find(s => s.sourceRef === ref('Monkey'))!.damageDelta).toBeGreaterThan(0);
+    expect(monkeyFull.totalDamage).toBeGreaterThan(monkeyBase.totalDamage);
   });
 });

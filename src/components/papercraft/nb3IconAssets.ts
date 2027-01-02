@@ -392,6 +392,12 @@ const own = (rec: Readonly<Record<string, Img>>, key: string): Img | undefined =
 export function resolveWeaponArtSource(
   weaponId: string, size = 32, opts?: { dpr?: number; tier?: 'auto' | WeaponArtTier; scale?: number }
 ): { source: Img | undefined; tier: WeaponArtTier } {
+  if (weaponId.startsWith('passive:')) {
+    return { source: own(NB3_PASSIVE_ICONS, weaponId.slice(8)), tier: 'sm' };
+  }
+  if (weaponId.startsWith('item:')) {
+    return { source: own(NB3_ITEM_ICONS, weaponId.slice(5)), tier: 'sm' };
+  }
   const safeScale = opts?.scale && Number.isFinite(opts.scale) && opts.scale > 1 ? opts.scale : 1;
   const tier = selectWeaponArtTier(size * safeScale, opts?.dpr, opts?.tier);
   const hd = own(NB3_WEAPON_ICONS_HD, weaponId);

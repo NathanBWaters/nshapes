@@ -137,7 +137,7 @@ export interface BigBrainHudPip {
   nextLabel: string;
   breatherLabel?: string;
   pips: readonly ('filled' | 'next' | 'empty')[];
-  status: 'active' | 'breather' | 'complete' | 'missed_floor';
+  status: 'active' | 'breather' | 'paused' | 'complete' | 'missed_floor';
 }
 
 // ─── Crimson Dare Runtime State & Result Contracts ───────────────────────────
@@ -177,6 +177,8 @@ export interface LabCrimsonDareRuntimeState {
   tightBoxActiveThisFloor: boolean;
   /** Active Bombed Chest (Challenging & Big Brain ONLY). */
   bombedChest: ActiveBombedChest | null;
+  /** True only after this floor's Bombed Chest was actually matched/defused (reset every floor; separate from cumulative `treasuresEarned`). */
+  bombedChestDefused?: boolean;
   /** Active Lethal Trap (Challenging & Big Brain ONLY; locks Hints while armed!). */
   lethalTrap: ActiveLethalTrap | null;
   /** Tracks which lethal dares were armed during this floor (for Turn-1 KO exact-price refund!). */
@@ -275,6 +277,7 @@ export const grantLabHintWithOverflow = (
       overflowCoins += BIG_BRAIN_HINT_OVERFLOW_COINS;
       overflowDmgPct += BIG_BRAIN_HINT_OVERFLOW_DMG_PCT;
       nextRun.coins += BIG_BRAIN_HINT_OVERFLOW_COINS;
+      nextRun.attrs.totalCoinsEarned += BIG_BRAIN_HINT_OVERFLOW_COINS;
       nextRun.attrs.bonusMatchDmgPct += BIG_BRAIN_HINT_OVERFLOW_DMG_PCT;
     }
   }
@@ -459,8 +462,13 @@ export const advanceBigBrainChallenges = (
     });
   };
 
-  // 1. Ascending Ladder: 1 -> 2 -> 3+ differing traits => +40% damage all climb
-  if (owned.has('ascending-ladder') && !blockedFromAdvancing) {
+  const activeColor = setInfo.activeAttributes.includes('color');
+  const activeNumber = setInfo.activeAttributes.includes('number');
+  const activeShape = setInfo.activeAttributes.includes('shape');
+  const canAscend3 = setInfo.activeAttributes.length >= 3;
+
+  // 1. Ascending Ladder: 1 -> 2 -> 3+ differing traits => +70% damage all climb (pauses when <3 traits active!)
+  if (owned.has('ascending-ladder') && !blockedFromAdvancing && canAscend3) {
     const step = getProg('ascending_ladder');
     const diff = traits.differingTraitCount;
     const hitNext =
@@ -481,8 +489,8 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 2. Color Waltz: Orange -> Blue -> Purple (Rainbow is Safe Breather!) => +20% damage all climb
-  if (owned.has('color-waltz') && !blockedFromAdvancing) {
+  // 2. Color Waltz: Orange -> Blue -> Purple (Rainbow is Safe Breather; pauses if color is inactive!)
+  if (owned.has('color-waltz') && !blockedFromAdvancing && activeColor) {
     const step = getProg('color_waltz');
     if (traits.isRainbow) {
       breathersTriggered.push('color_waltz');
@@ -505,8 +513,8 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 3. Count Cadence: All-1s -> All-2s -> All-3s (1-2-3 is Safe Breather!) => the last Set plays 3 times (+2 replays)!
-  if (owned.has('count-cadence') && !blockedFromAdvancing) {
+  // 3. Count Cadence: All-1s -> All-2s -> All-3s (1-2-3 is Safe Breather; pauses if number is inactive!) => plays 3 times (+2 replays)!
+  if (owned.has('count-cadence') && !blockedFromAdvancing && activeNumber) {
     const step = getProg('count_cadence');
     if (traits.isAllDiffNumbers) {
       breathersTriggered.push('count_cadence');
@@ -519,7 +527,7 @@ export const advanceBigBrainChallenges = (
         const next = step + 1;
         if (next >= 3) {
           setProg('count_cadence', 0);
-          awardCompletion('count_cadence', { replays: 4 });
+          awardCompletion('count_cadence', { replays: 2 });
         } else {
           setProg('count_cadence', next);
         }
@@ -529,8 +537,8 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather!) => +35% damage all climb
-  if (owned.has('shape-carousel') && !blockedFromAdvancing) {
+  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather; pauses if shape is inactive!)
+  if (owned.has('shape-carousel') && !blockedFromAdvancing && activeShape) {
     const step = getProg('shape_carousel');
     if (traits.isAllDiffShapes) {
       breathersTriggered.push('shape_carousel');
@@ -582,9 +590,9 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 7. Chameleon Crown (Hint-Earner #3): Rainbow Sets in a row => a Hint and damage for the climb
+  // 7. Chameleon Crown (Hint-Earner #3): Rainbow Matches in a row (pauses if color is inactive!)
   const nextChameleonPattern = prevChameleon;
-  if (owned.has('chameleon-crown') && !blockedFromAdvancing) {
+  if (owned.has('chameleon-crown') && !blockedFromAdvancing && activeColor) {
     if (traits.isRainbow) {
       const next = getProg('chameleon_crown') + 1;
       if (next >= ITEM.chameleon.inARow) {
@@ -614,28 +622,31 @@ export const advanceBigBrainChallenges = (
 // ─── Calm HUD Pip Display Helper (`getBigBrainHudPips`) ──────────────────────
 
 const NEXT_STEP_LABELS: Readonly<Record<BigBrainChallengeId, readonly string[]>> = {
-  ascending_ladder: ['1 diff trait', '2 diff traits', '3+ diff traits'],
+  ascending_ladder: ['1 different trait', '2 different traits', '3+ different traits'],
   color_waltz: ['All Orange', 'All Blue', 'All Purple'],
   count_cadence: ['All 1s', 'All 2s', 'All 3s'],
   shape_carousel: ['All Circles', 'All Triangles', 'All Bolts'],
   five_star_genius: ['All-Different'],
   clean_floor: ['No mistakes or Hints'],
-  chameleon_crown: ['Rainbow Set'],
+  chameleon_crown: ['Rainbow Match'],
 };
 
 const BREATHER_LABELS: Readonly<Partial<Record<BigBrainChallengeId, string>>> = {
   color_waltz: 'Rainbow safe',
   count_cadence: '1-2-3 safe',
-  shape_carousel: 'All-Different Shape safe',
+  shape_carousel: '3 different shapes safe',
 };
 
 /** Returns calm, steady HUD pip metadata for every owned Big-Brain Challenge relic. */
 export const getBigBrainHudPips = (
   run: Pick<LabRunState, 'relics' | 'challengeProgress'>,
-  fight?: Pick<LabFightState, 'mistakes' | 'hintsUsed' | 'challengeProgress'> | null
+  fight?: (Pick<LabFightState, 'mistakes' | 'hintsUsed' | 'challengeProgress'> & Partial<Pick<LabFightState, 'activeAttributes' | 'simplifiedTrait'>>) | null
 ): BigBrainHudPip[] => {
   const owned = new Set(run.relics);
   const progressMap = fight?.challengeProgress ?? run.challengeProgress ?? {};
+  const effectiveAttrs = fight?.activeAttributes
+    ? fight.activeAttributes.filter(a => a !== fight.simplifiedTrait)
+    : null;
   const out: BigBrainHudPip[] = [];
 
   for (const def of LAB_BIG_BRAIN_CHALLENGES) {
@@ -643,6 +654,7 @@ export const getBigBrainHudPips = (
     const relic = LAB_RELIC_MAP.get(def.relicId);
     let progress = Math.max(0, Math.min(def.targetSteps, progressMap[def.id] ?? 0));
     let status: BigBrainHudPip['status'] = 'active';
+    let pausedLabel: string | null = null;
 
     if (def.id === 'clean_floor' && fight) {
       const clean = fight.mistakes === 0 && fight.hintsUsed === 0;
@@ -650,10 +662,24 @@ export const getBigBrainHudPips = (
       status = clean ? 'active' : 'missed_floor';
     } else if (progress >= def.targetSteps) {
       status = 'complete';
+    } else if (effectiveAttrs) {
+      if (def.id === 'ascending_ladder' && effectiveAttrs.length < 3) {
+        status = 'paused';
+        pausedLabel = 'Paused (needs 3+ traits)';
+      } else if ((def.id === 'color_waltz' || def.id === 'chameleon_crown') && !effectiveAttrs.includes('color')) {
+        status = 'paused';
+        pausedLabel = 'Paused (Color is off)';
+      } else if (def.id === 'count_cadence' && !effectiveAttrs.includes('number')) {
+        status = 'paused';
+        pausedLabel = 'Paused (Count is off)';
+      } else if (def.id === 'shape_carousel' && !effectiveAttrs.includes('shape')) {
+        status = 'paused';
+        pausedLabel = 'Paused (Shape is off)';
+      }
     }
 
     const labels = NEXT_STEP_LABELS[def.id];
-    const nextLabel = labels[Math.min(progress, labels.length - 1)] ?? def.ruleStamp;
+    const nextLabel = pausedLabel ?? labels[Math.min(progress, labels.length - 1)] ?? def.ruleStamp;
     const pips: ('filled' | 'next' | 'empty')[] = [];
     for (let i = 0; i < def.targetSteps; i++) {
       if (i < progress) pips.push('filled');
@@ -693,6 +719,7 @@ export const createCrimsonDareRuntimeState = (): LabCrimsonDareRuntimeState => (
   glassVowMaxHeartsDelta: 0,
   tightBoxActiveThisFloor: false,
   bombedChest: null,
+  bombedChestDefused: false,
   lethalTrap: null,
   armedLethalDares: [],
   defusedLethalDares: [],
@@ -870,7 +897,7 @@ export const armBombedChestDare = (
     simplifiedTrait: fight.simplifiedTrait ?? null,
   });
   if (sets.length === 0) {
-    return { armed: false, reason: 'No legal Set on board for Bombed Chest.', fight, dareRuntime: rt, trapSlot: null };
+    return { armed: false, reason: 'No legal Match on board for Bombed Chest.', fight, dareRuntime: rt, trapSlot: null };
   }
   const solvableSlots = new Set<number>();
   for (const s of sets) {
@@ -953,7 +980,7 @@ export const armLethalDareTrap = (
   if (sets.length === 0) {
     return {
       armed: false,
-      reason: 'No legal Set on board to anchor Lethal Trap.',
+      reason: 'No legal Match on board to anchor Lethal Trap.',
       fight,
       dareRuntime: rt,
       trapSlot: null,
@@ -1143,6 +1170,7 @@ export const resolveCrimsonDareOnMatch = (
       if (!treasureSlotAvailable) {
         // Pending Treasure Chest already waiting: pay +25¢ fallback and do NOT drain 15s for 0 reward!
         nextRun.coins += 25;
+        nextRun.attrs.totalCoinsEarned += 25;
         continue;
       }
 
@@ -1175,6 +1203,19 @@ export const resolveCrimsonDareOnMatch = (
         rt.hourglassFirstMatchUsed = true;
       }
     }
+    // Clear `'hourglass_hoard'` from `activeDares` once 0 Cursed Chests remain in deck & board!
+    const hasRemainingCursedChest =
+      nextFight.board.some(c => Boolean(c.isCursedChest)) ||
+      Boolean(nextRun.deck?.some(c => Boolean(c.isCursedChest))) ||
+      Boolean(
+        nextDeckState &&
+          (nextDeckState.deck.some(c => Boolean(c.isCursedChest)) ||
+            nextDeckState.drawPile.some(c => Boolean(c.isCursedChest)) ||
+            nextDeckState.discardPile.some(c => Boolean(c.isCursedChest)))
+      );
+    if (matchedCursedCards.length > 0 && !hasRemainingCursedChest) {
+      nextRun.activeDares = (nextRun.activeDares ?? []).filter(id => id !== 'hourglass_hoard');
+    }
   }
 
   // 2. Bombed Chest (Challenging/BB ONLY): matching ticking Chest grants Treasure, costs 1 heart (Shield blocks!)
@@ -1194,17 +1235,24 @@ export const resolveCrimsonDareOnMatch = (
         };
       }
       rt.bombedChest = null;
-      treasuresGranted += 1;
-      rt.treasuresEarned += 1;
-      const hit = applyLabHeartDamage(nextFight, 1, {
-        run: nextRun,
-        coopMode: opts?.coopMode,
-        source: 'bombed_chest',
-      });
-      nextFight = hit.fight;
-      nextRun = hit.run ?? nextRun;
-      heartsLost += hit.heartsLost;
-      shieldsBroken += hit.shieldsBroken;
+      rt.bombedChestDefused = true;
+      if (nextRun.pendingTreasure || treasuresGranted > 0) {
+        // Pending Treasure Chest already waiting: disarm cleanly and pay +25¢ fallback instead of draining 1 heart for 0 reward!
+        nextRun.coins += 25;
+        nextRun.attrs.totalCoinsEarned += 25;
+      } else {
+        treasuresGranted += 1;
+        rt.treasuresEarned += 1;
+        const hit = applyLabHeartDamage(nextFight, 1, {
+          run: nextRun,
+          coopMode: opts?.coopMode,
+          source: 'bombed_chest',
+        });
+        nextFight = hit.fight;
+        nextRun = hit.run ?? nextRun;
+        heartsLost += hit.heartsLost;
+        shieldsBroken += hit.shieldsBroken;
+      }
     }
   }
 
@@ -1531,6 +1579,7 @@ export const completeCrimsonDaresOnFloorClear = (
     ...dareRuntime,
     lethalTrap: null,
     bombedChest: null,
+    bombedChestDefused: false,
     personalSandbarMs: null,
     lastTickMs: 0,
   };
@@ -1580,9 +1629,12 @@ export const completeCrimsonDaresOnFloorClear = (
   }
   rt.lethalDarePaidPrices = {};
 
-  // Clear one-floor dares after completion (keep hourglass_hoard / glass_vow climb flags if needed)
+  // Clear one-floor dares after completion (keep glass_vow permanent +35% coin bonus, and hourglass_hoard only while Cursed Chests remain!)
+  const hasCursedChestsLeft = nextRun.deck
+    ? nextRun.deck.some(c => Boolean(c.isCursedChest))
+    : rt.hourglassChestsMatched < HOURGLASS_CHEST_COUNT;
   nextRun.activeDares = (nextRun.activeDares ?? []).filter(
-    id => id === 'hourglass_hoard' || id === 'glass_vow'
+    id => id === 'glass_vow' || (id === 'hourglass_hoard' && hasCursedChestsLeft)
   );
 
   return {

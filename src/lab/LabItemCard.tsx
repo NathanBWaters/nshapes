@@ -13,20 +13,20 @@ import Svg, { Polygon } from 'react-native-svg';
 import Icon, { type IconName } from '@/components/Icon';
 import { CraftIcon, type CraftIconName, ItemArtIcon, PaperTextureLayer, PassiveArtIcon, WeaponArtIcon } from '@/components/papercraft';
 import { INK, TactilePressable } from '@/components/ui';
-import type { AttributeName } from '@/types';
+import type { AttributeName, CharacterName } from '@/types';
 import { PAPER, PAPER_SHADOW } from '@/utils/colors';
 import { BODY_FONT, DISPLAY_FONT } from '@/utils/fonts';
 import { scaleText, useTextScale } from '@/utils/textSizeStorage';
-import { LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
+import { getLabFighterPassive, LAB_ATTR_MAP, LAB_CRIMSON_DARE_MAP, LAB_RARITY_MAP, LAB_RELIC_MAP, LAB_SHOP_CRAFT_MAP, LAB_WEAPON_MAP } from './catalog';
 import { clampWeaponLevel, getLabWeaponEvoBranch, getLabWeaponLevel, MAX_WEAPON_LEVEL } from './engine';
 import { resolveLabItemArt } from './itemArt';
-import { LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
+import { LAB_CRAFT_BULLETS, LAB_DARE_BULLETS, labHeroBullets, LAB_RELIC_BULLETS, labWeaponBullets } from './itemBullets';
 import { LabBullets, LabWhen } from './LabBullets';
 import type { CardDensity } from './useFitDensity';
 import type { LabAttrId, LabBullets as Bullets, LabRarity, LabRunState, LabShopOfferKind, LabWeaponLevel, LabWeaponSlot } from './types';
 
 export type LabItemKind = LabShopOfferKind;
-export type LabCardKind = LabShopOfferKind;
+export type LabCardKind = LabShopOfferKind | 'hero';
 
 export interface LabItemInfo {
   id: string; kind: LabCardKind; name: string; icon: IconName; accent: string; rarity: LabRarity;
@@ -73,13 +73,28 @@ export const labItemInfo = (
   return r ? { id, kind, name: r.name, icon: r.icon, accent: r.accent, rarity: r.rarity, bullets: LAB_RELIC_BULLETS[id] ?? NO_BULLETS, artId: r.artId } : null;
 };
 
+/** Canonical `LabItemInfo` adapter for a playable Hero's passive rule. */
+export const labHeroItemInfo = (fighter: CharacterName): LabItemInfo => {
+  const passive = getLabFighterPassive(fighter);
+  return {
+    id: fighter,
+    kind: 'hero',
+    name: fighter,
+    icon: passive.icon,
+    accent: passive.accent,
+    rarity: 3,
+    bullets: labHeroBullets(fighter),
+  };
+};
+
 /** Resolves a `LabWeaponSlot` into canonical `LabItemInfo` (handling Lv 1..5 upgrades & Branch A/B evolutions). */
 export const labWeaponSlotInfo = (
   run: LabRunState,
   slot: LabWeaponSlot
 ): { item: LabItemInfo; evolved: boolean; branch?: 'A' | 'B'; level: LabWeaponLevel } | null => {
-  const branch = slot.evolvedBranch ?? getLabWeaponEvoBranch(run, slot.id) ?? undefined;
-  const evolved = Boolean(branch || run.evolvedWeapons.includes(slot.id));
+  const rawBranch = slot.evolvedBranch ?? getLabWeaponEvoBranch(run, slot.id) ?? undefined;
+  const evolved = Boolean(rawBranch || run.evolvedWeapons.includes(slot.id));
+  const branch = evolved ? (rawBranch ?? 'A') : undefined;
   const level = clampWeaponLevel(slot.level ?? getLabWeaponLevel(run, slot.id));
   const item = labItemInfo('weapon', slot.id, evolved, branch ?? 'A', level);
   if (!item) return null;
@@ -92,10 +107,11 @@ export const labOwnedInfo = (run: LabRunState, ref: string): { item: LabItemInfo
   if (ref.startsWith('weapon:')) {
     const slot = run.weaponSlots?.find(s => s.id === id);
     if (slot) return labWeaponSlotInfo(run, slot);
-    const branch = getLabWeaponEvoBranch(run, id);
+    const rawBranch = getLabWeaponEvoBranch(run, id);
+    const evolved = Boolean(rawBranch || run.evolvedWeapons.includes(id));
     const level = getLabWeaponLevel(run, id);
-    const item = labItemInfo('weapon', id, Boolean(branch), branch ?? 'A', level);
-    return item && { item, evolved: Boolean(branch), level };
+    const item = labItemInfo('weapon', id, evolved, rawBranch ?? 'A', level);
+    return item && { item, evolved, level };
   }
   const item = ref.startsWith('relic:') ? labItemInfo('relic', id) : null;
   return item && { item, evolved: false };
@@ -179,7 +195,9 @@ export const LabItemArt: React.FC<{ item: LabItemInfo; size?: number; evolved?: 
   const rarity = LAB_RARITY_MAP[item.rarity];
   // About 72% of the tile, in fixed steps so CI can check that the picture is sharp at each one.
   const art = size >= 54 ? 38 : size >= 50 ? 36 : size >= 44 ? 32 : size >= 38 ? 28 : size >= 34 ? 24 : 15;
-  const resolved = resolveLabItemArt(item.kind, item.id, item.icon, item.artId);
+  const resolved = item.kind === 'hero'
+    ? ({ kind: 'icon', name: item.icon } as const)
+    : resolveLabItemArt(item.kind, item.id, item.icon, item.artId);
   return (
     <View style={[s.art, { width: size, height: size, borderRadius: Math.round(size * 0.26), backgroundColor: rarity.iconBg }]}>
       {resolved.kind === 'weapon'
@@ -216,7 +234,9 @@ export const LabItemPicture: React.FC<{ item: LabItemInfo; size: 84 | 56 | 48 | 
   const painted = 38;
   const px = size === 84 ? 84 : size === 56 ? 56 : size === 48 ? 48 : size === 44 ? 44 : 38;
   const iconPx = size === 84 ? 64 : size === 56 ? 50 : size === 48 ? 44 : size === 44 ? 40 : 36;
-  const resolved = resolveLabItemArt(item.kind, item.id, item.icon, item.artId);
+  const resolved = item.kind === 'hero'
+    ? ({ kind: 'icon', name: item.icon } as const)
+    : resolveLabItemArt(item.kind, item.id, item.icon, item.artId);
   if (resolved.kind === 'weapon') return <WeaponArtIcon weaponId={resolved.id} fallbackIcon={item.icon} size={px} color={item.accent} />;
   if (resolved.kind === 'item') return <ItemArtIcon itemId={resolved.id} fallbackIcon={item.icon} size={iconPx} color={item.accent} />;
   if (resolved.kind === 'passive') return <PassiveArtIcon passiveId={resolved.id} fallbackIcon={item.icon} size={painted} color={item.accent} />;
@@ -285,6 +305,10 @@ export const LabSentence: React.FC<{ text: string; size?: number; style?: StyleP
 /** A price, or the word that stands where a price would. */
 export const LabPriceTag: React.FC<{
   coins?: number;
+  /** Original price before a discount (e.g. Abyssal Hook half-price lock), shown struck through. */
+  strikeCoins?: number;
+  /** Permanent Max Heart cost on top of a Free/coin price (e.g. Black Market gift or Chest offer on a heart-priced relic). */
+  heartCost?: number;
   word?: string;
   tone?: 'gold' | 'cant' | 'free' | 'quiet' | 'saved' | 'blood';
   locked?: boolean;
@@ -293,8 +317,9 @@ export const LabPriceTag: React.FC<{
   slim?: boolean;
   big?: boolean;
   testID?: string;
-}> = ({ coins, word, tone = 'gold', locked = false, lockedTestID, slim = false, big = false, testID }) => {
+}> = ({ coins, strikeCoins, heartCost = 0, word, tone = 'gold', locked = false, lockedTestID, slim = false, big = false, testID }) => {
   const textScale = useTextScale();
+  const mainFontSize = scaleText(slim ? (word ? 11 : 13) : big ? (word ? 16 : 20) : word ? 12.5 : 15, textScale);
   return (
     <View testID={testID} style={[s.price, s[`price_${tone}`], slim && s.priceSlim, big && s.priceBig]}>
       {locked ? (
@@ -303,7 +328,20 @@ export const LabPriceTag: React.FC<{
         </View>
       ) : null}
       {tone === 'blood' ? <CraftIcon name="heart" size={14} /> : word === undefined ? <CraftIcon name="coin" size={slim ? 13 : big ? 22 : 16} /> : null}
-      <Text style={[s.priceText, { fontSize: scaleText(slim ? (word ? 11 : 13) : big ? (word ? 16 : 20) : word ? 12.5 : 15, textScale), color: PRICE_INK[tone] }]} numberOfLines={word ? 2 : 1}>{word ?? coins}</Text>
+      {strikeCoins !== undefined && word === undefined ? (
+        <Text style={[s.priceStrike, { fontSize: scaleText(slim ? 10 : 12, textScale), color: PRICE_INK[tone] }]} numberOfLines={1}>
+          {strikeCoins}
+        </Text>
+      ) : null}
+      <Text style={[s.priceText, { fontSize: mainFontSize, color: PRICE_INK[tone] }]} numberOfLines={word ? 2 : 1}>{word ?? coins}</Text>
+      {heartCost > 0 ? (
+        <View style={s.priceHeart}>
+          <CraftIcon name="heart" size={slim ? 11 : 13} />
+          <Text style={[s.priceText, { fontSize: scaleText(slim ? 10.5 : 12.5, textScale), color: PRICE_INK[tone] }]} numberOfLines={1}>
+            −{heartCost}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 };
@@ -354,7 +392,7 @@ export const LabItemCard: React.FC<LabItemCardProps> = memo(function LabItemCard
   const faded = dimmed || used;
   const isUpgradePreview = upgradeFromLevel !== undefined && level !== undefined && level > upgradeFromLevel;
   const showLevelBadge = item.kind === 'weapon' && level !== undefined && (isUpgradePreview || level > 1);
-  /** "Every 3rd Set" goes beside the name when both fit on a line. A Set drawn as cards keeps its own line. */
+  /** "Every 3rd Match" goes beside the name when both fit on a line. A Match drawn as cards keeps its own line. */
   const when = item.bullets.set ? undefined : item.bullets.when;
   const prevWhen = upgradeFromBullets && !upgradeFromBullets.set ? upgradeFromBullets.when : undefined;
   const body = (
@@ -417,13 +455,13 @@ const TRAITS: Partial<Record<AttributeName, { label: string; color: string; bg: 
 };
 
 /** Which card traits count against this foe. */
-export const LabTraitChips: React.FC<{ traits: readonly AttributeName[] }> = memo(function LabTraitChips({ traits }) {
+export const LabTraitChips: React.FC<{ traits: readonly AttributeName[]; compact?: boolean }> = memo(function LabTraitChips({ traits, compact = false }) {
   const textScale = useTextScale();
   const chip = (key: string, label: string, color: string, bg: string) => (
-    <View key={key} style={[s.trait, { backgroundColor: bg }]}><Text style={[s.traitText, { color, fontSize: scaleText(11, textScale) }]}>{label}</Text></View>
+    <View key={key} style={[s.trait, compact && s.traitCompact, { backgroundColor: bg }]}><Text style={[s.traitText, { color, fontSize: scaleText(compact ? 10.5 : 11, textScale) }]}>{label}</Text></View>
   );
   return (
-    <View style={s.traitRow} accessible accessibilityLabel={`Match on ${traits.map(t => TRAITS[t]?.label ?? t).join(', ')}`}>
+    <View style={[s.traitRow, compact && s.traitRowCompact]} accessible accessibilityLabel={`Match on ${traits.map(t => TRAITS[t]?.label ?? t).join(', ')}`}>
       {traits.length >= 4
         ? chip('all', `All ${traits.length} traits`, '#6D28D9', '#EDE9FE')
         : traits.map(t => chip(t, TRAITS[t]?.label ?? t, TRAITS[t]?.color ?? INK, TRAITS[t]?.bg ?? PAPER.cream))}
@@ -442,7 +480,7 @@ export const LabToolButton: React.FC<{
 }> = memo(function LabToolButton({ row = false, tight = false, craftIcon, label, coins, hearts = 0, note, tone = 'plain', onPress, disabled = false, selected, accessibilityLabel, testID, style }) {
   const textScale = useTextScale();
   const ink = tone === 'on' || tone === 'free' ? '#FFFDF7' : tone === 'stop' ? '#991B1B' : INK;
-  // Set close: both lines stay inside the stitching, with large letters too.
+  // Tight spacing: both lines stay inside the stitching, with large letters too.
   const said = (px: number) => ({ color: ink, fontSize: scaleText(px, textScale), lineHeight: Math.round(scaleText(px, textScale) * 1.16) });
   const name = said(row ? (tight ? 14 : 15.5) : tight ? 11.5 : 12.5);
   const cost = said(tight ? 11 : 12);
@@ -456,10 +494,25 @@ export const LabToolButton: React.FC<{
       <Text style={[s.toolLabel, name]} numberOfLines={1}>{label}</Text>
       {coins !== undefined ? (
         <View style={s.toolCost}>
-          <CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, cost]}>{coins}</Text>
-          {hearts > 0 && <><CraftIcon name="heart" size={12} /><Text style={[s.toolCostText, cost]}>{hearts}</Text></>}
+          <CraftIcon name="coin" size={12} /><Text style={[s.toolCostText, cost]} numberOfLines={1}>{coins}</Text>
+          {hearts > 0 && <><CraftIcon name="heart" size={12} /><Text style={[s.toolCostText, cost]} numberOfLines={1}>{hearts}</Text></>}
         </View>
-      ) : note ? <Text style={[s.toolCostText, cost]} numberOfLines={1}>{note}</Text> : null}
+      ) : note ? (
+        hearts > 0 ? (
+          <View style={s.toolCost}>
+            <Text style={[s.toolCostText, cost]} numberOfLines={1}>{note}</Text>
+            <CraftIcon name="heart" size={12} />
+            <Text style={[s.toolCostText, cost]} numberOfLines={1}>{hearts}</Text>
+          </View>
+        ) : (
+          <Text style={[s.toolCostText, cost]} numberOfLines={1}>{note}</Text>
+        )
+      ) : hearts > 0 ? (
+        <View style={s.toolCost}>
+          <CraftIcon name="heart" size={12} />
+          <Text style={[s.toolCostText, cost]} numberOfLines={1}>{hearts}</Text>
+        </View>
+      ) : null}
       </View>
     </TactilePressable>
   );
@@ -534,10 +587,14 @@ const s = StyleSheet.create({
   price_blood: { backgroundColor: '#FDE7E4', borderColor: '#B42318', paddingLeft: 6 },
   priceSlim: { gap: 2, paddingLeft: 4, paddingRight: 5, paddingVertical: 2, minHeight: 22 },
   priceBig: { gap: 5, paddingLeft: 9, paddingRight: 11, paddingVertical: 5, borderRadius: 13 },
+  priceStrike: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '800', textDecorationLine: 'line-through', opacity: 0.65, fontVariant: ['tabular-nums'] },
+  priceHeart: { flexDirection: 'row', alignItems: 'center', gap: 1.5, marginLeft: 2 },
   priceText: { flexShrink: 1, textAlign: 'center', fontFamily: DISPLAY_FONT, fontWeight: '900', fontVariant: ['tabular-nums'] },
 
   traitRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 4 },
+  traitRowCompact: { gap: 2.5 },
   trait: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  traitCompact: { paddingHorizontal: 4.5, paddingVertical: 1.5 },
   traitText: { fontFamily: BODY_FONT, fontWeight: '800' },
 
   tool: { flex: 1, minWidth: 0, minHeight: 70, alignItems: 'center', justifyContent: 'center', gap: 1, paddingVertical: 6, paddingHorizontal: 3, backgroundColor: PAPER.stickerWhite, borderRadius: 13, borderWidth: 1.5, borderBottomWidth: 4, borderColor: '#BCA380' },

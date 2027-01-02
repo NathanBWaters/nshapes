@@ -54,7 +54,7 @@ const playDemo = async (page: Page) => {
       await answerQuiz(page, wrong);
       await page.waitForTimeout(300);
       await assertAllTextVisible(page, `Quiz, ${wrong ? 'wrong' : 'right'} answer`);
-      if (wrong) await expect(page.getByTestId('lab-demo-line')).toContainText('2 and 1 is never a Set!');
+      if (wrong) await expect(page.getByTestId('lab-demo-line')).toContainText('2 and 1 is never a Match!');
       await page.getByTestId('lab-quiz-next').click({ timeout: 1500 }).catch(() => {});
       await page.waitForTimeout(250);
       continue;
@@ -421,7 +421,7 @@ for (const size of PHONES) {
     // The game stops: a page with the cards, the trait that broke and what it has to be. The clock waits with it.
     await expect(page.getByTestId('lab-miss-sheet')).toBeVisible({ timeout: 5_000 });
     await page.waitForTimeout(900);
-    await expect(page.getByTestId('lab-miss-sheet')).toContainText('Not a Set!');
+    await expect(page.getByTestId('lab-miss-sheet')).toContainText('Not a Match!');
     await assertAllTextVisible(page, 'Why it was not a Set');
     await assertNothingScrolls(page, 'Why it was not a Set');
     await page.getByTestId('lab-miss-got-it').click();
@@ -434,7 +434,7 @@ for (const size of PHONES) {
     await expect(page.getByTestId('lab-miss-sheet')).toBeHidden({ timeout: 5_000 });
     await page.waitForTimeout(700);
     for (const i of miss) await slots.nth(i).click();
-    await expect(page.getByTestId('lab-miss-note')).toContainText('Not a Set.');
+    await expect(page.getByTestId('lab-miss-note')).toContainText('Not a Match.');
     await page.waitForTimeout(700);
     await expect(page.getByTestId('lab-miss-sheet')).toHaveCount(0);
     await assertAllTextVisible(page, 'Why it was not a Set, in one line');

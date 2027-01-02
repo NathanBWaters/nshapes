@@ -86,7 +86,7 @@ describe('LabBigNumber', () => {
 
   it('says the total and the best Set, and shows the whole number at once with reduced motion', () => {
     const t = show({ total: 1934, final: true, best: true, share: 0.5 }, { reduced: true });
-    expect(t.screen.getByTestId('lab-chain-total').props.accessibilityLabel).toBe('1934 damage. Your best Set');
+    expect(t.screen.getByTestId('lab-chain-total').props.accessibilityLabel).toBe('1934 damage. Your best Match');
     expect(t.screen.getByTestId('lab-chain-best')).toBeTruthy();
     pass(200);
     expect(t.slam).not.toHaveBeenCalled();

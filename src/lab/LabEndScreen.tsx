@@ -28,6 +28,7 @@ import { LabPlace } from './LabPlace';
 import { LabCrewStory } from './LabCrewStory';
 import { LabGroupPhoto } from './LabGroupPhoto';
 import { LabSouvenirs } from './LabSouvenirs';
+import { useItemExplain } from './LabItemExplain';
 import { LabNextLook, LabWinPrize, winPrizes } from './LabWinRewards';
 import { crewStories, type CrewClimber } from './crewStory';
 import { labDifficulty, labEnemyFor } from './difficulty';
@@ -117,6 +118,7 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
   const heroSize = height < 620 ? 72 : short ? 104 : 136;
   const [photoOpen, setPhotoOpen] = useState(false);
   const [numbersOpen, setNumbersOpen] = useState(false);
+  const { explain, page: explainPage } = useItemExplain({ topInset, bottomInset });
   const [copiedId, setCopiedId] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stories = useMemo(() => crewStories(crew), [crew]);
@@ -212,13 +214,13 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
         </LabPlace>
 
         <View style={[s.body, height < 620 && s.bodyShort]}>
-          {prize ? <LabWinPrize key={prizeAt} prize={prize} waits={prizeAt === 0} hero={run.fighter} onWorn={() => setHops((n) => n + 1)} /> : <>
+          {prize ? <LabWinPrize key={prizeAt} prize={prize} waits={prizeAt === 0} hero={run.fighter} onExplain={explain} onWorn={() => setHops((n) => n + 1)} /> : <>
           <LabSouvenirs run={run} onWear={() => setHops((n) => n + 1)} />
           {(won || coop.on) && stories.length > 0 && <LabCrewStory stories={stories} won={won} onPhoto={() => setPhotoOpen(true)} />}
           {won && numbersOpen && <LabClimbRidge floor={run.floor} height={92} style={s.ridge} />}
           {numbersOpen && <View style={s.facts}>
             <Fact icon="fist" value={run.stats.totalDamage} label="Damage" />
-            <Fact icon="flame" value={run.stats.biggestChainDamage} label="Best Set" />
+            <Fact icon="flame" value={run.stats.biggestChainDamage} label="Best Match" />
             <Fact icon="mountain-comet" value={run.stats.floorsCleared} label="Floors" />
           </View>}
           {!won && !coop.on && retries <= 0 && <Text testID="lab-no-retries" style={[s.note, { fontSize: scaleText(13.5, textScale) }]}>No tries left on this climb</Text>}
@@ -298,6 +300,7 @@ export const LabEndScreen: React.FC<LabEndScreenProps> = ({
       </ModeDock>
       <LabGroupPhoto visible={photoOpen} stories={stories} won={won} topInset={topInset} bottomInset={bottomInset} onClose={() => setPhotoOpen(false)}
         subtitle={`${labDifficulty(run.difficulty).name} climb · Floor ${run.floor}`} />
+      {explainPage}
     </View>
   );
 };

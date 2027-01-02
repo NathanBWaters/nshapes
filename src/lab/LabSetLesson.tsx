@@ -107,7 +107,7 @@ export const LabSetLesson: React.FC<LabSetLessonProps> = ({ fresh, all, hero, fl
   const one = traits.length === 1 ? traits[0] : null;
   const low = height < 700, side = width > height && height < 560;
   const said = quizLine(quiz);
-  const line = asking ? said.line : one ? `New trait: ${TRAIT_NAME[one]}! Same rule.` : `A Set is 3 cards. Look at each trait. ${SET_RULE}`;
+  const line = asking ? said.line : one ? `New trait: ${TRAIT_NAME[one]}! Same rule.` : `A Match is 3 cards. Look at each trait. ${SET_RULE}`;
   const tone = asking ? said.tone : 'ask';
   const next = () => {
     const after = nextQuestion(quiz);

@@ -85,8 +85,8 @@ export const LAB_CLEANSE_GIFT_TIME_BONUS_MS = 6_000;
 
 /**
  * Host-authoritative Co-Op boss max HP for a floor, including party-wide `dread-banner` scaling.
- * Each Dread Banner stack adds `+20%` of one player's HP share (`enemy.hp * (partySize + totalDreadBanners * 0.2)`),
- * scaling identically from 1P (`1.2×`) to 2P–8P without double-multiplying inside `startLabFloor`.
+ * Each Dread Banner stack adds `+10%` of one player's HP share (`enemy.hp * (partySize + totalDreadBanners * 0.1)`),
+ * scaling identically from 1P (`1.1×`) to 2P–8P without double-multiplying inside `startLabFloor`.
  */
 export const computeCoopFloorBossHp = (
   baseEnemyHp: number,
@@ -111,7 +111,7 @@ export const computeCoopFloorBossHp = (
       }
     }
   }
-  return Math.max(COOP_MIN_BOSS_HP, Math.round(safeBase * (partySize + totalDreadBanners * 0.2)));
+  return Math.max(COOP_MIN_BOSS_HP, Math.round(safeBase * (partySize + totalDreadBanners * 0.1)));
 };
 
 /** Boss Phase-2 transformation HP floor matching `engine.ts` (`resolveLabMatch`). */
@@ -206,7 +206,7 @@ const FLOOR_STUCK_AGAIN_MS = 3000;
 
 const LAB_EMOTE_LABELS: Readonly<Record<CoopEmoteKind, string>> = {
   cheer: 'Go, go, go!',
-  nice: 'Nice Set!',
+  nice: 'Nice Match!',
   parry: 'Watch this!',
   help: 'Help me!',
   gift: 'A gift for you!',
@@ -967,7 +967,7 @@ export const useCoopLab = ({
           const fromName = resolveActorName(msg.fromPlayerId);
           // Preset reaction labels & cheer phrases only — ignore arbitrary client-supplied text.
           const rawText = msg.text?.trim() ?? '';
-          const PRESET_CHEERS = new Set(['Go, go, go!', 'You can do it!', 'Almost there!', 'Nice Set!']);
+          const PRESET_CHEERS = new Set(['Go, go, go!', 'You can do it!', 'Almost there!', 'Nice Match!']);
           const text = PRESET_CHEERS.has(rawText) ? rawText : (LAB_EMOTE_LABELS[msg.emote] || msg.emote);
           pushRecentEmote({
             id: `peak-emote-${msg.seq}-${++emoteSeqRef.current}`,

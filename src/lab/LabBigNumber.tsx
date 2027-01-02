@@ -192,11 +192,11 @@ export const LabBigNumber: React.FC<LabBigNumberProps> = memo(function LabBigNum
         {/* Without movement the "defeated" banner is up at once, right where they sit. */}
         {!(ko && reduced) && <LabComboSeats combo={combo} seats={seats} boardW={board.w} reduced={reduced} />}
       </Animated.View>
-      <Animated.View style={[s.center, whole]} testID="lab-chain-total" accessibilityLabel={`${total} damage${final ? '' : ' so far'}${best ? '. Your best Set' : ''}`}>
+      <Animated.View style={[s.center, whole]} testID="lab-chain-total" accessibilityLabel={`${total} damage${final ? '' : ' so far'}${best ? '. Your best Match' : ''}`}>
         <Animated.View style={[s.center, thrown]}><Numerals value={shown} heat={heat} /></Animated.View>
       </Animated.View>
       <Animated.View style={[s.below, { top: board.h / 2 + half * 0.8, width: Math.min(board.w - 8, 400 * roomy) }, beside]}>
-        {best && <View style={s.best} testID="lab-chain-best"><Text style={s.bestText}>BEST SET!</Text></View>}
+        {best && <View style={s.best} testID="lab-chain-best"><Text style={s.bestText}>BEST MATCH!</Text></View>}
         <View style={s.gains}><LabComboGains coins={coins} gains={combo.gains} roomy={roomy} narrow={board.w < 350} reduced={reduced} /></View>
       </Animated.View>
     </View>

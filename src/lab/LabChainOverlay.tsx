@@ -17,7 +17,6 @@ import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -25,7 +24,6 @@ import Animated, {
 import Icon from '@/components/Icon';
 import { Beam, centerOf, Explosion, explosionSlotBudgets, Flames, Flash, Ring, Sparkles, Starburst, Ticks } from '@/fx/visuals';
 import type { Rect } from '@/fx/types';
-import { useAppActive } from '@/hooks/useAppActive';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PAPER_SHADOW } from '@/utils/colors';
 import { MONO_FONT } from '@/utils/fonts';
@@ -572,45 +570,14 @@ const LabStepCardVfx: React.FC<{
 
 // ─── 1b. Hidden Treasure Chest Golden Under-Card Glow (Rendered BEHIND GameBoard!) ───
 
-const HiddenChestHaloCell: React.FC<{ slotIdx: number; reduced: boolean }> = memo(function HiddenChestHaloCell({
+const HiddenChestHaloCell: React.FC<{ slotIdx: number }> = memo(function HiddenChestHaloCell({
   slotIdx,
-  reduced,
 }) {
-  const appActive = useAppActive();
-  const breath = useSharedValue(0);
-
-  useEffect(() => {
-    if (reduced || !appActive) {
-      cancelAnimation(breath);
-      breath.value = 0.5;
-      return;
-    }
-    breath.value = 0;
-    breath.value = withRepeat(
-      withSequence(
-        withTiming(1, { duration: 1150, easing: EASE.drift }),
-        withTiming(0, { duration: 1150, easing: EASE.drift })
-      ),
-      -1,
-      false
-    );
-    return () => cancelAnimation(breath);
-  }, [reduced, appActive, breath]);
-
-  const outerStyle = useAnimatedStyle(() => ({
-    opacity: 0.64 + breath.value * 0.34,
-    transform: [{ scale: 0.97 + breath.value * 0.06 }],
-  }));
-
-  const innerStyle = useAnimatedStyle(() => ({
-    opacity: 0.8 + breath.value * 0.2,
-    transform: [{ scale: 0.985 + breath.value * 0.032 }],
-  }));
-
+  // Calm steady golden rim & halo (zero pulsing/strobing while scanning the board!).
   return (
     <View style={st.chestUnderCell} pointerEvents="none" testID={`lab-hidden-chest-glow-${slotIdx}`}>
-      <Animated.View style={[st.chestOuterAura, outerStyle]} />
-      <Animated.View style={[st.chestInnerAura, innerStyle]} />
+      <View style={st.chestOuterAura} />
+      <View style={st.chestInnerAura} />
       <View style={st.chestPeekRim} testID={`lab-hidden-chest-rim-${slotIdx}`} />
     </View>
   );
@@ -623,16 +590,14 @@ export interface LabHiddenChestUnderlayProps {
 }
 
 /**
- * Renders a warm golden halo BEHIND `<GameBoard>` on the slot concealing a Hidden Treasure Chest.
- * Steady slow breathing (never strobing) so players feel the treasure peeking out from behind the card
- * without disrupting Set symbol scanning.
+ * Renders a calm steady warm golden halo BEHIND `<GameBoard>` on the slot concealing a Hidden Treasure Chest.
+ * Zero pulsing or strobing so players spot the treasure peeking behind the card without disrupting Match scanning.
  */
 export const LabHiddenChestUnderlay: React.FC<LabHiddenChestUnderlayProps> = memo(function LabHiddenChestUnderlay({
   boardLength,
   columns = 3,
   hiddenChestSlot,
 }) {
-  const reduced = useReducedMotion();
   if (hiddenChestSlot === null || hiddenChestSlot === undefined || hiddenChestSlot < 0 || hiddenChestSlot >= boardLength) {
     return null;
   }
@@ -647,7 +612,7 @@ export const LabHiddenChestUnderlay: React.FC<LabHiddenChestUnderlayProps> = mem
             if (idx >= boardLength) return <View key={idx} style={st.gridCell} />;
             return (
               <View key={idx} style={st.gridCell}>
-                {idx === hiddenChestSlot && <HiddenChestHaloCell slotIdx={idx} reduced={reduced} />}
+                {idx === hiddenChestSlot && <HiddenChestHaloCell slotIdx={idx} />}
               </View>
             );
           })}

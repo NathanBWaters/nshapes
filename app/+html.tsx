@@ -71,6 +71,7 @@ const CRAZYGAMES_SDK_URL = "https://sdk.crazygames.com/crazygames-sdk-v3.js";
  *    SVG <image>, CSS backgroundImage/maskImage/WebkitMaskImage/borderImageSource, and fetch(),
  *    loading cg-packs/*.pack on demand via Blob + URL.createObjectURL with zero 404s.
  */
+// eslint-disable-next-line trioevo-copy/no-set-term -- inline CrazyGames bootstrap JS (new Set() / Map.set())
 const CRAZYGAMES_BOOTSTRAP_JS = String.raw`
 (function () {
   if (typeof window === 'undefined') return;
@@ -583,7 +584,7 @@ export default function Root({ children }: PropsWithChildren) {
         {/* Page <title> is populated via expo-router/head in app/_layout.tsx so static HTML emits a single non-empty <title> */}
         <meta
           name="description"
-          content="Spot 3-card trios, set off huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike."
+          content="Spot 3-card trios, trigger huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike."
         />
         <link rel="canonical" href="https://trioevo.com/" />
 
@@ -591,7 +592,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta property="og:title" content="TrioEvo — Pattern-Matching Roguelike" />
         <meta
           property="og:description"
-          content="Spot 3-card trios, set off huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike."
+          content="Spot 3-card trios, trigger huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike."
         />
         <meta property="og:type" content="website" />
         <meta property="og:site_name" content="TrioEvo" />
@@ -610,7 +611,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta name="twitter:title" content="TrioEvo — Pattern-Matching Roguelike" />
         <meta
           name="twitter:description"
-          content="Spot 3-card trios, set off huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike."
+          content="Spot 3-card trios, trigger huge chain reactions, and climb Summit Peak in a fast pattern-matching roguelike."
         />
         <meta name="twitter:image" content="https://trioevo.com/link-card.jpg" />
 
@@ -635,7 +636,7 @@ export default function Root({ children }: PropsWithChildren) {
               url: "https://trioevo.com/",
               image: "https://trioevo.com/link-card.jpg",
               description:
-                "TrioEvo is a 100% free, offline-first pattern-matching roguelike for Web, iOS, and Android. Spot 3-card trios to set off your weapons, build with 38 weapons and 153 items, and climb Summit Peak as one of 15 animal heroes, alone or in online Co-Op for up to 8.",
+                "TrioEvo is a 100% free, offline-first pattern-matching roguelike for Web, iOS, and Android. Spot 3-card trios to trigger your weapons, build with 38 weapons and 153 items, and climb Summit Peak as one of 15 animal heroes, alone or in online Co-Op for up to 8.",
               genre: ["Puzzle", "Roguelike", "Card Game"],
               playMode: ["SinglePlayer", "CoOp", "MultiPlayer"],
               operatingSystem: "Web, iOS, Android",

@@ -8,10 +8,52 @@ import { groupConnectionComponents } from '@/utils/connectionUtils';
 export const LINK_CIRCUIT_PALETTE = ['#0D9488', '#7C3AED', '#D97706', '#0284C7'] as const;
 const HALO_COLOR = '#FFFDF7';
 
+/**
+ * Exact hop-limited BFS matching `engine.ts` (`snapConnectedComponents`) so board previews and tap
+ * consumption only highlight / consume linked cards within actual pop range (`1` hop base/B, `2` hops Evo A).
+ */
+export const getReachableWithinHops = (
+  connections: readonly BoardConnection[],
+  seedSlots: Iterable<number>,
+  maxHops = Infinity,
+): { reachableSlots: Set<number>; reachableEdgeIndices: Set<number> } => {
+  const reachableSlots = new Set<number>(seedSlots);
+  const reachableEdgeIndices = new Set<number>();
+  if (connections.length === 0 || maxHops <= 0 || reachableSlots.size === 0) {
+    return { reachableSlots, reachableEdgeIndices };
+  }
+  let frontier = [...reachableSlots];
+  for (let hop = 0; hop < maxHops && frontier.length > 0; hop++) {
+    const nextFrontier: number[] = [];
+    for (const cur of frontier) {
+      for (let i = 0; i < connections.length; i++) {
+        const edge = connections[i];
+        if (edge.positionA === cur) {
+          reachableEdgeIndices.add(i);
+          if (!reachableSlots.has(edge.positionB)) {
+            reachableSlots.add(edge.positionB);
+            nextFrontier.push(edge.positionB);
+          }
+        } else if (edge.positionB === cur) {
+          reachableEdgeIndices.add(i);
+          if (!reachableSlots.has(edge.positionA)) {
+            reachableSlots.add(edge.positionA);
+            nextFrontier.push(edge.positionA);
+          }
+        }
+      }
+    }
+    frontier = nextFrontier;
+  }
+  return { reachableSlots, reachableEdgeIndices };
+};
+
 export interface BoardLinkTethersProps {
   connections: readonly BoardConnection[];
   cards: readonly CardType[];
   selectedSlots?: ReadonlySet<number>;
+  /** Maximum hop distance popped on a Match (`1` base/B, `2` Neural Web Evo A, `Infinity` default). */
+  maxHops?: number;
   gridW: number;
   gridH: number;
   rowCount: number;
@@ -69,6 +111,7 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
   connections,
   cards,
   selectedSlots,
+  maxHops = Infinity,
   gridW,
   gridH,
   rowCount,
@@ -88,14 +131,16 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
     if (cellW <= 4 || cellH <= 4) return { segments: [], halos: [] };
 
     const { componentBySlot, componentOfConn } = groupConnectionComponents(connections);
-    const hasSelection = Boolean(selectedSlots && selectedSlots.size > 0);
-    const activeComponents = new Set<number>();
+    const selectedLinkedSlots: number[] = [];
     if (selectedSlots) {
       for (const s of selectedSlots) {
-        const comp = componentBySlot.get(s);
-        if (comp !== undefined) activeComponents.add(comp);
+        if (componentBySlot.has(s)) selectedLinkedSlots.push(s);
       }
     }
+    const hasLinkedSelection = selectedLinkedSlots.length > 0;
+    const { reachableSlots, reachableEdgeIndices } = hasLinkedSelection
+      ? getReachableWithinHops(connections, selectedLinkedSlots, maxHops)
+      : { reachableSlots: new Set<number>(), reachableEdgeIndices: new Set<number>() };
 
     const outSegments: TetherSegment[] = [];
 
@@ -110,8 +155,8 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
 
       const compIdx = componentOfConn[i] ?? 0;
       const baseColor = LINK_CIRCUIT_PALETTE[compIdx % LINK_CIRCUIT_PALETTE.length];
-      const isPreviewed = activeComponents.has(compIdx);
-      const dimmed = hasSelection && activeComponents.size > 0 && !isPreviewed;
+      const isPreviewed = reachableEdgeIndices.has(i);
+      const dimmed = hasLinkedSelection && !isPreviewed;
 
       const boxA = slotBox(conn.positionA, columns, cellW, cellH, padX, padTop, gap);
       const boxB = slotBox(conn.positionB, columns, cellW, cellH, padX, padTop, gap);
@@ -151,8 +196,8 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
       if (!card) continue;
 
       const color = LINK_CIRCUIT_PALETTE[comp % LINK_CIRCUIT_PALETTE.length];
-      const isPreviewed = activeComponents.has(comp);
-      const dimmed = hasSelection && activeComponents.size > 0 && !isPreviewed;
+      const isPreviewed = reachableSlots.has(slot);
+      const dimmed = hasLinkedSelection && !isPreviewed;
       const bleed = isPreviewed ? 4 : 2.5;
       const box = slotBox(slot, columns, cellW, cellH, padX, padTop, gap);
 
@@ -169,7 +214,7 @@ export const BoardLinkTethers: React.FC<BoardLinkTethersProps> = memo(function B
     }
 
     return { segments: outSegments, halos: outHalos };
-  }, [connections, cards, selectedSlots, gridW, gridH, rowCount, columns, padX, padTop, padBottom, gap]);
+  }, [connections, cards, selectedSlots, maxHops, gridW, gridH, rowCount, columns, padX, padTop, padBottom, gap]);
 
   if (segments.length === 0 && halos.length === 0) return null;
 

@@ -105,10 +105,10 @@ const contractsTestSrc = fs.existsSync(contractsTestPath) ? fs.readFileSync(cont
 const forbiddenTerm = ['bro', 'tato'].join('');
 
 const bannedCopyRegex =
-  /(catch:|downside:|penalty:|tradeoff:|burning the gambit|\bgambit\b|\bdimensions?\b|\battributes?\b|\b[1-5]d\b|\/dim\b|\bpink\b|\bgraces?\b|\binactivity\b|rare\+|\bset damage\b|\beffect damage\b|\bHP\b|\bdmg\b|\bslot power\b)/i;
+  /(catch:|downside:|penalty:|tradeoff:|burning the gambit|\bgambit\b|\bdimensions?\b|\battributes?\b|\b[1-5]d\b|\/dim\b|\bpink\b|\bgraces?\b|\binactivity\b|rare\+|\b(?:set|match) damage\b|\beffect damage\b|\bHP\b|\bdmg\b|\bslot power\b)/i;
 
 /** Words that were on the cards once and that nobody understands the first time. */
-const hardWords = /\b(weaves?|snap(?:s|ped)?|stamps?|fresh|splash(?:es)?|orchard|ripe(?:ns)?|procs?|streak|retriggers?|manual|safe set|clean set|bolt charge|spot power|card power|max hearts?|refills?)\b/i;
+const hardWords = /\b(weaves?|snap(?:s|ped)?|stamps?|fresh|splash(?:es)?|orchard|ripe(?:ns)?|procs?|streak|retriggers?|manual|safe (?:set|match)|clean (?:set|match)|bolt charge|spot power|card power|max hearts?|refills?)\b/i;
 
 const wordCount = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 
@@ -173,7 +173,7 @@ const REQUIRED_CARD_WORD_RULES: readonly (readonly [LabWordId, RegExp])[] = [
   ['elite_boss', /\bElites?\b|\bBosses?\b/],
   ['weapon', /\bweapons?\b/i],
   ['full_hearts', /\bfull hearts\b/i],
-  ['fast_set', /\bSets under 5 seconds\b|\bfast Set/i],
+  ['fast_set', /\b(?:Sets?|Match(?:es)?) under \d+ seconds\b|\bfast (?:Set|Match)/i],
 ];
 
 /** Pure Green + / Red − bullets: 1–2 good, 0–1 bad, concise, zero banned words or punctuation, complete card glossary. */

@@ -65,9 +65,9 @@ export const deckCardChanges = (card: LabDeckCard): DeckChange[] => {
   const has = (stamp: NonNullable<LabDeckCard['stamps']>[number]) => Boolean(card.stamps?.includes(stamp));
 
   if (card.isTrapSpike) out.push(known('spike', 'spike_trap', { icon: 'lorc/claw-slashes', bad: true }));
-  if (card.isBombedChest) out.push({ id: 'timed_chest', name: 'Timed Chest', says: 'Match it in 15 seconds to open a Treasure Chest. It costs 1 heart either way', icon: 'delapouite/time-dynamite', color: '#B42318', bg: '#FEE2E2', bad: true });
-  if (card.isCursedChest) out.push(known('chest', 'hidden_chest', { says: 'Match it to win a Treasure Chest. It costs 15 seconds' }));
-  if (card.isChrysalis) out.push({ id: 'chrysalis', name: 'Chrysalis', says: 'Leave it alone for 3 Sets, then match it for triple damage', icon: 'lorc/floating-crystal', color: '#6D28D9', bg: '#EDE9FE' });
+  if (card.isBombedChest) out.push({ id: 'timed_chest', name: 'Timed Chest', says: 'Match it before the fuse runs out to open a Treasure Chest. It costs 1 heart either way', icon: 'lorc/locked-chest', color: '#B42318', bg: '#FEE2E2', bad: true });
+  if (card.isCursedChest) out.push({ id: 'chest', name: 'Cursed Chest', says: 'Match it to win a Treasure Chest. It costs 15 seconds', icon: 'lorc/locked-chest', color: '#B42318', bg: '#FEE2E2', bad: true });
+  if (card.isChrysalis) out.push({ id: 'chrysalis', name: 'Chrysalis', says: 'Leave it alone for 3 Matches, then match it for triple damage', icon: 'lorc/floating-crystal', color: '#6D28D9', bg: '#EDE9FE' });
 
   if (card.material === 'glass') out.push(known('glass', 'glass'));
   if (card.material === 'steel') out.push(known('steel', 'steel'));
@@ -75,10 +75,10 @@ export const deckCardChanges = (card: LabDeckCard): DeckChange[] => {
   if (card.holo) out.push({ id: 'holo', name: 'Holo', says: LAB_WORD_MEANINGS.holo, icon: 'delapouite/sparkles', color: '#7C3AED', bg: '#F3E8FF' });
 
   const wild = DECK_TRAITS.filter(t => card.wildMask?.[t]).map(t => TRAIT_WORD[t]);
-  if (wild.length > 0) out.push(known('wild', 'wild', { name: `Wild ${wild.join(' and ')}`, says: `Its ${wild.join(' and ')} ${wild.length > 1 ? 'fit' : 'fits'} any Set` }));
+  if (wild.length > 0) out.push(known('wild', 'wild', { name: `Wild ${wild.join(' and ')}`, says: `Its ${wild.join(' and ')} ${wild.length > 1 ? 'fit' : 'fits'} any Match` }));
 
   const replays = Math.max(card.retriggerCount ?? 0, has('retrigger') ? 1 : 0);
-  if (replays > 0) out.push(known('replay', 'replay', replays > 1 ? { name: `Replay ×${replays}`, says: `Plays your whole Set ${replays} more times for free, weapons and all` } : undefined));
+  if (replays > 0) out.push(known('replay', 'replay', replays > 1 ? { name: `Replay ×${replays}`, says: `Scores your Match damage ${replays} more times for free, keeping spot damage, bonuses, and Crit chances` } : undefined));
   if ((card.stickyCharges ?? 0) > 1 || has('sticky')) out.push(known('sticky', 'sticky'));
   if (has('oil')) out.push(known('oil', 'oil'));
   if (has('powder')) out.push(known('mine', 'mine'));

@@ -175,6 +175,22 @@ describe('Class A — Additive Stacking, HUD-vs-Engine Parity & Spawn Safety', (
       }
     }
   });
+
+  it('A3b: Crystal-lock floors (F2 dr-web-plunger, F6 quill-star) never lock an opening Oil or Mirror card', () => {
+    for (const [floor, slug] of [[2, 'dr-web-plunger'], [6, 'viceroy-quill-star']] as const) {
+      for (let seed = 1; seed <= 10; seed++) {
+        const base = makeRun('Cairn Turtle', 800 + seed, { weapons: ['oil-canister', 'mirror-splitter'] });
+        const run: LabRunState = { ...base, floor, floorEnemySlugs: { ...base.floorEnemySlugs, [floor]: slug }, selectedBossSlug: slug };
+        const started = startLabFloor(deepFreeze(run), { foeMaxHpOverride: 500_000 });
+        expect(started.fight.board.some(c => c.isCrystalLocked)).toBe(true);
+        for (const c of started.fight.board) {
+          if (c.stamps?.includes('oil') || c.isMirrorSplitter) {
+            expect(Boolean(c.locked || c.isCrystalLocked || (c.frozen ?? 0) > 0)).toBe(false);
+          }
+        }
+      }
+    }
+  });
 });
 
 // ─── CLASS B: Entity Payout & Hero-Token Conservation ────────────────────────

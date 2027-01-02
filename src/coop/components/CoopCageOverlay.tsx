@@ -19,7 +19,7 @@ export interface CoopCageOverlayProps {
   onCheer?: (words: string) => void;
 }
 
-const CHEERS = ['Go, go, go!', 'You can do it!', 'Almost there!', 'Nice Set!'] as const;
+const CHEERS = ['Go, go, go!', 'You can do it!', 'Almost there!', 'Nice Match!'] as const;
 const SAID_MS = 1200;
 
 export const CoopCageOverlay: React.FC<CoopCageOverlayProps> = ({ visible, friends, many, onCheer }) => {

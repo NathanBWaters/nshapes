@@ -23,6 +23,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { CraftIcon } from '@/components/papercraft';
+import Icon from '@/components/Icon';
 import { RollingNumber } from '@/components/RollingNumber';
 import { MotionModal } from '@/components/MotionModal';
 import { DockButton, GoldPlayPlate, ModeDock } from '@/components/ModeChrome';
@@ -59,7 +60,8 @@ import {
 } from './autoBuy';
 import { formatAutoBuyDoneLine, formatAutoBuyNote } from './autoBuyNotes';
 import { LabAutoBuyLedger, type AutoBuyLedgerEntry } from './LabAutoBuyLedger';
-import { LAB_SHOP_CRAFT_MAP } from './catalog';
+import { LAB_CRIMSON_DARE_MAP, LAB_SHOP_CRAFT_MAP } from './catalog';
+import * as engineMod from './engine';
 import {
   LAB_SHOP_SIZE,
   MAX_WEAPON_LEVEL,
@@ -71,10 +73,13 @@ import {
   labRollHearts,
   maxLabWeaponsFor,
   normalizeWeaponSlots,
+  relicCount,
+  resolveFloorBaseAttributes,
   targetLabBoardSize,
+  type LabRunRuntimeState,
 } from './engine';
 import { HERO } from './heroRules';
-import { canPayHearts } from './prices';
+import { canPayHearts, heartPrice } from './prices';
 import { labWeaponBullets } from './itemBullets';
 import { LabBoardForgeModal, type LabBoardForgeStamp } from './LabBoardForgeModal';
 import { nextLabFoe } from './LabFoeIntro';
@@ -85,11 +90,50 @@ import { useFitDensity } from './useFitDensity';
 import { LabPlace, LabTag } from './LabPlace';
 import { LabStallNote, StallShelf, StallSign, StallWall } from './LabStall';
 import { getSummitOnboardingStage, loadSummitProgress } from './progress';
-import type { LabRunState, LabWeaponLevel } from './types';
+import type { LabRunState, LabShopOffer, LabWeaponLevel } from './types';
 
 const IS_TEST = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
 
 const MAX_HEART_BLOCKED_IDS: ReadonlySet<string> = new Set(['immortal-bloom', 'high-tide']);
+
+/** Forward-compatible adapters for single-source-of-truth helpers ported by `port-engine`. */
+const engineHelpers = engineMod as {
+  canDuplicateShopOffer?: (run: LabRunState, offer: LabShopOffer) => boolean;
+  labCraftHasEffect?: (run: LabRunState, craftId: string) => boolean;
+  canPayTabbyBloodShop?: (run: LabRunState, offer: LabShopOffer) => boolean;
+  tabbyBloodShopHeartCost?: (offer: LabShopOffer) => number;
+};
+
+const canDuplicateShopOfferSafe = (run: LabRunState, offer: LabShopOffer): boolean => {
+  if (typeof engineHelpers.canDuplicateShopOffer === 'function') {
+    return engineHelpers.canDuplicateShopOffer(run, offer);
+  }
+  return (run.attrs.nextRelicDuplicate ?? 0) > 0 && !offer.sold && (offer.kind === 'relic' || offer.kind === 'craft');
+};
+
+const labCraftHasEffectSafe = (run: LabRunState, craftId: string): boolean => {
+  if (typeof engineHelpers.labCraftHasEffect === 'function') {
+    return engineHelpers.labCraftHasEffect(run, craftId);
+  }
+  return true;
+};
+
+const tabbyBloodShopHeartCostSafe = (offer: LabShopOffer): number => {
+  if (typeof engineHelpers.tabbyBloodShopHeartCost === 'function') {
+    return engineHelpers.tabbyBloodShopHeartCost(offer);
+  }
+  return 1 + Math.max(0, heartPrice(offer.kind, offer.itemId));
+};
+
+const canPayTabbyBloodShopSafe = (run: LabRunState, offer: LabShopOffer): boolean => {
+  if (typeof engineHelpers.canPayTabbyBloodShop === 'function') {
+    return engineHelpers.canPayTabbyBloodShop(run, offer);
+  }
+  if (offer.sold || offer.gift || offer.price <= 0) return false;
+  if (offer.kind === 'relic' && MAX_HEART_BLOCKED_IDS.has(offer.itemId)) return false;
+  const cost = tabbyBloodShopHeartCostSafe(offer);
+  return canPayHearts(run, offer.kind, offer.itemId, 1) && run.maxHearts - cost >= HERO.tabbyMinMaxHearts;
+};
 
 const formatCoinTotal = (n: number): string => `${Math.round(n)}`;
 
@@ -285,7 +329,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const [rollPulse, setRollPulse] = useState(0);
   /** Everything Auto Buy did, on a page of its own. */
   const [notesOpen, setNotesOpen] = useState(false);
-  const explain = useItemExplain({ topInset, bottomInset });
+  const { explain: explainItem, forget: forgetExplain, page: explainPage } = useItemExplain({ topInset, bottomInset });
+  const { explain: explainNoteItem, isOpen: notesExplainOpen, forget: forgetNoteExplain, page: notesExplainPage } = useItemExplain({ topInset, bottomInset });
   const notesModal = useModalMotion(notesOpen);
   const latestRunRef = useRef(run);
   const autoBuyActiveRef = useRef(false);
@@ -347,19 +392,39 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
 
   useEffect(() => {
     stopAutoBuy();
+    forgetExplain();
+    forgetNoteExplain();
     setLedgerEntries([]);
     setLedgerDoneLine(null);
     setLedgerHidden(false);
     ledgerStepRef.current = 0;
     ledgerBoughtRef.current = 0;
     ledgerUsedNotesRef.current.clear();
-  }, [run.runId, run.floor, stopAutoBuy]);
+  }, [run.runId, run.floor, stopAutoBuy, forgetExplain, forgetNoteExplain]);
+
+  useEffect(() => {
+    if (!notesOpen) forgetNoteExplain();
+  }, [notesOpen, forgetNoteExplain]);
 
   useEffect(() => () => { stopAutoBuy(); }, [stopAutoBuy]);
 
   const shop = run.shop;
   const maxWeapons = maxLabWeaponsFor(run);
   const nextFoe = useMemo(() => nextLabFoe(run), [run]);
+  const nextFoeTraits = useMemo(
+    () => resolveFloorBaseAttributes(run, nextFoe.startTraits, nextFoe.floor),
+    [run, nextFoe]
+  );
+  const prismVeilExtraTraits = Math.max(0, nextFoeTraits.length - nextFoe.startTraits.length);
+  const prismVeilActive = prismVeilExtraTraits > 0;
+  const dupCharges = run.attrs.nextRelicDuplicate ?? 0;
+  const hookCount = relicCount(run, 'cursed-hook');
+  const activeDareDefs = useMemo(
+    () => (run.activeDares ?? []).map(id => LAB_CRIMSON_DARE_MAP.get(id)).filter((d): d is NonNullable<typeof d> => Boolean(d)),
+    [run.activeDares]
+  );
+  const glassVowActiveThisFloor = Boolean((run as LabRunRuntimeState).dareRuntime?.glassVowActiveThisFloor);
+  const hasShopBanners = !first && (prismVeilActive || dupCharges > 0 || activeDareDefs.length > 0);
   const weaponSlots = useMemo(() => normalizeWeaponSlots(run), [run]);
   const unevolvedWeapons = useMemo(
     () => weaponSlots.map(sl => sl.id).filter(id => !run.evolvedWeapons.includes(id)),
@@ -469,13 +534,15 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       ledgerBoughtRef.current += 1;
       const offer = cur.shop?.offers[action.offerIndex];
       const isWeaponUp = Boolean(offer && offer.kind === 'weapon' && canUpgradeLabWeapon(cur, offer.itemId));
-      const nextLv = isWeaponUp && offer ? (getLabWeaponLevel(cur, offer.itemId) + 1) : 1;
+      const curLv = isWeaponUp && offer ? getLabWeaponLevel(cur, offer.itemId) : 0;
+      const nextLv = (isWeaponUp ? curLv + 1 : 1) as LabWeaponLevel;
       const evoBr = offer && offer.kind === 'weapon' ? getLabWeaponEvoBranch(cur, offer.itemId) : null;
       const info = offer
-        ? labItemInfo(offer.kind, offer.itemId, Boolean(evoBr), evoBr ?? 'A', isWeaponUp ? nextLv : 1)
+        ? labItemInfo(offer.kind, offer.itemId, Boolean(evoBr), evoBr ?? 'A', nextLv)
         : null;
       const name = info?.name ?? 'Upgrade';
-      const isFree = Boolean(offer?.gift || (offer?.price ?? 0) === 0);
+      const isFree = (offer?.price ?? 0) === 0;
+      const displayItem = info ? { ...info, rarity: offer?.rarity ?? info.rarity } : undefined;
       ledgerEntry = {
         id: entryId,
         kind: isWeaponUp ? 'upgrade' : 'buy',
@@ -489,7 +556,15 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         }),
         tag: isFree ? 'Free!' : isWeaponUp ? `▲ ${offer?.price ?? 0}¢` : `${offer?.price ?? 0}¢`,
         coinsSpent: offer?.price ?? 0,
-        item: info ? { ...info, rarity: offer?.rarity ?? info.rarity } : undefined,
+        item: displayItem,
+        explain: displayItem
+          ? {
+              item: displayItem,
+              ...(evoBr ? { branch: evoBr } : {}),
+              ...(offer?.kind === 'weapon' ? { level: nextLv } : {}),
+              ...(isWeaponUp ? { upgradeFromLevel: curLv } : {}),
+            }
+          : undefined,
         tone: isFree ? 'free' : isWeaponUp ? 'upgrade' : 'gold',
       };
     }
@@ -568,6 +643,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
   const noted = !ledgerHidden && ledgerEntries.length > 0;
   const beltFullNow = weaponSlots.length >= maxWeapons;
 
+  /** A craft on the shelf that can no longer do anything (re-checked after every purchase on this shelf). */
+  const isDeadCraft = (o: (typeof shop.offers)[number]): boolean =>
+    o.kind === 'craft' && !o.sold && !labCraftHasEffectSafe(run, o.itemId);
+
   /**
    * Somebody new buys one card a Shop and fights on with a full purse. Who has bought fewer than two a Shop is told that
    * there is money for another one. Plump Pig is meant to keep coins.
@@ -576,7 +655,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     run.fighter !== 'Plump Pig' &&
     run.stats.shopBuys < 2 * (run.floor - 1) &&
     shop.offers.some(o => {
-      if (o.sold || run.coins < o.price || !canPayHearts(run, o.kind, o.itemId)) return false;
+      if (o.sold || run.coins < o.price || isDeadCraft(o) || !canPayHearts(run, o.kind, o.itemId)) return false;
       if (o.kind === 'weapon') {
         return hasLabWeapon(run, o.itemId) ? canUpgradeLabWeapon(run, o.itemId) : !beltFullNow;
       }
@@ -608,22 +687,34 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
     const canAfford = run.coins >= offer.price;
     const beltFull = isWeapon && !ownedWeapon && beltFullNow;
     const heartsShort = !offer.sold && !canPayHearts(run, offer.kind, offer.itemId);
-    const canBuy = !offer.sold && canAfford && !beltFull && !isMaxedWeapon && !heartsShort;
+    // A craft this Shop already made useless (Pure Optics Rig bought, board shrank) cannot be bought.
+    const deadCraft = isDeadCraft(offer);
+    const canBuy = !offer.sold && canAfford && !beltFull && !isMaxedWeapon && !heartsShort && !deadCraft;
 
-    // Orange Tabby pays with a heart instead (never for free cards, or for cards that give hearts).
+    const offerHeartCost = offer.sold ? 0 : Math.max(0, heartPrice(offer.kind, offer.itemId));
+    const totalBloodHearts = offer.sold ? 0 : tabbyBloodShopHeartCostSafe(offer);
+
+    // Orange Tabby pays with a heart instead (shared single source of truth with `engine.ts`).
     const heartPays =
       canPayBloodHeart &&
-      !offer.sold &&
-      !offer.gift &&
-      offer.price > 0 &&
       !beltFull &&
       !isMaxedWeapon &&
+      !deadCraft &&
       offer.bloodShopEligible !== false &&
-      canPayHearts(run, offer.kind, offer.itemId, 1) &&
-      !(offer.kind === 'relic' && MAX_HEART_BLOCKED_IDS.has(offer.itemId));
+      canPayTabbyBloodShopSafe(run, offer);
 
     const locked = Boolean(offer.locked) && !offer.sold;
     const canLock = knowsShop && !offer.sold;
+    const isFreeGift = Boolean(offer.gift) && offer.price === 0;
+    const hasHookDiscount =
+      !offer.gift && locked && Boolean(offer.lockedFromPrevShop) && offer.preLockPrice !== undefined && offer.preLockPrice > offer.price;
+    const hasHookBonus = locked && Boolean(offer.lockedFromPrevShop) && hookCount > 0;
+    const hookDiscountPct = hookCount > 0
+      ? Math.round((1 - Math.pow(0.65, hookCount)) * 100)
+      : hasHookDiscount && offer.preLockPrice
+        ? Math.round((1 - offer.price / offer.preLockPrice) * 100)
+        : 0;
+    const canDuplicateOffer = canDuplicateShopOfferSafe(run, offer);
 
     const buy = () => {
       if (offer.sold || !canBuy) return;
@@ -637,6 +728,27 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       bumpBuyStamp(idx, isUpgradeOffer ? 'upgrade' : 'buy', isUpgradeOffer ? `▲ Lv ${previewLv}!` : undefined);
       onBuyOffer(idx);
     };
+
+    const cardCorner = (hasHookDiscount || hasHookBonus || canDuplicateOffer) ? (
+      <View style={st.offerCornerRow}>
+        {(hasHookDiscount || hasHookBonus) && (
+          <View testID={`lab-shop-hook-badge-${idx}`} style={st.hookPill}>
+            <Text style={[st.hookPillText, { fontSize: scaleText(10.5, textScale) }]} numberOfLines={1}>
+              {hasHookDiscount && hasHookBonus
+                ? `−${hookDiscountPct}% · +${30 * hookCount}%`
+                : hasHookDiscount
+                  ? `−${hookDiscountPct}%`
+                  : `+${30 * hookCount}% damage`}
+            </Text>
+          </View>
+        )}
+        {canDuplicateOffer && (
+          <View testID={`lab-shop-dup-badge-${idx}`} style={st.dupPill}>
+            <Text style={[st.dupPillText, { fontSize: scaleText(11, textScale) }]} numberOfLines={1}>×2</Text>
+          </View>
+        )}
+      </View>
+    ) : undefined;
 
     const card = (
       <ShopOfferMotion
@@ -662,6 +774,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           used={offer.sold}
           dimmed={!offer.sold && !canBuy && !heartPays}
           disabled={!canBuy}
+          corner={cardCorner}
           price={
             <LabPriceTag
               testID={`lab-shop-price-${idx}`}
@@ -670,6 +783,8 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
               locked={locked}
               lockedTestID={locked ? `lab-shop-held-${idx}` : undefined}
               coins={offer.price > 0 ? offer.price : undefined}
+              strikeCoins={hasHookDiscount ? offer.preLockPrice : undefined}
+              heartCost={isFreeGift && offerHeartCost > 0 ? offerHeartCost : undefined}
               word={
                 offer.sold
                   ? 'Yours'
@@ -679,11 +794,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                       ? 'Belt full'
                       : heartsShort
                         ? 'Low hearts'
-                        : offer.gift
+                        : isFreeGift
                           ? 'Free'
                           : undefined
               }
-              tone={offer.sold || beltFull || isMaxedWeapon || heartsShort ? 'quiet' : offer.gift ? 'free' : canAfford ? 'gold' : 'cant'}
+              tone={offer.sold || beltFull || isMaxedWeapon || heartsShort ? 'quiet' : isFreeGift ? 'free' : canAfford ? 'gold' : 'cant'}
             />
           }
           onPress={buy}
@@ -691,10 +806,10 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
             offer.sold
               ? `${item.name}, yours`
               : isUpgradeOffer
-                ? `Upgrade ${item.name} from level ${curWeaponLv} to level ${previewLv} for ${offer.price} coins`
-                : offer.gift
-                  ? `Take ${item.name} for free`
-                  : `Buy ${item.name} for ${offer.price} coins`
+                ? `Upgrade ${item.name} from level ${curWeaponLv} to level ${previewLv} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}`
+                : isFreeGift
+                  ? `Take ${item.name} for free${offerHeartCost > 0 ? ` (costs ${offerHeartCost} max ${offerHeartCost === 1 ? 'heart' : 'hearts'})` : ''}`
+                  : `Buy ${item.name} for ${offer.price} coins${hasHookDiscount ? ` (discounted from ${offer.preLockPrice} coins)` : ''}${canDuplicateOffer ? ', duplicated times 2' : ''}`
           }
         />
       </ShopOfferMotion>
@@ -714,7 +829,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         tone="why"
         onPress={() => {
           stopAutoBuy();
-          explain.explain({
+          explainItem({
             item: { ...item, rarity: offer.rarity },
             ...(evoBranch ? { branch: evoBranch } : {}),
             ...(isWeapon ? { level: previewLv } : {}),
@@ -739,7 +854,7 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
           <View style={[cardTabs.column, smallTabs && cardTabs.slim, shareRow && cardTabs.wide]}>
             {shareRow ? <View style={cardTabs.pair}>{infoTab}{lockTab}</View> : <>{infoTab}{lockTab}</>}
             {heartPays && (
-              <LabCardTab small={smallTabs} testID={`lab-shop-buy-heart-${idx}`} icon="heart" word="Pay 1" tone="heart"
+              <LabCardTab small={smallTabs} testID={`lab-shop-buy-heart-${idx}`} icon="heart" word={`Pay ${totalBloodHearts}`} tone="heart"
                 onPress={() => {
                   stopAutoBuy();
                   if (tileStamp) {
@@ -751,7 +866,11 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                   bumpBuyStamp(idx, isUpgradeOffer ? 'upgrade' : 'buy', isUpgradeOffer ? `▲ Lv ${previewLv}!` : undefined);
                   onBuyWithHeart?.(idx);
                 }}
-                accessibilityLabel={isUpgradeOffer ? `Upgrade ${item.name} to level ${previewLv} for 1 heart` : `Buy ${item.name} for 1 heart`} />
+                accessibilityLabel={
+                  isUpgradeOffer
+                    ? `Upgrade ${item.name} to level ${previewLv} for ${totalBloodHearts} ${totalBloodHearts === 1 ? 'heart' : 'hearts'}`
+                    : `Buy ${item.name} for ${totalBloodHearts} ${totalBloodHearts === 1 ? 'heart' : 'hearts'}`
+                } />
             )}
           </View>
         </View>
@@ -772,7 +891,13 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
         right={
           <>
             <Animated.View style={heartAnimStyle}>
-              <LabTag icon="heart" value={run.hearts} label={`${run.hearts} of ${run.maxHearts} hearts`} hot={run.hearts <= 1} size={tagSize} />
+              <LabTag
+                icon="heart"
+                value={`${run.hearts}/${run.maxHearts}`}
+                label={`${run.hearts} of ${run.maxHearts} hearts`}
+                hot={run.hearts <= 1}
+                size={tagSize}
+              />
             </Animated.View>
             <SpotlightTarget id="lab:shop-coins">
               <Animated.View style={purseAnimStyle} testID="lab-shop-coins">
@@ -816,6 +941,69 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       <View style={st.shelves}>
       <StallWall />
       <ScrollView style={st.scroll} {...fit} bounces={false} contentContainerStyle={[st.content, compact && st.contentCompact, tiny && st.contentTiny, grand && st.contentGrand, across && st.contentAcross]} showsVerticalScrollIndicator={false}>
+        {hasShopBanners && (
+          <View style={st.shopBanners} testID="lab-shop-status-strip">
+            {prismVeilActive && (
+              <TactilePressable
+                testID="lab-shop-prism-veil-banner"
+                translateY={BTN_PRESS.smallTranslateY}
+                style={[st.statusPill, st.statusPillPrism]}
+                onPress={() => {
+                  const pv = labItemInfo('relic', 'prism-veil');
+                  if (pv) explainItem({ item: pv });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Prism Veil active: plus 1 trait on Floor ${run.floor} (${nextFoeTraits.length} traits total)`}
+              >
+                <Icon name="lorc/third-eye" size={14} color="#6D28D9" noShadow />
+                <Text style={[st.statusPillText, st.statusPillPrismText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>
+                  +1 trait next floor ({nextFoeTraits.length} traits)
+                </Text>
+              </TactilePressable>
+            )}
+            {dupCharges > 0 && (
+              <TactilePressable
+                testID="lab-shop-mirror-banner"
+                translateY={BTN_PRESS.smallTranslateY}
+                style={[st.statusPill, st.statusPillMirror]}
+                onPress={() => {
+                  const dm = labItemInfo('relic', 'duplicator-mirror');
+                  if (dm) explainItem({ item: dm });
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={dupCharges > 1 ? `Shop Mirror active: next ${dupCharges} buys are doubled` : 'Shop Mirror active: next buy is doubled'}
+              >
+                <Icon name="lorc/mirror-mirror" size={14} color="#4338CA" noShadow />
+                <Text style={[st.statusPillText, st.statusPillMirrorText, { fontSize: scaleText(12, textScale) }]} numberOfLines={1}>
+                  {dupCharges > 1 ? `Next ${dupCharges} buys ×2` : 'Next buy ×2'}
+                </Text>
+              </TactilePressable>
+            )}
+            {activeDareDefs.map(d => {
+              const glassVowCleared = d.id === 'glass_vow' && !glassVowActiveThisFloor;
+              const pillLabel = glassVowCleared ? 'Glass Vow · +35%¢' : d.name;
+              return (
+                <TactilePressable
+                  key={d.id}
+                  testID={`lab-shop-dare-pill-${d.id}`}
+                  translateY={BTN_PRESS.smallTranslateY}
+                  style={[st.statusPill, glassVowCleared ? st.statusPillDareWon : st.statusPillDare]}
+                  onPress={() => {
+                    const di = labItemInfo('dare', d.id);
+                    if (di) explainItem({ item: di });
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={glassVowCleared ? 'Glass Vow won: +35% coins all climb' : `Active Dare: ${d.name}`}
+                >
+                  <Icon name={glassVowCleared ? 'delapouite/two-coins' : d.icon} size={13} color={glassVowCleared ? '#15703A' : '#FFFDF7'} noShadow />
+                  <Text style={[st.statusPillText, glassVowCleared ? st.statusPillDareWonText : st.statusPillDareText, { fontSize: scaleText(11.5, textScale) }]} numberOfLines={1}>
+                    {pillLabel}
+                  </Text>
+                </TactilePressable>
+              );
+            })}
+          </View>
+        )}
         <SpotlightTarget id={first ? 'lab:shop-offers' : null} style={[st.offers, compact && st.offersCompact, tiny && st.offersTiny, across && st.offersAcross]}>
           {shop.offers.map(offerCard)}
         </SpotlightTarget>
@@ -829,16 +1017,24 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
                 testID="lab-shop-reroll"
                 craftIcon="dice"
                 label={first ? 'Roll new cards' : 'Roll'}
-                tone={isFreeReroll ? 'free' : 'plain'}
+                tone={noHeartToRoll ? 'plain' : rollHearts > 0 ? 'stop' : isFreeReroll ? 'free' : 'plain'}
                 coins={isFreeReroll || noHeartToRoll ? undefined : shop.rerollCost}
-                hearts={rollHearts}
-                note={noHeartToRoll ? 'Low hearts' : isFreeReroll ? (rollHearts > 0 ? `${rollHearts} heart${rollHearts > 1 ? 's' : ''}` : shop.freeRerollsLeft > 1 ? `Free ×${shop.freeRerollsLeft}` : 'Free') : undefined}
+                hearts={noHeartToRoll ? 0 : rollHearts}
+                note={
+                  noHeartToRoll
+                    ? 'Low hearts'
+                    : isFreeReroll
+                      ? shop.freeRerollsLeft > 1
+                        ? `Free ×${shop.freeRerollsLeft}`
+                        : 'Free'
+                      : undefined
+                }
                 disabled={!canRollLabShop(run)}
                 onPress={() => { stopAutoBuy(); onReroll(); }}
                 accessibilityLabel={
                   isFreeReroll
-                    ? `Roll new cards for free (${shop.freeRerollsLeft} free ${shop.freeRerollsLeft === 1 ? 'Roll' : 'Rolls'} left)`
-                    : `Roll new cards for ${shop.rerollCost} coins${rollHearts > 0 ? ` and ${rollHearts} heart${rollHearts > 1 ? 's' : ''}` : ''}`
+                    ? `Roll new cards for free (${shop.freeRerollsLeft} free ${shop.freeRerollsLeft === 1 ? 'Roll' : 'Rolls'} left)${rollHearts > 0 ? ` and ${rollHearts} ${rollHearts === 1 ? 'heart' : 'hearts'}` : ''}`
+                    : `Roll new cards for ${shop.rerollCost} coins${rollHearts > 0 ? ` and ${rollHearts} ${rollHearts === 1 ? 'heart' : 'hearts'}` : ''}`
                 }
               />
             </SpotlightTarget>
@@ -894,19 +1090,21 @@ export const LabShopView: React.FC<LabShopViewProps> = ({
       </ModeDock>
 
       {/* Everything Auto Buy did in this Shop, newest first. */}
-      {explain.page}
-      <MotionModal visible={notesModal.rendered} interactive={!notesModal.closing} onRequestClose={() => setNotesOpen(false)} accessibilityLabel="Shop notes">
+      {explainPage}
+      <MotionModal visible={notesModal.rendered} interactive={!notesModal.closing} onRequestClose={() => { if (!notesExplainOpen) setNotesOpen(false); }} accessibilityLabel="Shop notes">
         <View style={[st.notesOver, { paddingTop: topInset + 14, paddingBottom: bottomInset + 14 }]} pointerEvents={notesModal.closing ? 'none' : 'auto'}>
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, st.notesDark, notesModal.backdropStyle]} />
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setNotesOpen(false)} accessibilityLabel="Close" />
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => { if (!notesExplainOpen) setNotesOpen(false); }} accessibilityLabel="Close" />
           <Animated.View style={[st.notesPage, notesModal.panelStyle]}>
             <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
               <LabAutoBuyLedger entries={ledgerEntries} build={buildIdentity} active={autoBuying} doneLine={ledgerDoneLine} totalSpent={ledgerTotals.spent} boughtCount={ledgerTotals.bought}
                 reducedMotion={reducedMotion}
+                onExplain={explainNoteItem}
                 onDismiss={() => { sfx('click'); setNotesOpen(false); }} />
             </ScrollView>
           </Animated.View>
         </View>
+        {notesExplainPage}
       </MotionModal>
 
       {/* The board, to pick the place of a Board Tile somebody is buying. */}
@@ -962,6 +1160,22 @@ const st = StyleSheet.create({
   offerAcross: { flex: 1, minWidth: 0, maxHeight: 200 },
   offerCard: { flexGrow: 1, flexDirection: 'row', alignItems: 'stretch' },
   offerFill: { flex: 1, minWidth: 0, zIndex: 2 },
+  offerCornerRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
+  hookPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: '#FEF3C7', borderWidth: 1.25, borderColor: '#B45309' },
+  hookPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#78350F', fontVariant: ['tabular-nums'] },
+  dupPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: '#4338CA', borderWidth: 1.25, borderColor: '#C7D2FE' },
+  dupPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  shopBanners: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1.5 },
+  statusPillPrism: { backgroundColor: '#F3E8FF', borderColor: '#7C3AED' },
+  statusPillMirror: { backgroundColor: '#EEF2FF', borderColor: '#4338CA' },
+  statusPillDare: { backgroundColor: '#991B1B', borderColor: '#450A0A' },
+  statusPillDareWon: { backgroundColor: '#ECFDF5', borderColor: '#16A34A' },
+  statusPillText: { flexShrink: 1, fontFamily: DISPLAY_FONT, fontWeight: '900' },
+  statusPillPrismText: { color: '#5B21B6' },
+  statusPillMirrorText: { color: '#312E81' },
+  statusPillDareText: { color: '#FFFDF7' },
+  statusPillDareWonText: { color: '#15703A' },
 
   buyStampOverlay: {
     ...StyleSheet.absoluteFillObject,

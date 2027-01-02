@@ -74,15 +74,23 @@ export const LabSetupScreen: React.FC<LabSetupScreenProps> = ({
   const says = labHeroBullets(fighter);
 
   /** What makes this hero different, and the way to the rest of it. */
-  const about = () => (
-    <View style={s.about} testID="lab-hero-loadout">
-      <LabBullets bullets={{ ...says, good: says.good.slice(0, 1), bad: undefined }} size={short ? 15 : 17} style={s.aboutLine} />
-      <TactilePressable testID="lab-hero-more" onPress={() => { sfx('click'); setReading(true); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 5, bottom: 5 }}
-        style={s.more} accessibilityRole="button" accessibilityLabel={`More about ${fighter}`}>
-        <Text style={[s.moreText, { fontSize: scaleText(14, textScale) }]}>More</Text>
-      </TactilePressable>
-    </View>
-  );
+  const about = () => {
+    const lineCount = says.good.length + (says.bad ? 1 : 0);
+    return (
+      <View style={s.about} testID="lab-hero-loadout">
+        <LabBullets
+          bullets={says}
+          size={short ? 13 : lineCount > 2 ? 13.5 : lineCount > 1 ? 14.5 : 16.5}
+          tight={short || lineCount > 1}
+          style={s.aboutLine}
+        />
+        <TactilePressable testID="lab-hero-more" onPress={() => { sfx('click'); setReading(true); }} translateY={BTN_PRESS.smallTranslateY} hitSlop={{ top: 5, bottom: 5 }}
+          style={s.more} accessibilityRole="button" accessibilityLabel={`More about ${fighter}`}>
+          <Text style={[s.moreText, { fontSize: scaleText(14, textScale) }]}>More</Text>
+        </TactilePressable>
+      </View>
+    );
+  };
 
   const howToBring = () => (
     <View style={s.about} testID="lab-hero-locked">

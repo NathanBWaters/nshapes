@@ -93,6 +93,8 @@ export type LabBoardCard = LabCard & {
   phantomWildOverlay?: boolean;
   /** When set, `phantomWildOverlay` acts as a Single-Trait Phantom Wild on this trait only; if omitted, wild on all active traits. */
   phantomWildTrait?: DeckTraitName;
+  /** Dedicated Greedy Chest hoard coins (decoupled from permanent deck `bonusMoney` so Golden Ticket `+20¢` is never doubled, clobbered, or wiped!). */
+  chestCoins?: number;
 };
 
 export interface CardDna {
@@ -362,7 +364,26 @@ export const projectCardToActiveTraits = <T extends LabCard | LabBoardCard>(
   const nextShading: Shading = isActive('shading') ? card.shading : 'solid';
   const nextShape: Shape = isActive('shape') ? card.shape : 'oval';
   const nextColor: Color = isActive('color') ? card.color : 'red';
+  let nextWildMask = card.wildMask;
+  let wildMaskChanged = false;
+  if (card.wildMask) {
+    const filteredEntries = (Object.entries(card.wildMask) as [DeckTraitName, boolean | undefined][]).filter(
+      ([k, v]) => Boolean(v) && isActive(k)
+    );
+    const origKeys = Object.keys(card.wildMask).filter(k => Boolean(card.wildMask?.[k as DeckTraitName]));
+    if (filteredEntries.length !== origKeys.length) {
+      wildMaskChanged = true;
+      if (filteredEntries.length > 0) {
+        nextWildMask = Object.fromEntries(filteredEntries) as LabBoardCard['wildMask'];
+      } else {
+        // Remap inactive single-trait wild onto the first active trait so 2T/3T boards never lose or leak a dead wild trait!
+        const fallbackTrait = (['color', 'shape', 'number', 'shading'] as const).find(isActive);
+        nextWildMask = fallbackTrait ? { [fallbackTrait]: true } : undefined;
+      }
+    }
+  }
   if (
+    !wildMaskChanged &&
     nextNumber === card.number &&
     nextShading === card.shading &&
     nextShape === card.shape &&
@@ -370,13 +391,18 @@ export const projectCardToActiveTraits = <T extends LabCard | LabBoardCard>(
   ) {
     return card;
   }
-  return {
+  const out: T = {
     ...card,
     number: nextNumber,
     shading: nextShading,
     shape: nextShape,
     color: nextColor,
   };
+  if (wildMaskChanged) {
+    if (nextWildMask) out.wildMask = nextWildMask;
+    else delete out.wildMask;
+  }
+  return out;
 };
 
 /** Materializes a canonical `LabDeckCard` into a live `LabBoardCard`. */
@@ -400,6 +426,7 @@ export const deckCardToBoardCard = (
     ...(deckCard.retriggerCount ? { retriggerCount: deckCard.retriggerCount } : null),
     ...(sticky && sticky > 1 ? { stickyCharges: sticky, health: sticky } : null),
     ...(deckCard.holo ? { holo: true } : null),
+    ...(deckCard.marked ? { marked: true, magnet: true } : null),
     ...(deckCard.bonusPoints ? { bonusPoints: deckCard.bonusPoints } : null),
     ...(deckCard.bonusMoney ? { bonusMoney: deckCard.bonusMoney } : null),
     ...(deckCard.isCursedChest ? { isCursedChest: true } : null),
@@ -734,7 +761,7 @@ export const shatterGlassCard = (
   };
 };
 
-const cardSuperstarScore = (card: LabDeckCard): number => {
+export const cardSuperstarScore = (card: LabDeckCard): number => {
   let score = 0;
   if (card.wildMask && Object.keys(card.wildMask).length > 0) score += 50;
   if (card.material && card.material !== 'paper') score += 30;
@@ -1563,6 +1590,7 @@ export const enforceBoardOccupancyBudget = (
 
   const stripOrchardAt = (idx: number) => {
     const c = { ...nextBoard[idx] };
+    delete c.chestCoins;
     delete c.goldenEgg;
     delete c.orchardKind;
     delete c.orchardStacks;
@@ -1612,9 +1640,20 @@ export const enforceBoardOccupancyBudget = (
 
   let orchards = orchardIndices();
   while (orchards.length > budget.maxOrchard) {
-    // Prefer trimming excess harvest orchards before protected eggs/nests if both exceed cap.
-    const harvestIdx = [...orchards].reverse().find(i => !isProtectedOrchard(nextBoard[i]));
-    stripOrchardAt(harvestIdx ?? orchards[orchards.length - 1]);
+    // Prefer trimming newest/lowest-stack harvest orchards before grown chests or protected eggs/nests.
+    const harvestOrchards = orchards.filter(i => !isProtectedOrchard(nextBoard[i]));
+    const pool = harvestOrchards.length > 0 ? harvestOrchards : orchards;
+    let victimIdx = pool[pool.length - 1];
+    let minStacks = nextBoard[victimIdx]?.orchardStacks ?? 0;
+    for (let k = pool.length - 1; k >= 0; k--) {
+      const idx = pool[k];
+      const st = nextBoard[idx]?.orchardStacks ?? 0;
+      if (st < minStacks) {
+        minStacks = st;
+        victimIdx = idx;
+      }
+    }
+    stripOrchardAt(victimIdx);
     orchards = orchardIndices();
   }
 
@@ -2466,7 +2505,7 @@ export const POP_OFF_STAMPS: Readonly<Record<PopOffStampId, PopOffStampDef>> = {
     slotStamp: null,
     cost: POP_OFF_CARD_STAMP_COST,
     defaultCount: 3,
-    ruleText: 'Matching or burning this sets its whole row and all Oil aflame!',
+    ruleText: 'Matching or burning this lights its whole row and all Oil aflame!',
   },
   powder_seal: {
     id: 'powder_seal',
@@ -2476,7 +2515,7 @@ export const POP_OFF_STAMPS: Readonly<Record<PopOffStampId, PopOffStampDef>> = {
     slotStamp: null,
     cost: POP_OFF_CARD_STAMP_COST,
     defaultCount: 3,
-    ruleText: 'Matching or blasting this blasts all 4 neighbors and touching Seals!',
+    ruleText: 'Matching this (or hitting it with Laser, Fire, or Bounce) blasts all 8 cards around it!',
   },
   prism_splitter: {
     id: 'prism_splitter',
@@ -2516,7 +2555,7 @@ export const POP_OFF_STAMPS: Readonly<Record<PopOffStampId, PopOffStampDef>> = {
     slotStamp: 'echo_well',
     cost: ECHO_WELL_STAMP_COST,
     defaultCount: 1,
-    ruleText: 'Any Set using this spot replays 1 extra time!',
+    ruleText: 'Any Match using this spot replays 1 extra time!',
   },
 } as const;
 
@@ -2658,11 +2697,16 @@ export const applyMirrorStampCopy = (
     };
   }
   const nextDeck = deck.map(cloneDeckCardRecord);
-  const copiedStamps = source.stamps ? source.stamps.filter(s => s !== 'mirror') : undefined;
+  const targetHadMirror = Boolean(deck[targetIdx].stamps?.includes('mirror'));
+  const copiedStamps = source.stamps
+    ? source.stamps.filter(s => s !== 'mirror' || targetHadMirror)
+    : targetHadMirror
+      ? (['mirror'] as const)
+      : undefined;
   nextDeck[targetIdx] = {
     ...cloneDeckCardRecord(source),
     id: deck[targetIdx].id,
-    ...(copiedStamps && copiedStamps.length > 0 ? { stamps: copiedStamps } : { stamps: undefined }),
+    ...(copiedStamps && copiedStamps.length > 0 ? { stamps: [...copiedStamps] } : { stamps: undefined }),
   };
   return { deck: nextDeck, copied: true };
 };
@@ -2681,7 +2725,7 @@ export const computeSteelBoardMultiplier = (board: readonly LabBoardCard[]): num
   for (const c of board) {
     if (c.material === 'steel') steelCount += 1;
   }
-  return Math.pow(1.2, steelCount);
+  return Math.pow(1.3, steelCount);
 };
 
 export const computeGoldCoinMultiplier = (matchedCards: readonly LabBoardCard[]): number => {
@@ -2968,10 +3012,11 @@ export const applyShopCraftAction = (
           .map((c, idx) => (c[trait] === value ? idx : -1))
           .filter(idx => idx >= 0);
       }
-      // Prefer removing plain unstamped cards (`cardSuperstarScore === 0`) first so prized cards stay intact!
-      const sorted = shuffleDeterministic(candidateIndices, rng).sort(
-        (a, b) => cardSuperstarScore(nextDeck[a]) - cardSuperstarScore(nextDeck[b])
+      // Filter strictly to plain unstamped non-trap cards (`cardSuperstarScore === 0`) so upgraded cards are NEVER deleted!
+      const plainCandidates = candidateIndices.filter(
+        idx => cardSuperstarScore(nextDeck[idx]) === 0 && !nextDeck[idx].isTrapSpike
       );
+      const sorted = shuffleDeterministic(plainCandidates, rng);
       const toRemove = new Set(sorted.slice(0, Math.min(requested, maxRemovable)));
       if (toRemove.size === 0) {
         return {
@@ -3041,7 +3086,23 @@ export const applyShopCraftAction = (
 
     case 'repaint_8_trait': {
       const requested = action.count ?? 8;
-      const { trait, value } = pickDefaultTraitAndValue(action.trait, action.value, rng);
+      const trait: DeckTraitName =
+        action.trait ?? DECK_TRAITS[Math.floor(clampRng(rng) * DECK_TRAITS.length)];
+      const domain = ALL_TRAIT_VALUES[trait];
+      let value: DeckTraitValue;
+      if (action.value !== undefined && domain.includes(action.value)) {
+        value = action.value;
+      } else {
+        // Exclude any trait value that already covers 100% of the deck (prevents silent dead Buy on mono-color decks!)
+        const viableValues = domain.filter(val =>
+          nextDeck.some((c, idx) => c[trait] !== val && canAddCardWithDna(nextDeck, { ...c, [trait]: val } as CardDna, idx))
+        );
+        const nonMonoValues = viableValues.length > 0
+          ? viableValues
+          : domain.filter(val => nextDeck.some(c => c[trait] !== val));
+        const pool = nonMonoValues.length > 0 ? nonMonoValues : domain;
+        value = pool[Math.floor(clampRng(rng) * pool.length)];
+      }
       const candidates = shuffleDeterministic(
         nextDeck.map((c, idx) => (c[trait] !== value ? idx : -1)).filter(idx => idx >= 0),
         rng
@@ -3066,7 +3127,7 @@ export const applyShopCraftAction = (
     }
 
     case 'repaint_8_bolts': {
-      const requested = action.count ?? 8;
+      const requested = action.count ?? 12;
       const candidates = shuffleDeterministic(
         nextDeck.map((c, idx) => (c.shape !== 'squiggle' ? idx : -1)).filter(idx => idx >= 0),
         rng
@@ -3120,13 +3181,21 @@ export const applyShopCraftAction = (
 
     case 'gold_dip': {
       const count = action.count ?? 4;
-      const indices = selectCardIndices(
-        nextDeck,
-        count,
-        c => c.material !== 'gold' && c.material !== 'steel',
-        rng,
-        action.targetCardIds
-      );
+      const indices = action.targetCardIds && action.targetCardIds.length > 0
+        ? selectCardIndices(nextDeck, count, c => c.material !== 'gold' && c.material !== 'steel', rng, action.targetCardIds)
+        : (() => {
+            // Prefer paper cards first so Gold Dip never overwrites paid Glass cards while paper cards remain!
+            const paper = selectCardIndices(nextDeck, count, c => !c.material || c.material === 'paper', rng);
+            if (paper.length >= count) return paper;
+            const paperSet = new Set(paper);
+            const fallback = selectCardIndices(
+              nextDeck,
+              count - paper.length,
+              (c, ) => c.material !== 'gold' && c.material !== 'steel' && c.material !== 'glass',
+              rng
+            ).filter(idx => !paperSet.has(idx));
+            return [...paper, ...fallback].slice(0, count);
+          })();
       for (const idx of indices) {
         nextDeck[idx] = applyGoldDip(nextDeck[idx]);
         affectedCardIds.push(nextDeck[idx].id);
@@ -3174,13 +3243,21 @@ export const applyShopCraftAction = (
 
     case 'glass_coat': {
       const count = action.count ?? 6;
-      const indices = selectCardIndices(
-        nextDeck,
-        count,
-        c => c.material !== 'glass' && c.material !== 'steel',
-        rng,
-        action.targetCardIds
-      );
+      const indices = action.targetCardIds && action.targetCardIds.length > 0
+        ? selectCardIndices(nextDeck, count, c => c.material !== 'glass' && c.material !== 'steel', rng, action.targetCardIds)
+        : (() => {
+            // Prefer paper cards first so Glass Coat never overwrites paid Gold cards while paper cards remain!
+            const paper = selectCardIndices(nextDeck, count, c => !c.material || c.material === 'paper', rng);
+            if (paper.length >= count) return paper;
+            const paperSet = new Set(paper);
+            const fallback = selectCardIndices(
+              nextDeck,
+              count - paper.length,
+              c => c.material !== 'glass' && c.material !== 'steel' && c.material !== 'gold',
+              rng
+            ).filter(idx => !paperSet.has(idx));
+            return [...paper, ...fallback].slice(0, count);
+          })();
       for (const idx of indices) {
         nextDeck[idx] = applyGlassCoat(nextDeck[idx]);
         affectedCardIds.push(nextDeck[idx].id);
@@ -3228,7 +3305,9 @@ export const applyShopCraftAction = (
       const indices = selectCardIndices(
         nextDeck,
         count,
-        c => c.material !== 'steel',
+        action.targetCardIds && action.targetCardIds.length > 0
+          ? c => c.material !== 'steel'
+          : c => c.material !== 'steel' && cardSuperstarScore(c) === 0 && !c.isTrapSpike,
         rng,
         action.targetCardIds
       );
