@@ -41,7 +41,7 @@ describe('what a Set is worth to a hero (Master Plan v3 15 Rule-Breakers)', () =
     expect([worth('Emperor Penguin', { rainbow: true }), worth('Emperor Penguin')]).toEqual([1, HERO.penguinOther]);
     expect([worth('Axolotl', { isEcho: true }), worth('Axolotl')]).toEqual([1, HERO.axolotlOwn]);
     expect(worth('Monkey')).toBe(HERO.monkeySet);
-    expect(worth('Panda')).toBe(HERO.pandaAllDmgMult);
+    expect(worth('Panda')).toBe(1);
     expect(worth('Crafty Platypus')).toBe(1);
     expect([1, 2, 3, 4, 5, 6].map(nth => worth('March Hare', { nth }))).toEqual([
       HERO.hareOffBeat,

@@ -38,7 +38,7 @@ export const LAB_GROWS: readonly Grows[] = [
   { id: 'ricochet', label: 'Bounce', look: 'ricochet', unit: '%', kept: r => r.attrs.bonusRicochetPct, floor: f => f.tempRicochetBonusPct, live: s => s.ricochetPct },
   { id: 'bounce_damage', label: 'Bounce damage', look: 'ricochet', unit: '%', kept: r => r.attrs.bonusRicochetDmgPct ?? 0, live: s => s.bounceDamageMult * 100 },
   { id: 'echo', label: 'Echo', look: 'echo', unit: '%', kept: r => r.attrs.bonusEchoPct + (r.attrs.smeltersEchoPct ?? 0) + (r.attrs.chainReactionEchoPct ?? 0) + (r.axolotlEchoBonus ?? 0), floor: f => f.tempEchoBonusPct, live: s => s.echoPct },
-  { id: 'damage', label: 'Damage', look: 'slot_power', icon: 'lorc/fist', unit: '', kept: r => (r.attrs.bonusBaseDmg ?? 0) + (r.attrs.snowballDmg ?? 0), live: s => s.bonusBaseDmg + s.snowballDmg },
+  { id: 'damage', label: 'Damage', look: 'slot_power', icon: 'lorc/fist', unit: '', kept: r => (r.attrs.bonusBaseDmg ?? 0) + (r.attrs.snowballDmg ?? 0) + (r.attrs.frostbiteShivDmg ?? 0), live: s => s.bonusBaseDmg + s.snowballDmg + s.frostbiteShivDmg },
   { id: 'effects', label: 'Bonus damage', look: 'blast', unit: '%', kept: r => (r.attrs.bonusChainPct ?? 0) + (r.attrs.bonusMatchDmgPct ?? 0), live: (_, r) => (r.attrs.bonusChainPct ?? 0) + (r.attrs.bonusMatchDmgPct ?? 0) },
   { id: 'luck', label: 'Luck', look: 'luck', unit: '', kept: r => r.attrs.luck, live: s => s.luck },
   { id: 'coins_a_set', label: 'Coins a Match', look: 'coins', unit: '', kept: r => r.attrs.bonusCoinPerMatch ?? 0, live: (_, r) => r.attrs.bonusCoinPerMatch ?? 0 },

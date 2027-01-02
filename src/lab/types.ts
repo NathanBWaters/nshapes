@@ -596,6 +596,8 @@ export interface LabRunAttributes {
   /** Permanent Bounce damage multiplier % grown by Pinball Bumper (`kinetic-coil`). */
   bonusRicochetDmgPct?: number;
   snowballDmg: number;
+  /** Permanent all-climb flat damage grown by Frostbite Shiv (`union-frostbite-shiv`, never halved on mistakes!). */
+  frostbiteShivDmg?: number;
   /** Hearts lost while holding Nine Lives. */
   nineLives?: number;
   /** Completed Bingo Card lines across the whole climb (+15 damage per line, persistent). */
@@ -1312,6 +1314,8 @@ export interface LabFightState {
   tempEchoBonusPct: number;
   /** Per-fight Echo % contributed specifically by Crit Echo (isolated from Echo Stone:B). */
   critEchoBonusPct?: number;
+  /** Per-fight Echo % contributed specifically by Mirage Chorus (`union-mirage-chorus`). */
+  mirageChorusEchoPct?: number;
   tempFireBonusPct: number;
   tempBlastBonusPct: number;
   tempLaserBonusPct: number;

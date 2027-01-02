@@ -76,7 +76,8 @@ export const heroSetWorth = (hero: CharacterName, set: HeroSet): { mult: number;
     case 'Monkey':
       return HERO.monkeySet === 1 ? { mult: 1 } : times(HERO.monkeySet, 'Mirror split');
     case 'Panda':
-      return times(HERO.pandaAllDmgMult, '3-Slot Power');
+      // Panda's unconditional ×2.6 lives in `computeLabLiveStats().baseDamageMult` so Phoenix wipes, Money Cannon & Build Drawer count it too.
+      return { mult: 1 };
     case 'Crafty Platypus':
       // Platypus zeros ONLY the bare match step (zeroBaseMatchDmg) and triples Weapons/Procs (x3).
       return { mult: 1 };

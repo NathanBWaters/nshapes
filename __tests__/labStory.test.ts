@@ -96,7 +96,7 @@ describe('Round 3 live causeText, badge & giverOf hygiene', () => {
 
   it('registers CARDS.chest, uses lorc/cycle on CARDS.replay, and guards prism-compass:A & coin-threshold givers', () => {
     expect(STORY_CARDS).toContain('chest');
-    expect(whoIs('card:chest')?.icon).toBe('skoll/open-treasure-chest');
+    expect(whoIs('card:chest')?.icon).toBe('lorc/locked-chest');
     expect(whoIs('card:replay')?.icon).toBe('lorc/cycle');
 
     const base = createLabRunForFighter('Corgi', 901);

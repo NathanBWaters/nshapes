@@ -563,8 +563,8 @@ async function main(): Promise<void> {
     const st = engine.startLabFloor(rShiv, { foeMaxHpOverride: 50000 });
     const sets = engine.findValidLabSets(st.fight.board, st.fight.activeAttributes);
     const res = engine.resolveLabMatch(st.run, st.fight, sets[0]);
-    if (res.run.attrs.snowballDmg < 8) {
-      return { refuted: `union-frostbite-shiv missed primary Crit (snowballDmg=${res.run.attrs.snowballDmg}, expected >=8)` };
+    if ((res.run.attrs.frostbiteShivDmg ?? 0) < 8) {
+      return { refuted: `union-frostbite-shiv missed primary Crit (frostbiteShivDmg=${res.run.attrs.frostbiteShivDmg ?? 0}, expected >=8)` };
     }
     return { verdict: 'PROVED (Exhaustive)', detail: `Lv 1-5 full-belt upgrades, zero-loss Lv 5 Evolution & all ${promotedRelics.length} promoted Relics verified` };
   });

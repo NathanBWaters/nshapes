@@ -46,6 +46,7 @@ import {
   isSlotOrchard,
   LAB_FINAL_FLOOR,
   LAB_GRID_COLS,
+  labCraftHasEffect,
   MAX_WEAPON_LEVEL,
   maxLabWeaponsFor,
   nextLabRand,
@@ -1292,7 +1293,7 @@ const runPersonaShopPhase = (
           if (cur.fighter === 'Crafty Platypus' && offer.itemId === 'wild-card') score -= 30;
         } else if (offer.kind === 'craft') {
           const c = LAB_SHOP_CRAFT_MAP.get(offer.itemId);
-          if (!c) return { idx, score: -999, offer };
+          if (!c || !labCraftHasEffect(cur, c.id)) return { idx, score: -999, offer };
           score += 24;
           if (archetypeSpec?.shopTargets.preferCrafts.includes(offer.itemId)) score += 52;
           if (c.tags?.some(a => primaryLanes.has(a))) score += 26;

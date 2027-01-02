@@ -353,9 +353,12 @@ const isProtectedTargetSlot = (fight: LabFightState, slot: number): boolean => {
     card.isGleam ||
     card.isGleamCard ||
     card.isCrystalLocked ||
-    // Mirror Splitter & Oil Canister cards: a Frost lock would hide their badge.
+    // Mirror Splitter, Wilds, and stamped / Retrigger cards: a Frost lock would hide their badge or trait.
     card.isMirrorSplitter ||
-    card.stamps?.includes('oil')
+    card.isWild ||
+    Boolean(card.wildMask && Object.values(card.wildMask).some(Boolean)) ||
+    Boolean(card.stamps && card.stamps.length > 0) ||
+    (card.retriggerCount ?? 0) > 0
   ) {
     return true;
   }

@@ -489,75 +489,69 @@ export const advanceBigBrainChallenges = (
     }
   }
 
-  // 2. Color Waltz: Orange -> Blue -> Purple (Rainbow is Safe Breather; pauses if color is inactive!)
+  // 2. Color Waltz: Orange -> Blue -> Purple (check hitNext BEFORE breather so 1 target card + 2 single-trait Wilds advance!)
   if (owned.has('color-waltz') && !blockedFromAdvancing && activeColor) {
     const step = getProg('color_waltz');
-    if (traits.isRainbow) {
+    const hitNext =
+      (step === 0 && traits.allOrange) ||
+      (step === 1 && traits.allBlue) ||
+      (step === 2 && traits.allPurple);
+    if (hitNext) {
+      const next = step + 1;
+      if (next >= 3) {
+        setProg('color_waltz', 0);
+        awardCompletion('color_waltz', { dmgPct: 100 });
+      } else {
+        setProg('color_waltz', next);
+      }
+    } else if (traits.isRainbow) {
       breathersTriggered.push('color_waltz');
     } else {
-      const hitNext =
-        (step === 0 && traits.allOrange) ||
-        (step === 1 && traits.allBlue) ||
-        (step === 2 && traits.allPurple);
-      if (hitNext) {
-        const next = step + 1;
-        if (next >= 3) {
-          setProg('color_waltz', 0);
-          awardCompletion('color_waltz', { dmgPct: 100 });
-        } else {
-          setProg('color_waltz', next);
-        }
-      } else {
-        setProg('color_waltz', traits.allOrange ? 1 : 0);
-      }
+      setProg('color_waltz', traits.allOrange ? 1 : 0);
     }
   }
 
-  // 3. Count Cadence: All-1s -> All-2s -> All-3s (1-2-3 is Safe Breather; pauses if number is inactive!) => plays 3 times (+2 replays)!
+  // 3. Count Cadence: All-1s -> All-2s -> All-3s (check hitNext BEFORE breather so single-trait Wilds advance!) => plays 3 times (+2 replays)!
   if (owned.has('count-cadence') && !blockedFromAdvancing && activeNumber) {
     const step = getProg('count_cadence');
-    if (traits.isAllDiffNumbers) {
+    const hitNext =
+      (step === 0 && traits.all1s) ||
+      (step === 1 && traits.all2s) ||
+      (step === 2 && traits.all3s);
+    if (hitNext) {
+      const next = step + 1;
+      if (next >= 3) {
+        setProg('count_cadence', 0);
+        awardCompletion('count_cadence', { replays: 2 });
+      } else {
+        setProg('count_cadence', next);
+      }
+    } else if (traits.isAllDiffNumbers) {
       breathersTriggered.push('count_cadence');
     } else {
-      const hitNext =
-        (step === 0 && traits.all1s) ||
-        (step === 1 && traits.all2s) ||
-        (step === 2 && traits.all3s);
-      if (hitNext) {
-        const next = step + 1;
-        if (next >= 3) {
-          setProg('count_cadence', 0);
-          awardCompletion('count_cadence', { replays: 2 });
-        } else {
-          setProg('count_cadence', next);
-        }
-      } else {
-        setProg('count_cadence', traits.all1s ? 1 : 0);
-      }
+      setProg('count_cadence', traits.all1s ? 1 : 0);
     }
   }
 
-  // 4. Shape Carousel: Circles -> Triangles -> Bolts (All-Different Shape is Safe Breather; pauses if shape is inactive!)
+  // 4. Shape Carousel: Circles -> Triangles -> Bolts (check hitNext BEFORE breather so single-trait Wilds advance!)
   if (owned.has('shape-carousel') && !blockedFromAdvancing && activeShape) {
     const step = getProg('shape_carousel');
-    if (traits.isAllDiffShapes) {
+    const hitNext =
+      (step === 0 && traits.allCircles) ||
+      (step === 1 && traits.allTriangles) ||
+      (step === 2 && traits.allBolts);
+    if (hitNext) {
+      const next = step + 1;
+      if (next >= 3) {
+        setProg('shape_carousel', 0);
+        awardCompletion('shape_carousel', { dmgPct: 35 });
+      } else {
+        setProg('shape_carousel', next);
+      }
+    } else if (traits.isAllDiffShapes) {
       breathersTriggered.push('shape_carousel');
     } else {
-      const hitNext =
-        (step === 0 && traits.allCircles) ||
-        (step === 1 && traits.allTriangles) ||
-        (step === 2 && traits.allBolts);
-      if (hitNext) {
-        const next = step + 1;
-        if (next >= 3) {
-          setProg('shape_carousel', 0);
-          awardCompletion('shape_carousel', { dmgPct: 35 });
-        } else {
-          setProg('shape_carousel', next);
-        }
-      } else {
-        setProg('shape_carousel', traits.allCircles ? 1 : 0);
-      }
+      setProg('shape_carousel', traits.allCircles ? 1 : 0);
     }
   }
 
@@ -1304,6 +1298,25 @@ export const resolveCrimsonDareOnMatch = (
           nextFight = rearmed.fight;
           rt = rearmed.dareRuntime;
           armedNow.push(trap.dareId);
+        } else {
+          // Board cannot safely arm Trap #2 (e.g. near-empty/locked): settle cleanly & award the earned defusal reward!
+          const isBB = diff.id === 'big_brain';
+          rt.lethalTrap = null;
+          rt.defusedLethalDares.push(trap.dareId);
+          trapsDefused.push(trap.dareId);
+          if (trap.dareId === 'guillotine_crown') {
+            const dmgPct = isBB ? 45 : 30;
+            nextRun.attrs.bonusMatchDmgPct += dmgPct;
+            bonusDmgPctGranted += dmgPct;
+          } else if (trap.dareId === 'clockwork_snare') {
+            const stamps = isBB ? 4 : 3;
+            rt.retriggerStampsEarned += stamps;
+            retriggerStampsGranted += stamps;
+            if (nextDeckState) {
+              nextDeckState = applyClockworkSnareRetriggersToDeckState(nextDeckState, stamps);
+              nextRun.deck = nextDeckState.deck;
+            }
+          }
         }
       }
     }
