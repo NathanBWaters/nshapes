@@ -299,6 +299,184 @@ export const cloneDeckCard = (
   };
 };
 
+export interface BuildClonedDeckCardOptions {
+  /** Pre-Wave-0 snapshot of the live board card being duplicated. */
+  boardCard: LabBoardCard;
+  /** Canonical deck record (prefers post-Wave-0 live deck record when present, falling back to pre-shatter snapshot). */
+  canonical?: LabDeckCard;
+  /** Post-Wave-0 live deck record, when the card was not shattered during Wave 0. */
+  liveCanonical?: LabDeckCard;
+  /** Active traits when the card was matched (inactive traits preserve canonical DNA!). */
+  activeAttributes: readonly AttributeName[];
+  /** Currently simplified trait from Clarity Lens (preserves canonical DNA!). */
+  simplifiedTrait?: AttributeName | null;
+  /** True when the 3rd card's board slot was oiled in `fight.oiledSlots` before Wave-0 refill. */
+  wasOiledSlot?: boolean;
+  /** Owned `double-dip-sap` stacks (stripped from board-only stickyCharges so Sticky never inflates on future draws). */
+  sapBonus?: number;
+  /** Evo A (`Infinite Hall`): permanently marks every added copy Holo. */
+  addHolo?: boolean;
+  /** Evo A (`Infinite Hall`): permanently adds bonus damage onto every added copy. */
+  addBonusPoints?: number;
+}
+
+/**
+ * Builds a permanent `LabDeckCard` template (without `id`) by copying EVERY persistent card effect
+ * from the matched board card + its canonical deck record while stripping all transient fight-only flags
+ * (`ephemeral`, `phantomWildOverlay`, `bounty`, `chest`, `chestCoins`, `goldenEgg`, `isGoldenBall`,
+ * `isTrapBomb`, `isBombedChest`, `twinOf`, `isGleam`, `isBrainCard`, `locked`, `frozen`, `isCrystalLocked`).
+ */
+export const buildClonedDeckCardTemplate = (
+  opts: BuildClonedDeckCardOptions
+): Omit<LabDeckCard, 'id'> => {
+  const { boardCard, canonical, liveCanonical, activeAttributes, simplifiedTrait } = opts;
+  const isLiveTrait = (trait: DeckTraitName): boolean =>
+    activeAttributes.includes(trait) && simplifiedTrait !== trait;
+
+  const shape: Shape = isLiveTrait('shape') || !canonical ? boardCard.shape : canonical.shape;
+  const color: Color = isLiveTrait('color') || !canonical ? boardCard.color : canonical.color;
+  const number: CardNumber = isLiveTrait('number') || !canonical ? boardCard.number : canonical.number;
+  const shading: Shading = isLiveTrait('shading') || !canonical ? boardCard.shading : canonical.shading;
+
+  // Prefer Wave-0 permanent material upgrades (e.g. Corgi / Golden Bone Gold), then board material (e.g. Goose Gold), then canonical.
+  const material: CardMaterial =
+    (liveCanonical?.material && liveCanonical.material !== 'paper' ? liveCanonical.material : undefined) ??
+    (boardCard.material && boardCard.material !== 'paper' ? boardCard.material : undefined) ??
+    (canonical?.material && canonical.material !== 'paper' ? canonical.material : undefined) ??
+    'paper';
+
+  const stampSet = new Set<CardStamp>();
+  for (const s of canonical?.stamps ?? []) stampSet.add(s);
+  for (const s of boardCard.stamps ?? []) stampSet.add(s);
+  if (opts.wasOiledSlot) stampSet.add('oil');
+
+  // Sticky: restore full charges (never copy decremented `1`, never inflate Double-Dip Sap, never copy Piñata `bounty` armor!).
+  const isPinataToken = Boolean(boardCard.bounty);
+  const isStickyCard =
+    !isPinataToken &&
+    (Boolean(canonical?.stickyCharges && canonical.stickyCharges > 1) ||
+      Boolean(canonical?.stamps?.includes('sticky')) ||
+      Boolean(boardCard.stamps?.includes('sticky')) ||
+      (boardCard.stickyCharges ?? 0) >= 1 ||
+      (boardCard.health ?? 1) > 1);
+  let stickyCharges: number | undefined;
+  if (isStickyCard) {
+    if (canonical?.stickyCharges && canonical.stickyCharges > 1) {
+      stickyCharges = canonical.stickyCharges;
+    } else {
+      const sap = Math.max(0, opts.sapBonus ?? 0);
+      const rawBoardSticky = Math.max(boardCard.stickyCharges ?? 0, boardCard.health ?? 0);
+      stickyCharges = Math.max(2, rawBoardSticky - sap);
+    }
+  }
+
+  // Single-Trait Wild: prefer canonical un-remapped wildMask, else board-dealt wildMask (NEVER phantomWildOverlay!).
+  let wildMask: LabDeckCard['wildMask'];
+  if (canonical?.wildMask && Object.keys(canonical.wildMask).length > 0) {
+    wildMask = { ...canonical.wildMask };
+  } else if (boardCard.wildMask && Object.keys(boardCard.wildMask).length > 0) {
+    wildMask = { ...boardCard.wildMask };
+  }
+
+  // Replay count: keep `retriggerCount` and `'retrigger'` stamp in sync, clamped to MAX_RETRIGGER_PER_CARD.
+  const rawRetrigger = Math.max(
+    canonical?.retriggerCount ?? 0,
+    boardCard.retriggerCount ?? 0,
+    stampSet.has('retrigger') ? 1 : 0
+  );
+  const retriggerCount = Math.min(MAX_RETRIGGER_PER_CARD, rawRetrigger);
+  if (retriggerCount > 0) stampSet.add('retrigger');
+
+  const holo = Boolean(canonical?.holo || boardCard.holo || opts.addHolo);
+  const marked = Boolean(canonical?.marked || boardCard.marked || boardCard.magnet);
+  const baseBonusPoints = Math.max(canonical?.bonusPoints ?? 0, boardCard.bonusPoints ?? 0);
+  const bonusPoints = baseBonusPoints + Math.max(0, opts.addBonusPoints ?? 0);
+  const bonusMoney = Math.max(canonical?.bonusMoney ?? 0, boardCard.bonusMoney ?? 0);
+  const isChrysalis = Boolean(canonical?.isChrysalis || boardCard.orchardKind === 'chrysalis');
+  const isMirrorSplitter = Boolean(canonical?.isMirrorSplitter || boardCard.isMirrorSplitter);
+  const isTrapSpike = Boolean(canonical?.isTrapSpike || boardCard.isTrapSpike);
+  const isCursedChest = Boolean(canonical?.isCursedChest || boardCard.isCursedChest);
+
+  const stamps = stampSet.size > 0 ? [...stampSet] : undefined;
+
+  return {
+    shape,
+    color,
+    number,
+    shading,
+    material,
+    ...(stamps ? { stamps } : null),
+    ...(wildMask ? { wildMask } : null),
+    ...(retriggerCount > 0 ? { retriggerCount } : null),
+    ...(stickyCharges && stickyCharges > 1 ? { stickyCharges } : null),
+    ...(holo ? { holo: true } : null),
+    ...(marked ? { marked: true } : null),
+    ...(bonusPoints > 0 ? { bonusPoints } : null),
+    ...(bonusMoney > 0 ? { bonusMoney } : null),
+    ...(isChrysalis ? { isChrysalis: true } : null),
+    ...(isMirrorSplitter ? { isMirrorSplitter: true } : null),
+    ...(isTrapSpike ? { isTrapSpike: true } : null),
+    ...(isCursedChest ? { isCursedChest: true } : null),
+  };
+};
+
+/**
+ * Permanently inserts up to `count` copies of `template` into `deckState.deck` AND shuffles deep copies
+ * into `deckState.drawPile` via `rng()` so clones are live immediately THIS fight and across all future floors!
+ * Strictly enforces `MAX_IDENTICAL_DNA_RATIO = 0.40` per copy and guarantees cross-floor collision-free IDs.
+ */
+export const insertPermanentDeckClones = (
+  deckState: LabDeckState,
+  template: Omit<LabDeckCard, 'id'>,
+  count: number,
+  idPrefix: string,
+  rng: () => number
+): { deckState: LabDeckState; addedCards: LabDeckCard[]; hitDnaCap: boolean } => {
+  if (count <= 0) {
+    return { deckState, addedCards: [], hitDnaCap: false };
+  }
+  const nextDeck = deckState.deck.map(cloneDeckCardRecord);
+  const nextDraw = deckState.drawPile.map(cloneDeckCardRecord);
+  const nextDiscard = deckState.discardPile.map(cloneDeckCardRecord);
+  const existingIds = new Set<string>(nextDeck.map(c => c.id));
+  for (const c of nextDraw) existingIds.add(c.id);
+  for (const c of nextDiscard) existingIds.add(c.id);
+
+  let seq = Math.max(1, deckState.nextCardSeq);
+  const addedCards: LabDeckCard[] = [];
+  let hitDnaCap = false;
+
+  for (let i = 0; i < count; i++) {
+    if (!canAddCardWithDna(nextDeck, template)) {
+      hitDnaCap = true;
+      break;
+    }
+    let nextId = `${idPrefix}-${seq++}`;
+    while (existingIds.has(nextId)) {
+      nextId = `${idPrefix}-${seq++}`;
+    }
+    existingIds.add(nextId);
+
+    const created: LabDeckCard = cloneDeckCardRecord({ ...template, id: nextId });
+    nextDeck.push(created);
+    const drawIdx = Math.floor(clampRng(rng) * (nextDraw.length + 1));
+    nextDraw.splice(drawIdx, 0, cloneDeckCardRecord(created));
+    addedCards.push(created);
+  }
+
+  return {
+    deckState: {
+      ...deckState,
+      deck: nextDeck,
+      drawPile: nextDraw,
+      discardPile: nextDiscard,
+      nextCardSeq: seq,
+    },
+    addedCards,
+    hitDnaCap,
+  };
+};
+
 // ─── Pillar 1: Canonical 81-Card Deck, Drawing, Shattering & Summary ──────────
 
 /**
@@ -433,6 +611,7 @@ export const deckCardToBoardCard = (
     ...(deckCard.isBombedChest ? { isBombedChest: true, isTrapBomb: true } : null),
     ...(deckCard.isTrapSpike ? { isTrapSpike: true } : null),
     ...(deckCard.isChrysalis ? { orchardKind: 'chrysalis' as const, orchardStacks: 0 } : null),
+    ...(deckCard.isMirrorSplitter ? { isMirrorSplitter: true } : null),
   };
   return opts?.activeTraits
     ? projectCardToActiveTraits(base, opts.activeTraits, opts.simplifiedTrait)
@@ -772,6 +951,7 @@ export const cardSuperstarScore = (card: LabDeckCard): number => {
   if (card.stamps && card.stamps.length > 0) score += 15 * card.stamps.length;
   if ((card.bonusPoints ?? 0) > 0) score += 12;
   if (card.isChrysalis) score += 14;
+  if (card.isMirrorSplitter) score += 16;
   if ((card.stickyCharges ?? 0) > 1) score += 10;
   if (card.isCursedChest || card.isBombedChest) score += 8;
   return score;

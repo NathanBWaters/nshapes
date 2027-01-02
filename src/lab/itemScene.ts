@@ -253,6 +253,7 @@ const parse = (ref: SceneRef): Asked | null => {
     const setup: Setup = {
       weapons,
       relics: [],
+      ...(id === 'clone-mirror' && !branch ? { deck: { holo: true } } : null),
       ...(branch ? { branch: { [id]: branch as 'A' | 'B' } } : null),
     };
     return { refs: [`weapon:${id}`], setups: [setup] };
@@ -791,8 +792,21 @@ const SPECIAL_CHECK: Readonly<Record<string, (c: CheckCtx) => number>> = {
   },
   'weapon:golden-goose:A': ({ mine, after }) => (mine.some(s => s.damageDelta >= 100) && after.board.some(c => c.holo && c.material === 'gold') ? 16 : -1),
   'weapon:golden-goose:B': ({ mine, after }) => (mine.some(s => /stored/.test(s.causeText)) && after.board.some(c => c.orchardKind === 'golden_egg' || c.goldenEgg) ? 20 : -1),
-  'weapon:clone-mirror:A': ({ mine, before, after }) => (mine.some(s => /3 spots/.test(s.causeText)) && countHolo(after) > countHolo(before) ? 16 : -1),
-  'weapon:clone-mirror:B': ({ mine, before, after }) => (mine.some(s => s.kind === 'boost' && /×2/.test(s.say ?? s.badge)) && countHolo(after) > countHolo(before) ? 16 : -1),
+  'weapon:clone-mirror': ({ mine, run, afterRun, pick }) => {
+    const added = (afterRun.deck?.length ?? 0) - (run.deck?.length ?? 0);
+    if (!mine.length || added < 3) return -1;
+    const third = pick[2] as LabCard | undefined;
+    return 16 + (third?.holo ? 10 : 0);
+  },
+  'weapon:clone-mirror:A': ({ mine, run, afterRun }) => {
+    const startLen = run.deck?.length ?? 0;
+    const addedCards = (afterRun.deck ?? []).slice(startLen);
+    return mine.length > 0 && addedCards.length >= 4 && addedCards.every(c => Boolean(c.holo) && (c.bonusPoints ?? 0) >= 15) ? 20 : -1;
+  },
+  'weapon:clone-mirror:B': ({ mine, run, afterRun }) => {
+    const added = (afterRun.deck?.length ?? 0) - (run.deck?.length ?? 0);
+    return mine.some(s => s.kind === 'boost' && /×2\.2/.test(s.say ?? s.badge)) && added >= 3 ? 20 : -1;
+  },
   'weapon:proximity-mine': ({ before, pick, mine }) => {
     const minesPicked = pick.filter(p => Boolean(before.board.find(c => c.id === p.id)?.stamps?.includes('powder'))).length;
     const blasts = mine.filter(s => s.kind === 'blast');
@@ -2585,7 +2599,19 @@ export const sayAfter = (scene: Pick<ItemScene, 'ref' | 'before' | 'after' | 'ru
   }
 
   // 10. Clones / Copies / Twins
-  if (ref.startsWith('weapon:clone-mirror') || ref === 'relic:union-twin-kaleidoscope') {
+  if (ref.startsWith('weapon:clone-mirror')) {
+    const added = Math.max(0, (afterRun.deck?.length ?? 0) - (run.deck?.length ?? 0));
+    if (added > 0) {
+      if (ref === 'weapon:clone-mirror:A') {
+        return `${added} Holo copies with +${WEAPON_UPGRADES['clone-mirror'].evoACopyDmg[0]} damage joined your deck for good!`;
+      }
+      const third = pick[2] as LabCard | undefined;
+      return third?.holo
+        ? `${added} permanent Holo copies of your 3rd card joined your deck!`
+        : `${added} permanent copies of your 3rd card joined your deck!`;
+    }
+  }
+  if (ref === 'relic:union-twin-kaleidoscope') {
     return holoDiff > 0 ? 'New Holo copies sit on the board ready to match!' : 'Matching copies sit on the board ready to match!';
   }
   if (ref === 'craft:craft-mirror-3') {

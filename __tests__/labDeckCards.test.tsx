@@ -31,12 +31,12 @@ describe('what was done to a card of the deck', () => {
   it('names every change a card can carry, once', () => {
     const every = card({
       material: 'glass', holo: true, wildMask: { color: true }, retriggerCount: 2, stickyCharges: 2, marked: true, bonusPoints: 6, bonusMoney: 20,
-      stamps: ['sticky', 'retrigger', 'oil', 'powder', 'prism', 'mirror', 'time_crystal'], isCursedChest: true, isBombedChest: true, isTrapSpike: true, isChrysalis: true,
+      stamps: ['sticky', 'retrigger', 'oil', 'powder', 'prism', 'mirror', 'time_crystal'], isCursedChest: true, isBombedChest: true, isTrapSpike: true, isChrysalis: true, isMirrorSplitter: true,
       shape: 'diamond', color: 'green', number: 2, shading: 'open',
     });
     const found = ids(every);
     expect(new Set(found).size).toBe(found.length);
-    expect(found).toHaveLength(21);
+    expect(found).toHaveLength(22);
     for (const c of deckCardChanges(every)) expect(`${c.name}${c.says}`).not.toMatch(/undefined|NaN/);
     expect(ids(card({ material: 'steel' }))).toEqual(['steel']);
     expect(ids(card({ material: 'gold' }))).toEqual(['gold']);

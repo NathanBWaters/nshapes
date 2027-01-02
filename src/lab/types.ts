@@ -219,6 +219,8 @@ export interface LabDeckCard {
   isTrapSpike?: boolean;
   /** Chrysalis card added to the deck by Prism Chrysalis (grows 3 Sets, then triples damage). */
   isChrysalis?: boolean;
+  /** Mirror Splitter card copied permanently into the deck (fires Mirror Laser & bends Lasers). */
+  isMirrorSplitter?: boolean;
 }
 
 /** Live board card enriched with Master Plan v3 deck/mutation/orchard/trap metadata. */

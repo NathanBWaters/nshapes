@@ -416,7 +416,7 @@ const buildProfileFor = (run: LabRunState): AutoBuyBuildProfile => {
         (wid === 'echo-stone' && branch === 'A') ||
         wid === 'paint-roller' ||
         (wid === 'pinata' && branch === 'A') ||
-        wid === 'clone-mirror' ||
+        (wid === 'clone-mirror' && branch === 'A') ||
         (wid === 'world-brush' && branch === 'A') ||
         (wid === 'chaos-shard' && branch === 'A') ||
         (wid === 'mirror-splitter' && branch === 'B')

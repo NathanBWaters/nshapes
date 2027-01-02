@@ -14,7 +14,7 @@ import type { LabDeckCard, LabGlossaryTermId } from './types';
 
 export type DeckChangeId =
   | 'glass' | 'steel' | 'gold' | 'holo' | 'wild' | 'sticky' | 'replay'
-  | 'oil' | 'mine' | 'prism' | 'copy_mark' | 'clock' | 'mark'
+  | 'oil' | 'mine' | 'mirror_splitter' | 'prism' | 'copy_mark' | 'clock' | 'mark'
   | 'power' | 'coins' | 'color' | 'shape' | 'number' | 'shading'
   | 'chrysalis' | 'added' | 'chest' | 'timed_chest' | 'spike';
 
@@ -82,6 +82,7 @@ export const deckCardChanges = (card: LabDeckCard): DeckChange[] => {
   if ((card.stickyCharges ?? 0) > 1 || has('sticky')) out.push(known('sticky', 'sticky'));
   if (has('oil')) out.push(known('oil', 'oil'));
   if (has('powder')) out.push(known('mine', 'mine'));
+  if (card.isMirrorSplitter) out.push({ id: 'mirror_splitter', name: 'Mirror', says: 'Match it to fire a Mirror Laser, or bend Lasers across its column', icon: 'lorc/mirror-mirror', color: '#0369A1', bg: '#E0F2FE' });
   if (has('prism')) out.push({ id: 'prism', name: 'Prism', says: 'Match it to fire a Laser', icon: 'delapouite/prism', color: '#0369A1', bg: '#E0F2FE' });
   if (has('mirror')) out.push(known('copy_mark', 'copy_mark'));
   if (has('time_crystal')) out.push({ id: 'clock', name: 'Clock', says: 'Match it for +8 seconds', icon: 'lorc/hourglass', color: '#0E7490', bg: '#ECFEFF' });

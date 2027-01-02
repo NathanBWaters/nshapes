@@ -221,12 +221,12 @@ export const WEAPON_UPGRADES = {
     evoBStoreDmg: [110, 145, 200, 285, 440] as Five,
   },
   'clone-mirror': {
-    copies: [2, 2, 3, 4, 5] as Five,
-    copyDmg: [10, 15, 24, 38, 64] as Five,
-    evoACopies: [3, 4, 5, 6, 8] as Five,
-    evoACopyDmg: [15, 22, 34, 52, 85] as Five,
-    evoBIdenticalMult: [2, 2.4, 3, 3.8, 5] as Five,
-    evoBHoloCount: [2, 3, 4, 5, 7] as Five,
+    chancePct: [25, 35, 45, 60, 80] as Five,
+    copies: [3, 3, 4, 4, 5] as Five,
+    evoAChancePct: [40, 50, 65, 80, 100] as Five,
+    evoACopies: [4, 4, 5, 6, 7] as Five,
+    evoACopyDmg: [15, 22, 32, 46, 68] as Five,
+    evoBIdenticalMult: [2.2, 2.6, 3.1, 3.8, 5] as Five,
   },
   'proximity-mine': {
     mines: [2, 3, 4, 5, 7] as Five,
@@ -523,7 +523,10 @@ export const buildWeaponBullets = (
       }
       case 'clone-mirror': {
         const u = WEAPON_UPGRADES['clone-mirror'];
-        base = does([['clones', `Copies your 3rd card ${u.copies[i]} times`], ['hit', `Copies get +${u.copyDmg[i]} damage`]], { words: ['clones'] });
+        base = does(
+          [['clones', `Add ${u.copies[i]} copies of 3rd card to deck`], ['copy', 'Copies keep all its effects']],
+          { when: `${u.chancePct[i]}% chance every Match`, words: ['clones', 'deck'] }
+        );
         break;
       }
       case 'proximity-mine': {
@@ -712,7 +715,10 @@ export const buildWeaponBullets = (
       }
       case 'clone-mirror': {
         const u = WEAPON_UPGRADES['clone-mirror'];
-        return does([['clones', `Copies 3rd card ${u.evoACopies[i]} times`], ['holo', `+${u.evoACopyDmg[i]} damage and turn Holo`]], { words: ['clones', 'holo'] });
+        return does(
+          [['clones', `Add ${u.evoACopies[i]} copies keeping all effects`], ['holo', `Each gets Holo and +${u.evoACopyDmg[i]} damage`]],
+          { when: `${u.evoAChancePct[i]}% to copy 3rd card to deck`, words: ['clones', 'deck', 'holo'] }
+        );
       }
       case 'proximity-mine': {
         const u = WEAPON_UPGRADES['proximity-mine'];
@@ -892,7 +898,10 @@ export const buildWeaponBullets = (
     }
     case 'clone-mirror': {
       const u = WEAPON_UPGRADES['clone-mirror'];
-      return does([['hit', `×${u.evoBIdenticalMult[i]} damage`], ['holo', `${u.evoBHoloCount[i]} cards turn Holo`]], { set: 'identical', words: ['clones', 'holo'] });
+      return does(
+        [['clones', `Add ${u.copies[i]} copies with all effects`], ['hit', `3 identical cards hit ×${u.evoBIdenticalMult[i]} and copy`]],
+        { when: `${u.chancePct[i]}% copies 3rd card to deck`, words: ['clones', 'deck'] }
+      );
     }
     case 'proximity-mine': {
       const u = WEAPON_UPGRADES['proximity-mine'];

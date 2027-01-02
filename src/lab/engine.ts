@@ -84,6 +84,7 @@ import {
   applyShopCraftAction,
   boardSlotsFromArrays,
   boardSlotsToArrays,
+  buildClonedDeckCardTemplate,
   cardSuperstarScore,
   classifyLabSetWithWilds,
   createFightDeckState,
@@ -93,6 +94,7 @@ import {
   drawDeckCard,
   getDeckSummary,
   getShopCraftCost,
+  insertPermanentDeckClones,
   isValidLabSetWithWilds,
   POP_OFF_STAMPS,
   projectCardToActiveTraits,
@@ -1258,7 +1260,8 @@ export const countUpgradedDeckCards = (deck: readonly LabDeckCard[] | undefined)
       (c.stickyCharges ?? 0) > 1 ||
       (c.bonusMoney ?? 0) > 0 ||
       (c.bonusPoints ?? 0) > 0 ||
-      Boolean(c.isChrysalis)
+      Boolean(c.isChrysalis) ||
+      Boolean(c.isMirrorSplitter)
     ) {
       count += 1;
     }
@@ -1980,6 +1983,7 @@ const makeRandomCard = (
     ...(opts?.holo || dc?.holo ? { holo: true } : {}),
     ...(opts?.marked || dc?.marked ? { marked: true, magnet: true } : {}),
     ...(dc?.isChrysalis ? { orchardKind: 'chrysalis' as const, orchardStacks: 0 } : {}),
+    ...(dc?.isMirrorSplitter ? { isMirrorSplitter: true } : {}),
     ...(dc?.isTrapSpike ? { isTrapSpike: true } : {}),
     ...(dc?.isCursedChest ? { isCursedChest: true } : {}),
     ...(dc?.isBombedChest ? { isBombedChest: true, isTrapBomb: true } : {}),
@@ -5281,6 +5285,43 @@ export const resolveLabMatch = (
     if (matchedSlots.length !== 3) return;
 
     const liveCards = matchedSlots.map(i => fight.board[i]);
+    // Pre-Wave-0 snapshot of the 3rd (last) tapped card for Clone Mirror so shattered Glass, decremented Sticky,
+    // cleared oiledSlots, and inactive canonical deck traits are NEVER lost before Phase C!
+    const rawThirdAnchor = liveCards[2] ?? liveCards[0];
+    const cloneAnchorPreIdx = !rawThirdAnchor.isWild
+      ? liveCards.length - 1
+      : (() => {
+          for (let ci = liveCards.length - 1; ci >= 0; ci--) {
+            if (!liveCards[ci].isWild) return ci;
+          }
+          return liveCards.length - 1;
+        })();
+    const cloneAnchorPreCard = liveCards[cloneAnchorPreIdx] ?? rawThirdAnchor;
+    const cloneAnchorPreSlot = matchedSlots[cloneAnchorPreIdx] ?? matchedSlots[2] ?? matchedSlots[0];
+    const cloneAnchorPreSnap: {
+      boardCard: LabBoardCard;
+      canonicalPre?: LabDeckCard;
+      slot: number;
+      wasOiledSlot: boolean;
+      activeAttributes: AttributeName[];
+      simplifiedTrait: AttributeName | null;
+    } = {
+      boardCard: {
+        ...cloneAnchorPreCard,
+        ...(cloneAnchorPreCard.stamps ? { stamps: [...cloneAnchorPreCard.stamps] } : null),
+        ...(cloneAnchorPreCard.wildMask ? { wildMask: { ...cloneAnchorPreCard.wildMask } } : null),
+      },
+      canonicalPre: cloneAnchorPreCard.deckCardId
+        ? (() => {
+            const found = deckState.deck.find(d => d.id === cloneAnchorPreCard.deckCardId);
+            return found ? cloneDeckRecord(found) : undefined;
+          })()
+        : undefined,
+      slot: cloneAnchorPreSlot,
+      wasOiledSlot: Boolean(fight.oiledSlots?.includes(cloneAnchorPreSlot)),
+      activeAttributes: [...fight.activeAttributes],
+      simplifiedTrait: fight.simplifiedTrait ?? null,
+    };
     const sinceLastMs = Math.max(0, fight.elapsedMs - fight.lastMatchAtMs);
     const baseTraitCount = fight.baseAttributes.length; // Bug B12: Clarity Lens preserves full trait tier!
     const foxWindow = foxFastWindowMs(baseTraitCount);
@@ -11456,7 +11497,6 @@ export const resolveLabMatch = (
         i => !isSlotOrchard(fight.board[i]) && fight.board[i].material !== 'steel'
       );
       const anchor = liveCards[2] ?? liveCards[0];
-      const cloneAnchor = !anchor.isWild ? anchor : ([...liveCards].reverse().find(c => !c.isWild) ?? anchor);
 
       // World Brush (Lv 1..5 upgraded — burst hits now before Echoes; paint, Holo and Gold land in Phase E!)
       const brushCopies = effectiveWeaponTriggers(run, 'world-brush', weaponTrigOpts);
@@ -11541,77 +11581,79 @@ export const resolveLabMatch = (
         pendingCardLassoA.length = 0;
       }
 
-      // Clone Mirror (Lv 1..5 upgraded; KO-gated so dead foes never emit phantom clone steps!)
+      // Clone Mirror (Lv 1..5 upgraded; permanent deck duplication keeping ALL card effects — runs even on KO Matches!)
       const cloneCopies = effectiveWeaponTriggers(run, 'clone-mirror', weaponTrigOpts);
-      const foeAlivePostC = squadBehindFloor + Math.max(0, currentTargetHpBefore - totalDamage) > 0;
-      const clonePool = allNonOrchard.filter(i => !fight.board[i].isWild && !isCardUnmatchable(fight.board[i]));
-      if (foeAlivePostC && cloneCopies > 0 && clonePool.length > 0) {
+      if (cloneCopies > 0 && !cloneAnchorPreSnap.boardCard.isWild) {
         const cloneBranch = getLabWeaponEvoBranch(run, 'clone-mirror');
         const cloneLv = getLabWeaponLevel(run, 'clone-mirror');
+        const chancePct = cloneBranch === 'A'
+          ? atLv(WEAPON_UPGRADES['clone-mirror'].evoAChancePct, cloneLv)
+          : atLv(WEAPON_UPGRADES['clone-mirror'].chancePct, cloneLv);
         const perCount = cloneBranch === 'A'
           ? atLv(WEAPON_UPGRADES['clone-mirror'].evoACopies, cloneLv)
           : atLv(WEAPON_UPGRADES['clone-mirror'].copies, cloneLv);
-        const perBonus = cloneBranch === 'A'
-          ? atLv(WEAPON_UPGRADES['clone-mirror'].evoACopyDmg, cloneLv)
-          : atLv(WEAPON_UPGRADES['clone-mirror'].copyDmg, cloneLv);
-        const count = Math.min(clonePool.length, perCount * cloneCopies);
-        const targets = shuffle(clonePool, rng).slice(0, count);
-        for (const s of targets) {
-          clonedSlotsThisSet.add(s);
-          fight.board[s] = {
-            ...fight.board[s],
-            shape: cloneAnchor.shape,
-            color: cloneAnchor.color,
-            number: cloneAnchor.number,
-            shading: cloneAnchor.shading,
-            twinOf: undefined,
-            bonusPoints: (fight.board[s].bonusPoints ?? 0) + perBonus,
-            ...(cloneBranch === 'A' ? { holo: true } : {}),
-          };
-        }
-        let clonedHoloCount = cloneBranch === 'A' ? targets.length : 0;
-        const extraHoloSlots: number[] = [];
-        if (cloneBranch === 'B' && t.isAllSameEverything) {
-          const holoWantB = atLv(WEAPON_UPGRADES['clone-mirror'].evoBHoloCount, cloneLv) * cloneCopies;
-          const holoTargets = targets.slice(0, holoWantB);
-          if (holoTargets.length < holoWantB) {
-            const targetSet = new Set(targets);
-            const spill = shuffle(
-              clonePool.filter(s => !targetSet.has(s) && !fight.board[s]?.holo),
-              rng
-            ).slice(0, holoWantB - holoTargets.length);
-            holoTargets.push(...spill);
-            extraHoloSlots.push(...spill);
+        const guaranteedIdenticalB = cloneBranch === 'B' && t.isAllSameEverything;
+        let procs = 0;
+        for (let tr = 0; tr < cloneCopies; tr++) {
+          if (tr === 0 && guaranteedIdenticalB) {
+            procs += 1;
+          } else if (rng() * 100 < chancePct) {
+            procs += 1;
           }
-          for (const hs of holoTargets) {
-            fight.board[hs] = { ...fight.board[hs], holo: true };
-          }
-          clonedHoloCount = holoTargets.length;
         }
-        const cloneAffectedSlots = extraHoloSlots.length > 0 ? [...targets, ...extraHoloSlots] : targets;
-        const holoInClones = clonedHoloCount - extraHoloSlots.length;
-        const cloneCauseText = extraHoloSlots.length > 0
-          ? `Cloned your last card onto ${targets.length} spot${targets.length === 1 ? '' : 's'} (${holoInClones} + ${extraHoloSlots.length} extra Holo)!`
-          : clonedHoloCount > 0
-            ? `Cloned your last card onto ${targets.length} spot${targets.length === 1 ? '' : 's'} (${clonedHoloCount} Holo)!`
-            : `Cloned your last card onto ${targets.length} spot${targets.length === 1 ? '' : 's'}!`;
-        addWeaponMastery('clone-mirror', 1);
-        pushStep({
-          kind: 'board',
-          sourceRef: 'weapon:clone-mirror',
-          sourceName: weaponStepName(run, 'clone-mirror'),
-          icon: 'lorc/twin-shell',
-          accent: '#0E7490',
-          causeText: cloneCauseText,
-          badge: `${targets.length} cop${targets.length === 1 ? 'y' : 'ies'}!`,
-          damageDelta: 0,
-          coinsDelta: 0,
-          affectedSlots: cloneAffectedSlots,
-          vfx: cloneBranch === 'A' ? 'starburst' : 'sparkle',
-          weaponVoiceId: 'twin-seed',
-          highlightAttr: 'clones',
-          sound: 'holo',
-        });
+        if (procs > 0) {
+          const liveCanonical = cloneAnchorPreSnap.boardCard.deckCardId
+            ? deckState.deck.find(d => d.id === cloneAnchorPreSnap.boardCard.deckCardId)
+            : undefined;
+          const evoADmg = cloneBranch === 'A' ? atLv(WEAPON_UPGRADES['clone-mirror'].evoACopyDmg, cloneLv) : 0;
+          const template = buildClonedDeckCardTemplate({
+            boardCard: cloneAnchorPreSnap.boardCard,
+            canonical: liveCanonical ?? cloneAnchorPreSnap.canonicalPre,
+            liveCanonical,
+            activeAttributes: cloneAnchorPreSnap.activeAttributes,
+            simplifiedTrait: cloneAnchorPreSnap.simplifiedTrait,
+            wasOiledSlot: cloneAnchorPreSnap.wasOiledSlot,
+            sapBonus: relicCount(run, 'double-dip-sap'),
+            addHolo: cloneBranch === 'A',
+            addBonusPoints: evoADmg,
+          });
+          const ins = insertPermanentDeckClones(
+            deckState,
+            template,
+            perCount * procs,
+            `deck-clone-f${fight.floor}-m${fight.matches}`,
+            rng
+          );
+          if (ins.addedCards.length > 0) {
+            deckState = ins.deckState;
+            run.deck = deckState.deck;
+            fight.deckState = deckState;
+            const addedN = ins.addedCards.length;
+            const copyWord = addedN === 1 ? 'copy' : 'copies';
+            const cloneCauseText = cloneBranch === 'A'
+              ? `Added ${addedN} permanent Holo (+${evoADmg}) ${copyWord} of your 3rd card to your deck!`
+              : guaranteedIdenticalB
+                ? `Identical Match: added ${addedN} permanent ${copyWord} of your 3rd card to your deck!`
+                : `Added ${addedN} permanent ${copyWord} of your 3rd card to your deck!`;
+            addWeaponMastery('clone-mirror', 1);
+            pushStep({
+              kind: 'board',
+              sourceRef: 'weapon:clone-mirror',
+              sourceName: weaponStepName(run, 'clone-mirror'),
+              icon: 'lorc/twin-shell',
+              accent: '#0E7490',
+              causeText: cloneCauseText,
+              badge: cloneBranch === 'A' ? `+${addedN} Holo deck!` : `+${addedN} to deck!`,
+              damageDelta: 0,
+              coinsDelta: 0,
+              affectedSlots: [cloneAnchorPreSnap.slot],
+              vfx: cloneBranch === 'A' ? 'starburst' : 'sparkle',
+              weaponVoiceId: 'twin-seed',
+              highlightAttr: 'clones',
+              sound: 'holo',
+            });
+          }
+        }
       }
 
       // Paint Roller (Lv 1..5 upgraded; prefers orthogonal neighbors first then spills to eligible board cards; prioritizes !holo & narrates newly Holo!)
@@ -13995,7 +14037,7 @@ const buildCurrentProfile = (run: LabRunState) => {
     evoBranchOf('echo-stone') === 'A' ||
     evoBranchOf('paint-roller') !== null ||
     evoBranchOf('pinata') === 'A' ||
-    evoBranchOf('clone-mirror') !== null ||
+    evoBranchOf('clone-mirror') === 'A' ||
     evoBranchOf('world-brush') === 'A' ||
     evoBranchOf('chaos-shard') === 'A' ||
     evoBranchOf('mirror-splitter') === 'B'

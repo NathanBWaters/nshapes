@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "currentEraId": "E125",
-  "currentAppVersion": "0.1.539",
+  "currentEraId": "E126",
+  "currentAppVersion": "0.1.540",
   "eras": [
     {
       "id": "E0",
@@ -2289,17 +2289,30 @@
           "lab"
         ]
       }
+    },
+    {
+      "id": "E126",
+      "minVersion": "0.1.540",
+      "date": "2027-01-02",
+      "commit": "cbbc0e39",
+      "summary": "Rework Clone Mirror to 25% chance to permanently copy 3rd card 3x with all effects",
+      "scope": "mode",
+      "invalidated": {
+        "modes": [
+          "lab"
+        ]
+      }
     }
   ],
   "fingerprints": {
     "engineFiles": {
-      "src/lab/engine.ts": "cd40c583c56b8bc5",
+      "src/lab/engine.ts": "c5a7b00e646ec750",
       "src/lab/signatures.ts": "a1b8d71b79f1f78a",
       "src/lab/heroRules.ts": "76d56744fc5c0761",
       "src/lab/heroNumbers.ts": "3b171a915ae92245",
       "src/lab/prices.ts": "1e311c0babcc6307",
       "src/lab/difficulty.ts": "d9ec7d28d9120acf",
-      "src/lab/deckEngine.ts": "b7cf1c4a9c2dc1a3",
+      "src/lab/deckEngine.ts": "58a2136196311f32",
       "src/lab/enemyEngine.ts": "945e710c07d088e5",
       "src/lab/balance/archetypeManifest.ts": "c4e4416073df548a"
     },
@@ -2311,7 +2324,7 @@
         "bowling-ball": "1ad91f2aaea67d1a",
         "card-lasso": "174fe56e7efe15ba",
         "chaos-shard": "a4f9c06fed383749",
-        "clone-mirror": "23c802d81a940a11",
+        "clone-mirror": "de722d7bcc58dff5",
         "crossbow-sight": "d5bd4482825ddc1d",
         "echo-stone": "bca7aa3b4fc652a3",
         "falling-tiles": "0b38dd53058e9c27",

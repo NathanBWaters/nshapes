@@ -5,8 +5,8 @@
       "hero": "Cairn Turtle",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.92,
-      "flawlessRate": 0.67,
+      "clearRate": 0.93,
+      "flawlessRate": 0.66,
       "floors": {
         "1": {
           "tries": 100,
@@ -17,8 +17,8 @@
           "wins": 100
         },
         "3": {
-          "tries": 101,
-          "wins": 100
+          "tries": 102,
+          "wins": 99
         },
         "4": {
           "tries": 111,
@@ -29,8 +29,8 @@
           "wins": 98
         },
         "6": {
-          "tries": 119,
-          "wins": 92
+          "tries": 118,
+          "wins": 93
         }
       }
     },
@@ -71,8 +71,8 @@
       "hero": "Axolotl",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.92,
-      "flawlessRate": 0.72,
+      "clearRate": 0.89,
+      "flawlessRate": 0.7,
       "floors": {
         "1": {
           "tries": 100,
@@ -83,20 +83,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 101,
+          "tries": 100,
           "wins": 100
         },
         "4": {
-          "tries": 119,
-          "wins": 98
+          "tries": 120,
+          "wins": 97
         },
         "5": {
           "tries": 114,
-          "wins": 95
+          "wins": 94
         },
         "6": {
-          "tries": 103,
-          "wins": 92
+          "tries": 106,
+          "wins": 89
         }
       }
     },
@@ -104,8 +104,8 @@
       "hero": "Monkey",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.92,
-      "flawlessRate": 0.66,
+      "clearRate": 0.73,
+      "flawlessRate": 0.46,
       "floors": {
         "1": {
           "tries": 100,
@@ -116,20 +116,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 100,
+          "tries": 109,
           "wins": 100
         },
         "4": {
-          "tries": 107,
-          "wins": 100
-        },
-        "5": {
-          "tries": 122,
+          "tries": 123,
           "wins": 97
         },
+        "5": {
+          "tries": 124,
+          "wins": 85
+        },
         "6": {
-          "tries": 117,
-          "wins": 92
+          "tries": 115,
+          "wins": 73
         }
       }
     },
@@ -170,8 +170,8 @@
       "hero": "Crafty Platypus",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.96,
-      "flawlessRate": 0.73,
+      "clearRate": 0.97,
+      "flawlessRate": 0.74,
       "floors": {
         "1": {
           "tries": 100,
@@ -186,7 +186,7 @@
           "wins": 100
         },
         "4": {
-          "tries": 109,
+          "tries": 108,
           "wins": 99
         },
         "5": {
@@ -194,8 +194,8 @@
           "wins": 98
         },
         "6": {
-          "tries": 121,
-          "wins": 96
+          "tries": 120,
+          "wins": 97
         }
       }
     },
@@ -204,7 +204,7 @@
       "difficulty": "standard",
       "climbs": 100,
       "clearRate": 0.78,
-      "flawlessRate": 0.52,
+      "flawlessRate": 0.51,
       "floors": {
         "1": {
           "tries": 100,
@@ -227,7 +227,7 @@
           "wins": 87
         },
         "6": {
-          "tries": 99,
+          "tries": 100,
           "wins": 78
         }
       }
@@ -237,7 +237,7 @@
       "difficulty": "standard",
       "climbs": 100,
       "clearRate": 0.94,
-      "flawlessRate": 0.81,
+      "flawlessRate": 0.82,
       "floors": {
         "1": {
           "tries": 100,
@@ -260,7 +260,7 @@
           "wins": 95
         },
         "6": {
-          "tries": 103,
+          "tries": 102,
           "wins": 94
         }
       }
@@ -269,7 +269,7 @@
       "hero": "Plump Pig",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.79,
+      "clearRate": 0.78,
       "flawlessRate": 0.57,
       "floors": {
         "1": {
@@ -286,15 +286,15 @@
         },
         "4": {
           "tries": 97,
-          "wins": 89
+          "wins": 88
         },
         "5": {
-          "tries": 100,
-          "wins": 83
+          "tries": 99,
+          "wins": 82
         },
         "6": {
-          "tries": 94,
-          "wins": 79
+          "tries": 93,
+          "wins": 78
         }
       }
     },
@@ -302,8 +302,8 @@
       "hero": "Bandit Raccoon",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.92,
-      "flawlessRate": 0.6,
+      "clearRate": 0.88,
+      "flawlessRate": 0.61,
       "floors": {
         "1": {
           "tries": 100,
@@ -314,20 +314,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 119,
-          "wins": 97
+          "tries": 121,
+          "wins": 95
         },
         "4": {
-          "tries": 109,
-          "wins": 96
+          "tries": 105,
+          "wins": 93
         },
         "5": {
-          "tries": 111,
-          "wins": 92
+          "tries": 107,
+          "wins": 88
         },
         "6": {
-          "tries": 104,
-          "wins": 92
+          "tries": 100,
+          "wins": 88
         }
       }
     },
@@ -351,15 +351,15 @@
           "wins": 100
         },
         "4": {
-          "tries": 117,
+          "tries": 116,
           "wins": 98
         },
         "5": {
-          "tries": 109,
-          "wins": 97
+          "tries": 111,
+          "wins": 96
         },
         "6": {
-          "tries": 133,
+          "tries": 132,
           "wins": 83
         }
       }
@@ -368,8 +368,8 @@
       "hero": "Sly Fox",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.9,
-      "flawlessRate": 0.54,
+      "clearRate": 0.88,
+      "flawlessRate": 0.47,
       "floors": {
         "1": {
           "tries": 100,
@@ -380,20 +380,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 108,
+          "tries": 110,
           "wins": 100
         },
         "4": {
-          "tries": 128,
+          "tries": 131,
           "wins": 97
         },
         "5": {
-          "tries": 114,
-          "wins": 95
+          "tries": 116,
+          "wins": 93
         },
         "6": {
-          "tries": 110,
-          "wins": 90
+          "tries": 111,
+          "wins": 88
         }
       }
     },
@@ -401,8 +401,8 @@
       "hero": "Corgi",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.77,
-      "flawlessRate": 0.57,
+      "clearRate": 0.8,
+      "flawlessRate": 0.56,
       "floors": {
         "1": {
           "tries": 100,
@@ -417,16 +417,16 @@
           "wins": 100
         },
         "4": {
-          "tries": 117,
+          "tries": 118,
           "wins": 98
         },
         "5": {
-          "tries": 125,
+          "tries": 122,
           "wins": 95
         },
         "6": {
           "tries": 117,
-          "wins": 77
+          "wins": 80
         }
       }
     },
@@ -434,8 +434,8 @@
       "hero": "Ember Tiger",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.85,
-      "flawlessRate": 0.59,
+      "clearRate": 0.86,
+      "flawlessRate": 0.6,
       "floors": {
         "1": {
           "tries": 100,
@@ -446,20 +446,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 112,
+          "tries": 111,
           "wins": 100
         },
         "4": {
-          "tries": 116,
-          "wins": 97
+          "tries": 114,
+          "wins": 98
         },
         "5": {
           "tries": 114,
-          "wins": 88
+          "wins": 90
         },
         "6": {
-          "tries": 104,
-          "wins": 85
+          "tries": 107,
+          "wins": 86
         }
       }
     },
@@ -467,8 +467,8 @@
       "hero": "Chill Capybara",
       "difficulty": "standard",
       "climbs": 100,
-      "clearRate": 0.96,
-      "flawlessRate": 0.64,
+      "clearRate": 0.94,
+      "flawlessRate": 0.63,
       "floors": {
         "1": {
           "tries": 109,
@@ -479,20 +479,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 118,
+          "tries": 122,
           "wins": 98
         },
         "4": {
-          "tries": 106,
-          "wins": 96
+          "tries": 105,
+          "wins": 95
         },
         "5": {
-          "tries": 97,
-          "wins": 96
+          "tries": 95,
+          "wins": 94
         },
         "6": {
-          "tries": 99,
-          "wins": 96
+          "tries": 97,
+          "wins": 94
         }
       }
     },
@@ -535,8 +535,8 @@
       "hero": "Cairn Turtle",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.42,
-      "flawlessRate": 0.13,
+      "clearRate": 0.4,
+      "flawlessRate": 0.12,
       "floors": {
         "1": {
           "tries": 114,
@@ -551,16 +551,16 @@
           "wins": 99
         },
         "4": {
-          "tries": 161,
+          "tries": 163,
           "wins": 84
         },
         "5": {
-          "tries": 117,
-          "wins": 65
+          "tries": 119,
+          "wins": 64
         },
         "6": {
-          "tries": 92,
-          "wins": 42
+          "tries": 89,
+          "wins": 40
         }
       }
     },
@@ -601,7 +601,7 @@
       "hero": "Axolotl",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.4,
+      "clearRate": 0.37,
       "flawlessRate": 0.14,
       "floors": {
         "1": {
@@ -613,20 +613,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 135,
-          "wins": 95
+          "tries": 139,
+          "wins": 94
         },
         "4": {
-          "tries": 165,
+          "tries": 163,
           "wins": 64
         },
         "5": {
           "tries": 97,
-          "wins": 48
+          "wins": 47
         },
         "6": {
           "tries": 63,
-          "wins": 40
+          "wins": 37
         }
       }
     },
@@ -634,32 +634,32 @@
       "hero": "Monkey",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.43,
-      "flawlessRate": 0.2,
+      "clearRate": 0.22,
+      "flawlessRate": 0.08,
       "floors": {
         "1": {
           "tries": 100,
           "wins": 100
         },
         "2": {
-          "tries": 100,
+          "tries": 105,
           "wins": 100
         },
         "3": {
-          "tries": 130,
-          "wins": 96
+          "tries": 160,
+          "wins": 82
         },
         "4": {
-          "tries": 146,
-          "wins": 75
+          "tries": 147,
+          "wins": 48
         },
         "5": {
-          "tries": 117,
-          "wins": 56
+          "tries": 80,
+          "wins": 30
         },
         "6": {
-          "tries": 77,
-          "wins": 43
+          "tries": 45,
+          "wins": 22
         }
       }
     },
@@ -667,8 +667,8 @@
       "hero": "Panda",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.38,
-      "flawlessRate": 0.23,
+      "clearRate": 0.37,
+      "flawlessRate": 0.21,
       "floors": {
         "1": {
           "tries": 100,
@@ -679,20 +679,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 156,
+          "tries": 154,
           "wins": 86
         },
         "4": {
-          "tries": 125,
-          "wins": 70
+          "tries": 127,
+          "wins": 69
         },
         "5": {
-          "tries": 107,
-          "wins": 46
+          "tries": 110,
+          "wins": 44
         },
         "6": {
-          "tries": 57,
-          "wins": 38
+          "tries": 55,
+          "wins": 37
         }
       }
     },
@@ -701,7 +701,7 @@
       "difficulty": "challenging",
       "climbs": 100,
       "clearRate": 0.56,
-      "flawlessRate": 0.31,
+      "flawlessRate": 0.3,
       "floors": {
         "1": {
           "tries": 100,
@@ -712,19 +712,19 @@
           "wins": 100
         },
         "3": {
-          "tries": 124,
-          "wins": 97
+          "tries": 122,
+          "wins": 98
         },
         "4": {
-          "tries": 135,
-          "wins": 91
+          "tries": 138,
+          "wins": 90
         },
         "5": {
-          "tries": 126,
+          "tries": 125,
           "wins": 69
         },
         "6": {
-          "tries": 94,
+          "tries": 95,
           "wins": 56
         }
       }
@@ -753,7 +753,7 @@
           "wins": 54
         },
         "5": {
-          "tries": 76,
+          "tries": 77,
           "wins": 43
         },
         "6": {
@@ -766,15 +766,15 @@
       "hero": "Sleepy Sloth",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.55,
-      "flawlessRate": 0.27,
+      "clearRate": 0.56,
+      "flawlessRate": 0.28,
       "floors": {
         "1": {
           "tries": 105,
           "wins": 100
         },
         "2": {
-          "tries": 124,
+          "tries": 125,
           "wins": 95
         },
         "3": {
@@ -783,15 +783,15 @@
         },
         "4": {
           "tries": 89,
-          "wins": 69
+          "wins": 68
         },
         "5": {
-          "tries": 92,
-          "wins": 59
+          "tries": 89,
+          "wins": 60
         },
         "6": {
           "tries": 74,
-          "wins": 55
+          "wins": 56
         }
       }
     },
@@ -799,7 +799,7 @@
       "hero": "Plump Pig",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.38,
+      "clearRate": 0.37,
       "flawlessRate": 0.12,
       "floors": {
         "1": {
@@ -807,24 +807,24 @@
           "wins": 100
         },
         "2": {
-          "tries": 120,
-          "wins": 99
+          "tries": 121,
+          "wins": 98
         },
         "3": {
-          "tries": 193,
+          "tries": 191,
           "wins": 58
         },
         "4": {
           "tries": 78,
-          "wins": 45
+          "wins": 44
         },
         "5": {
-          "tries": 53,
-          "wins": 42
+          "tries": 52,
+          "wins": 41
         },
         "6": {
-          "tries": 50,
-          "wins": 38
+          "tries": 49,
+          "wins": 37
         }
       }
     },
@@ -832,32 +832,32 @@
       "hero": "Bandit Raccoon",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.45,
-      "flawlessRate": 0.14,
+      "clearRate": 0.43,
+      "flawlessRate": 0.16,
       "floors": {
         "1": {
           "tries": 103,
           "wins": 100
         },
         "2": {
-          "tries": 111,
+          "tries": 112,
           "wins": 99
         },
         "3": {
           "tries": 165,
-          "wins": 74
+          "wins": 73
         },
         "4": {
-          "tries": 100,
-          "wins": 62
+          "tries": 98,
+          "wins": 61
         },
         "5": {
           "tries": 88,
-          "wins": 53
+          "wins": 50
         },
         "6": {
-          "tries": 73,
-          "wins": 45
+          "tries": 69,
+          "wins": 43
         }
       }
     },
@@ -865,7 +865,7 @@
       "hero": "Orange Tabby",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.36,
+      "clearRate": 0.38,
       "flawlessRate": 0.13,
       "floors": {
         "1": {
@@ -877,20 +877,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 118,
+          "tries": 117,
           "wins": 98
         },
         "4": {
-          "tries": 146,
+          "tries": 144,
           "wins": 87
         },
         "5": {
-          "tries": 138,
+          "tries": 141,
           "wins": 62
         },
         "6": {
-          "tries": 107,
-          "wins": 36
+          "tries": 105,
+          "wins": 38
         }
       }
     },
@@ -898,8 +898,8 @@
       "hero": "Sly Fox",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.45,
-      "flawlessRate": 0.16,
+      "clearRate": 0.4,
+      "flawlessRate": 0.11,
       "floors": {
         "1": {
           "tries": 100,
@@ -910,20 +910,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 131,
-          "wins": 99
+          "tries": 132,
+          "wins": 98
         },
         "4": {
-          "tries": 155,
-          "wins": 79
+          "tries": 158,
+          "wins": 78
         },
         "5": {
-          "tries": 122,
-          "wins": 55
+          "tries": 125,
+          "wins": 51
         },
         "6": {
-          "tries": 76,
-          "wins": 45
+          "tries": 72,
+          "wins": 40
         }
       }
     },
@@ -931,8 +931,8 @@
       "hero": "Corgi",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.32,
-      "flawlessRate": 0.08,
+      "clearRate": 0.33,
+      "flawlessRate": 0.09,
       "floors": {
         "1": {
           "tries": 105,
@@ -943,20 +943,20 @@
           "wins": 100
         },
         "3": {
-          "tries": 141,
+          "tries": 142,
           "wins": 94
         },
         "4": {
-          "tries": 153,
-          "wins": 73
+          "tries": 149,
+          "wins": 75
         },
         "5": {
-          "tries": 121,
-          "wins": 45
+          "tries": 125,
+          "wins": 47
         },
         "6": {
-          "tries": 59,
-          "wins": 32
+          "tries": 61,
+          "wins": 33
         }
       }
     },
@@ -964,32 +964,32 @@
       "hero": "Ember Tiger",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.5,
-      "flawlessRate": 0.13,
+      "clearRate": 0.52,
+      "flawlessRate": 0.14,
       "floors": {
         "1": {
           "tries": 107,
           "wins": 100
         },
         "2": {
-          "tries": 115,
+          "tries": 116,
           "wins": 99
         },
         "3": {
-          "tries": 141,
+          "tries": 139,
           "wins": 89
         },
         "4": {
           "tries": 124,
-          "wins": 74
+          "wins": 75
         },
         "5": {
-          "tries": 109,
-          "wins": 60
+          "tries": 107,
+          "wins": 63
         },
         "6": {
-          "tries": 84,
-          "wins": 50
+          "tries": 88,
+          "wins": 52
         }
       }
     },
@@ -997,7 +997,7 @@
       "hero": "Chill Capybara",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.51,
+      "clearRate": 0.49,
       "flawlessRate": 0.22,
       "floors": {
         "1": {
@@ -1005,24 +1005,24 @@
           "wins": 92
         },
         "2": {
-          "tries": 121,
-          "wins": 77
+          "tries": 123,
+          "wins": 75
         },
         "3": {
-          "tries": 94,
-          "wins": 67
+          "tries": 92,
+          "wins": 64
         },
         "4": {
           "tries": 69,
-          "wins": 63
+          "wins": 61
         },
         "5": {
-          "tries": 72,
-          "wins": 59
+          "tries": 69,
+          "wins": 57
         },
         "6": {
-          "tries": 68,
-          "wins": 51
+          "tries": 64,
+          "wins": 49
         }
       }
     },
@@ -1032,8 +1032,8 @@
       "label": "Sleepy Sloth (4s wait)",
       "difficulty": "challenging",
       "climbs": 100,
-      "clearRate": 0.51,
-      "flawlessRate": 0.23,
+      "clearRate": 0.52,
+      "flawlessRate": 0.24,
       "floors": {
         "1": {
           "tries": 102,
@@ -1052,12 +1052,12 @@
           "wins": 66
         },
         "5": {
-          "tries": 86,
-          "wins": 57
+          "tries": 84,
+          "wins": 58
         },
         "6": {
-          "tries": 69,
-          "wins": 51
+          "tries": 71,
+          "wins": 52
         }
       }
     },
@@ -1065,8 +1065,8 @@
       "hero": "Cairn Turtle",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.38,
-      "flawlessRate": 0.06,
+      "clearRate": 0.39,
+      "flawlessRate": 0.05,
       "floors": {
         "1": {
           "tries": 156,
@@ -1082,15 +1082,15 @@
         },
         "4": {
           "tries": 100,
-          "wins": 76
+          "wins": 75
         },
         "5": {
           "tries": 98,
-          "wins": 65
+          "wins": 63
         },
         "6": {
-          "tries": 99,
-          "wins": 38
+          "tries": 97,
+          "wins": 39
         }
       }
     },
@@ -1143,19 +1143,19 @@
           "wins": 99
         },
         "3": {
-          "tries": 158,
+          "tries": 157,
           "wins": 87
         },
         "4": {
-          "tries": 112,
+          "tries": 114,
           "wins": 70
         },
         "5": {
           "tries": 107,
-          "wins": 48
+          "wins": 49
         },
         "6": {
-          "tries": 58,
+          "tries": 59,
           "wins": 38
         }
       }
@@ -1164,32 +1164,32 @@
       "hero": "Monkey",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.31,
-      "flawlessRate": 0.12,
+      "clearRate": 0.08,
+      "flawlessRate": 0.02,
       "floors": {
         "1": {
-          "tries": 101,
+          "tries": 102,
           "wins": 100
         },
         "2": {
-          "tries": 105,
+          "tries": 115,
           "wins": 100
         },
         "3": {
-          "tries": 125,
-          "wins": 98
+          "tries": 152,
+          "wins": 94
         },
         "4": {
-          "tries": 131,
-          "wins": 92
+          "tries": 154,
+          "wins": 66
         },
         "5": {
-          "tries": 141,
-          "wins": 67
+          "tries": 104,
+          "wins": 27
         },
         "6": {
-          "tries": 118,
-          "wins": 31
+          "tries": 54,
+          "wins": 8
         }
       }
     },
@@ -1198,7 +1198,7 @@
       "difficulty": "big_brain",
       "climbs": 100,
       "clearRate": 0.52,
-      "flawlessRate": 0.28,
+      "flawlessRate": 0.31,
       "floors": {
         "1": {
           "tries": 102,
@@ -1209,19 +1209,19 @@
           "wins": 100
         },
         "3": {
-          "tries": 138,
-          "wins": 90
+          "tries": 135,
+          "wins": 91
         },
         "4": {
-          "tries": 106,
-          "wins": 84
+          "tries": 107,
+          "wins": 85
         },
         "5": {
-          "tries": 109,
-          "wins": 72
+          "tries": 110,
+          "wins": 73
         },
         "6": {
-          "tries": 107,
+          "tries": 108,
           "wins": 52
         }
       }
@@ -1230,32 +1230,32 @@
       "hero": "Crafty Platypus",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.56,
-      "flawlessRate": 0.21,
+      "clearRate": 0.51,
+      "flawlessRate": 0.19,
       "floors": {
         "1": {
           "tries": 103,
           "wins": 100
         },
         "2": {
-          "tries": 114,
+          "tries": 112,
           "wins": 100
         },
         "3": {
-          "tries": 120,
+          "tries": 119,
           "wins": 97
         },
         "4": {
-          "tries": 119,
+          "tries": 120,
           "wins": 90
         },
         "5": {
-          "tries": 126,
-          "wins": 75
+          "tries": 129,
+          "wins": 72
         },
         "6": {
-          "tries": 114,
-          "wins": 56
+          "tries": 115,
+          "wins": 51
         }
       }
     },
@@ -1263,7 +1263,7 @@
       "hero": "March Hare",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.19,
+      "clearRate": 0.18,
       "flawlessRate": 0.04,
       "floors": {
         "1": {
@@ -1272,23 +1272,23 @@
         },
         "2": {
           "tries": 150,
-          "wins": 95
+          "wins": 94
         },
         "3": {
           "tries": 161,
-          "wins": 68
+          "wins": 66
         },
         "4": {
           "tries": 91,
-          "wins": 44
+          "wins": 42
         },
         "5": {
-          "tries": 56,
-          "wins": 32
+          "tries": 52,
+          "wins": 29
         },
         "6": {
-          "tries": 50,
-          "wins": 19
+          "tries": 47,
+          "wins": 18
         }
       }
     },
@@ -1296,7 +1296,7 @@
       "hero": "Sleepy Sloth",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.33,
+      "clearRate": 0.35,
       "flawlessRate": 0.11,
       "floors": {
         "1": {
@@ -1304,7 +1304,7 @@
           "wins": 100
         },
         "2": {
-          "tries": 171,
+          "tries": 172,
           "wins": 72
         },
         "3": {
@@ -1312,16 +1312,16 @@
           "wins": 63
         },
         "4": {
-          "tries": 76,
+          "tries": 77,
           "wins": 55
         },
         "5": {
-          "tries": 67,
+          "tries": 66,
           "wins": 48
         },
         "6": {
-          "tries": 65,
-          "wins": 33
+          "tries": 63,
+          "wins": 35
         }
       }
     },
@@ -1370,23 +1370,23 @@
           "wins": 100
         },
         "2": {
-          "tries": 142,
+          "tries": 140,
           "wins": 93
         },
         "3": {
           "tries": 138,
-          "wins": 74
+          "wins": 75
         },
         "4": {
-          "tries": 94,
-          "wins": 64
+          "tries": 96,
+          "wins": 65
         },
         "5": {
           "tries": 90,
-          "wins": 49
+          "wins": 52
         },
         "6": {
-          "tries": 65,
+          "tries": 70,
           "wins": 33
         }
       }
@@ -1395,8 +1395,8 @@
       "hero": "Orange Tabby",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.39,
-      "flawlessRate": 0.19,
+      "clearRate": 0.38,
+      "flawlessRate": 0.2,
       "floors": {
         "1": {
           "tries": 101,
@@ -1411,16 +1411,16 @@
           "wins": 100
         },
         "4": {
-          "tries": 117,
+          "tries": 116,
           "wins": 95
         },
         "5": {
-          "tries": 134,
-          "wins": 81
+          "tries": 135,
+          "wins": 82
         },
         "6": {
-          "tries": 153,
-          "wins": 39
+          "tries": 152,
+          "wins": 38
         }
       }
     },
@@ -1428,8 +1428,8 @@
       "hero": "Sly Fox",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.46,
-      "flawlessRate": 0.14,
+      "clearRate": 0.42,
+      "flawlessRate": 0.11,
       "floors": {
         "1": {
           "tries": 122,
@@ -1440,20 +1440,20 @@
           "wins": 97
         },
         "3": {
-          "tries": 122,
-          "wins": 89
+          "tries": 127,
+          "wins": 88
         },
         "4": {
           "tries": 119,
-          "wins": 77
+          "wins": 75
         },
         "5": {
           "tries": 102,
-          "wins": 67
+          "wins": 63
         },
         "6": {
-          "tries": 91,
-          "wins": 46
+          "tries": 86,
+          "wins": 42
         }
       }
     },
@@ -1461,32 +1461,32 @@
       "hero": "Corgi",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.33,
-      "flawlessRate": 0.13,
+      "clearRate": 0.29,
+      "flawlessRate": 0.12,
       "floors": {
         "1": {
           "tries": 102,
           "wins": 100
         },
         "2": {
-          "tries": 113,
+          "tries": 115,
           "wins": 100
         },
         "3": {
-          "tries": 132,
-          "wins": 95
+          "tries": 128,
+          "wins": 96
         },
         "4": {
           "tries": 124,
-          "wins": 87
+          "wins": 88
         },
         "5": {
-          "tries": 114,
-          "wins": 74
+          "tries": 117,
+          "wins": 73
         },
         "6": {
-          "tries": 133,
-          "wins": 33
+          "tries": 136,
+          "wins": 29
         }
       }
     },
@@ -1494,7 +1494,7 @@
       "hero": "Ember Tiger",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.18,
+      "clearRate": 0.19,
       "flawlessRate": 0.05,
       "floors": {
         "1": {
@@ -1514,12 +1514,12 @@
           "wins": 46
         },
         "5": {
-          "tries": 53,
-          "wins": 31
+          "tries": 52,
+          "wins": 32
         },
         "6": {
-          "tries": 46,
-          "wins": 18
+          "tries": 47,
+          "wins": 19
         }
       }
     },
@@ -1562,8 +1562,8 @@
       "label": "Sleepy Sloth (4s wait)",
       "difficulty": "big_brain",
       "climbs": 100,
-      "clearRate": 0.39,
-      "flawlessRate": 0.14,
+      "clearRate": 0.4,
+      "flawlessRate": 0.13,
       "floors": {
         "1": {
           "tries": 126,
@@ -1574,20 +1574,20 @@
           "wins": 71
         },
         "3": {
-          "tries": 99,
+          "tries": 101,
           "wins": 60
         },
         "4": {
-          "tries": 69,
-          "wins": 55
+          "tries": 70,
+          "wins": 54
         },
         "5": {
-          "tries": 65,
-          "wins": 49
+          "tries": 63,
+          "wins": 48
         },
         "6": {
-          "tries": 66,
-          "wins": 39
+          "tries": 64,
+          "wins": 40
         }
       }
     }

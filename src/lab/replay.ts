@@ -152,6 +152,7 @@ type CompactDeckCardExtras = {
   bc?: 1;
   sp?: 1;
   ch?: 1;
+  ms?: 1;
 };
 
 type CompactDeckEntry = string | [string, string, CompactDeckCardExtras];
@@ -264,6 +265,7 @@ const encodeDeckCard = (c: LabDeckCard): CompactDeckEntry => {
   if (c.isBombedChest) { extras.bc = 1; hasExtra = true; }
   if (c.isTrapSpike) { extras.sp = 1; hasExtra = true; }
   if (c.isChrysalis) { extras.ch = 1; hasExtra = true; }
+  if (c.isMirrorSplitter) { extras.ms = 1; hasExtra = true; }
   const idToken = isCanonId ? '' : c.id;
   if (hasExtra) return [idToken, dna, extras];
   return isCanonId ? dna : `${c.id}|${dna}`;
@@ -311,6 +313,7 @@ const decodeDeckCard = (entry: unknown): LabDeckCard | null => {
     if (extras.bc === 1) card.isBombedChest = true;
     if (extras.sp === 1) card.isTrapSpike = true;
     if (extras.ch === 1) card.isChrysalis = true;
+    if (extras.ms === 1) card.isMirrorSplitter = true;
   }
   if (!card.isChrysalis && id.startsWith('chrysalis-')) card.isChrysalis = true;
   return card;

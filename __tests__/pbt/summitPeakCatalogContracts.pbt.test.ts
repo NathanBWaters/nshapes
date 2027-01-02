@@ -796,9 +796,12 @@ const WEAPON_CONTRACTS: Readonly<Record<string, WeaponFixture>> = {
   },
   'clone-mirror': {
     trio: TRIO_ORANGE_CIRCLES, // 3 identical cards!
-    measure: res =>
-      DEFAULT_MEASURE(res) +
-      res.fight.board.filter(c => c.shape === 'oval' && c.color === 'red').length * 6,
+    measure: (res, r) => {
+      const baseDeckLen = r.deck?.length ?? 81;
+      const addedDeck = Math.max(0, (res.run.deck?.length ?? baseDeckLen) - baseDeckLen);
+      const addedHolos = (res.run.deck ?? []).slice(baseDeckLen).filter(c => Boolean(c.holo)).length;
+      return DEFAULT_MEASURE(res) + addedDeck * 40 + addedHolos * 15;
+    },
   },
   'proximity-mine': {
     trio: TRIO_ORANGE_CIRCLES,
@@ -913,8 +916,8 @@ describe('Summit Peak Catalog Contracts — 2. All 36 Weapons × Base / Evo A / 
         };
       }
 
-      // Probabilistic weapons (World Brush 25%/40%, Chaos Shard +35% Ricochet): sweep up to 20 seeds!
-      const attempts = wid === 'world-brush' || wid === 'chaos-shard' ? 20 : 1;
+      // Probabilistic weapons (World Brush 25%/40%, Chaos Shard +35% Ricochet, Clone Mirror 25%/40%): sweep up to 20 seeds!
+      const attempts = wid === 'world-brush' || wid === 'chaos-shard' || wid === 'clone-mirror' ? 20 : 1;
       let bestScore = -1;
       let lastRes: ReturnType<typeof resolveLabMatch> | null = null;
       for (let a = 0; a < attempts; a++) {

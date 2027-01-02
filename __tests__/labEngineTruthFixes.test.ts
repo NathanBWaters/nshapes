@@ -2506,7 +2506,7 @@ describe('Round 5 Engine, AutoBuy, Co-Op & Catalog Truth Regressions', () => {
     );
     expect(wcRes.steps[0].story?.boosts.some(b => b.ref === 'weapon:wild-card')).toBeFalsy();
 
-    // 10. clone-mirror:B Lv 3 scales 3-identical Holo cap via WEAPON_UPGRADES (4 Holo at Lv 3)
+    // 10. clone-mirror:B Lv 3 guarantees permanent deck duplication (4 copies at Lv 3) and ×3.1 damage on 3 identical cards
     const cmRun: LabRunState = {
       ...base,
       weapons: ['clone-mirror'],
@@ -2516,10 +2516,11 @@ describe('Round 5 Engine, AutoBuy, Co-Op & Catalog Truth Regressions', () => {
       relics: [],
     };
     const cmStart = startLabFloor(cmRun);
+    const cmDeckBefore = cmStart.run.deck?.length ?? 81;
     const cmBoard = makeCleanBoard({
       0: { color: 'red', shape: 'oval', number: 1, shading: 'solid' },
       1: { color: 'red', shape: 'oval', number: 1, shading: 'solid' },
-      2: { color: 'red', shape: 'oval', number: 1, shading: 'solid' },
+      2: { color: 'red', shape: 'oval', number: 1, shading: 'solid', holo: true, bonusPoints: 12 },
     });
     const cmRes = resolveLabMatch(
       cmStart.run,
@@ -2527,7 +2528,11 @@ describe('Round 5 Engine, AutoBuy, Co-Op & Catalog Truth Regressions', () => {
       [cmBoard[0], cmBoard[1], cmBoard[2]]
     );
     const cmStep = cmRes.steps.find(s => s.sourceRef === 'weapon:clone-mirror');
-    expect(cmStep?.causeText).toContain('(3 + 1 extra Holo)');
+    expect(cmStep?.causeText).toContain('4 permanent copies');
+    expect((cmRes.run.deck?.length ?? 0) - cmDeckBefore).toBe(4);
+    const cmAdded = (cmRes.run.deck ?? []).slice(cmDeckBefore);
+    expect(cmAdded.every(c => c.holo === true && c.bonusPoints === 12)).toBe(true);
+    expect(cmRes.steps[0].story?.boosts.some(b => b.ref === 'weapon:clone-mirror' && /×3\.1/.test(b.say))).toBe(true);
 
     // 11. craft-steel-2 canDuplicateShopOffer matches buyLabShopOffer at plain === 3
     const threePlainDeck: LabDeckCard[] = [

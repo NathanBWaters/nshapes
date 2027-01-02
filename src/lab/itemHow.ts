@@ -147,9 +147,9 @@ const WEAPONS: Readonly<Record<string, string>> = {
   'golden-goose:B': 'A golden Egg lies on one card. Leave it alone and it stores more damage with every Match you make. Match its card to burst all that stored damage at once, then a new Egg is laid.',
 
   // 27. Clone Mirror
-  'clone-mirror': 'After each Match, the 3rd card you tapped is copied onto other cards on the board, with bonus damage on each copy. Cards that look the same make easy Identical Matches.',
-  'clone-mirror:A': 'After each Match, the 3rd card you tapped is copied onto more cards on the board. Every copy turns Holo and carries extra damage, building up big Identical Matches.',
-  'clone-mirror:B': 'After each Match, your 3rd card is still copied onto other cards with bonus damage. Match 3 identical cards for multiplied damage, and your new copies (plus extra board cards at higher levels) turn Holo too.',
+  'clone-mirror': 'After each Match, there is a chance to permanently add copies of the third card you tapped into your deck. Every copy keeps all effects on that card, like Holo, Gold, Marks, Oil, or bonus damage. Tap your best card last to fill your deck with copies all climb.',
+  'clone-mirror:A': 'Your Matches have a higher chance to permanently copy the third card you tapped into your deck, adding even more copies each time. Every copy keeps all effects on that card and also turns Holo with permanent bonus damage. Copying an already powered card stacks its bonus higher all climb.',
+  'clone-mirror:B': 'Keeps the chance to permanently add copies of your third card to your deck with all its effects. Whenever you match three identical cards, that Match deals multiplied damage and is guaranteed to copy your third card into your deck. Build up copies early, then cash in with huge identical Matches.',
 
   // 28. Proximity Mine
   'proximity-mine': 'Mines lie on some cards. Use one in a Match and all the cards around it blow up for boosted damage, then new Mines appear. The price: Bounces deal half damage.',

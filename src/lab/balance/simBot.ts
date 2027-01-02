@@ -801,12 +801,31 @@ export const pickSmartLabSet = (
     }
   }
 
-  if (isMonkey) {
-    // Monkey taps the highest-value wing card 3rd (optimizing Top Banana & Clone Mirror!)
+  const ownsCloneMirror = hasLabWeapon(run, 'clone-mirror');
+  if (isMonkey || ownsCloneMirror) {
+    // Tap the highest-value card 3rd: optimizes Monkey Top Banana wing bursts AND Clone Mirror permanent deck copies!
     const carries = (c: Card) => {
       const s = fight.board.findIndex(bc => bc.id === c.id);
-      const wingBonus = s >= 0 && s % LAB_GRID_COLS !== 1 ? 50 : 0;
-      return wingBonus + (fight.slotPower[s] ?? 0) + (fight.board[s]?.bonusPoints ?? 0) + (fight.board[s]?.bonusMoney ?? 0);
+      const lc = s >= 0 ? (fight.board[s] as LabCard) : (c as LabCard);
+      let v = 0;
+      if (isMonkey && s >= 0 && s % LAB_GRID_COLS !== 1) v += 50;
+      if (isMonkey) v += (fight.slotPower[s] ?? 0);
+      if (ownsCloneMirror) {
+        if (lc.isTrapSpike || lc.isCursedChest || lc.isWild) v -= 200;
+        if (lc.material === 'glass') v += 65;
+        if (lc.material === 'gold') v += 45;
+        if (lc.holo) v += 36;
+        if ((lc.retriggerCount ?? 0) > 0) v += 70 * (lc.retriggerCount ?? 1);
+        if (lc.wildMask && !lc.isWild) v += 55;
+        if (lc.isMirrorSplitter) v += 42;
+        if (lc.orchardKind === 'chrysalis') v += 40;
+        if (lc.marked || lc.magnet) v += 28;
+        if (!lc.bounty && ((lc.stickyCharges ?? 0) > 1 || lc.stamps?.includes('sticky'))) v += 22;
+        if (lc.stamps && lc.stamps.length > 0) v += 28 * lc.stamps.length;
+        if (s >= 0 && fight.oiledSlots?.includes(s)) v += 28;
+      }
+      v += (lc.bonusPoints ?? 0) * 1.4 + (lc.bonusMoney ?? 0) * 1.2;
+      return v;
     };
     return [...best].sort((a, b) => carries(a) - carries(b));
   }
@@ -867,6 +886,13 @@ const pickEvoChoiceForRun = (
         return branch === 'B'
           ? (run.relics.some(r => STICKY_PAYOFF_RELIC_IDS.has(r)) || hasLabWeapon(run, 'pinata') ? 54 : 40)
           : 38;
+      case 'clone-mirror': {
+        const hasIdenticalPayoff = ownedRelics.has('mirror-echo') || ownedRelics.has('twin-mint');
+        const hasHoloOrDeckPayoff = ownedRelics.has('gilded-deck') || ownedRelics.has('holo-mint') || ownedRelics.has('holo-fuse');
+        return branch === 'A'
+          ? (run.floor <= 4 || hasHoloOrDeckPayoff ? 54 : 44)
+          : (hasIdenticalPayoff || (run.attrs.cloneCount ?? 0) >= 2 ? 52 : 42);
+      }
       default:
         if (persona === 'Pure1Bot') return branch === 'B' ? 46 : 38;
         if (persona === 'Dual2Bot' || persona === 'LooperBot') {

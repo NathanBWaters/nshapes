@@ -226,6 +226,7 @@ const sanitizeDeckCard = (raw: unknown): LabDeckCard | null => {
   if (raw.bonusPoints !== undefined) clean.bonusPoints = clampFinite(raw.bonusPoints, 0, 0, 1_000_000);
   if (raw.bonusMoney !== undefined) clean.bonusMoney = clampFinite(raw.bonusMoney, 0, 0, 1_000_000);
   if (raw.isChrysalis !== undefined) clean.isChrysalis = Boolean(raw.isChrysalis);
+  if (raw.isMirrorSplitter !== undefined) clean.isMirrorSplitter = Boolean(raw.isMirrorSplitter);
   return clean;
 };
 
