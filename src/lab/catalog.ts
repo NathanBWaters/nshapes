@@ -1311,7 +1311,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     price: 26,
     scope: 'run',
     from: ['crit'],
-    to: ['blast'],
+    to: ['crit', 'blast'],
     maxStacks: 2,
     buildPath: 'dual',
   },
@@ -1706,6 +1706,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     scope: 'run',
     from: ['clones', 'board'],
     to: ['echo'],
+    maxStacks: 2,
   },
 
   // ═══ TIER 3 · RARE (36 Engines, Converters, Big-Brain & 7 Signatures) ════
@@ -1900,7 +1901,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     price: 40,
     scope: 'wave',
     from: ['crit'],
-    to: ['echo'],
+    to: ['crit', 'echo'],
     maxStacks: 2,
     buildPath: 'dual',
   },
@@ -2546,7 +2547,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     rarity: 4,
     price: 58,
     scope: 'wave',
-    from: ['holo', 'coins'],
+    from: ['holo'],
     to: ['holo'],
     maxStacks: 1,
   },
@@ -2607,7 +2608,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     price: 42,
     scope: 'run_grow',
     from: ['blast'],
-    to: ['blast', 'streak'],
+    to: ['blast'],
     maxStacks: 1,
   },
   {
@@ -2691,7 +2692,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     price: 38,
     scope: 'run_grow',
     from: ['marks'],
-    to: ['slot_power', 'crit'],
+    to: ['slot_power'],
     maxStacks: 1,
   },
   {
@@ -2733,7 +2734,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
   {
     id: 'union-dragon-forge',
     name: 'Dragon Forge',
-    icon: 'skoll/open-treasure-chest',
+    icon: 'lorc/anvil-impact',
     accent: '#EA580C',
     rarity: 3,
     price: 38,
@@ -2811,7 +2812,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
     price: 40,
     scope: 'run_grow',
     from: ['crit'],
-    to: ['streak', 'crit'],
+    to: ['board'],
     maxStacks: 1,
   },
   {
