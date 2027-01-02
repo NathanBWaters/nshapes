@@ -773,7 +773,7 @@ const buildOrchardChip = (
       node: (
         <View key="orchard-piggy-nest" testID={withTestIds ? 'card-orchard-badge' : undefined} pointerEvents="none"
           style={[styles.stateIndicator, styles.goldenEggChip, chipH]}>
-          <Icon name="lorc/pig-face" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
+          <Icon name="trioevo/piggy-nest" size={CARD_HAZARD_ICON_SIZE} color="#854D0E" noShadow />
           <Text style={[styles.goldenEggChipText, { fontSize: scaled11 }]} numberOfLines={1}>{rate}</Text>
         </View>
       ),

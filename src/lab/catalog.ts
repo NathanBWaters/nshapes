@@ -1481,7 +1481,7 @@ const ITEMS: readonly Omit<LabRelicDef, 'summary' | 'isTradeoff' | 'tradeoffLabe
   {
     id: 'piggy-nest',
     name: 'Piggy Nest',
-    icon: 'lorc/pig-face',
+    icon: 'trioevo/piggy-nest',
     accent: '#CA8A04',
     rarity: 2,
     price: 24,

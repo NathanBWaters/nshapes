@@ -8899,7 +8899,7 @@ export const resolveLabMatch = (
             kind: 'coin',
             sourceRef: 'relic:piggy-nest',
             sourceName: 'Piggy Nest',
-            icon: 'lorc/pig-face',
+            icon: 'trioevo/piggy-nest',
             accent: '#CA8A04',
             causeText: times > 1
               ? `Smashed Piggy Nest with the Harvest Scythe (+${smashCoins} coins)!`
@@ -9093,7 +9093,7 @@ export const resolveLabMatch = (
             kind: 'coin',
             sourceRef: 'relic:piggy-nest',
             sourceName: 'Piggy Nest',
-            icon: 'lorc/pig-face',
+            icon: 'trioevo/piggy-nest',
             accent: '#CA8A04',
             causeText: `Protected Piggy Nest paid +${payout} coins & grew!`,
             badge: `+${payout}¢`,

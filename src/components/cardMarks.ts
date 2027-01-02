@@ -47,7 +47,7 @@ export const CARD_MARKS: Readonly<Record<CardMarkId, CardMark>> = {
   chest: { name: 'Chest', one: 'the Chest', icon: 'delapouite/mimic-chest', bg: '#FEF9C3', border: '#CA8A04', ink: '#854D0E', on: c => c.orchardKind === 'greedy_chest' },
   egg: { name: 'Egg', one: 'the Egg', icon: 'delapouite/golden-egg', bg: '#FEF9C3', border: '#CA8A04', ink: '#854D0E', on: c => Boolean(c.goldenEgg) || c.orchardKind === 'golden_egg' },
   tree: { name: 'Tree', one: 'the tree', icon: 'lorc/sprout', bg: '#DCFCE7', border: '#15803D', ink: '#166534', on: c => c.orchardKind === 'bonsai' },
-  nest: { name: 'Nest', one: 'the Nest', icon: 'lorc/pig-face', bg: '#FEF9C3', border: '#CA8A04', ink: '#854D0E', on: c => c.orchardKind === 'piggy_nest' },
+  nest: { name: 'Nest', one: 'the Nest', icon: 'trioevo/piggy-nest', bg: '#FEF9C3', border: '#CA8A04', ink: '#854D0E', on: c => c.orchardKind === 'piggy_nest' },
   chrysalis: { name: 'Chrysalis', one: 'a Chrysalis', icon: 'lorc/floating-crystal', bg: '#EDE9FE', border: '#7C3AED', ink: '#6D28D9', on: c => c.orchardKind === 'chrysalis' },
   coins: { name: 'Coins', one: 'a coin card', icon: 'delapouite/two-coins', bg: '#FEF08A', border: '#CA8A04', ink: '#713F12', on: c => (c.bonusMoney ?? 0) > 0 },
   // Note: `delapouite/sitting-dog` maps to `assets/papercraft/passives/fetch.webp` (the painted Golden Fetch Ball sticker).

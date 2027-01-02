@@ -3599,8 +3599,13 @@ export const applyShopCraftAction = (
         const slotIdx =
           targetSlot !== undefined
             ? targetSlot
-            : nextSlots.findIndex(s => !s.dormant && s.stamp === 'none');
-        if (slotIdx < 0 || slotIdx >= nextSlots.length) {
+            : nextSlots.findIndex(s => !s.dormant && s.stamp !== 'echo_well');
+        if (
+          slotIdx < 0 ||
+          slotIdx >= nextSlots.length ||
+          nextSlots[slotIdx]?.dormant ||
+          nextSlots[slotIdx]?.stamp === 'echo_well'
+        ) {
           return {
             deck: nextDeck,
             boardSlots: nextSlots,
